@@ -75,6 +75,9 @@ pub struct List {
     pub opacity: f32,
     /// Columns of a grid (`mark = "grid"`).
     pub columns: usize,
+    /// Only rows the box holds whole are drawn (`whole_rows`): no name
+    /// cut at the box's top or bottom.
+    pub whole_rows: bool,
 }
 /// What a panel is made of: the theme's surface, or its glass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,6 +279,7 @@ impl View {
             cursor: String::new(),
             opacity: 1.,
             columns: 4,
+            whole_rows: false,
         };
         let column = |x, width| Rect01 {
             x,
@@ -694,9 +698,11 @@ impl List {
                 "cursor",
                 "opacity",
                 "columns",
+                "whole_rows",
             ],
         );
         self.columns = r.number("columns", self.columns as f32, 1., 8.) as usize;
+        self.whole_rows = r.flag("whole_rows", self.whole_rows);
         self.opacity = r.opacity(self.opacity);
         self.rect = r.rect(self.rect);
         self.row = r.number("row", self.row, 0.02, 1.);

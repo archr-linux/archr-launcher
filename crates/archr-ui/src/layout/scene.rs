@@ -1765,6 +1765,7 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "font",
         "align",
         "loop",
+        "whole_rows",
     ]);
     let k = place.tall / 480.;
     let mut t = Table::new();
@@ -1834,7 +1835,7 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         let font = *font + 1. / 480.;
         t.insert("selected_font".into(), Value::Float(font));
     }
-    for key in ["axis", "mark", "scroll", "cursor", "columns"] {
+    for key in ["axis", "mark", "scroll", "cursor", "columns", "whole_rows"] {
         if let Some(value) = r.table.get(key) {
             t.insert(key.into(), value.clone());
         }

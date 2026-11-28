@@ -7,7 +7,8 @@
 //! `:`, and `ARCHR_ES2THEME_SHOTS` is where the PNGs go. Without them the
 //! test draws a small theme converted from the XML written here.
 //! `ARCHR_ES2THEME_CHOICES=<opção>=<escolha>,...` draws them with those
-//! choices of their options; `ARCHR_ES2THEME_VIEW=<id>` (or `default`)
+//! choices of their options; `ARCHR_ES2THEME_SIZES=640x480,...` limits the
+//! sizes; `ARCHR_ES2THEME_VIEW=<id>` (or `default`)
 //! draws one view.
 use archr_index::{cache::SystemEntry, Game};
 use archr_ui::{
@@ -23,10 +24,14 @@ struct Data {
     systems: Vec<SystemEntry>,
     games: Vec<(String, Vec<Game>)>,
     order: Vec<String>,
+    apps: Vec<archr_ui::apps::Row>,
 }
 impl DataSource for Data {
     fn systems(&self) -> &[SystemEntry] {
         &self.systems
+    }
+    fn apps(&self) -> &[archr_ui::apps::Row] {
+        &self.apps
     }
     fn games(&self, system: &str) -> &[Game] {
         self.games
@@ -122,20 +127,10 @@ fn logo(path: &Path, (w, h): (u32, u32), hue: [u8; 3]) {
 fn library(pictures: &Path) -> Data {
     // Id, name, cover and screenshot sizes, games (the long titles too).
     type System<'a> = (&'a str, &'a str, (u32, u32), (u32, u32), &'a [&'a str]);
-    let lists: [System; 12] = [
-        (
-            "snes",
-            "Super Nintendo",
-            (420, 300),
-            (256, 224),
-            &[
-                "Chrono Trigger",
-                "F-Zero",
-                "Super Metroid",
-                "The Legend of Zelda: A Link to the Past",
-                "Yoshi's Island",
-            ],
-        ),
+    // The rows of the RG43V (.16) the round of 2026-11-28 looked at: its
+    // collections and apps (below), the Mega Drive the screens are taken
+    // on, systems the themes have and rows of Arch R's own.
+    let lists: [System; 11] = [
         (
             "megadrive",
             "Mega Drive",
@@ -168,28 +163,6 @@ fn library(pictures: &Path) -> Data {
                 "Strider",
             ],
         ),
-        (
-            "gba",
-            "Game Boy Advance",
-            (320, 320),
-            (240, 160),
-            &["Metroid Fusion", "Advance Wars", "Golden Sun"],
-        ),
-        (
-            "n64",
-            "Nintendo 64",
-            (420, 300),
-            (320, 240),
-            &["Super Mario 64", "Star Fox 64"],
-        ),
-        (
-            "psx",
-            "PlayStation",
-            (400, 400),
-            (320, 240),
-            &["Crash Bandicoot"],
-        ),
-        ("nes", "Nintendo", (300, 420), (256, 240), &["Mega Man 2"]),
         ("gb", "Game Boy", (300, 300), (160, 144), &["Tetris"]),
         (
             "gbc",
@@ -199,32 +172,61 @@ fn library(pictures: &Path) -> Data {
             &["Wario Land 3"],
         ),
         (
-            "mastersystem",
-            "Master System",
+            "psp",
+            "PlayStation Portable",
             (300, 420),
-            (256, 192),
-            &["Alex Kidd"],
+            (480, 272),
+            &["Lumines"],
         ),
         (
-            "gamegear",
-            "Game Gear",
+            "scummvm",
+            "ScummVM",
             (300, 420),
-            (160, 144),
-            &["Shinobi"],
+            (320, 200),
+            &["Beneath a Steel Sky"],
         ),
+        ("ports", "Ports", (300, 300), (320, 240), &["Cave Story"]),
+        ("music", "Music Player", (300, 300), (320, 240), &["Song"]),
+        ("tools", "Tools", (300, 300), (320, 240), &["Wi-Fi"]),
         (
-            "pcengine",
-            "PC Engine",
+            "@moonlight",
+            "Moonlight",
             (300, 300),
-            (256, 224),
-            &["Bonk's Adventure"],
+            (320, 240),
+            &["Desktop"],
         ),
-        ("segacd", "Mega-CD", (400, 400), (320, 224), &["Sonic CD"]),
+        (
+            "@modules",
+            "Modules",
+            (300, 300),
+            (320, 240),
+            &["Desempenho"],
+        ),
+        (
+            "pico-8",
+            "PICO-8",
+            (300, 300),
+            (128, 128),
+            &["Celeste Classic"],
+        ),
     ];
     let mut data = Data {
         systems: Vec::new(),
         games: Vec::new(),
         order: Vec::new(),
+        apps: ["itchio", "desempenho"]
+            .iter()
+            .map(|id| archr_ui::apps::Row {
+                key: archr_ui::apps::row(id),
+                name: if *id == "itchio" {
+                    "itch.io"
+                } else {
+                    "Desempenho"
+                }
+                .into(),
+                ..Default::default()
+            })
+            .collect(),
     };
     for (n, (name, full, box_size, screen, games)) in lists.iter().enumerate() {
         data.systems.push(SystemEntry {
@@ -260,9 +262,17 @@ fn library(pictures: &Path) -> Data {
                     year: Some(1989 + (k % 8) as u16),
                     players: Some(if k % 2 == 0 { "1-2" } else { "1" }.into()),
                     details: archr_index::Details {
-                        description: format!(
-                            "{g} é um clássico de {full}: fases rápidas, chefes enormes e um segredo em cada canto. A história continua de onde o primeiro parou, com músicas marcantes e um modo para dois jogadores."
-                        ),
+                        description: {
+                            let mut d = format!(
+                                "{g} é um clássico de {full}: fases rápidas, chefes enormes e um segredo em cada canto. A história continua de onde o primeiro parou, com músicas marcantes e um modo para dois jogadores."
+                            );
+                            // The game the details are taken on: a long
+                            // text, longer than any box holds.
+                            if k == 7 {
+                                d.push_str(" Cada uma das sete fases tem um caminho escondido, e quem acha todos ganha o final verdadeiro. A trilha sonora foi composta por um time pequeno que usou o chip de som até o limite, e até hoje é tocada em concertos. O modo difícil muda os inimigos de lugar e tira as vidas extras, então vale treinar no normal antes. Os controles respondem na hora, o que torna os chefes justos mesmo quando enchem a tela de golpes.");
+                            }
+                            d
+                        },
                         genre: "Plataforma".into(),
                         developer: "Sega Technical Institute".into(),
                         publisher: "Sega".into(),
@@ -275,12 +285,19 @@ fn library(pictures: &Path) -> Data {
             .collect();
         data.games.push(((*name).into(), list));
     }
-    // A game the scraper found nothing for: no cover, screenshot or logo.
-    if let Some((_, games)) = data.games.iter_mut().find(|(s, _)| s == "megadrive") {
-        let bare = &mut games[2];
-        bare.image = None;
-        bare.details.screenshot = None;
-        bare.details.logo = None;
+    // The collections: favorites and the recently played.
+    let some: Vec<Game> = data.games[0].1.iter().take(3).cloned().collect();
+    data.games.push(("@favorites".into(), some.clone()));
+    data.games.push(("@recent".into(), some));
+    // Games the scraper found nothing for: no cover, screenshot or logo
+    // (PICO-8's only game, one of the Mega Drive's).
+    for (system, at) in [("megadrive", 2), ("pico-8", 0)] {
+        if let Some((_, games)) = data.games.iter_mut().find(|(s, _)| s == system) {
+            let bare = &mut games[at];
+            bare.image = None;
+            bare.details.screenshot = None;
+            bare.details.logo = None;
+        }
     }
     data
 }
@@ -321,7 +338,19 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
         }
         let mut theme = loaded.clone();
         theme.active_view.clone_from(&view_id);
-        for size in SIZES {
+        // `ARCHR_ES2THEME_SIZES=640x480,1024x768` draws those sizes only.
+        let sizes: Vec<(u32, u32)> = std::env::var("ARCHR_ES2THEME_SIZES")
+            .ok()
+            .map(|list| {
+                list.split(',')
+                    .filter_map(|s| {
+                        let (w, h) = s.trim().split_once('x')?;
+                        Some((w.parse().ok()?, h.parse().ok()?))
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|| SIZES.to_vec());
+        for size in sizes {
             let theme = theme.fitted(size.0, size.1);
             let view = theme.view(&theme.active_view);
             let root = tempfile::tempdir().unwrap();
@@ -403,20 +432,51 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             };
             // The Mega Drive: the second system (set, not stepped to: in a
             // grid of systems ↓ goes to the next row).
-            app.cursor = 1;
+            let rows = App::system_rows(&data);
+            let at = |name: &str| rows.iter().position(|r| r == name).unwrap();
+            // Rows that are not ES systems: a collection, an app, a row of
+            // Arch R's own.
+            for (name, shot) in [
+                ("@recent", "colecao"),
+                ("@app:itchio", "app"),
+                ("@modules", "modulos"),
+            ] {
+                app.cursor = at(name);
+                frame(&mut ui, &mut app, shot);
+            }
+            app.cursor = at("megadrive");
             frame(&mut ui, &mut app, "sistemas");
             app.handle(Button::A, &data);
             assert!(matches!(app.screen, Screen::Games { .. }));
             // The game without pictures first, then the one with them.
             app.cursor = 2;
             frame(&mut ui, &mut app, "semcapa");
-            app.cursor = 6;
+            // Shinobi III: cover, logo, screenshot, a long title and text.
+            app.cursor = 7;
             frame(&mut ui, &mut app, "jogos");
             app.screen = Screen::Details {
                 system: "megadrive".into(),
-                game: 6,
+                game: 7,
             };
             frame(&mut ui, &mut app, "detalhes");
+            // Systems the original theme has no art for: ScummVM, and
+            // PICO-8 with one game and no pictures.
+            for (system, shot) in [("scummvm", "jogos-scummvm"), ("pico-8", "jogos-pico8")] {
+                app.screen = Screen::Games {
+                    system: system.into(),
+                    folder: String::new(),
+                };
+                app.cursor = 0;
+                frame(&mut ui, &mut app, shot);
+            }
+            app.screen = Screen::Systems;
+            for (name, shot) in [
+                ("scummvm", "sistemas-scummvm"),
+                ("pico-8", "sistemas-pico8"),
+            ] {
+                app.cursor = at(name);
+                frame(&mut ui, &mut app, shot);
+            }
         }
     }
 }

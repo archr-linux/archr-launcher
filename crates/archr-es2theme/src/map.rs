@@ -360,6 +360,21 @@ fn solid(root: &Path, rel: &str) -> Option<[u8; 3]> {
     (first[3] == 255 && img.pixels().all(|p| *p == first)).then_some([first[0], first[1], first[2]])
 }
 
+/// A system item's pictures after the theme's own: its logo, then the
+/// launcher's art (the console's picture, an app's own); with none, its
+/// name in the item's text. ES-DE's `defaultImage` (one generic picture,
+/// "EMULATORS") is left out: the name says more.
+fn system_fallbacks(images: &mut Vec<String>, had_default: bool, mut note: impl FnMut(String)) {
+    for data in ["system.logo", "system.image"] {
+        if !images.iter().any(|i| i == data) {
+            images.push(data.into());
+        }
+    }
+    if had_default {
+        note("sistemas sem logo no tema mostram a arte do Arch R ou o nome, não a imagem padrão do tema (`defaultImage`)".into());
+    }
+}
+
 /// The folder of the systems' logos: the first `${system.theme}` picture
 /// of the systems screen's carousel or grid (`staticImage`, `logo`).
 pub fn logo_dir(es: &Es) -> Option<String> {
@@ -1095,11 +1110,19 @@ impl Mapper<'_> {
             }
             used.insert(id.clone());
             let display = view.display.clone().unwrap_or_else(|| title(&name));
-            let (games, collection, description) = self.games(&view, &screen);
+            let (mut games, collection, description) = self.games(&view, &screen);
+            // Hints moved up: a row of items under them goes up too.
+            if clear_of_hints(&mut games) {
+                lift_over_hints(&mut games);
+            }
+            let mut systems = systems.clone();
+            if clear_of_hints(&mut systems) {
+                lift_over_hints(&mut systems);
+            }
             self.out.views.push(OutView {
                 id,
                 name: display,
-                systems: systems.clone(),
+                systems,
                 games,
                 collection,
                 description,
@@ -1284,10 +1307,13 @@ impl Mapper<'_> {
         let mut item = Table::new();
         let mut images = Vec::new();
         let logo_paths = logo.map(|l| self.sources(l)).unwrap_or_default();
-        // ES-DE shows `defaultImage` where `staticImage` has no file.
+        // A per-system `defaultImage` (`${system.theme}.png`) is still the
+        // system's own picture; one fixed file is the generic one.
         let static_image: Vec<String> = ["staticImage", "defaultImage"]
             .iter()
-            .filter_map(|k| el.get(k).filter(|p| !p.is_empty()).map(str::to_owned))
+            .filter_map(|k| el.get(k))
+            .filter(|p| !p.is_empty() && p.contains("${"))
+            .map(str::to_owned)
             .collect();
         for p in logo_paths.iter().chain(static_image.iter()) {
             let src = self.logo_source(p);
@@ -1295,9 +1321,8 @@ impl Mapper<'_> {
                 images.push(src);
             }
         }
-        if images.is_empty() {
-            images.push("system.logo".into());
-        }
+        let generic = el.get("defaultImage").is_some_and(|p| !p.contains("${"));
+        system_fallbacks(&mut images, generic, |n| self.note(n));
         item.insert(
             "image".into(),
             if images.len() == 1 {
@@ -1370,11 +1395,13 @@ impl Mapper<'_> {
     }
 
     /// A system logo pattern: copied into `logos/` and read as
-    /// `system.logo`, which also finds the name a system shares.
+    /// `system.logo`, which also finds the name a system shares. Another
+    /// folder keeps its path with `${system}` (in a carousel, each item's
+    /// art name: no `@`, an app's module id).
     fn logo_source(&mut self, path: &str) -> String {
         let Some((dir, name)) = path.rsplit_once('/') else {
             self.file(path, path);
-            return data(path, true);
+            return data(path, false);
         };
         // One folder of logos becomes `logos/` (`logo_dir`, the systems
         // carousel's of the theme's first read); another folder (a variant's
@@ -1393,7 +1420,7 @@ impl Mapper<'_> {
             "system.logo".into()
         } else {
             self.file(path, path);
-            data(path, true)
+            data(path, false)
         }
     }
 
@@ -1406,7 +1433,9 @@ impl Mapper<'_> {
         let size = el.get("fontSize").and_then(num).unwrap_or(0.035).max(0.02);
         let h = (size * 2.).max(0.045);
         let (rx, w, align) = if ox >= 0.75 {
-            (x - 0.96, 0.96, "right")
+            // Its right edge where ES-DE's is.
+            let w = x.clamp(0.1, 0.96);
+            (x - w, w, "right")
         } else if ox > 0.25 {
             let w = 2. * x.min(1. - x);
             (x - w / 2., w, "center")
@@ -1664,6 +1693,17 @@ impl Mapper<'_> {
         if let Some((c, _)) = el.get("selectorColor").and_then(color) {
             sel.insert("fill".into(), s(c));
         }
+        // ES-DE's band behind the selected row's text: the bar, when the
+        // selector itself is clear (dark text on a white band).
+        let clear = el
+            .get("selectorColor")
+            .and_then(color)
+            .is_none_or(|(_, a)| a == 0);
+        if let Some((c, a)) = el.get("selectedBackgroundColor").and_then(color) {
+            if clear && a > 0 {
+                sel.insert("fill".into(), s(c));
+            }
+        }
         if let Some((c, _)) = el.get("selectedColor").and_then(color) {
             sel.insert("color".into(), s(c));
         }
@@ -1681,6 +1721,8 @@ impl Mapper<'_> {
             t.insert("selected".into(), Value::Table(sel));
         }
         t.insert("scroll".into(), s("center"));
+        // ES shows the rows its box holds whole, none cut at an edge.
+        t.insert("whole_rows".into(), Value::Boolean(true));
         // ES's selector bar has square corners.
         t.insert("radius".into(), f(0.));
         self.common(&mut t, el, if self.esde { 50. } else { 20. });
@@ -1738,13 +1780,13 @@ impl Mapper<'_> {
         let mut images = Vec::new();
         if systems {
             for key in ["staticImage", "defaultImage"] {
-                if let Some(p) = el.get(key).filter(|p| !p.is_empty()).map(str::to_owned) {
+                if let Some(p) = el.get(key).filter(|p| !p.is_empty() && p.contains("${")) {
+                    let p = p.to_owned();
                     images.push(self.logo_source(&p));
                 }
             }
-            if !images.iter().any(|i| i == "system.logo") {
-                images.insert(usize::from(!images.is_empty()), "system.logo".into());
-            }
+            let generic = el.get("defaultImage").is_some_and(|p| !p.contains("${"));
+            system_fallbacks(&mut images, generic, |n| self.note(n));
         } else {
             let kinds = el.get("imageType").unwrap_or("marquee").to_owned();
             for kind in kinds.split(',').map(str::trim) {
@@ -2664,7 +2706,10 @@ impl Mapper<'_> {
                     }
                 };
                 let wrap = (text == "${game.description}").then_some(true);
-                if let Some(t) = self.text(el, &text, (0., 0.), (0., 0.), z, wrap) {
+                if let Some(mut t) = self.text(el, &text, (0., 0.), (0., 0.), z, wrap) {
+                    if text.starts_with("${game.players") {
+                        roomy(&mut t, 2.2);
+                    }
                     out.extend(self.backdrop(el, &t));
                     out.push(t);
                 }
@@ -2829,6 +2874,86 @@ fn unique(out: &[OutEl], name: &str) -> String {
         n += 1;
     }
     id
+}
+
+/// A short value's text (the players' "1-2") at least `chars` letters
+/// wide: a box drawn for one digit cuts "1-2" to "1…". It grows away
+/// from its anchor.
+fn roomy(t: &mut Table, chars: f64) {
+    let Some(size) = t.get("size").and_then(Value::as_float) else {
+        return;
+    };
+    let anchor = t
+        .get("anchor")
+        .and_then(Value::as_str)
+        .unwrap_or("left")
+        .to_owned();
+    let Some(r) = t.get_mut("rect").and_then(Value::as_table_mut) else {
+        return;
+    };
+    let (Some(w), Some(x)) = (
+        r.get("w").and_then(Value::as_float),
+        r.get("x").and_then(Value::as_float),
+    ) else {
+        return;
+    };
+    // Letters are about half as wide as tall; the height is 3/4 of the
+    // width on a 4:3 screen.
+    let need = chars * size * 0.75;
+    if w >= need {
+        return;
+    }
+    let grow = need - w;
+    let x = match anchor.as_str() {
+        "right" => x - grow,
+        "center" => x - grow / 2.,
+        _ => x,
+    };
+    r.insert("w".into(), Value::Float(need));
+    r.insert("x".into(), Value::Float(x.max(0.)));
+}
+
+/// The launcher's button hints are taller than a theme's small help text:
+/// grown, they can cover a text the theme put beside it (Canvas's game
+/// name in its bottom bar). Such hints go up, just above the text.
+fn clear_of_hints(els: &mut [OutEl]) -> bool {
+    let mut moved = false;
+    let texts: Vec<(Option<Value>, (f32, f32, f32, f32))> = els
+        .iter()
+        .filter(|e| e.t.get("kind").and_then(Value::as_str) == Some("text"))
+        .filter(|e| e.t.get("opacity").and_then(Value::as_float) != Some(0.))
+        .filter_map(|e| Some((e.t.get("when").cloned(), bounds(&e.t)?)))
+        .collect();
+    for e in els.iter_mut() {
+        if e.t.get("kind").and_then(Value::as_str) != Some("hints") {
+            continue;
+        }
+        let Some((hx0, hy0, hx1, hy1)) = bounds(&e.t) else {
+            continue;
+        };
+        let hh = hy1 - hy0;
+        let when = e.t.get("when").cloned();
+        let top = texts
+            .iter()
+            .filter(|(w, _)| *w == when || w.is_none() || when.is_none())
+            .filter(|(_, (x0, y0, x1, y1))| {
+                let across = hx1.min(*x1) - hx0.max(*x0);
+                let down = hy1.min(*y1) - hy0.max(*y0);
+                across > 0.02 && down > 0.3 * hh.min(y1 - y0)
+            })
+            .map(|(_, (_, y0, _, _))| *y0)
+            .fold(f32::INFINITY, f32::min);
+        // Only up within the screen's lower part: higher, it would sit on
+        // the theme's own content.
+        let new = top - hh - 0.004;
+        if top.is_finite() && new >= 0.6 {
+            if let Some(r) = e.t.get_mut("rect").and_then(Value::as_table_mut) {
+                r.insert("y".into(), Value::Float(r5(new)));
+                moved = true;
+            }
+        }
+    }
+    moved
 }
 
 #[cfg(test)]

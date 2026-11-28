@@ -35,6 +35,790 @@ const READ_BY_NAME: &[&str] = &[
     "screenshots/",
 ];
 
+/// Every row of `systems` gets a picture in each per-system folder the
+/// theme draws (`arts/${system}.jpg`): the theme's own by its id; else a
+/// copy of the theme's under another name it goes by; else one made in
+/// the theme's style: the folder's default picture (or its average color,
+/// or nothing for logos), the row's name over it in the theme's font.
+/// The pictures copied and made.
+fn fill(
+    out: &Path,
+    written: &[(String, String)],
+    drawn: &[(String, Option<(f32, f32)>)],
+    systems: &Systems,
+) -> (usize, usize) {
+    // Per-system folders: (dir, prefix, suffix without extension) and
+    // the extensions the theme names there.
+    let mut groups: std::collections::BTreeMap<(String, String, String), Vec<String>> =
+        Default::default();
+    for (pattern, _) in drawn {
+        let Some(start) = pattern.find("${system}") else {
+            continue;
+        };
+        let (before, after) = (&pattern[..start], &pattern[start + 9..]);
+        let Some((stem_after, ext)) = after.rsplit_once('.') else {
+            continue;
+        };
+        if before.contains("${") || after.contains("${") || ext.contains('/') {
+            continue;
+        }
+        let (dir, prefix) = before.rsplit_once('/').unwrap_or(("", before));
+        let exts = groups
+            .entry((dir.to_owned(), prefix.to_owned(), stem_after.to_owned()))
+            .or_default();
+        if !exts.contains(&ext.to_lowercase()) {
+            exts.push(ext.to_lowercase());
+        }
+    }
+    let font = theme_font(out, written);
+    let colors = own_colors(out, systems);
+    let (mut copied, mut made) = (0, 0);
+    for ((dir, prefix, suffix), exts) in groups {
+        let folder = out.join(&dir);
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        // The stems present, by extension.
+        let mut have: std::collections::BTreeMap<String, PathBuf> = Default::default();
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Some((stem, ext)) = name.rsplit_once('.') else {
+                continue;
+            };
+            if !exts.contains(&ext.to_lowercase()) {
+                continue;
+            }
+            if let Some(id) = stem
+                .strip_prefix(prefix.as_str())
+                .and_then(|s| s.strip_suffix(suffix.as_str()))
+            {
+                have.insert(id.to_lowercase(), e.path());
+            }
+        }
+        if have.is_empty() {
+            continue;
+        }
+        let base = ["_default", "default", "_fallback", "fallback"]
+            .iter()
+            .find_map(|d| have.get(*d).cloned());
+        let samples: Vec<&Path> = have
+            .iter()
+            .filter(|(id, _)| !id.starts_with('_') && !id.contains("default"))
+            .map(|(_, p)| p.as_path())
+            .take(6)
+            .collect();
+        let look = Look::of(base.as_deref(), &samples);
+        // Drawings of the devices (a controllers folder, or the logos
+        // copied from one), not of their names.
+        let drawings = controllers(&dir)
+            || samples.first().is_some_and(|p| {
+                std::fs::read(p).is_ok_and(|bytes| {
+                    files(out).iter().any(|(rel, q)| {
+                        controllers(rel.rsplit_once('/').map_or("", |(d, _)| d))
+                            && q.metadata().is_ok_and(|m| m.len() == bytes.len() as u64)
+                            && std::fs::read(q).is_ok_and(|b| b == bytes)
+                    })
+                })
+            });
+        for row in &systems.rows {
+            if have.contains_key(&row.id) {
+                continue;
+            }
+            let ext_of = |p: &Path| {
+                p.extension()
+                    .map_or("png".into(), |e| e.to_string_lossy().to_lowercase())
+            };
+            if let Some(from) = row.aliases.iter().find_map(|a| have.get(a)) {
+                let to = folder.join(format!("{prefix}{}{suffix}.{}", row.id, ext_of(from)));
+                if std::fs::copy(from, &to).is_ok() {
+                    copied += 1;
+                }
+                continue;
+            }
+            let ext = exts[0].clone();
+            let to = folder.join(format!("{prefix}{}{suffix}.{ext}", row.id));
+            let rel = to
+                .strip_prefix(out)
+                .map(|r| r.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let size = cap(drawn, &rel);
+            let icon = match row.id.as_str() {
+                "itchio" => Some(ITCHIO),
+                "music" | "mplayer" => Some(MUSIC),
+                "tools" => Some(TOOLS),
+                // The Modules row, and a module's app without a mark of
+                // its own.
+                "modules" | "desempenho" => Some(MODULES),
+                _ => None,
+            };
+            // On transparency over the row's own color (given below): the
+            // ink that reads on it.
+            let mut look = look.clone();
+            if let (true, Some(c)) = (look.clear, colors.get(&row.id)) {
+                look.light = luminance(c) > 0.6;
+                look.ink = None;
+            }
+            // A drawing of the device (a controller), not of its name:
+            // the mark alone, when there is one.
+            let bare = icon.is_some() && drawings;
+            let name = if bare { "" } else { row.name.as_str() };
+            if made_in_style(&to, (name, icon), &look, size, font.as_deref()) {
+                made += 1;
+            }
+        }
+    }
+    (copied, made)
+}
+
+/// A folder of drawings of the devices (not of their names).
+fn controllers(dir: &str) -> bool {
+    let dir = dir.to_lowercase();
+    dir.contains("controller") && !dir.contains("name")
+}
+
+/// Where a made picture's piece goes: the share of each side it may
+/// fill, and the height its middle sits at.
+fn place(wide: bool, mark: bool, big: bool) -> (f32, f32, f32) {
+    match (wide, mark, big) {
+        (_, _, true) => (0.5, 0.32, 0.3),
+        (true, _, _) => (0.85, 0.70, 0.5),
+        (false, true, _) => (0.80, 0.75, 0.5),
+        // A name alone on a card: one line, not a poster.
+        (false, false, _) => (0.80, 0.30, 0.5),
+    }
+}
+
+/// Luminance (0 to 1) of a `#RRGGBB[AA]` color.
+fn luminance(color: &str) -> f32 {
+    let hex = color.trim_start_matches('#');
+    let c = |k: usize| {
+        hex.get(k..k + 2)
+            .and_then(|h| u8::from_str_radix(h, 16).ok())
+            .map_or(0.2, |v| f32::from(v) / 255.)
+    };
+    0.2126 * c(0) + 0.7152 * c(2) + 0.0722 * c(4)
+}
+
+/// A theme that gives each system its own color (`[system.<id>.vars]`
+/// with a color most systems set, like Colorful's panel) gives one to the
+/// rows it has none for: the one of a name the row shares, else one of
+/// its own colors, picked by the row's id. Written to
+/// `parts/systems-archr.toml`, included by theme.toml. The row's color
+/// (the first such variable), by id.
+fn own_colors(out: &Path, systems: &Systems) -> std::collections::BTreeMap<String, String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut found: BTreeMap<String, toml::Table> = BTreeMap::new();
+    let Ok(text) = std::fs::read_to_string(out.join("theme.toml")) else {
+        return BTreeMap::new();
+    };
+    let Ok(root) = toml::from_str::<toml::Table>(&text) else {
+        return BTreeMap::new();
+    };
+    let mut tables = vec![root.clone()];
+    for inc in root
+        .get("include")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+    {
+        if let Some(t) = crate::es::contained(out, inc)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| toml::from_str::<toml::Table>(&t).ok())
+        {
+            tables.push(t);
+        }
+    }
+    for t in &tables {
+        for (id, sys) in t
+            .get("system")
+            .and_then(|v| v.as_table())
+            .into_iter()
+            .flatten()
+        {
+            if let Some(vars) = sys.get("vars").and_then(|v| v.as_table()) {
+                found.entry(id.clone()).or_default().extend(vars.clone());
+            }
+        }
+    }
+    let is_color = |v: &toml::Value| {
+        v.as_str().is_some_and(|s| {
+            let h = s.trim_start_matches('#');
+            s.starts_with('#')
+                && matches!(h.len(), 6 | 8)
+                && h.chars().all(|c| c.is_ascii_hexdigit())
+        })
+    };
+    // The color variables most systems set, and the colors of each.
+    let mut count: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for vars in found.values() {
+        for (k, v) in vars {
+            if is_color(v) {
+                *seen.entry(k).or_default() += 1;
+                count
+                    .entry(k)
+                    .or_default()
+                    .insert(v.as_str().unwrap_or_default().to_owned());
+            }
+        }
+    }
+    let keys: Vec<(&str, Vec<String>)> = count
+        .into_iter()
+        .filter(|(k, colors)| {
+            let n = seen.get(k).copied().unwrap_or(0);
+            n >= 5 && 2 * n >= found.len() && colors.len() >= 3
+        })
+        .map(|(k, c)| (k, c.into_iter().collect()))
+        .collect();
+    let mut given = BTreeMap::new();
+    if keys.is_empty() {
+        return given;
+    }
+    let mut part =
+        String::from("# Colors for the rows of Arch R the original theme has none for.\n");
+    for row in &systems.rows {
+        if found.contains_key(&row.id) {
+            continue;
+        }
+        let shared = row.aliases.iter().find_map(|a| found.get(a));
+        let pick = row
+            .id
+            .bytes()
+            .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+        let mut lines = Vec::new();
+        for (key, colors) in &keys {
+            let color = shared
+                .and_then(|v| v.get(*key))
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| colors[pick as usize % colors.len()].clone());
+            given.entry(row.id.clone()).or_insert_with(|| color.clone());
+            lines.push(format!("{key} = \"{color}\""));
+        }
+        part.push_str(&format!(
+            "\n[system.{}.vars]\n{}\n",
+            row.id,
+            lines.join("\n")
+        ));
+    }
+    if given.is_empty() {
+        return given;
+    }
+    let name = "parts/systems-archr.toml";
+    let Some(at) = text.find("include = [") else {
+        return BTreeMap::new();
+    };
+    let Some(end) = text[at..].find(']').map(|e| at + e) else {
+        return BTreeMap::new();
+    };
+    let text = format!("{}, \"{name}\"{}", &text[..end], &text[end..]);
+    if std::fs::write(out.join(name), part).is_err()
+        || std::fs::write(out.join("theme.toml"), text).is_err()
+    {
+        return BTreeMap::new();
+    }
+    given
+}
+
+/// itch.io's official mark (static.itch.io, "textless"), black and white:
+/// the itch.io app's picture in a theme that has none. itch.io logo
+/// © itch corp.
+const ITCHIO: [&str; 2] = [
+    include_str!("../assets/itchio-black.svg"),
+    include_str!("../assets/itchio-white.svg"),
+];
+
+/// The Music Player's mark (play-circle icon: SVG Repo), black and
+/// white.
+const MUSIC: [&str; 2] = [
+    include_str!("../assets/music-black.svg"),
+    include_str!("../assets/music-white.svg"),
+];
+
+/// The Tools row's mark (tools icon: SVG Repo), black and white.
+const TOOLS: [&str; 2] = [
+    include_str!("../assets/tools-black.svg"),
+    include_str!("../assets/tools-white.svg"),
+];
+
+/// The Modules row's mark (modules icon: SVG Repo), black and white.
+const MODULES: [&str; 2] = [
+    include_str!("../assets/modules-black.svg"),
+    include_str!("../assets/modules-white.svg"),
+];
+
+/// The theme's font: `font` in theme.toml, else the first one it carries.
+fn theme_font(out: &Path, written: &[(String, String)]) -> Option<PathBuf> {
+    let named = written
+        .iter()
+        .find(|(f, _)| f == "theme.toml")
+        .and_then(|(_, t)| {
+            let t: toml::Table = toml::from_str(t).ok()?;
+            Some(t.get("font")?.as_str()?.to_owned())
+        });
+    if let Some(p) = named
+        .and_then(|f| crate::es::contained(out, &f))
+        .filter(|p| p.is_file())
+    {
+        return Some(p);
+    }
+    files(out).into_iter().map(|(_, p)| p).find(|p| {
+        let l = p.to_string_lossy().to_lowercase();
+        l.ends_with(".ttf") || l.ends_with(".otf")
+    })
+}
+
+/// What the pictures of a per-system folder look like, from a few of
+/// them (never its default): on transparency (logos, console cut-outs) and
+/// light or dark; else the ground a made picture takes, the folder's
+/// default or its average color; and their shape.
+#[derive(Clone)]
+struct Look {
+    clear: bool,
+    base: Option<PathBuf>,
+    color: String,
+    /// The ground (or, on transparency, the pictures) is light: the ink is
+    /// dark.
+    light: bool,
+    shape: (f32, f32),
+    /// A picture of the folder whose outline (rounded corners, margin) the
+    /// made ones take.
+    mask: Option<PathBuf>,
+    /// The logos' own color, when they all share one (Cathode's red):
+    /// the ink on transparency.
+    ink: Option<String>,
+}
+impl Look {
+    fn of(base: Option<&Path>, samples: &[&Path]) -> Self {
+        let probe = |path: &Path, ops: &[&str]| -> Option<String> {
+            let o = Command::new("magick")
+                .args(["-background", "none"])
+                .arg(path)
+                .args(ops)
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            o.status
+                .success()
+                .then(|| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        };
+        let num = |path: &Path, ops: &[&str]| probe(path, ops).and_then(|v| v.parse::<f32>().ok());
+        let mean = |vals: Vec<f32>| vals.iter().sum::<f32>() / vals.len().max(1) as f32;
+        let edges: Vec<f32> = samples
+            .iter()
+            .filter_map(|p| {
+                num(
+                    p,
+                    &[
+                        "-resize",
+                        "64x64!",
+                        // A picture with no alpha channel reads 0.
+                        "-alpha",
+                        "set",
+                        "-format",
+                        // How much of it is opaque: a card (rounded, or
+                        // with a margin) mostly, a logo little.
+                        "%[fx:mean.a]",
+                        "info:",
+                    ],
+                )
+            })
+            .collect();
+        let clear = !edges.is_empty() && mean(edges) < 0.6;
+        // Brightness of the pictures' own pixels: over black and over
+        // white, their clear part tells itself apart.
+        let bright: Vec<f32> = samples
+            .iter()
+            .filter_map(|p| {
+                let over = |g: &str| {
+                    num(
+                        p,
+                        &[
+                            "-background",
+                            g,
+                            "-flatten",
+                            "-colorspace",
+                            "Gray",
+                            "-resize",
+                            "1x1!",
+                            "-format",
+                            "%[fx:p{0,0}.r]",
+                            "info:",
+                        ],
+                    )
+                };
+                let (b, w) = (over("black")?, over("white")?);
+                let shown = (1. - (w - b)).max(0.05);
+                Some((b / shown).clamp(0., 1.))
+            })
+            .collect();
+        let shape = samples
+            .first()
+            .copied()
+            .or(base)
+            .and_then(|p| probe(p, &["-format", "%w %h", "info:"]))
+            .and_then(|t| {
+                let mut it = t.split_whitespace().map(|n| n.parse::<f32>().ok());
+                Some((it.next()??, it.next()??))
+            })
+            .unwrap_or((4., 3.));
+        // Each picture's color where it is drawn (its pixels over black,
+        // over its coverage).
+        let hues: Vec<[f32; 3]> = samples
+            .iter()
+            .filter_map(|p| {
+                let a = num(
+                    p,
+                    &[
+                        "-alpha",
+                        "set",
+                        "-resize",
+                        "64x64!",
+                        "-format",
+                        "%[fx:mean.a]",
+                        "info:",
+                    ],
+                )?;
+                let t = probe(
+                    p,
+                    &[
+                        "-resize",
+                        "64x64!",
+                        "-background",
+                        "black",
+                        "-flatten",
+                        "-format",
+                        "%[fx:mean.r] %[fx:mean.g] %[fx:mean.b]",
+                        "info:",
+                    ],
+                )?;
+                let v: Vec<f32> = t
+                    .split_whitespace()
+                    .filter_map(|n| n.parse().ok())
+                    .collect();
+                let [r, g, b] = v[..] else { return None };
+                (a > 0.01).then(|| [r, g, b].map(|c| (c / a).min(1.)))
+            })
+            .collect();
+        if clear {
+            // One color they all share, strong enough to read: the ink.
+            let ink = (hues.len() >= 2)
+                .then(|| {
+                    let n = hues.len() as f32;
+                    let avg = [0, 1, 2].map(|k| hues.iter().map(|h| h[k]).sum::<f32>() / n);
+                    let apart = hues
+                        .iter()
+                        .map(|h| (0..3).map(|k| (h[k] - avg[k]).abs()).fold(0., f32::max))
+                        .fold(0., f32::max);
+                    let (hi, lo) = (
+                        avg.iter().copied().fold(0., f32::max),
+                        avg.iter().copied().fold(1., f32::min),
+                    );
+                    (apart < 0.2 && hi - lo > 0.3 && hi > 0.4).then(|| {
+                        format!(
+                            "#{:02X}{:02X}{:02X}",
+                            (avg[0] * 255.) as u8,
+                            (avg[1] * 255.) as u8,
+                            (avg[2] * 255.) as u8
+                        )
+                    })
+                })
+                .flatten();
+            // Logos keep their own tone: light ink, unless the logos are dark
+            // (drawn for a light ground); colored ones sit on dark grounds.
+            return Self {
+                clear,
+                base: None,
+                color: String::new(),
+                light: mean(bright) <= 0.3,
+                shape,
+                mask: None,
+                ink,
+            };
+        }
+        // The default picture is the ground when it is a picture of its
+        // own (opaque at the edges); a clear one (an icon) is not.
+        let edge = |p: &Path| {
+            num(
+                p,
+                &[
+                    "-resize",
+                    "64x64!",
+                    "-alpha",
+                    "set",
+                    "-format",
+                    "%[fx:mean.a]",
+                    "info:",
+                ],
+            )
+        };
+        let base = base.filter(|b| edge(b).is_some_and(|a| a >= 0.6));
+        // Otherwise the average color of the first opaque picture.
+        let color = samples
+            .iter()
+            .filter(|p| edge(p).is_some_and(|a| a >= 0.6))
+            .find_map(|p| {
+                probe(
+                    p,
+                    &[
+                        "-background",
+                        "black",
+                        "-flatten",
+                        "-resize",
+                        "1x1!",
+                        "-format",
+                        "%[hex:p{0,0}]",
+                        "info:",
+                    ],
+                )
+            })
+            .unwrap_or_else(|| "303030".into());
+        let color: String = color.chars().take(6).collect();
+        let ground = match base {
+            Some(b) => num(
+                b,
+                &[
+                    "-background",
+                    "black",
+                    "-flatten",
+                    "-colorspace",
+                    "Gray",
+                    "-resize",
+                    "1x1!",
+                    "-format",
+                    "%[fx:p{0,0}.r]",
+                    "info:",
+                ],
+            )
+            .unwrap_or(0.),
+            None => {
+                let c = |k: usize| {
+                    u8::from_str_radix(color.get(k..k + 2).unwrap_or("30"), 16).unwrap_or(48) as f32
+                        / 255.
+                };
+                0.2126 * c(0) + 0.7152 * c(2) + 0.0722 * c(4)
+            }
+        };
+        Self {
+            clear,
+            base: base.map(Path::to_path_buf),
+            color,
+            light: ground > 0.6,
+            shape,
+            mask: samples
+                .iter()
+                .find(|p| edge(p).is_some_and(|a| a >= 0.6))
+                .map(|p| p.to_path_buf()),
+            ink: None,
+        }
+    }
+}
+
+/// A picture at `to` for a row the theme has none for, as the folder
+/// looks (`Look`): on transparency, or on its default or average color;
+/// the row's mark (`icon`: black and white) and `name` in `font`, dark on
+/// light and light on dark. Within `cap`; an SVG folder gets the picture
+/// inside an SVG. Needs ImageMagick.
+fn made_in_style(
+    to: &Path,
+    (name, icon): (&str, Option<[&str; 2]>),
+    look: &Look,
+    cap: (u32, u32),
+    font: Option<&Path>,
+) -> bool {
+    let (sw, sh) = look.shape;
+    // Twice the box, for a sharp picture on the largest screen.
+    let k = 2. * (cap.0 as f32 / sw).min(cap.1 as f32 / sh);
+    let (w, h) = (
+        (sw * k).round().max(16.) as u32,
+        (sh * k).round().max(16.) as u32,
+    );
+    let ink = look
+        .ink
+        .as_deref()
+        .unwrap_or(if look.light { "#2A2A2A" } else { "#F2F2F2" });
+    let wide = w > 3 * h;
+    // The theme's pictures are a screen's backdrop (a hero, a fanart:
+    // 960×540 and up), with their own ground: the theme draws over its lower part (a fade, the
+    // carousel), so the piece sits smaller, in its upper part.
+    let big = !look.clear && look.shape.0 >= 960. && look.shape.1 >= 540.;
+    // An SVG folder: a true SVG (the launcher draws no picture inside
+    // one), the letters as outlines of the theme's font.
+    let is_svg = to
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    if let (true, Some(font)) = (is_svg, font) {
+        let fit = place(wide, icon.is_some(), big);
+        let ground = (!look.clear).then(|| format!("#{}", look.color));
+        let mark = icon.map(|[black, white]| if look.light { black } else { white });
+        if let Some(svg) =
+            crate::vector::card(name, mark, font, (w, h), fit, ink, ground.as_deref())
+        {
+            return std::fs::write(to, svg).is_ok();
+        }
+    }
+    let ground: Vec<String> = match (&look.base, look.clear) {
+        (_, true) => vec!["-size".into(), format!("{w}x{h}"), "xc:none".into()],
+        (Some(b), false) => vec![
+            b.to_string_lossy().into_owned(),
+            "-resize".into(),
+            format!("{w}x{h}^"),
+            "-gravity".into(),
+            "center".into(),
+            "-extent".into(),
+            format!("{w}x{h}"),
+        ],
+        (None, false) => vec![
+            "-size".into(),
+            format!("{w}x{h}"),
+            format!("xc:#{}", look.color),
+        ],
+    };
+    let light = look.light;
+    let tmp = to.with_extension("made.png");
+    let mut cmd = Command::new("magick");
+    cmd.args(&ground);
+    // The outline of the folder's cards.
+    if let Some(mask) = look.mask.as_ref().filter(|_| !look.clear) {
+        cmd.args(["(", "-background", "none"])
+            .arg(mask)
+            .args(["-resize", &format!("{w}x{h}!"), "-alpha", "extract", ")"])
+            .args(["-alpha", "off", "-compose", "CopyOpacity", "-composite"])
+            .args(["-compose", "Over"]);
+    }
+    // An app's own mark (itch.io's: black on light, white on dark) above
+    // its name.
+    let mark = icon.map(|[black, white]| {
+        let file = to.with_extension("mark.svg");
+        let _ = std::fs::write(&file, if light { black } else { white });
+        file
+    });
+    // The piece: the name set large in the theme's font (trimmed to its
+    // ink) and the mark, beside it on a wide, low picture (a logo strip),
+    // above it otherwise; then fitted to the picture and centered.
+    let line = 200;
+    // `+size`: the ground's size would crop the name.
+    cmd.args([
+        "(",
+        "+size",
+        "-density",
+        "72",
+        "-background",
+        "none",
+        "-fill",
+        ink,
+    ]);
+    if let Some(f) = font {
+        cmd.arg("-font").arg(f);
+    }
+    // No name: the mark alone (a drawing of the device, not its name).
+    let bare = name.is_empty() && mark.is_some();
+    if bare {
+        if let Some(mark) = &mark {
+            cmd.args(["-density", "300"]).arg(mark).args([
+                "-fill",
+                ink,
+                "-colorize",
+                "100",
+                "-resize",
+                &format!("{}x{}", line * 2, line * 2),
+                "-trim",
+                "+repage",
+            ]);
+        }
+    } else {
+        cmd.args([
+            "-pointsize",
+            &line.to_string(),
+            &format!("label:{name}"),
+            "-trim",
+            "+repage",
+        ]);
+    }
+    if let Some(mark) = mark.as_ref().filter(|_| !bare) {
+        let side = if wide { line * 9 / 10 } else { line * 2 };
+        cmd.args(["(", "-background", "none", "-density", "300"])
+            .arg(mark)
+            .args(["-fill", ink, "-colorize", "100"])
+            .args([
+                "-resize",
+                &format!("{side}x{side}"),
+                "-trim",
+                "+repage",
+                ")",
+            ]);
+        // Mark first, a gap, the name.
+        let gap = format!("{}x{}", line / 3, line / 3);
+        cmd.args(["(", "-size", &gap, "xc:none", ")"]);
+        cmd.args(["-swap", "0,2", "-swap", "0,1", "-gravity", "center"]);
+        cmd.arg(if wide { "+append" } else { "-append" });
+    }
+    let (fit_w, fit_h, cy) = place(wide, mark.is_some(), big);
+    let (fit_w, fit_h) = ((w as f32 * fit_w) as u32, (h as f32 * fit_h) as u32);
+    let dy = ((cy - 0.5) * h as f32).round() as i32;
+    cmd.args([
+        "-resize",
+        &format!("{}x{}", fit_w.max(8), fit_h.max(8)),
+        ")",
+    ])
+    .args(["-gravity", "center", "-geometry", &format!("+0{dy:+}")])
+    .args(["-composite", "-strip"])
+    .arg(&tmp)
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
+    let ok = cmd.status().is_ok_and(|s| s.success());
+    if let Some(mark) = &mark {
+        let _ = std::fs::remove_file(mark);
+    }
+    if !ok {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    let ext = to
+        .extension()
+        .map_or(String::new(), |e| e.to_string_lossy().to_lowercase());
+    let done = match ext.as_str() {
+        "svg" => {
+            use std::io::Write as _;
+            let Ok(png) = std::fs::read(&tmp) else {
+                return false;
+            };
+            let data = base64(&png);
+            std::fs::File::create(to)
+                .and_then(|mut f| write!(f, "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\"><image width=\"{w}\" height=\"{h}\" xlink:href=\"data:image/png;base64,{data}\"/></svg>"))
+                .is_ok()
+        }
+        "png" => std::fs::rename(&tmp, to).is_ok(),
+        _ => Command::new("magick")
+            .arg(&tmp)
+            .args(["-quality", "82"])
+            .arg(to)
+            .status()
+            .is_ok_and(|s| s.success()),
+    };
+    let _ = std::fs::remove_file(&tmp);
+    done
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(T[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
 /// The system names an `es_systems.cfg` lists (`<name>snes</name>`), or a
 /// plain list, one per line.
 pub fn system_names(text: &str) -> BTreeSet<String> {
@@ -55,11 +839,106 @@ pub fn system_names(text: &str) -> BTreeSet<String> {
     found
 }
 
+/// A row the console shows: its art name (`${system}`), the name to
+/// write on a picture made for it, and other names its art may go by in
+/// an ES theme (ES-DE's `<theme>`, the name the launcher shares).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub id: String,
+    pub name: String,
+    pub aliases: Vec<String>,
+}
+/// The rows of a console: its systems (an `es_systems.cfg` /
+/// `systems.cfg`), then the launcher's own rows (collections, Modules,
+/// Moonlight, the official apps).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Systems {
+    pub rows: Vec<Row>,
+    /// Every name the rows go by, aliases too.
+    pub names: BTreeSet<String>,
+}
+impl Systems {
+    /// From an `es_systems.cfg` (`<system>` blocks with `<name>`,
+    /// `<fullname>`, `<theme>`) or a plain list, one name per line; `lang`
+    /// names the launcher's rows (`pt`: "Recentes").
+    pub fn read(text: &str, lang: &str) -> Self {
+        let tag = |block: &str, t: &str| -> Option<String> {
+            let open = format!("<{t}>");
+            let start = block.find(&open)? + open.len();
+            let end = block[start..].find(&format!("</{t}>"))? + start;
+            Some(block[start..end].trim().to_owned())
+        };
+        let mut rows = Vec::new();
+        if text.contains("<system>") {
+            for block in text.split("<system>").skip(1) {
+                let Some(id) = tag(block, "name").map(|n| n.to_lowercase()) else {
+                    continue;
+                };
+                let name = tag(block, "fullname").unwrap_or_else(|| id.clone());
+                let mut aliases: Vec<String> = tag(block, "theme")
+                    .map(|t| t.to_lowercase())
+                    .into_iter()
+                    .collect();
+                aliases.extend(archr_ui::render::shared_system(&id).map(str::to_owned));
+                aliases.push(id.replace(['-', '_'], ""));
+                aliases.retain(|a| *a != id);
+                aliases.dedup();
+                rows.push(Row { id, name, aliases });
+            }
+        } else {
+            for id in text
+                .lines()
+                .map(|l| l.trim().to_lowercase())
+                .filter(|l| !l.is_empty())
+            {
+                rows.push(Row {
+                    name: id.clone(),
+                    aliases: archr_ui::render::shared_system(&id)
+                        .map(str::to_owned)
+                        .into_iter()
+                        .collect(),
+                    id,
+                });
+            }
+        }
+        let pt = lang.starts_with("pt");
+        let own: [(&str, &str, &str, &[&str]); 6] = [
+            ("favorites", "Favorites", "Favoritos", &["auto-favorites"]),
+            (
+                "recent",
+                "Recent",
+                "Recentes",
+                &["auto-lastplayed", "lastplayed"],
+            ),
+            ("modules", "Modules", "Módulos", &[]),
+            ("moonlight", "Moonlight", "Moonlight", &[]),
+            ("itchio", "itch.io", "itch.io", &[]),
+            ("desempenho", "Performance", "Desempenho", &[]),
+        ];
+        for (id, en, pt_name, aliases) in own {
+            if rows.iter().any(|r| r.id == id) {
+                continue;
+            }
+            rows.push(Row {
+                id: id.into(),
+                name: if pt { pt_name } else { en }.into(),
+                aliases: aliases.iter().map(|a| (*a).to_owned()).collect(),
+            });
+        }
+        let mut names = BTreeSet::new();
+        for r in &rows {
+            names.insert(r.id.clone());
+            names.extend(r.aliases.iter().cloned());
+        }
+        Self { rows, names }
+    }
+}
+
 /// Prepares `out` for the store; the files left and their bytes.
 pub fn prepare(
     out: &Path,
     written: &[(String, String)],
-    systems: Option<&BTreeSet<String>>,
+    systems: Option<&Systems>,
     notes: &mut BTreeSet<String>,
 ) -> Result<(usize, u64), String> {
     let drawn = drawn(written);
@@ -76,7 +955,7 @@ pub fn prepare(
         let media = [".png", ".jpg", ".jpeg", ".webp", ".svg", ".mp4"]
             .iter()
             .any(|e| rel.to_lowercase().ends_with(e));
-        if let (true, true, Some(systems)) = (keep, media, systems) {
+        if let (true, true, Some(systems)) = (keep, media, systems.map(|s| &s.names)) {
             let names = names_of(&patterns, &rel);
             if !names.is_empty() && !names.iter().any(|n| wanted(systems, n)) {
                 keep = false;
@@ -97,6 +976,19 @@ pub fn prepare(
         notes.insert(format!(
             "Loja: {gone} arquivos que o tema não usa ficaram de fora (escolhas além das 24 de uma opção, variantes não convertidas)"
         ));
+    }
+    if let Some(systems) = systems {
+        let (copied, made) = fill(out, written, &drawn, systems);
+        if copied > 0 {
+            notes.insert(format!(
+                "Loja: {copied} imagens de sistemas copiadas do nome que o tema usa (o do ES-DE ou o que o sistema divide)"
+            ));
+        }
+        if made > 0 {
+            notes.insert(format!(
+                "Loja: {made} imagens feitas no estilo do tema (o nome na fonte do tema) para sistemas, coleções e apps que o original não tem"
+            ));
+        }
     }
     let mut smaller = 0;
     for (rel, path) in files(out) {

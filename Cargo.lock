@@ -58,6 +58,7 @@ dependencies = [
  "sdl2",
  "tempfile",
  "toml",
+ "ttf-parser",
 ]
 
 [[package]]

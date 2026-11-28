@@ -10,6 +10,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut opts = archr_es2theme::Options::default();
+    let mut systems: Option<String> = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--lang" => opts.lang = args.next().unwrap_or_else(|| fail(USAGE)),
@@ -24,8 +25,8 @@ fn main() {
             "--store" => opts.store = true,
             "--systems" => {
                 let file = args.next().unwrap_or_else(|| fail(USAGE));
-                let text = std::fs::read_to_string(&file).unwrap_or_else(|e| fail(&e.to_string()));
-                opts.systems = Some(archr_es2theme::store::system_names(&text));
+                systems =
+                    Some(std::fs::read_to_string(&file).unwrap_or_else(|e| fail(&e.to_string())));
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -34,6 +35,8 @@ fn main() {
             _ => paths.push(arg.into()),
         }
     }
+    // Read once every option is: the rows' names follow --lang.
+    opts.systems = systems.map(|text| archr_es2theme::store::Systems::read(&text, &opts.lang));
     let [src, out] = <[PathBuf; 2]>::try_from(paths).unwrap_or_else(|_| fail(USAGE));
     if out.join("theme.toml").exists() && out.read_dir().is_ok_and(|mut d| d.next().is_some()) {
         eprintln!(

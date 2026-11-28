@@ -12,6 +12,7 @@ pub mod build;
 pub mod es;
 pub mod map;
 pub mod store;
+mod vector;
 pub mod xml;
 
 use build::{Built, SHAPES};
@@ -40,7 +41,7 @@ pub struct Options {
     pub store: bool,
     /// The systems the console runs (`--systems <es_systems.cfg>`): with
     /// `store`, pictures of other systems are left out.
-    pub systems: Option<BTreeSet<String>>,
+    pub systems: Option<store::Systems>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -668,6 +669,11 @@ fn details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]) {
     let shown = facts >= 3;
     let get = |k: &str, d: f64| r.get(k).and_then(Value::as_float).unwrap_or(d);
     let (x, y, w, h) = (get("x", 0.), get("y", 0.15), get("w", 0.45), get("h", 0.75));
+    // Inside the screen, clear of its edges and of the hints at the
+    // bottom: a list that runs to the edge would cut the card there.
+    let (x0, y0) = (x.max(0.02), y.max(0.04));
+    let (x1, y1) = ((x + w).min(0.98), (y + h).min(0.9));
+    let (x, y, w, h) = (x0, y0, (x1 - x0).max(0.2), (y1 - y0).max(0.3));
     let pad = (w * 0.06).min(0.03);
     let (x, w) = (x + pad, (w - 2. * pad).max(0.05));
     let box_of = |y0: f64, h0: f64| {
@@ -765,6 +771,14 @@ fn copy_files(
                 .is_some()
                     && safe_out(&dest)
                 {
+                    // ES-DE's automatic collections go by their own names:
+                    // the launcher's collections take the same pictures.
+                    if let (Some(a), Some(e), Some(ours)) = (to_at, to_end, launcher_name(middle)) {
+                        let alias = format!("{}{}{}", &to[..a], ours, &to[e + 1..]);
+                        if safe_out(&alias) {
+                            pairs.entry(out.join(alias)).or_insert_with(|| file.clone());
+                        }
+                    }
                     pairs.insert(out.join(dest), file);
                 } else {
                     notes.insert(format!("caminho fora do tema recusado: `{from}`"));
@@ -814,6 +828,18 @@ fn copy_files(
         }
     }
     Ok((count, bytes))
+}
+
+/// The launcher's collection an ES-DE automatic collection's picture
+/// stands for: `auto-lastplayed` is `recent`, `auto-favorites`
+/// `favorites`, `auto-allgames` `all`.
+pub fn launcher_name(esde: &str) -> Option<&'static str> {
+    match esde {
+        "auto-lastplayed" => Some("recent"),
+        "auto-favorites" => Some("favorites"),
+        "auto-allgames" => Some("all"),
+        _ => None,
+    }
 }
 
 /// A path the output is written at: relative, without `..`.

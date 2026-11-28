@@ -1977,6 +1977,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             if y + rh as i32 <= top || y >= bottom {
                 continue;
             }
+            // A row cut by the box's edge (more than a quarter of it).
+            let cut = (top - y).max(y + rh as i32 - bottom);
+            if l.whole_rows && cut > rh as i32 / 4 {
+                continue;
+            }
             let selected = i == cursor;
             let (face, size, c) = row_style(theme, l, i, collections, cursor);
             let look = self.list_look.as_ref();

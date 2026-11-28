@@ -541,7 +541,7 @@ Elementos de cada tela (`[view.<id>.systems]` ou `[view.<id>.games]`):
 | `status` | pílula de relógio/bateria | `true`/`false` |
 | `divider` | linha acima do rodapé | `true`/`false` |
 | `summary` | resumo da biblioteca no rodapé (sistemas) | `true`/`false` |
-| `list` | a lista | `x y w h`, `row`, `selected` (altura da linha escolhida), `gap`, `font`, `selected_font`, `radius`, `mark`, `scroll`, `cursor`, `opacity` |
+| `list` | a lista | `x y w h`, `row`, `selected` (altura da linha escolhida), `gap`, `font`, `selected_font`, `radius`, `mark`, `scroll`, `cursor`, `opacity`, `whole_rows` |
 | `panel` | cartão em relevo (painel do sistema, moldura da capa) | `x y w h`, `radius`, `style` (`plain` ou `glass`, ver [vidro](#sombra-vidro-foco-movimento-e-gradiente)), `gradient` (`{ from, to, angle }`, ou `false`), `opacity` |
 | `art` | imagem do console ou capa do jogo | `x y w h`, `fit`, `radius`, `opacity` |
 | `backdrop` | a capa ao fundo da tela de jogos | `opacity`, `solid` (fração da largura em fundo puro), `edge` (opacidade do fundo na borda direita) |
@@ -567,6 +567,7 @@ Valores de `list`:
   sistema (na ordem da lista de sistemas), sem empilhar telas: B volta de
   onde a grade foi aberta.
 - `scroll`: `"edge"` (rola ao chegar na borda) ou `"center"` (mantém a escolha no meio).
+- `whole_rows = true` (desde o launcher 0.6.2): só as linhas que cabem inteiras na caixa aparecem; nenhum nome cortado na borda de cima ou de baixo. Um launcher mais antigo ignora a chave e desenha como antes.
 - `cursor`: texto curto (até 4 caracteres, na fonte da lista) desenhado antes
   do item escolhido, piscando meio segundo aceso e meio apagado, por exemplo
   `cursor = "▶"` (a fonte precisa ter o caractere). Com Animações desligadas
@@ -1277,7 +1278,7 @@ loop = true
 | `font` | a letra dos nomes: `regular`, `semibold`, `bold`, `mono` ou um arquivo `.ttf` do tema |
 | `align` | `left`, `center` ou `right`: onde o nome fica na linha |
 | `loop` | `true`: do último item, um passo adiante volta ao primeiro, e vice-versa |
-| `mark`, `scroll`, `cursor`, `axis`, `columns` | como na tabela `list` acima (`tile` só em sistemas, `grid` só em jogos) |
+| `mark`, `scroll`, `cursor`, `axis`, `columns`, `whole_rows` | como na tabela `list` acima (`tile` só em sistemas, `grid` só em jogos) |
 
 Com `row` e sem `selected`, a linha escolhida tem a mesma altura das outras.
 Sem `font`, a letra da lista é a do tema (`font`, `font_semibold`).
@@ -1780,8 +1781,12 @@ cargo test -p archr-es2theme --test render
 ```
 
 Ele desenha as telas de sistemas, de jogos e de detalhes de cada
-visualização em 640×480, 720×720 e 1024×768;
-`ARCHR_ES2THEME_CHOICES=opcao=escolha,...` escolhe opções do tema.
+visualização em 640×480, 720×720 e 1024×768, com as linhas de um console
+real (coleções, apps, Módulos, Moonlight, ScummVM, PICO-8 com um jogo sem
+imagem, um jogo de nome e texto longos);
+`ARCHR_ES2THEME_CHOICES=opcao=escolha,...` escolhe opções do tema,
+`ARCHR_ES2THEME_VIEW=<id>` (ou `default`) desenha uma visualização só e
+`ARCHR_ES2THEME_SIZES=640x480,1024x768` limita os tamanhos.
 
 **Licença**: o conversor não traz arte nenhuma. Ele copia a arte, as fontes
 e os logos do tema original para a pasta de saída e guarda a licença e os
@@ -1810,6 +1815,19 @@ archr-es2theme tema-es-de saida --lang pt --store --systems es_systems.cfg \
   passam de 10 MB, ou um passa de 8 MB, ficam de fora e as telas mostram a
   imagem parada de cada um; um tema que fica com vídeo pede
   `min_launcher = "0.6.1"`.
+- Com `--systems`, toda linha que o Arch R mostra ganha arte em cada pasta
+  de arte por sistema do tema (logos, cartões, fundos, controles), nesta
+  ordem: a do próprio tema pelo id ou por um nome que divide (os do ES-DE
+  também: `auto-lastplayed` serve a Recentes, `auto-favorites` a
+  Favoritos); senão uma feita no estilo do tema: o nome na fonte do tema,
+  na tinta que lê sobre o fundo das outras (ou na cor que os logos dividem),
+  sobre o fundo padrão do tema ou a cor média dos cartões, com o recorte
+  deles. Linhas com marca própria a levam: itch.io (logo oficial, preto ou
+  branco), Music Player, Tools e Módulos (o padrão de um módulo sem marca);
+  numa pasta de desenhos de controles vai só a marca. Numa pasta SVG a
+  arte sai em SVG de verdade (letras em contorno), que o launcher desenha.
+  Um tema que dá uma cor a cada sistema (`[system.<id>.vars]`) dá uma às
+  linhas novas também (`parts/systems-archr.toml`).
 - `--name`, `--author`, `--license` e `--description` escrevem os
   metadados da Loja no `theme.toml`.
 
@@ -2784,6 +2802,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
+| `0.6.2` | `whole_rows` na lista (só linhas inteiras); temas antigos desenham igual |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 
