@@ -425,7 +425,20 @@ impl Look {
                 )
             })
             .collect();
-        let clear = !edges.is_empty() && mean(edges) < 0.6;
+        // Cards share one size; logos (opaque as they may be when cut
+        // close) each have their own.
+        let sizes: Vec<(f32, f32)> = samples
+            .iter()
+            .filter_map(|p| probe(p, &["-format", "%w %h", "info:"]))
+            .filter_map(|t| {
+                let mut it = t.split_whitespace().map(|n| n.parse::<f32>().ok());
+                Some((it.next()??, it.next()??))
+            })
+            .collect();
+        let same = sizes
+            .windows(2)
+            .all(|w| (w[0].0 / w[0].1 - w[1].0 / w[1].1).abs() < 0.03 * (w[0].0 / w[0].1));
+        let clear = !edges.is_empty() && (mean(edges) < 0.6 || !same);
         // Brightness of the pictures' own pixels: over black and over
         // white, their clear part tells itself apart.
         let bright: Vec<f32> = samples
@@ -640,9 +653,23 @@ fn made_in_style(
         .unwrap_or(if look.light { "#2A2A2A" } else { "#F2F2F2" });
     let wide = w > 3 * h;
     // The theme's pictures are a screen's backdrop (a hero, a fanart:
-    // 960×540 and up), with their own ground: the theme draws over its lower part (a fade, the
+    // wide, 960 across and up), with their own ground: the theme draws over its lower part (a fade, the
     // carousel), so the piece sits smaller, in its upper part.
-    let big = !look.clear && look.shape.0 >= 960. && look.shape.1 >= 540.;
+    let big = !look.clear && look.shape.0 >= 960. && look.shape.0 >= 1.5 * look.shape.1;
+    // A screen's backdrop: the theme draws its carousel and text over it,
+    // so a made one is the theme's own ground alone (its default
+    // picture), or none, and the screen shows the theme's background.
+    if big {
+        return match &look.base {
+            Some(b) if b.extension() == to.extension() => std::fs::copy(b, to).is_ok(),
+            Some(b) => Command::new("magick")
+                .arg(b)
+                .arg(to)
+                .status()
+                .is_ok_and(|s| s.success()),
+            None => false,
+        };
+    }
     // An SVG folder: a true SVG (the launcher draws no picture inside
     // one), the letters as outlines of the theme's font.
     let is_svg = to
