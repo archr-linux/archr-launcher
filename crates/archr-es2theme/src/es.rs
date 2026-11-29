@@ -180,6 +180,19 @@ pub fn load_for(
     if !entry.is_file() {
         return Err(format!("{} has no theme.xml", root.display()));
     }
+    // ES-DE reads a system's own folder (`auto-lastplayed/theme.xml`, which
+    // includes the main one) in place of the main file.
+    let entry = system
+        .map(|s| root.join(s).join("theme.xml"))
+        .filter(|own| {
+            own.is_file()
+                && contained(
+                    root,
+                    &own.strip_prefix(root).unwrap_or(own).to_string_lossy(),
+                )
+                .is_some()
+        })
+        .unwrap_or(entry);
     let mut loader = Loader {
         root: root.to_path_buf(),
         lang: lang.to_lowercase(),

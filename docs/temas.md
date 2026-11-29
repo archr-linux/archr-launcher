@@ -921,13 +921,14 @@ vale.
 | `${system.name}` | o nome dele ("Super Nintendo") |
 | `${system.maker}`, `${system.year}` | fabricante e ano, do catálogo de sistemas |
 | `${system.count}`, `${system.games}` | quantos jogos: "213" e "213 jogos" (no idioma) |
-| `${system.favorites}` | quantos favoritos |
+| `${system.favorites}` | quantos favoritos (vazio numa coleção, como no ES-DE) |
 | `${game.name}`, `${game.description}`, `${game.genre}`, `${game.developer}`, `${game.publisher}` | do jogo em foco (tela de jogos) ou aberto (tela de detalhes) |
 | `${game.year}`, `${game.players}` | ano e jogadores ("1 a 2 jogadores") |
 | `${game.players.count}` | os jogadores como a lista de jogos diz ("1-2"), sem palavras (desde o launcher 0.6.0) |
 | `${game.rating}` | a nota de 0 a 5, com uma casa ("4,5") |
 | `${game.rating.short}` | (desde o 0.6.2) a nota como o EmulationStation escreve: de meio em meio, sem ",0" ("4", "3,5") |
 | `${game.date}`, `${game.date.month}` | (desde o 0.6.2) a data de lançamento como o EmulationStation escreve: "1989-01-15" e "1989-01" (só o que a gamelist tem) |
+| `${game.playcount}` | (desde o 0.6.2) quantas vezes o jogo foi aberto; o launcher grava `playcount` e `lastplayed` na gamelist a cada abertura, como o EmulationStation |
 | `${game.last_played}` | quando foi jogado ("há 2 dias") |
 | `${list.index}`, `${list.total}` | a posição do item em foco, a partir de 1, e quantos há |
 | `${item}` | o id do item em foco: o sistema, ou o nome do arquivo do jogo |
@@ -2841,7 +2842,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.6.2` | `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
+| `0.6.2` | `${game.playcount}`; `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 

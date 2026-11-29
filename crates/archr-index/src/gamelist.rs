@@ -81,6 +81,7 @@ impl Metadata {
                 self.players = (!text.is_empty()).then(|| text.chars().take(32).collect())
             }
             b"lastplayed" => self.last_played = parse_last_played(text),
+            b"playcount" => self.details.playcount = text.trim().parse().unwrap_or(0),
             _ => {}
         }
     }

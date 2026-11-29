@@ -103,6 +103,8 @@ impl Facts<'_> {
             Data::SystemYear => self.year.clone(),
             Data::SystemCount => self.count.to_string(),
             Data::SystemGames => self.games.clone(),
+            // A collection's favorites are not counted, as in ES-DE: blank.
+            Data::SystemFavorites if self.collection => String::new(),
             Data::SystemFavorites => self.favorites.to_string(),
             Data::GameName => game(&|g| g.name.clone()),
             Data::GameDescription => game(&|g| g.details.description.clone()),
@@ -114,6 +116,7 @@ impl Facts<'_> {
             Data::GamePlayersCount => game(&|g| g.players.clone().unwrap_or_default()),
             Data::GameRating => self.rating.clone(),
             Data::GameRatingShort => self.rating_short.clone(),
+            Data::GamePlayCount => game(&|g| g.details.playcount.to_string()),
             Data::GameDate | Data::GameDateMonth => game(&|g| {
                 let d = &g.details.released;
                 let part = |a: usize, b: usize| d.get(a..b).unwrap_or("");

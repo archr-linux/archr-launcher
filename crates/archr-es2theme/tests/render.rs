@@ -286,6 +286,9 @@ fn library(pictures: &Path) -> Data {
                         screenshot: Some(screenshot),
                         logo: wheel,
                         released: format!("{}0101", 1989 + (k % 8)),
+                        // The recently played (the Mega Drive's first
+                        // three) were played once.
+                        playcount: u32::from(n == 0 && k < 3),
                     },
                 }
             })
@@ -325,6 +328,7 @@ fn library(pictures: &Path) -> Data {
                         screenshot: None,
                         logo: None,
                         released: "20220101".into(),
+                        playcount: 0,
                     },
                 })
             })
@@ -729,8 +733,9 @@ fn library_for_esde() {
             }
             if sys.name == "megadrive" && recent.contains(&g.name) {
                 xml.push_str(&format!(
-                    "    <lastplayed>2026112{}T120000</lastplayed>\n    <playcount>1</playcount>\n",
-                    7 - k.min(5)
+                    "    <lastplayed>2026112{}T120000</lastplayed>\n    <playcount>{}</playcount>\n",
+                    7 - k.min(5),
+                    g.details.playcount
                 ));
             }
             xml.push_str("  </game>\n");

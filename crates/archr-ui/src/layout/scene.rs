@@ -586,6 +586,8 @@ pub enum Data {
     /// (`game.date`), `1989-01` (`game.date.month`).
     GameDate,
     GameDateMonth,
+    /// How many times the game was launched.
+    GamePlayCount,
     GameLastPlayed,
     /// The game's pictures: in `src`, the files; in text, nothing.
     GameCover,
@@ -641,6 +643,7 @@ impl Data {
             ("game", "rating") => Self::GameRating,
             ("game", field) if field.split('.').eq(["rating", "short"]) => Self::GameRatingShort,
             ("game", "date") => Self::GameDate,
+            ("game", "playcount") => Self::GamePlayCount,
             ("game", field) if field.split('.').eq(["date", "month"]) => Self::GameDateMonth,
             ("game", "last_played") => Self::GameLastPlayed,
             ("game", "cover") => Self::GameCover,

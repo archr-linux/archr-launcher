@@ -262,6 +262,38 @@ impl Library {
     }
     /// Settings › Launcher › Restore: order, hidden systems, folders and the
     /// Start row back to their defaults.
+    /// One more launch of `game`: its `playcount` and `lastplayed` in the
+    /// gamelist, as EmulationStation keeps them (`${game.playcount}`). A
+    /// gamelist that cannot be written only loses the count.
+    fn count_play(&mut self, system: &str, game: usize) {
+        let Some(found) = self.games.get_mut(system).and_then(|g| g.get_mut(game)) else {
+            return;
+        };
+        found.details.playcount = found.details.playcount.saturating_add(1);
+        let (rom, count) = (found.path.clone(), found.details.playcount);
+        let Some(definition) = self.definitions.iter().find(|d| d.name == system) else {
+            return;
+        };
+        let root = definition.root_of(&rom).to_path_buf();
+        let rom = if rom.is_absolute() {
+            rom
+        } else {
+            root.join(rom)
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let update = archr_index::GameUpdate {
+            rom,
+            fields: vec![
+                ("playcount", count.to_string()),
+                ("lastplayed", es_time(now)),
+            ],
+        };
+        if let Err(error) = archr_index::update_gamelist(&root, &[update], true) {
+            log::warn!("Cannot count the play in {}: {error}", root.display());
+        }
+    }
     pub fn restore_defaults(&mut self) {
         self.store.restore_defaults();
         self.queue_store();
@@ -555,6 +587,7 @@ impl Library {
                     self.store.push_recent(&key);
                     self.refresh_collection("@recent");
                 }
+                self.count_play(&system, game);
                 self.flush_store()?;
                 write_next(&self.paths.run, &command).map_err(|error| error.to_string())?;
                 return Ok(true);
@@ -1043,4 +1076,26 @@ impl DataSource for Library {
             .unwrap_or_default();
         (own, mark.to_owned())
     }
+}
+
+/// A UTC time as EmulationStation writes it in a gamelist: 20261129T143200.
+fn es_time(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
 }

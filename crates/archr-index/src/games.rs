@@ -40,6 +40,9 @@ pub struct Details {
     /// "1989" when only the year is known), for `${game.date}`.
     #[serde(default)]
     pub released: String,
+    /// How many times it was launched (the gamelist's `playcount`).
+    #[serde(default)]
+    pub playcount: u32,
 }
 
 /// Remove balanced region/revision groups, retaining the stem if only tags remain.

@@ -167,11 +167,12 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
     let mut built = build::build(&reads, &optional, en.as_ref(), pt.as_ref(), &mut notes);
     // ES-DE files read per system: the classic read with the defaults
     // again for each system, what differs carried as system variables.
-    if !probe.per_system.is_empty() {
+    let per_system = systems_of(src, &probe.per_system);
+    if !per_system.is_empty() && (probe.esde || !probe.per_system.is_empty()) {
         let classic = SHAPES[0].1;
         let mut models = Vec::new();
         let mut system_es_vars = Vec::new();
-        for system in systems_of(src, &probe.per_system) {
+        for system in per_system {
             let mut model = Model::default();
             let mut es_vars = None;
             for variant in &variants {
@@ -277,6 +278,13 @@ fn variant_label(subsets: &[es::Subset], name: &str) -> Option<String> {
 /// its per-system includes (`_default` and the like left out).
 fn systems_of(src: &Path, patterns: &[String]) -> Vec<String> {
     let mut found = BTreeSet::new();
+    // A system's own folder with its theme.xml (ES-DE's per-system files).
+    for e in std::fs::read_dir(src).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.starts_with(['_', '.']) && e.path().join("theme.xml").is_file() {
+            found.insert(name);
+        }
+    }
     for pattern in patterns {
         let (dir, name) = pattern.rsplit_once('/').unwrap_or(("", pattern));
         let Some((prefix, suffix)) = name.split_once("${system.theme}") else {
@@ -370,7 +378,9 @@ fn min_launcher(b: &Built) -> &'static str {
                 || e.t.get("item").and_then(|i| i.get("tint")).is_some()
                 || e.t.values().any(|x| {
                     let x = x.to_string();
-                    x.contains("${game.rating.short}") || x.contains("${game.date")
+                    x.contains("${game.rating.short}")
+                        || x.contains("${game.date")
+                        || x.contains("${game.playcount}")
                 })
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
                     && e.t.get("item").and_then(|i| i.get("w")).is_some())

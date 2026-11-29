@@ -329,7 +329,7 @@ fn fit_widths(out: &mut [OutEl]) {
 }
 
 /// A theme's own label of a game fact the launcher does not keep (play
-/// time, play count, badges, kid-friendly, completed...): by its element's
+/// time, badges, kid-friendly, completed...): by its element's
 /// name or its words. Its value is left out, so the label would stand
 /// alone over nothing.
 fn missing_label(name: &str, text: &str) -> bool {
@@ -342,8 +342,6 @@ fn missing_label(name: &str, text: &str) -> bool {
     let (name, text) = (squash(name), squash(text));
     [
         "playtime",
-        "playcount",
-        "timesplayed",
         "kidgame",
         "kidfriendly",
         "badge",
@@ -1617,11 +1615,13 @@ impl Mapper<'_> {
     fn esde_hints(&mut self, el: &El) -> Table {
         let (x, y) = el.get("pos").and_then(pair).unwrap_or((0.012, 0.9515));
         let (ox, oy) = el.get("origin").and_then(pair).unwrap_or((0., 0.));
-        let size = el
-            .get("fontSize")
+        // ES-DE scales each entry (icon and words) by `entryRelativeScale`.
+        let scale = el
+            .get("entryRelativeScale")
             .and_then(num)
-            .unwrap_or(0.035)
-            .clamp(0.005, 0.2);
+            .unwrap_or(1.)
+            .clamp(0.2, 2.);
+        let size = (el.get("fontSize").and_then(num).unwrap_or(0.035) * scale).clamp(0.005, 0.2);
         let h = size * 1.4;
         let (rx, w, align) = if ox >= 0.75 {
             (0., x, "right")
@@ -3008,6 +3008,7 @@ impl Mapper<'_> {
                         },
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
+                        "playcount" => "${game.playcount}".into(),
                         // ES-DE writes the rating out of 5 ("3.5").
                         "rating" => "${game.rating.short}".into(),
                         // ES-DE's names for the system's.

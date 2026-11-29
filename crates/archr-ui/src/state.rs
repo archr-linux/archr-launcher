@@ -350,8 +350,9 @@ pub trait DataSource {
     fn manufacturer(&self, _system: &str) -> Option<(&str, &str)> {
         None
     }
-    fn favorite_count(&self, _system: &str) -> usize {
-        0
+    /// The system's games marked favorite (the launcher's or the gamelist's).
+    fn favorite_count(&self, system: &str) -> usize {
+        self.games(system).iter().filter(|g| g.favorite).count()
     }
     /// A system launched by its catalog command, without emulators: its
     /// entries are tools, not games.
