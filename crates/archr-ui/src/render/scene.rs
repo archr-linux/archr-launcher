@@ -81,6 +81,7 @@ struct Facts<'a> {
     rating_short: String,
     clock: String,
     played: String,
+    playtime: String,
     index: usize,
     total: usize,
     item: String,
@@ -117,6 +118,7 @@ impl Facts<'_> {
             Data::GameRating => self.rating.clone(),
             Data::GameRatingShort => self.rating_short.clone(),
             Data::GamePlayCount => game(&|g| g.details.playcount.to_string()),
+            Data::GamePlayTime => self.playtime.clone(),
             Data::GameDate | Data::GameDateMonth => game(&|g| {
                 let d = &g.details.released;
                 let part = |a: usize, b: usize| d.get(a..b).unwrap_or("");
@@ -803,6 +805,16 @@ impl<'t> Ui<'_, 't> {
                 .and_then(|g| g.last_played)
                 .map(|t| catalog.relative_time(t, self.frame.unix))
                 .unwrap_or_default(),
+            // Time played ("1h 5m"), or "never played" (as ES-DE, even
+            // when the game was started: only the time counts).
+            playtime: game
+                .map(|g| match g.details.playtime {
+                    0 => catalog.text("game.unplayed"),
+                    s if s >= 3600 => format!("{}h {}m", s / 3600, s % 3600 / 60),
+                    s if s >= 60 => format!("{}m", s / 60),
+                    s => format!("{s}s"),
+                })
+                .unwrap_or_default(),
             rating,
             rating_short,
             clock: self
@@ -1020,7 +1032,8 @@ impl<'t> Ui<'_, 't> {
                 }
             };
             texture.set_color_mod(255, 255, 255);
-            return drawn;
+            drawn?;
+            return shade(&mut self.canvas, dst, image.brightness, opacity);
         }
         match &image.fallback {
             Some(text) if missing => self.scene_text(text, (rect, None), opacity, facts, theme),
@@ -1055,9 +1068,9 @@ impl<'t> Ui<'_, 't> {
             if let Some((frame, _)) = playing {
                 let radius = video.radius * self.frame.height as f32;
                 let alpha = (opacity * 255.).round() as u8;
-                return self
-                    .geometry
-                    .cover(&mut self.canvas, frame, rect, radius, alpha, WHOLE);
+                self.geometry
+                    .cover(&mut self.canvas, frame, rect, radius, alpha, WHOLE)?;
+                return shade(&mut self.canvas, rect, video.brightness, opacity);
             }
         }
         match &video.still {
@@ -1926,4 +1939,53 @@ fn star_image(path: &Path, side: u32) -> Option<image::RgbaImage> {
         }
     }
     Some(small)
+}
+
+/// ES-DE's brightness over `rect`: 0.3 of it added to (or taken from)
+/// each channel, as its shader does; a multiple would darken the dark
+/// less than the light.
+fn shade(
+    canvas: &mut Canvas<Window>,
+    rect: Rect,
+    brightness: f32,
+    opacity: f32,
+) -> Result<(), String> {
+    if brightness.abs() < 0.001 {
+        return Ok(());
+    }
+    let v = (0.3 * brightness.abs() * opacity * 255.)
+        .round()
+        .clamp(0., 255.) as u8;
+    if v == 0 {
+        return Ok(());
+    }
+    use sdl2::sys::{SDL_BlendFactor as F, SDL_BlendOperation as Op};
+    let op = if brightness < 0. {
+        Op::SDL_BLENDOPERATION_REV_SUBTRACT
+    } else {
+        Op::SDL_BLENDOPERATION_ADD
+    };
+    // dst = dst ∓ v, its alpha kept.
+    let mode = unsafe {
+        sdl2::sys::SDL_ComposeCustomBlendMode(
+            F::SDL_BLENDFACTOR_ONE,
+            F::SDL_BLENDFACTOR_ONE,
+            op,
+            F::SDL_BLENDFACTOR_ZERO,
+            F::SDL_BLENDFACTOR_ONE,
+            Op::SDL_BLENDOPERATION_ADD,
+        )
+    };
+    let before = canvas.blend_mode();
+    let color = canvas.draw_color();
+    canvas.set_draw_color(sdl2::pixels::Color::RGBA(v, v, v, 255));
+    let set = unsafe { sdl2::sys::SDL_SetRenderDrawBlendMode(canvas.raw(), mode) };
+    let drawn = if set == 0 {
+        canvas.fill_rect(rect)
+    } else {
+        Ok(())
+    };
+    canvas.set_blend_mode(before);
+    canvas.set_draw_color(color);
+    drawn
 }

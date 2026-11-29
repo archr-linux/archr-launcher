@@ -631,9 +631,10 @@ fn esde_round_two_layout() {
     assert!(w < 0.15, "{w}");
     assert_eq!(jogadores["fit_text"].as_str(), Some("shrink"));
     let games = t["view"][view]["games"]["el"].as_array().unwrap();
+    // Play time is shown since 0.6.2 (`${game.playtime}`): its label stays.
     assert!(games
         .iter()
-        .all(|e| e["id"].as_str() != Some("tempolabel") && e["id"].as_str() != Some("tempoLabel")));
+        .any(|e| e["id"].as_str() == Some("tempolabel") || e["id"].as_str() == Some("tempoLabel")));
     // ES-DE has no details screen: the games screen stays, with its
     // buttons; no card of the launcher's.
     let details = t["view"][view]["details"]["el"].as_array().unwrap();

@@ -368,6 +368,10 @@ pub struct ThemeChoice {
     pub id: String,
     pub name: Names,
     vars: toml::Table,
+    /// `with.<option>.<choice> = { vars }`: values for this choice when
+    /// another option has that choice too (a color scheme's sizes for one
+    /// font size), over both choices' own.
+    with: Vec<(String, String, toml::Table)>,
 }
 /// A theme offers at most this many options.
 pub const MAX_OPTIONS: usize = 12;
@@ -1138,13 +1142,27 @@ fn vars(
         Some(toml::Value::Table(own)) => vars.extend(scalars(own, "vars")),
         Some(_) => log::warn!("Theme key vars must be a table; ignored"),
     }
-    for option in options {
-        let id = chosen
+    let pick = |option: &ThemeOption| -> String {
+        chosen
             .iter()
             .find(|(o, _)| *o == option.id)
-            .map_or(&option.default, |(_, c)| c);
+            .map_or(option.default.clone(), |(_, c)| c.clone())
+    };
+    let picked: Vec<(&ThemeOption, String)> = options.iter().map(|o| (o, pick(o))).collect();
+    for (option, id) in &picked {
         if let Some(choice) = option.choices.iter().find(|c| c.id == *id) {
             vars.extend(choice.vars.clone());
+        }
+    }
+    // A pair of choices' own values, over each one's.
+    for (option, id) in &picked {
+        let Some(choice) = option.choices.iter().find(|c| c.id == *id) else {
+            continue;
+        };
+        for (other, pick, v) in &choice.with {
+            if picked.iter().any(|(o, c)| o.id == *other && c == pick) {
+                vars.extend(v.clone());
+            }
         }
     }
     vars
@@ -1206,7 +1224,7 @@ fn theme_option(id: &str, value: &toml::Value) -> Option<ThemeOption> {
         return None;
     };
     for key in table.keys() {
-        if !["name", "default", "choices"].contains(&key.as_str()) {
+        if !["name", "default", "choices", "order"].contains(&key.as_str()) {
             log::warn!("Unknown theme key {at}.{key}; ignored");
         }
     }
@@ -1226,7 +1244,7 @@ fn theme_option(id: &str, value: &toml::Value) -> Option<ThemeOption> {
             break;
         }
         for key in value.keys() {
-            if !["name", "vars"].contains(&key.as_str()) {
+            if !["name", "vars", "with"].contains(&key.as_str()) {
                 log::warn!("Unknown theme key {at}.{key}; ignored");
             }
         }
@@ -1242,15 +1260,57 @@ fn theme_option(id: &str, value: &toml::Value) -> Option<ThemeOption> {
         if name.get("en").is_none() {
             name = Names::plain(choice);
         }
+        let mut with = Vec::new();
+        if let Some(w) = value.get("with") {
+            match w.as_table() {
+                Some(w) => {
+                    for (other, picks) in w {
+                        let Some(picks) = picks.as_table() else {
+                            log::warn!("Theme {at}.with.{other} must be a table; ignored");
+                            continue;
+                        };
+                        for (pick, v) in picks {
+                            match v.as_table() {
+                                Some(v) => with.push((
+                                    other.clone(),
+                                    pick.clone(),
+                                    scalars(v, &format!("{at}.with.{other}.{pick}")),
+                                )),
+                                None => log::warn!(
+                                    "Theme {at}.with.{other}.{pick} must be a table of vars; ignored"
+                                ),
+                            }
+                        }
+                    }
+                }
+                None => log::warn!("Theme {at}.with must be a table; ignored"),
+            }
+        }
         choices.push(ThemeChoice {
             id: choice.clone(),
             name,
             vars,
+            with,
         });
     }
     if choices.len() < 2 {
         log::warn!("Theme {at} needs at least two choices; ignored");
         return None;
+    }
+    // `order = [ids]`: the menu's order (TOML tables come sorted by id);
+    // the ones it leaves out after, as they were.
+    if let Some(order) = table.get("order") {
+        match order.as_array() {
+            Some(list) => {
+                let at_of = |id: &str| {
+                    list.iter()
+                        .position(|v| v.as_str() == Some(id))
+                        .unwrap_or(usize::MAX)
+                };
+                choices.sort_by_key(|c| at_of(&c.id));
+            }
+            None => log::warn!("Theme {at}.order must be a list of choice ids; ignored"),
+        }
     }
     let default = match table.get("default").and_then(toml::Value::as_str) {
         Some(default) if choices.iter().any(|c| c.id == default) => default.to_owned(),

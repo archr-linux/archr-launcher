@@ -82,6 +82,7 @@ impl Metadata {
             }
             b"lastplayed" => self.last_played = parse_last_played(text),
             b"playcount" => self.details.playcount = text.trim().parse().unwrap_or(0),
+            b"playtime" => self.details.playtime = text.trim().parse().unwrap_or(0),
             _ => {}
         }
     }
@@ -114,7 +115,12 @@ pub(crate) fn load_gamelist(
     system_dir: &Path,
     mapper: &dyn Fn(&Path) -> PathBuf,
 ) -> Result<HashMap<PathBuf, Metadata>, IndexError> {
-    load_list(system_dir, &system_dir.join("gamelist.xml"), 32 * 1024 * 1024, mapper)
+    load_list(
+        system_dir,
+        &system_dir.join("gamelist.xml"),
+        32 * 1024 * 1024,
+        mapper,
+    )
 }
 
 /// The `gameinfo.xml` PortMaster puts in each port's folder (a gamelist of
@@ -131,7 +137,9 @@ pub(crate) fn load_port_infos(
     };
     for entry in dir.flatten().take(1000) {
         let name = entry.file_name();
-        let skip = name.to_str().is_none_or(|n| n.starts_with('.') || n == "PortMaster");
+        let skip = name
+            .to_str()
+            .is_none_or(|n| n.starts_with('.') || n == "PortMaster");
         if skip || !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }

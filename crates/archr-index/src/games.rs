@@ -43,6 +43,9 @@ pub struct Details {
     /// How many times it was launched (the gamelist's `playcount`).
     #[serde(default)]
     pub playcount: u32,
+    /// Seconds played in all (the gamelist's `playtime`, ES-DE's).
+    #[serde(default)]
+    pub playtime: u64,
 }
 
 /// Remove balanced region/revision groups, retaining the stem if only tags remain.
@@ -440,17 +443,27 @@ mod tests {
         let games = scan_system(&sys);
         let get = |file: &str| games.iter().find(|g| g.path == ports.join(file)).unwrap();
         let astero = get("Asteroludi.sh");
-        assert_eq!(astero.name, "Asteroludi", "a slug name gives way to the script's");
+        assert_eq!(
+            astero.name, "Asteroludi",
+            "a slug name gives way to the script's"
+        );
         assert_eq!(astero.image, Some(ports.join("asteroludi/cover.png")));
         assert_eq!(astero.details.description, "Mining in space.");
         assert_eq!(astero.details.developer, "eludi");
         assert_eq!(astero.year, Some(2025));
         let cave = get("Cave Story.sh");
         assert_eq!(cave.name, "Cave Story+");
-        assert_eq!(cave.image, Some(ports.join("cave/cover.png")), "what the gamelist leaves out");
+        assert_eq!(
+            cave.image,
+            Some(ports.join("cave/cover.png")),
+            "what the gamelist leaves out"
+        );
         assert_ne!(get("PortMaster.sh").name, "PM");
         // Any other system ignores such files.
-        let gb = SystemDef { name: "gb".into(), ..sys.clone() };
+        let gb = SystemDef {
+            name: "gb".into(),
+            ..sys.clone()
+        };
         let games = scan_system(&gb);
         assert!(games.iter().all(|g| g.image.is_none()));
     }

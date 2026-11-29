@@ -24,13 +24,22 @@ impl App {
             .filter(|system| empty || system.game_count > 0)
             .map(|system| system.name.clone());
         let rows: Vec<String> = if data.collections_last() {
-            // As EmulationStation: the systems, then the apps, then the
-            // collections.
-            systems.chain(apps).chain(collections).collect()
+            // As EmulationStation: the systems, then the collections; the
+            // Arch R apps (and the Modules row) after them, at the end.
+            let (ours, systems): (Vec<String>, Vec<String>) =
+                systems.partition(|s| s == "@modules");
+            systems
+                .into_iter()
+                .chain(collections)
+                .chain(ours)
+                .chain(apps)
+                .collect()
         } else {
             collections.chain(apps).chain(systems).collect()
         };
-        rows.into_iter().filter(|row| !hidden.contains(row)).collect()
+        rows.into_iter()
+            .filter(|row| !hidden.contains(row))
+            .collect()
     }
 
     /// Saved order applied to the default rows. Unknown saved ids are ignored,

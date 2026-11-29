@@ -341,7 +341,6 @@ fn missing_label(name: &str, text: &str) -> bool {
     };
     let (name, text) = (squash(name), squash(text));
     [
-        "playtime",
         "kidgame",
         "kidfriendly",
         "badge",
@@ -1104,7 +1103,27 @@ impl Mapper<'_> {
             let o = t.get("opacity").and_then(Value::as_float).unwrap_or(1.) as f32;
             t.insert("opacity".into(), f(o * f32::from(alpha) / 255.));
         }
+        self.brightness(&mut t, el);
         Some(t)
+    }
+
+    /// ES-DE's `brightness` of a picture or clip (an image, not a box).
+    fn brightness(&self, t: &mut Table, el: &El) {
+        if !self.esde
+            || !matches!(
+                t.get("kind").and_then(Value::as_str),
+                Some("image" | "video")
+            )
+        {
+            return;
+        }
+        if let Some(b) = el
+            .get("brightness")
+            .and_then(num)
+            .filter(|b| b.abs() > 0.001)
+        {
+            t.insert("brightness".into(), f(b.clamp(-1., 1.)));
+        }
     }
 
     // ------------------------------------------------------------ run
@@ -1434,6 +1453,15 @@ impl Mapper<'_> {
         } else {
             count.round()
         };
+        // An ES-DE wheel shows the items before and after the focus.
+        let visible = match (
+            kind.ends_with("_wheel") && self.esde,
+            el.get("itemsBeforeCenter").and_then(num),
+            el.get("itemsAfterCenter").and_then(num),
+        ) {
+            (true, Some(b), Some(a)) => (b.max(0.).ceil() + a.max(0.).ceil() + 1.).min(15.),
+            _ => visible,
+        };
         t.insert("visible".into(), Value::Integer(visible as i64));
         if kind.ends_with("_wheel") {
             let mut w = Table::new();
@@ -1608,6 +1636,18 @@ impl Mapper<'_> {
                     t.insert("align".into(), s("right"));
                 }
                 _ => {}
+            }
+            // ES-DE's wheel sits on its box's side (`wheelHorizontalAlignment`).
+            if kind.ends_with("_wheel") {
+                match el.get("wheelHorizontalAlignment").map(str::trim) {
+                    Some(side @ ("left" | "right")) => {
+                        t.insert("align".into(), s(side));
+                    }
+                    Some("center") => {
+                        t.remove("align");
+                    }
+                    _ => {}
+                }
             }
         }
         t.insert("loop".into(), Value::Boolean(true));
@@ -2075,6 +2115,10 @@ impl Mapper<'_> {
         let mut frame = Table::new();
         frame.insert("image".into(), s(p.clone()));
         match picture_pixels(self.root, &p) {
+            // ES-DE stretches its selector over the box: no corners kept.
+            _ if self.esde => {
+                frame.insert("slice".into(), Value::Integer(0));
+            }
             Some((pw, ph)) if pw.min(ph) >= 3. => {
                 // Drawn at least a quarter of their pixels (the launcher's
                 // smallest scale).
@@ -2282,9 +2326,21 @@ impl Mapper<'_> {
             sel.insert("tint".into(), s(c));
         }
         sel.insert("opacity".into(), f(1.));
-        // ES-DE's selector: a block of its color as large as the item
-        // (the picture is `imageRelativeScale` of it), behind the picture.
-        if let Some((c, a)) = el.get("selectorColor").and_then(color) {
+        // ES-DE's selector: its picture (`selectorImage`, an outline) over
+        // the item in the selector's color, else a block of that color as
+        // large as the item (the picture is `imageRelativeScale` of it),
+        // behind the picture.
+        let item_h = el.get("itemSize").and_then(pair).map_or(0.2, |(_, h)| h);
+        let frame = el
+            .get("selectorImage")
+            .filter(|p| !p.is_empty())
+            .and_then(|_| self.selector_frame(el, "selectorImage", item_h));
+        if let Some(mut frame) = frame {
+            if let Some((c, _)) = el.get("selectorColor").and_then(color) {
+                frame.insert("tint".into(), s(format!("{}FF", &c[..7])));
+            }
+            sel.insert("frame".into(), Value::Table(frame));
+        } else if let Some((c, a)) = el.get("selectorColor").and_then(color) {
             if a > 0 {
                 sel.insert("fill".into(), s(format!("{}{:02X}", &c[..7], a)));
             }
@@ -2773,6 +2829,7 @@ impl Mapper<'_> {
         }
         let g = self.geo(&el2, (0.25, 0.4125), (0.48, 0.4), origin, None);
         self.place(&mut t, &g);
+        self.brightness(&mut t, el);
         t.insert(
             "fit".into(),
             s(match g.fit {
@@ -3100,6 +3157,7 @@ impl Mapper<'_> {
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
                         "playcount" => "${game.playcount}".into(),
+                        "playtime" => "${game.playtime}".into(),
                         // ES-DE writes the rating out of 5 ("3.5").
                         "rating" => "${game.rating.short}".into(),
                         // ES-DE's names for the system's.
@@ -3186,9 +3244,17 @@ impl Mapper<'_> {
                 if self.hidden(el) {
                     return out;
                 }
-                if let Some(t) =
+                if let Some(mut t) =
                     self.text(el, "${clock}", (0.977, 0.0185), (0., 0.), z, Some(false))
                 {
+                    // ES-DE sets the line on its pos (the top, for an
+                    // origin at the top), not in the middle of a taller box.
+                    let oy = el.get("origin").and_then(pair).map_or(0., |(_, y)| y);
+                    if oy < 0.25 {
+                        t.insert("valign".into(), s("top"));
+                    } else if oy > 0.75 {
+                        t.insert("valign".into(), s("bottom"));
+                    }
                     out.push(t);
                 }
                 self.mapped("clock", "texto `${clock}` (a hora do console)");

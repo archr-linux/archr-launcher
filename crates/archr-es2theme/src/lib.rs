@@ -165,6 +165,37 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
         mapped.extend(r.model.mapped.iter().cloned());
     }
     let mut built = build::build(&reads, &optional, en.as_ref(), pt.as_ref(), &mut notes);
+    // Two options that set the same values: their choices read together.
+    {
+        let classic = SHAPES[0].1;
+        let read = |picks: &[(String, String)]| -> Option<Model> {
+            let mut model = Model::default();
+            for variant in &variants {
+                let mut picked = BTreeMap::new();
+                if let Some(r) = &ratio {
+                    if let Some(n) = r.nearest(classic) {
+                        picked.insert(r.name.clone(), n.to_owned());
+                    }
+                }
+                if let Some(v) = variant {
+                    picked.insert("variant".into(), v.clone());
+                }
+                for (subset, choice) in picks {
+                    picked.insert(subset.clone(), choice.clone());
+                }
+                let es = es::load(src, &opts.lang, &picked).ok()?;
+                let mut m = map::model(&es, src, Shape { ratio: classic }, logos.as_deref());
+                if let Some(v) = variant {
+                    for view in &mut m.views {
+                        view.id = format!("{}-{}", map::id_of(v), view.id);
+                    }
+                }
+                model.views.extend(m.views);
+            }
+            Some(model)
+        };
+        build::combos(&mut built, read, &mut notes);
+    }
     // ES-DE files read per system: the classic read with the defaults
     // again for each system, what differs carried as system variables.
     let per_system = systems_of(src, &probe.per_system);
@@ -414,6 +445,7 @@ fn min_launcher(b: &Built) -> &'static str {
                     x.contains("${game.rating.short}")
                         || x.contains("${game.date")
                         || x.contains("${game.playcount}")
+                        || x.contains("${game.playtime}")
                 })
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
                     && e.t.get("item").and_then(|i| i.get("w")).is_some())
@@ -555,6 +587,13 @@ fn write_toml(
             "default = {}",
             inline(&Value::String(o.choices[0].0.clone()))
         );
+        // The original's order in the menu (the launcher sorts by id).
+        let order: Vec<Value> = o
+            .choices
+            .iter()
+            .map(|(id, ..)| Value::String(id.clone()))
+            .collect();
+        let _ = writeln!(options, "order = {}", inline(&Value::Array(order)));
         for (id, (en, pt), set) in &o.choices {
             let mut line = format!("choices.{} = {{ name = {}", key(id), names(en, pt));
             if !set.is_empty() {
@@ -563,6 +602,26 @@ fn write_toml(
                     .map(|(k, v)| format!("{} = {}", key(k), inline(v)))
                     .collect();
                 let _ = write!(line, ", vars = {{ {} }}", items.join(", "));
+            }
+            // With another option's choice: both read together.
+            if let Some(pairs) = b.with.get(&(o.id.clone(), id.clone())) {
+                let mut by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+                for (other, pick, vars) in pairs {
+                    let items: Vec<String> = vars
+                        .iter()
+                        .map(|(k, v)| format!("{} = {}", key(k), inline(v)))
+                        .collect();
+                    by.entry(other.as_str()).or_default().push(format!(
+                        "{} = {{ {} }}",
+                        key(pick),
+                        items.join(", ")
+                    ));
+                }
+                let parts: Vec<String> = by
+                    .iter()
+                    .map(|(other, picks)| format!("{} = {{ {} }}", key(other), picks.join(", ")))
+                    .collect();
+                let _ = write!(line, ", with = {{ {} }}", parts.join(", "));
             }
             line.push_str(" }");
             let _ = writeln!(options, "{line}\n");
@@ -969,7 +1028,12 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         .collection
         .first()
         .and_then(|id| v.games.iter().find(|e| &e.id == id))
-        .is_some_and(|e| e.t.get("kind").and_then(Value::as_str) == Some("carousel"));
+        .is_some_and(|e| {
+            matches!(
+                e.t.get("kind").and_then(Value::as_str),
+                Some("carousel" | "grid")
+            )
+        });
     let on_art = pictures
         || boxes.iter().any(|(id, kind, (x0, y0, x1, y1))| {
             // A picture or clip of the game's, not a screen's backdrop.
@@ -982,7 +1046,18 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
     let free = |bx: f64, by: f64, bw: f64, bh: f64| {
         !boxes.iter().any(|(_, kind, (x0, y0, x1, y1))| {
             let ground = (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
-            !ground && *kind != "hints" && *x0 < bx + bw && *x1 > bx && *y0 < by + bh && *y1 > by
+            // A grid or carousel's focus grows past its box.
+            let grow = if matches!(*kind, "grid" | "carousel") {
+                0.07
+            } else {
+                0.
+            };
+            !ground
+                && *kind != "hints"
+                && *x0 < bx + bw
+                && *x1 > bx
+                && *y0 - grow < by + bh
+                && *y1 + grow > by
         })
     };
     let hints_shown = boxes
@@ -990,8 +1065,31 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         .find(|(_, k, _)| *k == "hints")
         .filter(|(_, _, (x0, y0, x1, y1))| *x0 < 0.95 && *y0 < 0.98 && x1 - x0 > 0.1 && *y1 > 0.)
         .map(|(_, _, b)| *b);
-    if on_art && hints_shown.is_none() {
-        let tall = bh.min(0.055);
+    // A free box anywhere, from the foot up and from the left: three
+    // buttons' room, on nothing the theme draws (but its grounds).
+    let tall = bh.min(0.055);
+    let mut found = None;
+    if on_art {
+        let wide = 0.42;
+        let mut y = 0.98 - tall;
+        'search: while y > 0.02 {
+            let mut x = 0.02;
+            while x + wide <= 0.98 {
+                let on_hints = boxes.iter().any(|(_, kind, (x0, y0, x1, y1))| {
+                    *kind == "hints" && *x0 < x + wide && *x1 > x && *y0 < y + tall && *y1 > y
+                });
+                if free(x, y, wide, tall) && !on_hints {
+                    found = Some((x, y, wide, tall));
+                    break 'search;
+                }
+                x += 0.02;
+            }
+            y -= 0.01;
+        }
+    }
+    if let Some(place) = found {
+        (bx, by, bw, bh) = place;
+    } else if on_art && hints_shown.is_none() {
         let mut y = 0.98 - tall;
         while y > 0.4 {
             if free(0.03, y, 0.3, tall) {
@@ -1002,7 +1100,9 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         }
     } else if on_art {
         if let Some((_, _, (x0, y0, x1, y1))) = boxes.iter().find(|(_, k, _)| *k == "hints") {
-            (bx, by, bw, bh) = (*x0, *y0, (x1 - x0).min(0.6), (y1 - y0).max(0.05));
+            // In the hints' place, kept on the screen.
+            let h = (y1 - y0).max(0.05);
+            (bx, by, bw, bh) = (*x0, y0.min(0.99 - h), (x1 - x0).min(0.6), h);
             let gone: Vec<Value> = boxes
                 .iter()
                 .filter(|(_, k, _)| *k == "hints")
@@ -1105,6 +1205,41 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         .or_else(|| field(&["selected", "tint"]))
         .or_else(|| ink("accent_text"))
         .or_else(|| accent.as_ref().map(|_| "\"#FFFFFFFF\"".to_owned()));
+    // The word on the focus must show: the same ink as its block takes
+    // the list's own color, else black.
+    // Its lightness, through the theme's variables (0 dark, 1 light).
+    let light = |v: &str| -> Option<f32> {
+        let raw = v.trim_matches('"');
+        let hex = match raw.strip_prefix('$') {
+            Some(name) => vars
+                .iter()
+                .find(|(k, _)| k == name)
+                .and_then(|(_, v)| v.as_str())?
+                .to_owned(),
+            None => raw.to_owned(),
+        };
+        let h = hex.strip_prefix('#')?;
+        let c = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok().map(f32::from);
+        Some((0.299 * c(0)? + 0.587 * c(2)? + 0.114 * c(4)?) / 255.)
+    };
+    let selected_color = match (&selected_fill, selected_color) {
+        (Some(fill), ink) => {
+            let f = light(fill);
+            let i = ink.as_deref().and_then(light);
+            match (f, i) {
+                // The same ink as its block, or too close to read: black
+                // on a light block, white on a dark one.
+                (Some(f), Some(i)) if (f - i).abs() < 0.35 => Some(if f > 0.5 {
+                    "\"#000000FF\"".to_owned()
+                } else {
+                    "\"#FFFFFFFF\"".to_owned()
+                }),
+                _ if ink.as_ref() == Some(fill) => Some("\"#000000FF\"".to_owned()),
+                _ => ink,
+            }
+        }
+        (None, ink) => ink,
+    };
     // At rest only the word, as the theme writes its list.
     let _ = writeln!(out, "fill = \"#00000000\"");
     for (field, value) in [

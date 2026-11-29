@@ -289,6 +289,7 @@ fn library(pictures: &Path) -> Data {
                         // The recently played (the Mega Drive's first
                         // three) were played once.
                         playcount: u32::from(n == 0 && k < 3),
+                        playtime: 0,
                     },
                 }
             })
@@ -329,6 +330,7 @@ fn library(pictures: &Path) -> Data {
                         logo: None,
                         released: "20220101".into(),
                         playcount: 0,
+                        playtime: 0,
                     },
                 })
             })

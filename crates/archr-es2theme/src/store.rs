@@ -166,6 +166,13 @@ fn fill(
             if drawings {
                 continue;
             }
+            // Logos on transparency in many colors (no ink of their own):
+            // no color of ours reads on every scheme's ground; the launcher
+            // writes the name in the theme's text color, as ES-DE does
+            // for a system without a logo.
+            if look.clear && look.ink.is_none() && !colors.contains_key(&row.id) {
+                continue;
+            }
             // Moonlight by its short name, as its mark says it.
             let name = if row.id == "moonlight" {
                 "Moonlight"

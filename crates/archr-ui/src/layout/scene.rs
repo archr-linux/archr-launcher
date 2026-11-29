@@ -242,6 +242,8 @@ pub struct Video {
     /// Plays again from the start; else once, then the still.
     pub repeat: bool,
     pub still: Option<Image>,
+    /// ES-DE's brightness (-1 to 1): 0.3 of it added to each channel.
+    pub brightness: f32,
 }
 
 /// A carousel or a grid of the screen's own items (systems or games), each
@@ -422,6 +424,9 @@ pub struct Image {
     /// Horizontal place of a contained picture narrower than its box.
     pub align: Align,
     pub tint: Option<Rgba>,
+    /// ES-DE's brightness (-1 to 1): 0.3 of it added to each channel of
+    /// the picture's box (a constant, not a multiple: dark stays dark).
+    pub brightness: f32,
     /// A tint that goes from one color to another across the picture
     /// (`from` at the top, or left, `to` at the bottom, or right), alpha
     /// included: ES-DE's `color` to `colorEnd`. Over `tint`.
@@ -612,6 +617,7 @@ pub enum Data {
     GameDateMonth,
     /// How many times the game was launched.
     GamePlayCount,
+    GamePlayTime,
     GameLastPlayed,
     /// The game's pictures: in `src`, the files; in text, nothing.
     GameCover,
@@ -668,6 +674,7 @@ impl Data {
             ("game", field) if field.split('.').eq(["rating", "short"]) => Self::GameRatingShort,
             ("game", "date") => Self::GameDate,
             ("game", "playcount") => Self::GamePlayCount,
+            ("game", "playtime") => Self::GamePlayTime,
             ("game", field) if field.split('.').eq(["date", "month"]) => Self::GameDateMonth,
             ("game", "last_played") => Self::GameLastPlayed,
             ("game", "cover") => Self::GameCover,
@@ -1248,6 +1255,7 @@ impl Scene {
             "align",
             "tint",
             "gradient",
+            "brightness",
             "radius",
             "fallback",
             "fallback_text",
@@ -1313,6 +1321,7 @@ impl Scene {
             ),
             align: r.align("align", Align::Center),
             tint: r.color("tint"),
+            brightness: r.number("brightness", 0., -1., 1.),
             gradient: match r.table.get("gradient") {
                 None => None,
                 Some(Value::Table(g)) => {
@@ -1936,7 +1945,16 @@ fn anim(r: &Reader, key: &str, duration: f32) -> Option<Anim> {
 /// `kind = "video"`: its clips and its still; None (with a warning)
 /// without either.
 fn video(r: &Reader) -> Option<Video> {
-    r.known_with(&["src", "fit", "radius", "delay", "mute", "loop", "fallback"]);
+    r.known_with(&[
+        "src",
+        "fit",
+        "radius",
+        "delay",
+        "mute",
+        "loop",
+        "fallback",
+        "brightness",
+    ]);
     let list = |key: &str, each: fn(&str, &str) -> Template| -> Vec<Template> {
         let at = format!("{}.{key}", r.at);
         let texts = match r.table.get(key) {
@@ -1980,12 +1998,14 @@ fn video(r: &Reader) -> Option<Video> {
         radius,
         delay: r.number("delay", 1., 0., 10.),
         repeat: r.flag("loop", true),
+        brightness: r.number("brightness", 0., -1., 1.),
         still: (!still.is_empty()).then_some(Image {
             src: still,
             fit,
             align: Align::Center,
             tint: None,
             gradient: None,
+            brightness: r.number("brightness", 0., -1., 1.),
             radius,
             fallback: None,
         }),

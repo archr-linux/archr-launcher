@@ -43,6 +43,12 @@ pub struct Built {
     /// shape and with a choice at once.
     pub split: usize,
     pub lost: BTreeSet<String>,
+    /// Variables two or more options set, with those options' subsets:
+    /// their pairs of choices are read together (`combos`).
+    pub conflicts: BTreeMap<String, BTreeSet<String>>,
+    /// `with` of a choice: (option, choice) → (other option, its choice,
+    /// the vars when both hold).
+    pub with: BTreeMap<(String, String), Vec<(String, String, Vec<(String, Value)>)>>,
 }
 pub struct BuiltView {
     pub id: String,
@@ -63,6 +69,16 @@ pub struct BuiltOption {
     pub subset: String,
     pub name: (String, String),
     pub choices: Vec<BuiltChoice>,
+    /// Each choice's name in the original, in the same order.
+    pub es: Vec<String>,
+}
+impl Built {
+    /// The original's name of choice `id` of option `option`.
+    pub fn es_choice(&self, option: &str, id: &str) -> Option<String> {
+        let o = self.options.iter().find(|o| o.id == option)?;
+        let at = o.choices.iter().position(|(c, ..)| c == id)?;
+        o.es.get(at).cloned()
+    }
 }
 
 fn leaves(v: &Value, at: &str, out: &mut Vec<(String, Value)>) {
@@ -345,6 +361,8 @@ pub fn build(
         top: Table::new(),
         split: 0,
         lost: BTreeSet::new(),
+        conflicts: BTreeMap::new(),
+        with: BTreeMap::new(),
     };
     for view in &reads.base().views {
         let systems = screen(reads, &view.id, true, &view.systems, &mut vars, &mut built);
@@ -523,6 +541,7 @@ pub fn build(
                     .map_or_else(|| readable(&subset.display, true), |l| readable(&l, true)),
             ),
             choices: Vec::new(),
+            es: Vec::new(),
         };
         for (n, choice) in subset.choices.iter().enumerate() {
             let mut set = Vec::new();
@@ -541,6 +560,7 @@ pub fn build(
                 }
                 c += 1;
             }
+            option.es.push(choice.name.clone());
             let mut id = map::id_of(&choice.name);
             while option.choices.iter().any(|(other, ..)| *other == id) {
                 id.push('x');
@@ -570,6 +590,11 @@ pub fn build(
         }
     }
     debug_assert_eq!(c, choices);
+    for (var, subsets) in &setters {
+        if subsets.len() > 1 {
+            built.conflicts.insert(var.clone(), subsets.clone());
+        }
+    }
     for (var, subsets) in setters {
         if subsets.len() > 1 {
             let list = subsets
@@ -1469,5 +1494,135 @@ mod tests {
             signature(t[1].as_ref().unwrap())
         );
         assert_eq!(t[1].as_ref().unwrap()["fit"].as_str(), Some("contain"));
+    }
+}
+
+/// Where a variable is written first: a view, its games (else systems)
+/// screen, an element and its field.
+pub fn var_place(built: &Built, var: &str) -> Option<(String, bool, String, String)> {
+    let want = format!("${var}");
+    for v in &built.views {
+        for (games, els) in [(true, &v.games), (false, &v.systems)] {
+            for e in els {
+                if let Some((path, _)) = leaf_map(&e.t)
+                    .into_iter()
+                    .find(|(_, x)| x.as_str() == Some(want.as_str()))
+                {
+                    return Some((v.id.clone(), games, e.id.clone(), path));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The value of an element's field in a read.
+pub fn value_at(
+    m: &Model,
+    (view, games, id, path): &(String, bool, String, String),
+) -> Option<Value> {
+    let v = m.views.iter().find(|v| v.id == *view)?;
+    let els = if *games { &v.games } else { &v.systems };
+    let e = els.iter().find(|e| e.id == *id)?;
+    leaf_map(&e.t).get(path).cloned()
+}
+
+/// Pairs of choices of two options that set the same variables, read
+/// together (`read` with both picked, on the classic screen): each pair's
+/// values go to the first option's choice as `with` the other's. The
+/// choices that set those variables alike are read once.
+pub fn combos(
+    built: &mut Built,
+    mut read: impl FnMut(&[(String, String)]) -> Option<Model>,
+    notes: &mut BTreeSet<String>,
+) {
+    let conflicts = built.conflicts.clone();
+    if conflicts.is_empty() {
+        return;
+    }
+    let places: BTreeMap<String, (String, bool, String, String)> = conflicts
+        .keys()
+        .filter_map(|v| var_place(built, v).map(|p| (v.clone(), p)))
+        .collect();
+    let options: Vec<(String, String, Vec<(String, Vec<(String, Value)>)>)> = built
+        .options
+        .iter()
+        .map(|o| {
+            (
+                o.id.clone(),
+                o.subset.clone(),
+                o.choices
+                    .iter()
+                    .map(|(id, _, set)| (id.clone(), set.clone()))
+                    .collect(),
+            )
+        })
+        .collect();
+    // An option's choices (but its default) grouped by what they set of `vars`.
+    let groups = |choices: &[(String, Vec<(String, Value)>)], vars: &[String]| {
+        let mut g: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (id, set) in choices.iter().skip(1) {
+            let key = vars
+                .iter()
+                .map(|v| {
+                    set.iter()
+                        .find(|(n, _)| n == v)
+                        .map_or_else(String::new, |(_, x)| key_of(x))
+                })
+                .collect::<Vec<_>>()
+                .join("\u{1}");
+            g.entry(key).or_default().push(id.clone());
+        }
+        g.into_values().collect::<Vec<_>>()
+    };
+    let mut made = 0;
+    for (i, (a_id, a_sub, a_choices)) in options.iter().enumerate() {
+        for (b_id, b_sub, b_choices) in options.iter().skip(i + 1) {
+            let vars: Vec<String> = conflicts
+                .iter()
+                .filter(|(v, subs)| {
+                    subs.contains(a_sub) && subs.contains(b_sub) && places.contains_key(*v)
+                })
+                .map(|(v, _)| v.clone())
+                .collect();
+            if vars.is_empty() {
+                continue;
+            }
+            for ga in groups(a_choices, &vars) {
+                for gb in groups(b_choices, &vars) {
+                    let (ra, rb) = (&ga[0], &gb[0]);
+                    let (Some(ea), Some(eb)) =
+                        (built.es_choice(a_id, ra), built.es_choice(b_id, rb))
+                    else {
+                        continue;
+                    };
+                    let Some(m) = read(&[(a_sub.clone(), ea), (b_sub.clone(), eb)]) else {
+                        continue;
+                    };
+                    let set: Vec<(String, Value)> = vars
+                        .iter()
+                        .filter_map(|v| Some((v.clone(), value_at(&m, places.get(v)?)?)))
+                        .collect();
+                    if set.is_empty() {
+                        continue;
+                    }
+                    for a in &ga {
+                        for b in &gb {
+                            built
+                                .with
+                                .entry((a_id.clone(), a.clone()))
+                                .or_default()
+                                .push((b_id.clone(), b.clone(), set.clone()));
+                            made += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if made > 0 {
+        notes.insert(format!(
+            "{made} pares de escolhas de opções diferentes que mudam os mesmos valores: lidos juntos (`with`)"
+        ));
     }
 }
