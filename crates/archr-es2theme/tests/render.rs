@@ -129,6 +129,20 @@ fn logo(path: &Path, (w, h): (u32, u32), hue: [u8; 3]) {
     img.save(path).unwrap();
 }
 
+/// The Game Boy Color's games, one picture shape each (cover, screenshot):
+/// square, the 315x250 art scraped on the consoles, wide (16:9) and tall
+/// (2:3), so that a theme's fit and alignment meet every shape.
+fn shapes(system: &str, k: usize) -> Option<((u32, u32), (u32, u32))> {
+    (system == "gbc")
+        .then(|| match k {
+            1 => Some(((315, 250), (320, 240))),
+            2 => Some(((480, 270), (480, 270))),
+            3 => Some(((280, 420), (270, 480))),
+            _ => None,
+        })
+        .flatten()
+}
+
 fn library(pictures: &Path) -> Data {
     // Id, name, cover and screenshot sizes, games (the long titles too).
     type System<'a> = (&'a str, &'a str, (u32, u32), (u32, u32), &'a [&'a str]);
@@ -169,12 +183,19 @@ fn library(pictures: &Path) -> Data {
             ],
         ),
         ("gb", "Game Boy", (300, 300), (160, 144), &["Tetris"]),
+        // Pictures of every shape (see `shapes`): square, the consoles'
+        // scraped art (315x250), wide and tall.
         (
             "gbc",
             "Game Boy Color",
             (300, 300),
             (160, 144),
-            &["Wario Land 3"],
+            &[
+                "Wario Land 3",
+                "Tales of Monsterland DX",
+                "Shantae",
+                "Pokemon Pinball",
+            ],
         ),
         (
             "psp",
@@ -248,10 +269,19 @@ fn library(pictures: &Path) -> Data {
             .map(|(k, g)| {
                 let shade = |base: usize, step: usize, i: usize| ((base + step * i) % 256) as u8;
                 let hue = [shade(60, 47, k), shade(90, 31, n), shade(160, 23, k + n)];
+                let (box_size, screen) = shapes(name, k).unwrap_or((*box_size, *screen));
                 let screenshot = pictures.join(format!("{name}-{k}.png"));
-                shot(&screenshot, *screen, hue);
+                shot(&screenshot, screen, hue);
                 let boxart = pictures.join(format!("{name}-{k}-capa.png"));
-                cover(&boxart, *box_size, [hue[2], hue[0], hue[1]]);
+                cover(&boxart, box_size, [hue[2], hue[0], hue[1]]);
+                // A console's real art in place of the drawn one, when
+                // `ARCHR_ES2THEME_REALART` has a picture named after the game.
+                if let Some(real) = std::env::var_os("ARCHR_ES2THEME_REALART")
+                    .map(|d| PathBuf::from(d).join(format!("{g}.png")))
+                    .filter(|p| p.is_file())
+                {
+                    std::fs::copy(&real, &boxart).unwrap();
+                }
                 // Two games in three have a wheel logo.
                 let wheel = (k % 3 != 2).then(|| {
                     let p = pictures.join(format!("{name}-{k}-logo.png"));
@@ -580,6 +610,15 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             app.handle(Button::A, &data);
             app.cursor = 0;
             frame(&mut ui, &mut app, "jogos-tools");
+            // The Game Boy Color's pictures of every shape.
+            app.screen = Screen::Games {
+                system: "gbc".into(),
+                folder: String::new(),
+            };
+            for k in 0..4 {
+                app.cursor = k;
+                frame(&mut ui, &mut app, &format!("formato-{k}"));
+            }
             drop(frame);
             // `ARCHR_ES2THEME_FRAMES=<n>`: n frames of Tools' games screen in
             // a row, 50 ms apart, as the launcher's loop draws them (no
