@@ -201,42 +201,66 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
     let per_system = systems_of(src, &probe.per_system);
     if !per_system.is_empty() && (probe.esde || !probe.per_system.is_empty()) {
         let classic = SHAPES[0].1;
-        let mut models = Vec::new();
-        let mut system_es_vars = Vec::new();
-        for system in per_system {
-            let mut model = Model::default();
-            let mut es_vars = None;
-            for variant in &variants {
-                let mut picked = BTreeMap::new();
-                if let Some(r) = &ratio {
-                    if let Some(c) = r.nearest(classic) {
-                        picked.insert(r.name.clone(), c.to_owned());
-                    }
-                }
-                if let Some(v) = variant {
-                    picked.insert("variant".into(), v.clone());
-                }
-                let es = es::load_for(src, &opts.lang, &picked, Some(&system))?;
-                if es_vars.is_none() {
-                    es_vars = Some(es.vars.clone());
-                }
-                let mut m = map::model(&es, src, Shape { ratio: classic }, logos.as_deref());
-                if let Some(v) = variant {
-                    for view in &mut m.views {
-                        view.id = format!("{}-{}", map::id_of(v), view.id);
-                        // The variant's label in the theme's capabilities.
-                        if let Some(label) = variant_label(&subsets, v) {
-                            view.name = label;
+        // Each system read on the classic screen, on choice `choice`.
+        let read_systems = |choice: usize,
+                            files: &mut BTreeSet<_>|
+         -> Result<
+            (
+                Vec<(String, Model)>,
+                Vec<(String, BTreeMap<String, String>)>,
+            ),
+            String,
+        > {
+            let mut models = Vec::new();
+            let mut system_es_vars = Vec::new();
+            for system in &per_system {
+                let system = system.clone();
+                let mut model = Model::default();
+                let mut es_vars = None;
+                for variant in &variants {
+                    let mut picked = BTreeMap::new();
+                    if let Some(r) = &ratio {
+                        if let Some(c) = r.nearest(classic) {
+                            picked.insert(r.name.clone(), c.to_owned());
                         }
                     }
+                    if let Some(v) = variant {
+                        picked.insert("variant".into(), v.clone());
+                    }
+                    if let Some(Some((subset, c))) = reads.choices.get(choice) {
+                        picked.insert(subset.clone(), c.clone());
+                    }
+                    let es = es::load_for(src, &opts.lang, &picked, Some(&system))?;
+                    if es_vars.is_none() {
+                        es_vars = Some(es.vars.clone());
+                    }
+                    let mut m = map::model(&es, src, Shape { ratio: classic }, logos.as_deref());
+                    if let Some(v) = variant {
+                        for view in &mut m.views {
+                            view.id = format!("{}-{}", map::id_of(v), view.id);
+                            // The variant's label in the theme's capabilities.
+                            if let Some(label) = variant_label(&subsets, v) {
+                                view.name = label;
+                            }
+                        }
+                    }
+                    model.views.extend(m.views);
+                    files.extend(m.files);
                 }
-                model.views.extend(m.views);
-                files.extend(m.files);
+                system_es_vars.push((system.clone(), es_vars.unwrap_or_default()));
+                models.push((system, model));
             }
-            system_es_vars.push((system.clone(), es_vars.unwrap_or_default()));
-            models.push((system, model));
-        }
+            Ok((models, system_es_vars))
+        };
+        let (models, system_es_vars) = read_systems(0, &mut files)?;
         let wants = build::per_system(&mut built, reads.base(), &models, &mut notes);
+        // A choice that shows what the defaults hide (Atelier's room light
+        // in its atmosphere schemes, in each system's color): the systems
+        // read on it too, what they change there carried as well.
+        if let Some(c) = shown_by_choice(&reads) {
+            let (on_choice, _) = read_systems(c, &mut files)?;
+            build::per_system(&mut built, &reads.get(0, c).model, &on_choice, &mut notes);
+        }
         build::per_system_text(&mut built, &reads.at[0].vars, &system_es_vars);
         // A games screen's list or carousel a system draws its own way:
         // that system read again on each choice and shape that moves it.
@@ -1072,6 +1096,21 @@ fn esde_details(
             Some((e.id.clone(), kind, (x0, y0, x1, y0 + h0)))
         })
         .collect();
+    // The list, carousel or grid on the classic screen, as placed: its box
+    // even when the element's own is written with variables.
+    let mut boxes = boxes;
+    if let Some(r) = &v.collection_rect {
+        let g = |k: &str| r.get(k).and_then(Value::as_float);
+        if let (Some(cx), Some(cy), Some(cw), Some(ch)) = (g("x"), g("y"), g("w"), g("h")) {
+            let kind = v
+                .collection
+                .first()
+                .and_then(|id| v.games.iter().find(|e| &e.id == id))
+                .and_then(|e| e.t.get("kind").and_then(Value::as_str))
+                .unwrap_or("list");
+            boxes.push(("collection".into(), kind, (cx, cy, cx + cw, cy + ch)));
+        }
+    }
     // A carousel of pictures: its foot is a picture too.
     let pictures = v
         .collection
@@ -1130,7 +1169,8 @@ fn esde_details(
                 "hints" if hints_too => (0.01, 0.015),
                 "hints" => return false,
                 _ if dressing(id, kind, (*x0, *y0, *x1, *y1)) => return false,
-                _ => (0.005, 0.005),
+                // Clear of the texts by half a button, above and below.
+                _ => (0.008, 0.02),
             };
             *x0 - mx < x + w && *x1 + mx > x && *y0 - my < y + h && *y1 + my > y
         })
@@ -1681,6 +1721,38 @@ fn launcher_system_vars(
         }
     }
     all
+}
+
+/// The first choice that shows an element the defaults hide (its opacity
+/// 0 there, above 0 on that choice), on the classic screen.
+fn shown_by_choice(reads: &build::Reads) -> Option<usize> {
+    let opacity = |t: &Value| -> f64 {
+        match t.get("opacity") {
+            Some(v) => v
+                .as_float()
+                .or_else(|| v.as_integer().map(|i| i as f64))
+                .unwrap_or(1.),
+            None => 1.,
+        }
+    };
+    let base = &reads.get(0, 0).model;
+    (1..reads.choices.len()).find(|&c| {
+        let model = &reads.get(0, c).model;
+        model.views.iter().any(|v| {
+            let Some(b) = base.views.iter().find(|b| b.id == v.id) else {
+                return false;
+            };
+            v.systems.iter().chain(&v.games).any(|e| {
+                let t = Value::Table(e.t.clone());
+                opacity(&t) > 0.
+                    && b.systems
+                        .iter()
+                        .chain(&b.games)
+                        .find(|o| o.id == e.id)
+                        .is_none_or(|o| opacity(&Value::Table(o.t.clone())) <= 0.)
+            })
+        })
+    })
 }
 
 /// The launcher's collection an ES-DE automatic collection's picture

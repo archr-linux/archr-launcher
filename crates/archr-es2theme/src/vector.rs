@@ -19,6 +19,56 @@ pub fn card(
     ink: &str,
     ground: Option<&str>,
 ) -> Option<String> {
+    card_lined(
+        name,
+        mark,
+        font,
+        (w, h),
+        (fit_w, fit_h, cy),
+        ink,
+        ground,
+        None,
+    )
+}
+
+/// `card`, its mark drawn as a line `stroke` times the picture's width
+/// thick (the theme's drawings are lines), not filled.
+#[allow(clippy::too_many_arguments)]
+pub fn card_lined(
+    name: &str,
+    mark: Option<&str>,
+    font: &Path,
+    (w, h): (u32, u32),
+    (fit_w, fit_h, cy): (f32, f32, f32),
+    ink: &str,
+    ground: Option<&str>,
+    stroke: Option<f32>,
+) -> Option<String> {
+    card_sized(
+        name,
+        mark,
+        font,
+        (w, h),
+        (fit_w, fit_h, cy),
+        ink,
+        ground,
+        (stroke, 2.6),
+    )
+}
+
+/// `card_lined` with the mark `mark_lines` lines of the name tall (a
+/// drawing with its name under it, small).
+#[allow(clippy::too_many_arguments)]
+pub fn card_sized(
+    name: &str,
+    mark: Option<&str>,
+    font: &Path,
+    (w, h): (u32, u32),
+    (fit_w, fit_h, cy): (f32, f32, f32),
+    ink: &str,
+    ground: Option<&str>,
+    (stroke, mark_lines): (Option<f32>, f32),
+) -> Option<String> {
     let data = std::fs::read(font).ok()?;
     let face = ttf_parser::Face::parse(&data, 0).ok()?;
     // The name's outlines, in font units, its baseline at y = 0 (y down).
@@ -72,7 +122,7 @@ pub fn card(
             let side = match (bare, wide) {
                 (true, _) => th,
                 (false, true) => lh * 1.25,
-                (false, false) => lh * 2.6,
+                (false, false) => lh * mark_lines,
             };
             let k = side / m.w.max(m.h);
             let (mw, mh) = (m.w * k, m.h * k);
@@ -114,9 +164,17 @@ pub fn card(
     if let Some(m) = &mark {
         let (mx, my, k) = mark_at;
         let s = k * scale;
+        let paint = match stroke {
+            // The line's width in the mark's units, its corners round.
+            Some(line) => format!(
+                "fill=\"none\" stroke=\"{ink}\" stroke-width=\"{:.4}\" stroke-linejoin=\"round\"",
+                line * w / s.max(1e-6)
+            ),
+            None => format!("fill=\"{ink}\""),
+        };
         let _ = write!(
             svg,
-            "<g transform=\"translate({:.2} {:.2}) scale({s:.5}) translate({:.3} {:.3})\" fill=\"{ink}\">{}</g>",
+            "<g transform=\"translate({:.2} {:.2}) scale({s:.5}) translate({:.3} {:.3})\" {paint}>{}</g>",
             ox + mx * scale,
             oy + my * scale,
             -m.x,

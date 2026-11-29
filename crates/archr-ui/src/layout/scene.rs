@@ -339,6 +339,9 @@ pub struct Item {
     pub wrap: bool,
     /// A box of color behind an item drawn as its name (no picture).
     pub text_fill: Option<Rgba>,
+    /// The share of the item's width its name breaks in (`text_w`,
+    /// ES-DE's textRelativeScale); 1: the item's.
+    pub text_w: f32,
 }
 /// How the focused item stands out: larger, brighter, tinted, framed.
 #[derive(Clone, Debug, PartialEq)]
@@ -1973,6 +1976,7 @@ impl Scene {
             "wrap",
             "upper",
             "text_fill",
+            "text_w",
         ]);
         let sources = |key: &str| match i.table.get(key) {
             None => None,
@@ -2031,6 +2035,7 @@ impl Scene {
             tint: i.color("tint"),
             wrap,
             text_fill: i.color("text_fill"),
+            text_w: i.number("text_w", 1., 0.2, 1.),
         })
     }
 }

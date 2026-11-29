@@ -2624,6 +2624,7 @@ impl Mapper<'_> {
             }
         }
         t.insert("selected".into(), Value::Table(sel));
+        self.esde_text_colors(el, &mut t);
         if let Some(o) = el.get("unfocusedItemOpacity").and_then(num) {
             t.insert("opacity".into(), f(o.clamp(0., 1.)));
         }
@@ -2650,6 +2651,24 @@ impl Mapper<'_> {
         }
         let mut t = self.carousel(el, None, None)?;
         t.insert("of".into(), s("games"));
+        self.esde_text_colors(el, &mut t);
+        // A game without a picture: its name at the theme's size, as ES-DE
+        // draws it (measured on Atelier's gallery: `textRelativeScale` does
+        // not shrink a games carousel's names).
+        if let (Some(Value::Table(item)), Some(size)) =
+            (t.get_mut("item"), el.get("fontSize").and_then(num))
+        {
+            item.insert("size".into(), f(size.clamp(0.01, 0.2)));
+            // It breaks in that share of the item (Flight of the / Amazon /
+            // Queen).
+            if let Some(rel) = el
+                .get("textRelativeScale")
+                .and_then(num)
+                .filter(|r| *r < 1.)
+            {
+                item.insert("text_w".into(), f(rel.clamp(0.2, 1.)));
+            }
+        }
         let images = self.esde_items(el, false);
         t.insert("favorite".into(), Value::Boolean(false));
         if let Some(Value::Table(item)) = t.get_mut("item") {
@@ -2670,6 +2689,26 @@ impl Mapper<'_> {
             "carousel de jogos",
         );
         Some(t)
+    }
+
+    /// ES-DE's colors of an item shown by its name: its box
+    /// (`textBackgroundColor`) and the focus's name (`textSelectedColor`).
+    fn esde_text_colors(&self, el: &El, t: &mut Table) {
+        if !self.esde {
+            return;
+        }
+        if let Some(Value::Table(item)) = t.get_mut("item") {
+            if let Some((c, a)) = el.get("textBackgroundColor").and_then(color) {
+                if a > 0 && !item.contains_key("text_fill") {
+                    item.insert("text_fill".into(), s(format!("{}{:02X}", &c[..7], a)));
+                }
+            }
+        }
+        if let Some((c, _)) = el.get("textSelectedColor").and_then(color) {
+            if let Some(Value::Table(sel)) = t.get_mut("selected") {
+                sel.entry("color").or_insert_with(|| s(c));
+            }
+        }
     }
 
     /// An image grid: a grid, or a carousel when it is one row or column.

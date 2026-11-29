@@ -1380,7 +1380,14 @@ impl<'t> Ui<'_, 't> {
         if text.trim().is_empty() {
             return Ok(());
         }
-        let (lines, size, _, line) = self.laid(text, t, rect)?;
+        let (lines, size, room, line) = self.laid(text, t, rect)?;
+        // ES-DE's container holds whole lines: its box cut to them.
+        let rect = Rect::new(
+            rect.x(),
+            rect.y(),
+            rect.width(),
+            (room as i32 * line).max(1) as u32,
+        );
         let content = line * lines.len() as i32;
         let over = (content - rect.height() as i32) as f32;
         let c = t.container.unwrap_or(Container {

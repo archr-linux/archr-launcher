@@ -353,7 +353,7 @@ impl<'t> Ui<'_, 't> {
                         valign,
                         c.item.fill.is_some() || c.item.text_fill.is_some(),
                     ),
-                    ink,
+                    (ink, c.item.text_w),
                 )?;
                 // The focus's picture frame around the empty cell too: the
                 // one in focus must show.
@@ -636,7 +636,7 @@ impl<'t> Ui<'_, 't> {
         facts: &Facts<'_>,
         spot: &Spot,
         (grow, wrap, valign, boxed): (f32, bool, VAlign, bool),
-        ink: Rgba,
+        (ink, share): (Rgba, f32),
     ) -> Result<(), String> {
         let text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
         let text = if t.upper { text.to_uppercase() } else { text };
@@ -677,7 +677,8 @@ impl<'t> Ui<'_, 't> {
         let lines = if wrap {
             // A name in a box keeps off its edges; a bare one (an ES-DE
             // carousel's) takes the item's whole width, as ES-DE wraps it.
-            let w = (width as f32 * if boxed { 0.9 } else { 1. }).max(1.) as u32;
+            let w =
+                (width as f32 * share * if boxed && share >= 1. { 0.9 } else { 1. }).max(1.) as u32;
             let mut lines = super::system_art::wrap(&text, w, |t| self.measure(t, face, size))?;
             // No more lines than the item holds; the last one that fits
             // ends in "…", as ES-DE's.

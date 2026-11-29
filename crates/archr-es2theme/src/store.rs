@@ -197,7 +197,13 @@ fn fill(
             // alone, white on nothing, drawn as the theme draws its
             // drawings (its tint); the systems ES-DE also has keep the
             // theme's fallback.
-            if drawings {
+            // The same drawings with each system's name under them (Atelier's
+            // Names variants).
+            let named_drawings = {
+                let d = dir.to_lowercase();
+                d.contains("controller") && d.contains("name")
+            };
+            if drawings || named_drawings {
                 let ours = matches!(row.id.as_str(), "itchio" | "modules" | "desempenho");
                 if let (true, true, Some([_, white]), Some(font)) =
                     (ours, ext == "svg", icon, font.as_deref())
@@ -208,14 +214,23 @@ fn fill(
                         (sw * k).round().max(16.) as u32,
                         (sh * k).round().max(16.) as u32,
                     );
-                    if let Some(svg) = crate::vector::card(
-                        "",
+                    // As the theme's drawings: a line of their width (about
+                    // 1/400 of the picture), as large as they are; with the
+                    // name under it where they have theirs.
+                    let (label, fit, lines) = if named_drawings {
+                        (name_of(row), (0.9, 0.92, 0.5), 13.)
+                    } else {
+                        ("", (0.9, 0.9, 0.5), 2.6)
+                    };
+                    if let Some(svg) = crate::vector::card_sized(
+                        label,
                         Some(white),
                         font,
                         (w, h),
-                        (0.5, 0.5, 0.5),
+                        fit,
                         "#FFFFFF",
                         None,
+                        (Some(0.0025), lines),
                     ) {
                         if std::fs::write(&to, &svg).is_ok() {
                             made += 1;
@@ -308,6 +323,15 @@ fn fill(
         }
     }
     (copied, made)
+}
+
+/// The name a made picture writes for `row`.
+fn name_of(row: &Row) -> &str {
+    if row.id == "moonlight" {
+        "Moonlight"
+    } else {
+        row.name.as_str()
+    }
 }
 
 /// A folder of drawings of the devices (not of their names).
