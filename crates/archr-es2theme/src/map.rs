@@ -879,9 +879,10 @@ impl Mapper<'_> {
         {
             t.insert("upper".into(), Value::Boolean(true));
         }
-        // ES-DE cuts a text at its box, no "…"; a horizontal container
-        // slides one line through it.
-        if self.esde {
+        // ES-DE: a container or a text of many lines is cut at its box,
+        // no "…" (a horizontal container slides its line through); a
+        // single line that does not fit ends in "...", as the launcher's.
+        if self.esde && (container || wrap) {
             let sliding = container && el.get("containerType").map(str::trim) == Some("horizontal");
             t.insert(
                 "long_text".into(),
@@ -1140,6 +1141,7 @@ impl Mapper<'_> {
             let display = view.display.clone().unwrap_or_else(|| title(&name));
             let (mut games, collection, description) = self.games(&view, &screen);
             // Hints moved up: a row of items under them goes up too.
+            bars_on_top(&mut games);
             if clear_of_hints(&mut games) {
                 lift_over_hints(&mut games);
             }
@@ -3293,6 +3295,41 @@ fn roomy(t: &mut Table, chars: f64) {
     };
     r.insert("w".into(), Value::Float(need));
     r.insert("x".into(), Value::Float(x.max(0.)));
+}
+
+/// A thin bar (a border, at most a hundredth of the screen across) at the
+/// same depth as a panel it lies on is drawn over it: EmulationStation
+/// shows Colorful's colored bar beside its stats over their white card.
+fn bars_on_top(els: &mut [OutEl]) {
+    let boxes: Vec<(i64, (f32, f32, f32, f32))> = els
+        .iter()
+        .filter_map(|e| Some((e.t.get("z")?.as_integer()?, bounds(&e.t)?)))
+        .collect();
+    for e in els.iter_mut() {
+        let kind = e.t.get("kind").and_then(Value::as_str);
+        if !matches!(kind, Some("image" | "rect")) {
+            continue;
+        }
+        let (Some(z), Some((x0, y0, x1, y1))) =
+            (e.t.get("z").and_then(Value::as_integer), bounds(&e.t))
+        else {
+            continue;
+        };
+        if (x1 - x0) > 0.01 || (y1 - y0) < 0.05 {
+            continue;
+        }
+        let under = boxes.iter().any(|(oz, (a0, b0, a1, b1))| {
+            *oz == z
+                && (a1 - a0) > 0.1
+                && *a0 <= x0 + 0.002
+                && *a1 >= x1
+                && *b0 <= y0 + 0.002
+                && *b1 >= y1 - 0.002
+        });
+        if under {
+            e.t.insert("z".into(), Value::Integer(z + 1));
+        }
+    }
 }
 
 /// The launcher's button hints are taller than a theme's small help text:

@@ -567,7 +567,7 @@ fn write_toml(
             // An ES-DE theme: its games screen with the game in focus,
             // and its buttons in the list's colors and font.
             if b.top.get("collections").is_some() {
-                esde_details(&mut out, v);
+                esde_details(&mut out, v, &b.vars);
             } else {
                 details(&mut out, v, &b.vars);
             }
@@ -793,6 +793,25 @@ fn details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]) {
     );
 }
 
+/// A picture of the game's, by the element's id (`game-art`, `md_image`,
+/// `screenshot`...): what the details' buttons must not cover.
+fn e_is_art(id: &str) -> bool {
+    let id = id.to_lowercase();
+    [
+        "art",
+        "image",
+        "screenshot",
+        "cover",
+        "media",
+        "video",
+        "fanart",
+        "marquee",
+    ]
+    .iter()
+    .any(|k| id.contains(k))
+        && !id.contains("background")
+}
+
 /// ES-DE's `<override>`s in capabilities.xml: for each variant, the
 /// launcher's pictures whose absence on a system (`noMedia`, `noVideos`)
 /// draws it as another variant, and that variant.
@@ -846,7 +865,7 @@ fn media_overrides(src: &Path) -> Vec<(String, (Vec<String>, String))> {
 /// ES-DE has no details screen: the theme's games screen stays as it is,
 /// the game in focus, its description scrolling, and the buttons go in a
 /// strip at the foot of the list's box in the list's own colors and font.
-fn esde_details(out: &mut String, v: &build::BuiltView) {
+fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]) {
     let at = format!("view.{}.details", key(&v.id));
     let _ = writeln!(
         out,
@@ -854,13 +873,6 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
     );
     let _ = writeln!(out, "[{at}]");
     let _ = writeln!(out, "base = \"games\"");
-    for d in &v.description {
-        let _ = writeln!(
-            out,
-            "\n[[{at}.el]]\nid = {}\nlong_text = \"scroll\"",
-            inline(&Value::String(d.clone()))
-        );
-    }
     // Without a list's box: a strip above the foot of the screen.
     let empty = Table::new();
     let r = v.collection_rect.as_ref().unwrap_or(&empty);
@@ -872,11 +884,102 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
         get("h", 0.75),
     );
     let strip = (h * 0.12).clamp(0.05, 0.08);
+    let (mut bx, mut by, mut bw, mut bh) = (x, y + h - strip, w, strip);
+    // The strip would lie on the theme's art (a game's picture or clip):
+    // the buttons take the hints' place instead, and the hints go.
+    let num = |v: &Value| -> Option<f64> {
+        match v {
+            Value::String(s) => s
+                .strip_prefix('$')
+                .and_then(|n| vars.iter().find(|(k, _)| k == n))
+                .and_then(|(_, v)| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))),
+            v => v.as_float().or_else(|| v.as_integer().map(|i| i as f64)),
+        }
+    };
+    let boxes: Vec<(String, &str, (f64, f64, f64, f64))> = v
+        .games
+        .iter()
+        .filter(|e| {
+            e.t.get("when")
+                .and_then(|w| w.get("aspect"))
+                .is_none_or(|a| a.to_string().contains("classic"))
+        })
+        .filter_map(|e| {
+            let kind = e.t.get("kind")?.as_str()?;
+            let r = e.t.get("rect")?.as_table()?;
+            let g = |k: &str| r.get(k).and_then(&num);
+            let (w0, h0) = (g("w")?, g("h")?);
+            let (ax, ay) = match e.t.get("anchor").and_then(Value::as_str) {
+                Some("left") => (0., 0.5),
+                Some("center") => (0.5, 0.5),
+                Some("right") => (1., 0.5),
+                Some("top") => (0.5, 0.),
+                Some("bottom") => (0.5, 1.),
+                _ => (0., 0.),
+            };
+            let (x0, y0) = (g("x")? - ax * w0, g("y")? - ay * h0);
+            Some((e.id.clone(), kind, (x0, y0, x0 + w0, y0 + h0)))
+        })
+        .collect();
+    // A carousel of pictures: its foot is a picture too.
+    let pictures = v
+        .collection
+        .first()
+        .and_then(|id| v.games.iter().find(|e| &e.id == id))
+        .is_some_and(|e| e.t.get("kind").and_then(Value::as_str) == Some("carousel"));
+    let on_art = pictures
+        || boxes.iter().any(|(id, kind, (x0, y0, x1, y1))| {
+            // A picture or clip of the game's, not a screen's backdrop.
+            let ground = (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
+            let art = !ground && (*kind == "video" || (*kind == "image" && e_is_art(id)));
+            art && x0 < &(bx + bw) && x1 > &bx && y0 < &(by + bh) && y1 > &by
+        });
+    // A band the theme leaves free, from the foot up: on no element but
+    // full-screen grounds and the hints.
+    let free = |bx: f64, by: f64, bw: f64, bh: f64| {
+        !boxes.iter().any(|(_, kind, (x0, y0, x1, y1))| {
+            let ground = (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
+            !ground && *kind != "hints" && *x0 < bx + bw && *x1 > bx && *y0 < by + bh && *y1 > by
+        })
+    };
+    let hints_shown = boxes
+        .iter()
+        .find(|(_, k, _)| *k == "hints")
+        .filter(|(_, _, (x0, y0, x1, y1))| *x0 < 0.95 && *y0 < 0.98 && x1 - x0 > 0.1 && *y1 > 0.)
+        .map(|(_, _, b)| *b);
+    if on_art && hints_shown.is_none() {
+        let tall = bh.min(0.055);
+        let mut y = 0.98 - tall;
+        while y > 0.4 {
+            if free(0.03, y, 0.3, tall) {
+                (bx, by, bw, bh) = (0.03, y, 0.3, tall);
+                break;
+            }
+            y -= 0.01;
+        }
+    } else if on_art {
+        if let Some((_, _, (x0, y0, x1, y1))) = boxes.iter().find(|(_, k, _)| *k == "hints") {
+            (bx, by, bw, bh) = (*x0, *y0, (x1 - x0).min(0.6), (y1 - y0).max(0.05));
+            let gone: Vec<Value> = boxes
+                .iter()
+                .filter(|(_, k, _)| *k == "hints")
+                .map(|(id, _, _)| Value::String(id.clone()))
+                .collect();
+            let _ = writeln!(out, "remove = {}", inline(&Value::Array(gone)));
+        }
+    }
+    for d in &v.description {
+        let _ = writeln!(
+            out,
+            "\n[[{at}.el]]\nid = {}\nlong_text = \"scroll\"",
+            inline(&Value::String(d.clone()))
+        );
+    }
     let mut rect = Table::new();
-    rect.insert("x".into(), Value::Float(map::r5(x as f32)));
-    rect.insert("y".into(), Value::Float(map::r5((y + h - strip) as f32)));
-    rect.insert("w".into(), Value::Float(map::r5(w as f32)));
-    rect.insert("h".into(), Value::Float(map::r5(strip as f32)));
+    rect.insert("x".into(), Value::Float(map::r5(bx as f32)));
+    rect.insert("y".into(), Value::Float(map::r5(by as f32)));
+    rect.insert("w".into(), Value::Float(map::r5(bw as f32)));
+    rect.insert("h".into(), Value::Float(map::r5(bh as f32)));
     let _ = writeln!(
         out,
         "\n[[{at}.el]]\nid = \"botoes\"\nkind = \"actions\"\nrect = {}\nz = 900",
@@ -914,20 +1017,51 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
         get(&own).or_else(|| (path[0] == "selected").then(|| get(&systems_own)).flatten())
     };
     let ink = |k: &str| v.list_ink.get(k).map(inline);
+    // A list of pictures only (a carousel of covers): the theme's reading
+    // text gives the words, and its accent (a text in another color, the
+    // genre in Colorful) the focus.
+    let texts: Vec<&map::OutEl> = v
+        .games
+        .iter()
+        .filter(|e| e.t.get("kind").and_then(Value::as_str) == Some("text"))
+        .collect();
+    let body = texts
+        .iter()
+        .find(|e| e.t.get("text").and_then(Value::as_str) == Some("${game.description}"))
+        .or_else(|| texts.first());
+    let body_field = |k: &str| body.and_then(|e| e.t.get(k)).map(inline);
+    let genre = texts.iter().find(|e| {
+        e.t.get("text")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t.contains("${game.genre}"))
+    });
+    let accent = genre
+        .and_then(|e| e.t.get("color"))
+        .or_else(|| {
+            texts
+                .iter()
+                .filter_map(|e| e.t.get("color"))
+                .find(|c| body.and_then(|b| b.t.get("color")) != Some(*c))
+        })
+        .map(inline);
     let font = field(&["font"])
         .or_else(|| field(&["item", "font"]))
-        .or_else(|| ink("font"));
+        .or_else(|| ink("font"))
+        .or_else(|| body_field("font"));
     let color = field(&["color"])
         .or_else(|| field(&["item", "color"]))
-        .or_else(|| ink("color"));
+        .or_else(|| ink("color"))
+        .or_else(|| body_field("color"));
     // The focus: the list's band, or the grid's block or ring, and the
     // ink on it (its selected text, or the picture's tint there).
     let selected_fill = field(&["selected", "fill"])
         .or_else(|| field(&["selected", "frame", "color"]))
-        .or_else(|| ink("accent"));
+        .or_else(|| ink("accent"))
+        .or_else(|| accent.clone());
     let selected_color = field(&["selected", "color"])
         .or_else(|| field(&["selected", "tint"]))
-        .or_else(|| ink("accent_text"));
+        .or_else(|| ink("accent_text"))
+        .or_else(|| accent.as_ref().map(|_| "\"#FFFFFFFF\"".to_owned()));
     // At rest only the word, as the theme writes its list.
     let _ = writeln!(out, "fill = \"#00000000\"");
     for (field, value) in [
@@ -941,7 +1075,14 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
         }
     }
     // The list ends above the buttons: they cover none of its rows.
-    if let (Some(first), Some(_)) = (v.collection.first(), &v.collection_rect) {
+    let is_list = v
+        .collection
+        .first()
+        .and_then(|id| v.games.iter().find(|e| &e.id == id))
+        .is_some_and(|e| e.t.get("kind").and_then(Value::as_str) == Some("list"));
+    if let (Some(first), Some(_), true, false) =
+        (v.collection.first(), &v.collection_rect, is_list, on_art)
+    {
         let mut box_ = Table::new();
         box_.insert("x".into(), Value::Float(map::r5(x as f32)));
         box_.insert("y".into(), Value::Float(map::r5(y as f32)));

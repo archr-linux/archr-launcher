@@ -209,14 +209,14 @@ fn luminance(color: &str) -> f32 {
     0.2126 * c(0) + 0.7152 * c(2) + 0.0722 * c(4)
 }
 
-/// A theme that gives each system its own color (`[system.<id>.vars]`
+/// A theme with its own variables per system (`[system.<id>.vars]`)
 /// with a color most systems set, like Colorful's panel) gives one to the
 /// rows it has none for: the one of a name the row shares, else one of
 /// its own colors, picked by the row's id. Written to
 /// `parts/systems-archr.toml`, included by theme.toml. The row's color
 /// (the first such variable), by id.
 fn own_colors(out: &Path, systems: &Systems) -> std::collections::BTreeMap<String, String> {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     let mut found: BTreeMap<String, toml::Table> = BTreeMap::new();
     let Ok(text) = std::fs::read_to_string(out.join("theme.toml")) else {
         return BTreeMap::new();
@@ -259,56 +259,34 @@ fn own_colors(out: &Path, systems: &Systems) -> std::collections::BTreeMap<Strin
                 && h.chars().all(|c| c.is_ascii_hexdigit())
         })
     };
-    // The color variables most systems set, and the colors of each.
-    let mut count: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
-    for vars in found.values() {
-        for (k, v) in vars {
-            if is_color(v) {
-                *seen.entry(k).or_default() += 1;
-                count
-                    .entry(k)
-                    .or_default()
-                    .insert(v.as_str().unwrap_or_default().to_owned());
-            }
-        }
-    }
-    let keys: Vec<(&str, Vec<String>)> = count
-        .into_iter()
-        .filter(|(k, colors)| {
-            let n = seen.get(k).copied().unwrap_or(0);
-            n >= 5 && 2 * n >= found.len() && colors.len() >= 3
-        })
-        .map(|(k, c)| (k, c.into_iter().collect()))
-        .collect();
+    // A row the theme knows under a name it shares (`pico8` for
+    // `pico-8`) takes all its variables, as ES-DE reads them; one it does
+    // not know keeps the theme's defaults, as in ES-DE.
     let mut given = BTreeMap::new();
-    if keys.is_empty() {
-        return given;
-    }
-    let mut part =
-        String::from("# Colors for the rows of Arch R the original theme has none for.\n");
+    let mut part = String::from(
+        "# The rows of Arch R the theme knows under another name: its variables of that name.\n",
+    );
     for row in &systems.rows {
         if found.contains_key(&row.id) {
             continue;
         }
-        let shared = row.aliases.iter().find_map(|a| found.get(a));
-        let pick = row
-            .id
-            .bytes()
-            .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
-        let mut lines = Vec::new();
-        for (key, colors) in &keys {
-            let color = shared
-                .and_then(|v| v.get(*key))
-                .and_then(|v| v.as_str())
-                .map(str::to_owned)
-                .unwrap_or_else(|| colors[pick as usize % colors.len()].clone());
-            given.entry(row.id.clone()).or_insert_with(|| color.clone());
-            lines.push(format!("{key} = \"{color}\""));
+        let Some(shared) = row.aliases.iter().find_map(|a| found.get(a)) else {
+            continue;
+        };
+        if let Some(c) = shared
+            .values()
+            .find(|v| is_color(v))
+            .and_then(|v| v.as_str())
+        {
+            given.insert(row.id.clone(), c.to_owned());
         }
+        let lines: Vec<String> = shared
+            .iter()
+            .map(|(k, v)| format!("{} = {v}", toml::Value::String(k.clone())))
+            .collect();
         part.push_str(&format!(
             "\n[system.{}.vars]\n{}\n",
-            row.id,
+            toml::Value::String(row.id.clone()),
             lines.join("\n")
         ));
     }
@@ -1113,13 +1091,18 @@ fn flat_svgs(
         let Ok(svg) = std::fs::read_to_string(&path) else {
             continue;
         };
-        if !["clipPath", "clip-path", "<mask", "<filter", "<pattern"]
-            .iter()
-            .any(|k| svg.contains(k))
+        // Stars too: nanosvg draws Gravit's outlined stars as a sliver.
+        let star = rel.to_lowercase().contains("star");
+        if !star
+            && !["clipPath", "clip-path", "<mask", "<filter", "<pattern"]
+                .iter()
+                .any(|k| svg.contains(k))
         {
             continue;
         }
-        let (w, _) = cap(drawn, &rel);
+        // A star is drawn small: a picture near its size keeps its thin
+        // outline (a large one shrunk loses it).
+        let (w, _) = if star { (64, 64) } else { cap(drawn, &rel) };
         let png = path.with_extension("png");
         if png.exists() {
             continue;

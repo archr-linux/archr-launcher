@@ -373,7 +373,21 @@ impl<'t> Ui<'_, 't> {
             ImageFit::Contain => {
                 let k = (cell.width() as f32 / tw).min(cell.height() as f32 / th);
                 let (w, h) = ((tw * k).round().max(1.), (th * k).round().max(1.));
-                let x = cell.x() + ((cell.width() as f32 - w) / 2.).round() as i32;
+                // A column carousel set to a side keeps its pictures there
+                // too (EmulationStation's itemHorizontalAlignment).
+                let side = match c.shape {
+                    Shape::Carousel {
+                        axis: crate::layout::Axis::Vertical,
+                        align,
+                        ..
+                    } => align,
+                    _ => Align::Center,
+                };
+                let x = match side {
+                    Align::Left => cell.x(),
+                    Align::Right => cell.right() - w as i32,
+                    Align::Center => cell.x() + ((cell.width() as f32 - w) / 2.).round() as i32,
+                };
                 let y = cell.y() + ((cell.height() as f32 - h) / 2.).round() as i32;
                 (Rect::new(x, y, w as u32, h as u32), WHOLE)
             }
