@@ -1395,6 +1395,35 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
 /// help font and its license (MIT): the converted theme draws them as
 /// ES-DE does.
 const ESDE_ASSETS: &[(&str, &[u8])] = &[
+    // ES-DE's own navigation sounds: what it plays where a theme has none.
+    (
+        "sounds/systembrowse.wav",
+        include_bytes!("../assets/esde/sounds/systembrowse.wav"),
+    ),
+    (
+        "sounds/quicksysselect.wav",
+        include_bytes!("../assets/esde/sounds/quicksysselect.wav"),
+    ),
+    (
+        "sounds/select.wav",
+        include_bytes!("../assets/esde/sounds/select.wav"),
+    ),
+    (
+        "sounds/back.wav",
+        include_bytes!("../assets/esde/sounds/back.wav"),
+    ),
+    (
+        "sounds/scroll.wav",
+        include_bytes!("../assets/esde/sounds/scroll.wav"),
+    ),
+    (
+        "sounds/favorite.wav",
+        include_bytes!("../assets/esde/sounds/favorite.wav"),
+    ),
+    (
+        "sounds/launch.wav",
+        include_bytes!("../assets/esde/sounds/launch.wav"),
+    ),
     ("help/a.svg", include_bytes!("../assets/esde/help/a.svg")),
     ("help/b.svg", include_bytes!("../assets/esde/help/b.svg")),
     ("help/x.svg", include_bytes!("../assets/esde/help/x.svg")),

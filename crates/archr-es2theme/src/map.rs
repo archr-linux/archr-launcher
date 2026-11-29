@@ -1280,6 +1280,7 @@ impl Mapper<'_> {
             match el.kind.as_str() {
                 "sound" => {
                     let event = match el.name.as_str() {
+                        "systembrowse" => "browse",
                         "scroll" => "move",
                         "quicksysselect" => "page",
                         "select" => "select",
@@ -1292,8 +1293,11 @@ impl Mapper<'_> {
                         continue;
                     }
                     let Some(p) = self.sources(el).into_iter().next() else {
-                        // A choice without this sound: silent there.
-                        sounds.insert(event.into(), s(""));
+                        // A choice without this sound: silent there (ES-DE:
+                        // its own, below).
+                        if !self.esde {
+                            sounds.insert(event.into(), s(""));
+                        }
                         continue;
                     };
                     self.file(&p, &p);
@@ -1322,6 +1326,36 @@ impl Mapper<'_> {
                     }
                 }
                 _ => {}
+            }
+        }
+        // ES-DE plays its own sound for each one the theme lacks (a theme
+        // with none, as Adroit, sounds all of ES-DE's); never the
+        // launcher's.
+        if self.esde {
+            for (event, file) in [
+                ("browse", "systembrowse"),
+                ("page", "quicksysselect"),
+                ("select", "select"),
+                ("back", "back"),
+                ("move", "scroll"),
+                ("favorite", "favorite"),
+                ("launch", "launch"),
+            ] {
+                if !sounds.contains_key(event) {
+                    sounds.insert(event.into(), s(format!("{ESDE_DIR}/sounds/{file}.wav")));
+                    self.out.esde_assets = true;
+                }
+            }
+            // ES-DE has no sound for these: silent, not the launcher's.
+            for event in [
+                "boot",
+                "menu_open",
+                "menu_close",
+                "toggle",
+                "error",
+                "notice",
+            ] {
+                sounds.entry(event).or_insert_with(|| s(""));
             }
         }
         if !sounds.is_empty() {

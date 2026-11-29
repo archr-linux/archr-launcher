@@ -284,7 +284,7 @@ impl Audio {
             (_, Device::Ready(chunks)) => {
                 if let Some(chunk) = self.sounds.event(event).and_then(|file| chunks.get(file)) {
                     let channel = match event {
-                        Event::Move | Event::Page => NAVIGATION,
+                        Event::Move | Event::Browse | Event::Page => NAVIGATION,
                         _ => OTHER,
                     };
                     start(channel, &chunk.0, self.volume);
@@ -523,6 +523,15 @@ pub fn browse(
                 (before != after).then_some(Event::Move)
             }
         }
+        // A step among the systems: ES-DE's systembrowse.
+        (Screen::Systems, Screen::Systems) => (before.1 != after.1).then_some(Event::Browse),
+        // Another system's games from a games screen, without going back
+        // (left, right, the shoulders): ES-DE's quicksysselect.
+        (Screen::Games { system: a, .. }, Screen::Games { system: b, .. })
+            if a != b && !matches!(button, Button::A | Button::B) =>
+        {
+            Some(Event::Page)
+        }
         _ => navigation(button, before, after),
     }
 }
@@ -603,13 +612,18 @@ pub(crate) mod tests {
 
     #[test]
     fn cues_follow_what_the_press_changed() {
-        let (systems, snes) = (Screen::Systems, screen("snes"));
+        let (systems, snes, nes) = (Screen::Systems, screen("snes"), screen("nes"));
         let quick = Screen::QuickMenu { game: None };
         let none = Outcome::None;
         let cue = |b, from, to, o: &Outcome| browse(b, from, to, o);
         assert_eq!(
             cue(Button::Down, (&systems, 0), (&systems, 1), &none),
-            Some(Event::Move)
+            Some(Event::Browse)
+        );
+        assert_eq!(
+            cue(Button::Right, (&snes, 3), (&nes, 0), &none),
+            Some(Event::Page),
+            "another system's games from the games screen: quicksysselect"
         );
         assert_eq!(
             cue(Button::R, (&snes, 0), (&snes, 10), &none),
@@ -796,7 +810,8 @@ pub(crate) mod tests {
         let Device::Ready(chunks) = &audio.device else {
             unreachable!()
         };
-        assert_eq!(chunks.len(), Event::ALL.len());
+        // Every event but the systems' step (it plays the move's file).
+        assert_eq!(chunks.len(), Event::ALL.len() - 1);
         audio.close();
         let dir = theme_with_sounds();
         let mut audio = Audio::new(Sounds::load(dir.path()), true, 80);

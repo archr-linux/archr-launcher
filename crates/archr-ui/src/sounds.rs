@@ -20,6 +20,9 @@ const EXTENSIONS: [&str; 2] = ["ogg", "wav"];
 pub enum Event {
     Boot,
     Move,
+    /// A step on the systems screen (ES-DE's `systembrowse`); the move's
+    /// file when the theme has none.
+    Browse,
     Page,
     Select,
     Back,
@@ -33,9 +36,10 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 12] = [
+    pub const ALL: [Event; 13] = [
         Self::Boot,
         Self::Move,
+        Self::Browse,
         Self::Page,
         Self::Select,
         Self::Back,
@@ -52,6 +56,7 @@ impl Event {
         match self {
             Self::Boot => "boot",
             Self::Move => "move",
+            Self::Browse => "browse",
             Self::Page => "page",
             Self::Select => "select",
             Self::Back => "back",
@@ -138,7 +143,13 @@ impl Sounds {
         sounds
     }
     pub fn event(&self, event: Event) -> Option<&Path> {
-        self.events.get(&event).map(PathBuf::as_path)
+        self.events
+            .get(&event)
+            .or_else(|| match event {
+                Event::Browse => self.events.get(&Event::Move),
+                _ => None,
+            })
+            .map(PathBuf::as_path)
     }
     pub fn system(&self, system: &str) -> Option<&Path> {
         self.systems.get(system).map(PathBuf::as_path)
