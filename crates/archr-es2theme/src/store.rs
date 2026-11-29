@@ -73,6 +73,16 @@ fn fill(
         }
     }
     let font = theme_font(out, written);
+    // ES-DE's picture for a system without a logo, when the theme names a
+    // fixed one after the logo (Adroit's "EMULATORS" in Akrobat): the
+    // extras get their names the same way, in capitals.
+    let text_sample: Option<PathBuf> = written.iter().find_map(|(_, t)| {
+        let at = t.find("\"system.logo\", \"")? + "\"system.logo\", \"".len();
+        let path = &t[at..at + t[at..].find('"')?];
+        (!path.contains("${"))
+            .then(|| out.join(path))
+            .filter(|p| p.is_file())
+    });
     let colors = own_colors(out, systems);
     let (mut copied, mut made) = (0, 0);
     // The folders, to find a folder's siblings: one per color scheme
@@ -215,6 +225,18 @@ fn fill(
                 look.color = "3A3A3A".into();
                 look.light = false;
                 look.ink = None;
+            }
+            if let (Some(sample), true) = (&text_sample, dir == "logos") {
+                let name = if row.id == "moonlight" {
+                    "Moonlight"
+                } else {
+                    row.name.as_str()
+                };
+                let to = folder.join(format!("{prefix}{}{suffix}.png", row.id));
+                if text_logo(&to, name, sample) {
+                    made += 1;
+                }
+                continue;
             }
             // Moonlight by its short name, as its mark says it.
             let name = if row.id == "moonlight" {
@@ -692,6 +714,65 @@ impl Look {
     }
 }
 
+/// `name` in capitals as the theme's fallback picture `sample` writes its
+/// own (ES-DE's Akrobat, bold, white), its letters as tall in the picture.
+fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
+    let probe = |args: &[&str]| -> Option<(f32, f32)> {
+        let o = Command::new("magick")
+            .args(["-background", "none"])
+            .arg(sample)
+            .args(args)
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        let t = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+        let (w, h) = t.split_once('x')?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    };
+    let Some((_, sh)) = probe(&["-format", "%wx%h", "info:"]) else {
+        return false;
+    };
+    let Some((_, ih)) = probe(&["-trim", "-format", "%wx%h", "info:"]) else {
+        return false;
+    };
+    let ratio = (ih / sh.max(1.)).clamp(0.2, 1.);
+    let font = to.with_extension("akrobat.ttf");
+    if std::fs::write(&font, include_bytes!("../assets/esde/Akrobat-SemiBold.ttf")).is_err() {
+        return false;
+    }
+    // The ink trimmed, then as much room above and below as the sample has.
+    let ok = Command::new("magick")
+        .args([
+            "-density",
+            "72",
+            "-background",
+            "none",
+            "-fill",
+            "white",
+            "-font",
+        ])
+        .arg(&font)
+        .args(["-pointsize", "200", "-strokewidth", "9", "-stroke", "white"])
+        .arg(format!("label:{}", name.to_uppercase()))
+        .args([
+            "-trim",
+            "+repage",
+            "-gravity",
+            "center",
+            "-set",
+            "option:ih",
+            "%h",
+        ])
+        .args(["-extent", &format!("%[fx:w]x%[fx:h/{ratio}]")])
+        .arg(to)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    let _ = std::fs::remove_file(&font);
+    ok
+}
+
 /// Where a card's frame ends when a caption sits under it, apart: the
 /// first clear row (under 2 % covered) in the lower half followed by ink
 /// again. None for a card without one.
@@ -855,7 +936,15 @@ fn made_in_style(
         }
         // The name where the theme writes its captions.
         let caption = ((h as f32) * (1. - edge) * 0.45).round().max(8.) as u32;
-        cmd.args(["(", "-density", "72", "-background", "none", "-fill", "white"]);
+        cmd.args([
+            "(",
+            "-density",
+            "72",
+            "-background",
+            "none",
+            "-fill",
+            "white",
+        ]);
         if let Some(f) = font {
             cmd.arg("-font").arg(f);
         }

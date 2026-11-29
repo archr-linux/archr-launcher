@@ -761,10 +761,19 @@ impl Ui<'_, '_> {
         // its words whole (Progresso-itch-1024 has none).
         let mut icons = true;
         let icon = |n: usize, icons: bool| icons && buttons[n].icon.is_some();
-        let mut size = 14.;
+        let tall_cap = if self.actions_face.is_some() {
+            (area.height() as f32 / self.frame.scale.max(0.1) / 1.2)
+                .floor()
+                .max(5.)
+        } else {
+            14.
+        };
+        let mut size = 14f32.min(tall_cap);
         // Never under 12 px on screen (9 for a theme's own buttons, whose
         // texts run small): past that the labels are cut ("…").
-        let least = if self.actions_face.is_some() { 8. } else { 12. };
+        // A theme's buttons in a low strip (the hints' place): as small as
+        // the strip needs, never cut.
+        let least = if self.actions_face.is_some() { 5. } else { 12. };
         let floor = self.frame.min_size().max(least / self.frame.font.max(1.));
         let mut gap = self.px(8.);
         let between = labels.len().saturating_sub(1) as i32;
@@ -803,7 +812,7 @@ impl Ui<'_, '_> {
                 // Cut at the smallest text even with its icons: without
                 // them, from the largest again.
                 if icons && buttons.iter().any(|b| b.icon.is_some()) {
-                    (icons, size) = (false, 14.);
+                    (icons, size) = (false, 14f32.min(tall_cap));
                     continue;
                 }
                 break (widths, pad);
