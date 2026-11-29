@@ -301,10 +301,12 @@ fn esde_system_files_become_system_vars() {
         Some("#2040C0FF")
     );
     // The year the defaults leave empty: there only for the systems with one.
+    // Empty by default (nothing drawn), the year where a system gives one;
+    // written in the theme's own style (its colors follow the schemes).
     let year = element(&t, view, "systems", "ano");
-    let shown = var(year, "opacity");
-    assert_eq!(t["vars"][&shown].as_float(), Some(0.));
-    assert_eq!(snes[&shown].as_float(), Some(1.));
+    let year_var = var(year, "text");
+    assert_eq!(t["vars"][&year_var].as_str(), Some(""));
+    assert_eq!(snes[&year_var].as_str(), Some("1990"));
     assert!(
         !std::fs::read_to_string(dir.path().join("out/CONVERSAO.md"))
             .unwrap()

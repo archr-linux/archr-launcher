@@ -6,8 +6,8 @@ use super::*;
 use crate::{
     covers::CoverCache,
     layout::{
-        Anim, Collection, Data, Element, Fields, Fill, Font, Hints, Image, ImageFit, Kind, ListInk,
-        Ring, Scene, Shape, Slices, Stars, Template, Text, VAlign, Video,
+        Anim, Collection, Container, Data, Element, Fields, Fill, Font, Hints, Image, ImageFit,
+        Kind, ListInk, Ring, Scene, Shape, Slices, Stars, Template, Text, VAlign, Video,
     },
     motion::{Motion, Tween, SELECT},
     primitives::nine_slice,
@@ -193,8 +193,25 @@ impl Facts<'_> {
     }
 }
 
-/// A text wrapped: the text, the width, the size and the font.
-type Wrapping = (String, u32, u16, Font);
+/// A text wrapped: the text, the width, the size and the font (a scene's
+/// file by its path: `Font::File(n)` is another file in another scene).
+type Wrapping = (String, u32, u16, Font, Option<PathBuf>);
+/// Wrapped texts kept (`SceneCache::wrapped`).
+const WRAPPED_KEPT: usize = 16;
+/// Sizes of drawings kept (`SceneCache::drawings`), and each one's room.
+const DRAWINGS_KEPT: usize = 8;
+const DRAWINGS_BUDGET: u64 = 8 << 20;
+
+/// A drawing (SVG), which is rasterized at its box's size.
+fn is_drawing(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+}
+/// A box's size for its drawing, in steps of 8 pixels.
+fn drawing_bound(rect: Rect) -> (u32, u32) {
+    let up = |v: u32| v.max(1).div_ceil(8) * 8;
+    (up(rect.width()), up(rect.height()))
+}
 
 /// What a free screen keeps between frames.
 #[derive(Default)]
@@ -207,6 +224,10 @@ pub(super) struct SceneCache<'t> {
     /// way back from a games screen. `tile` is the one in use.
     tiles: Vec<((Option<PathBuf>, (u32, u32)), CoverCache<'t>)>,
     tile: usize,
+    /// The theme's drawings (SVG) at the size of their box, one loader per
+    /// size: drawn from a larger picture, a line of one pixel breaks up
+    /// into dots (EmulationStation rasterizes its SVG at the box's size).
+    drawings: Vec<((Option<PathBuf>, (u32, u32)), CoverCache<'t>)>,
     /// The font files named, as given and as found in the theme folder
     /// (an empty path when missing: the regular face stands in).
     fonts: (Vec<String>, Option<PathBuf>, Vec<PathBuf>),
@@ -223,9 +244,10 @@ pub(super) struct SceneCache<'t> {
     focus: Option<(String, usize, Tween)>,
     /// The screen's entrance and its focus's arrival (`enter`, `select`).
     show: Show,
-    /// The details' scrolling text, wrapped: the text, width, size and
-    /// font it was wrapped for.
-    scroll: Option<(Wrapping, Vec<String>)>,
+    /// Texts wrapped in lines, by the text, width, size and font they
+    /// were wrapped for: the last few, newest last (a screen has a handful;
+    /// wrapping a description each frame took a tenth of it).
+    wrapped: Vec<(Wrapping, std::rc::Rc<[String]>)>,
     /// Tiled pictures made once at their box's size: picture, box, scale
     /// and slices. Drawn tile by tile, a 4x4 pattern over the screen was
     /// 19 200 copies a frame (Albedo's scanlines), most of the frame's time.
@@ -334,11 +356,16 @@ impl<'t> SceneCache<'t> {
             .tiles
             .iter_mut()
             .fold(false, |any, (_, c)| c.poll() | any);
-        self.pictures.as_mut().is_some_and(|(_, _, c)| c.poll()) | tiles
+        let drawings = self
+            .drawings
+            .iter_mut()
+            .fold(false, |any, (_, c)| c.poll() | any);
+        self.pictures.as_mut().is_some_and(|(_, _, c)| c.poll()) | tiles | drawings
     }
     pub fn idle(&self) -> bool {
         self.pictures.as_ref().is_none_or(|(_, _, c)| c.idle())
             && self.tiles.iter().all(|(_, c)| c.idle())
+            && self.drawings.iter().all(|(_, c)| c.idle())
     }
     /// The item pictures' loader in use.
     pub(super) fn tiles(&self) -> Option<&CoverCache<'t>> {
@@ -401,7 +428,7 @@ impl<'t> Ui<'_, 't> {
                 if let Kind::Text(t) = &e.kind {
                     if t.scroll {
                         let text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
-                        let (lines, _, room) = self.laid(&text, t, self.area(e.rect))?;
+                        let (lines, _, room, _) = self.laid(&text, t, self.area(e.rect))?;
                         self.details_overflow = lines.len().saturating_sub(room);
                     }
                 }
@@ -469,6 +496,20 @@ impl<'t> Ui<'_, 't> {
             let tiles = self.tile_pictures(theme.pixel_images, (step(cell.0), step(cell.1)));
             tiles.request_candidates(&items);
         }
+        // The drawings at their boxes' sizes (as placed, before any motion).
+        let mut drawings: Vec<((u32, u32), Vec<PathBuf>)> = Vec::new();
+        for e in &shown {
+            if let Kind::Image(image) = &e.kind {
+                let paths = self.sources(image, &facts);
+                if paths.first().is_some_and(|p| is_drawing(p)) {
+                    drawings.push((drawing_bound(self.area(e.rect)), paths));
+                }
+            }
+        }
+        for (bound, paths) in drawings {
+            self.drawing_pictures(theme.pixel_images, bound)
+                .request_candidates(std::slice::from_ref(&paths));
+        }
         let mut wanted: Vec<Vec<PathBuf>> = Vec::new();
         wanted.extend(self.wanted(shown.iter().copied(), &facts));
         // A large picture takes 0.3 s or more to load the first time on
@@ -530,16 +571,20 @@ impl<'t> Ui<'_, 't> {
                 )
             });
             self.layered_moved(outer, turn, moved, |ui| match &element.kind {
-                Kind::Image(image) => ui.scene_image(image, rect, inner, &facts, theme),
+                Kind::Image(image) => {
+                    let bound = drawing_bound(ui.area(element.rect));
+                    ui.scene_image(image, (rect, Some(bound)), inner, &facts, theme)
+                }
                 Kind::Text(text) => {
                     let first = text.scroll.then_some(app.details_scroll);
                     ui.scene_text(text, (rect, first), inner, &facts, theme)
                 }
                 Kind::Rating(stars) => match facts.stars {
+                    Some(0) if stars.hide_zero => Ok(()),
                     Some(rating) => ui.stars(stars, rating, rect, inner, &facts, theme),
                     // A game not rated, with the theme's empty stars: all
                     // empty, as ES-DE draws it.
-                    None if facts.game.is_some() && stars.empty.is_some() => {
+                    None if facts.game.is_some() && stars.empty.is_some() && !stars.hide_zero => {
                         ui.stars(stars, 0, rect, inner, &facts, theme)
                     }
                     None => Ok(()),
@@ -598,9 +643,11 @@ impl<'t> Ui<'_, 't> {
                         }
                         ui.actions_face = look.font.map(face);
                         ui.actions_right = look.right;
+                        ui.actions_bar = look.selected_bar;
                         let drawn = ui.details_actions((&buttons, app.details_focus), rect, &own);
                         ui.actions_face = None;
                         ui.actions_right = false;
+                        ui.actions_bar = None;
                         drawn
                     }
                     None => Ok(()),
@@ -752,7 +799,9 @@ impl<'t> Ui<'_, 't> {
     ) -> Vec<Vec<PathBuf>> {
         shown
             .filter_map(|e| match &e.kind {
-                Kind::Image(image) => Some(self.sources(image, facts)),
+                // Drawings load at their box's size (`drawing_pictures`).
+                Kind::Image(image) => Some(self.sources(image, facts))
+                    .filter(|paths| !paths.first().is_some_and(|p| is_drawing(p))),
                 Kind::Video(Video {
                     still: Some(image), ..
                 }) => Some(self.sources(image, facts)),
@@ -941,6 +990,34 @@ impl<'t> Ui<'_, 't> {
 
     /// The loader of the items' pictures for cells of `bound` pixels: the
     /// one already made for it, or a new one (the oldest of four goes).
+    /// The loader of the drawings made for boxes of `bound` pixels: the
+    /// one already made, or a new one (the oldest goes).
+    fn drawing_pictures(&mut self, pixel: bool, bound: (u32, u32)) -> &mut CoverCache<'t> {
+        let key = (self.theme_dir.clone(), bound);
+        let cache = &mut self.scene_cache;
+        cache.drawings.retain(|((dir, _), _)| *dir == key.0);
+        let at = match cache.drawings.iter().position(|(k, _)| *k == key) {
+            Some(at) => at,
+            None => {
+                if cache.drawings.len() >= DRAWINGS_KEPT {
+                    cache.drawings.remove(0);
+                }
+                let creator = self.creator.expect("configured before drawing");
+                let root = self.root.clone().unwrap_or_else(|| PathBuf::from("/"));
+                let loader = CoverCache::within(
+                    creator,
+                    root.join("storage/.cache/archr-launcher/thumbs/scene"),
+                    bound,
+                    pixel,
+                )
+                .with_budget(DRAWINGS_BUDGET);
+                cache.drawings.push((key, loader));
+                cache.drawings.len() - 1
+            }
+        };
+        &mut cache.drawings[at].1
+    }
+
     fn tile_pictures(&mut self, pixel: bool, bound: (u32, u32)) -> &mut CoverCache<'t> {
         let key = (self.theme_dir.clone(), bound);
         let cache = &mut self.scene_cache;
@@ -1024,10 +1101,12 @@ impl<'t> Ui<'_, 't> {
         Some(self.theme_dir.as_ref()?.join(path))
     }
 
+    /// `bound`: the box's size a drawing (SVG) was made at; None: the
+    /// picture comes from the screen's loader.
     fn scene_image(
         &mut self,
         image: &Image,
-        rect: Rect,
+        (rect, bound): (Rect, Option<(u32, u32)>),
         opacity: f32,
         facts: &Facts<'_>,
         theme: &Theme,
@@ -1035,8 +1114,22 @@ impl<'t> Ui<'_, 't> {
         let paths = self.sources(image, facts);
         let alpha = (opacity * 255.).round() as u8;
         let radius = image.radius * self.frame.height as f32;
-        let (pictures, canvas, geometry) = match &mut self.scene_cache.pictures {
-            Some((_, _, cache)) => (cache, &mut self.canvas, &mut self.geometry),
+        let drawing = bound.filter(|_| paths.first().is_some_and(|p| is_drawing(p)));
+        let dir = &self.theme_dir;
+        let found = if let Some(bound) = drawing {
+            self.scene_cache
+                .drawings
+                .iter_mut()
+                .find(|((d, b), _)| d == dir && *b == bound)
+                .map(|(_, cache)| cache)
+        } else {
+            self.scene_cache
+                .pictures
+                .as_mut()
+                .map(|(_, _, cache)| cache)
+        };
+        let (pictures, canvas, geometry) = match found {
+            Some(cache) => (cache, &mut self.canvas, &mut self.geometry),
             None => return Ok(()),
         };
         let key = paths.first();
@@ -1177,7 +1270,7 @@ impl<'t> Ui<'_, 't> {
             }
         }
         match &video.still {
-            Some(still) => self.scene_image(still, rect, opacity, facts, theme),
+            Some(still) => self.scene_image(still, (rect, None), opacity, facts, theme),
             None => Ok(()),
         }
     }
@@ -1213,18 +1306,20 @@ impl<'t> Ui<'_, 't> {
         let ink = (t.color.unwrap_or(theme.text), opacity);
         match first {
             Some(first) => self.scene_scroll(&text, t, rect, ink, first),
+            None if t.roll => self.scene_roll(&text, t, rect, ink),
             None => self.scene_words(&text, t, rect, ink),
         }
     }
 
-    /// `text` as `t` lays it in `rect`: its lines, its size and how many
-    /// lines the box holds. A scrolling text's lines are kept.
+    /// `text` as `t` lays it in `rect`: its lines, its size, how many
+    /// lines the box holds and a line's height in pixels. Wrapped lines are
+    /// kept for the next frames.
     fn laid(
         &mut self,
         text: &str,
         t: &Text,
         rect: Rect,
-    ) -> Result<(Vec<String>, f32, usize), String> {
+    ) -> Result<(std::rc::Rc<[String]>, f32, usize, i32), String> {
         let text = if t.upper {
             text.to_uppercase()
         } else {
@@ -1246,24 +1341,105 @@ impl<'t> Ui<'_, 't> {
         } else {
             1
         };
-        let key = (text, rect.width(), px, t.font);
-        if let Some((_, lines)) = self
-            .scene_cache
-            .scroll
-            .as_ref()
-            .filter(|(k, _)| t.scroll && *k == key)
-        {
-            return Ok((lines.clone(), size, room));
+        if !t.wrap {
+            return Ok((std::rc::Rc::from(vec![text]), size, room, line));
         }
-        let lines = if t.wrap {
-            self.wrap(&key.0, face, size, rect.width())?
-        } else {
-            vec![key.0.clone()]
+        let file = match t.font {
+            Font::File(n) => self.scene_cache.fonts.2.get(usize::from(n)).cloned(),
+            _ => None,
         };
-        if t.scroll {
-            self.scene_cache.scroll = Some((key, lines.clone()));
+        let cache = &mut self.scene_cache.wrapped;
+        if let Some(at) = cache.iter().position(|((k, w, p, f, path), _)| {
+            *w == rect.width() && *p == px && *f == t.font && *path == file && *k == text
+        }) {
+            let lines = cache[at].1.clone();
+            // The newest last: the oldest goes first.
+            let last = cache.len() - 1;
+            cache.swap(at, last);
+            return Ok((lines, size, room, line));
         }
-        Ok((lines, size, room))
+        let lines: std::rc::Rc<[String]> = self.wrap(&text, face, size, rect.width())?.into();
+        let cache = &mut self.scene_cache.wrapped;
+        if cache.len() >= WRAPPED_KEPT {
+            cache.remove(0);
+        }
+        cache.push(((text, rect.width(), px, t.font, file), lines.clone()));
+        Ok((lines, size, room, line))
+    }
+
+    /// A wrapped text longer than its box, rolling up by itself as
+    /// EmulationStation's vertical container: it waits, rolls to its end,
+    /// waits there and comes back to the top fading in.
+    fn scene_roll(
+        &mut self,
+        text: &str,
+        t: &Text,
+        rect: Rect,
+        (ink, opacity): (Rgba, f32),
+    ) -> Result<(), String> {
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        let (lines, size, _, line) = self.laid(text, t, rect)?;
+        let content = line * lines.len() as i32;
+        let over = (content - rect.height() as i32) as f32;
+        let c = t.container.unwrap_or(Container {
+            delay: 4.5,
+            speed: 1.,
+            reset: 7.,
+        });
+        let (shift, fade) = if over <= 0. {
+            (0., 1.)
+        } else {
+            let now = self.frame.now;
+            let since = self.motion_since(super::text_key(text, rect.width()).rotate_left(1));
+            let elapsed = now.saturating_duration_since(since).as_secs_f32();
+            let font = f32::from(self.frame.font_size(size));
+            let speed = (c.speed * super::ROLL_SPEED * font).max(1.);
+            let travel = over / speed;
+            let cycle = c.delay + travel + c.reset;
+            let at = elapsed % cycle;
+            let again = elapsed >= cycle;
+            let wait = |left: f32| now + Duration::from_secs_f32(left.max(0.));
+            if at < c.delay {
+                let fading = again && at < super::ROLL_FADE;
+                self.wake_at(if fading { now } else { wait(c.delay - at) });
+                (0., if fading { at / super::ROLL_FADE } else { 1. })
+            } else if at < c.delay + travel {
+                self.wake_at(now);
+                ((at - c.delay) * speed, 1.)
+            } else {
+                self.wake_at(wait(cycle - at));
+                (over, 1.)
+            }
+        };
+        let outer = self.canvas.clip_rect();
+        // Cut above and below; a letter's ink may reach past the sides.
+        let reach = i32::from(self.frame.font_size(size));
+        let rect_clip = Rect::new(
+            rect.x() - reach,
+            rect.y(),
+            rect.width() + 2 * reach as u32,
+            rect.height(),
+        );
+        let clip = match outer {
+            sdl2::render::ClippingRect::Some(o) => match o.intersection(rect_clip) {
+                Some(c) => c,
+                None => return Ok(()),
+            },
+            sdl2::render::ClippingRect::Zero => return Ok(()),
+            sdl2::render::ClippingRect::None => rect_clip,
+        };
+        self.canvas.set_clip_rect(clip);
+        let block = Rect::new(
+            rect.x(),
+            rect.y() - shift.round() as i32,
+            rect.width(),
+            content.max(1) as u32,
+        );
+        let drawn = self.scene_lines(&lines, (t, size, 0), block, (ink, opacity * fade));
+        self.canvas.set_clip_rect(outer);
+        drawn
     }
 
     /// A text longer than its box from line `first` on (never past its
@@ -1276,14 +1452,14 @@ impl<'t> Ui<'_, 't> {
         (ink, opacity): (Rgba, f32),
         first: usize,
     ) -> Result<(), String> {
-        let (lines, size, room) = self.laid(text, t, rect)?;
+        let (lines, size, room, _) = self.laid(text, t, rect)?;
         let first = first.min(lines.len().saturating_sub(room));
-        let shown: Vec<String> = lines.iter().skip(first).take(room).cloned().collect();
+        let shown = &lines[first..lines.len().min(first + room)];
         let more = first + room < lines.len();
         let fade = |k: f32| (ink, opacity * k);
         for (n, line) in shown.iter().enumerate() {
             let last = more && n + 1 == shown.len();
-            let one = vec![line.clone()];
+            let one = std::slice::from_ref(line);
             self.scene_lines(one, (t, size, n), rect, fade(if last { 0.45 } else { 1. }))?;
         }
         Ok(())
@@ -1300,20 +1476,22 @@ impl<'t> Ui<'_, 't> {
         if text.trim().is_empty() {
             return Ok(());
         }
-        let (mut lines, size, room) = self.laid(text, t, rect)?;
-        if lines.len() > room {
-            lines.truncate(room);
-            if let Some(last) = lines.last_mut().filter(|_| !t.cut) {
+        let (lines, size, room, _) = self.laid(text, t, rect)?;
+        if lines.len() > room && !t.cut {
+            let mut shown = lines[..room].to_vec();
+            if let Some(last) = shown.last_mut() {
                 last.push('…');
             }
+            return self.scene_lines(&shown, (t, size, 0), rect, (ink, opacity));
         }
-        self.scene_lines(lines, (t, size, 0), rect, (ink, opacity))
+        let shown = &lines[..lines.len().min(room)];
+        self.scene_lines(shown, (t, size, 0), rect, (ink, opacity))
     }
 
     /// `lines` of `t` at `size`, the first in the box's line `at`.
     fn scene_lines(
         &mut self,
-        lines: Vec<String>,
+        lines: &[String],
         (t, size, at): (&Text, f32, usize),
         rect: Rect,
         (ink, opacity): (Rgba, f32),
@@ -1328,7 +1506,7 @@ impl<'t> Ui<'_, 't> {
         let line = (tall * t.line).round().max(1.) as i32;
         let block = line * lines.len() as i32;
         let top = match t.valign {
-            _ if t.scroll => rect.y() + line * at as i32,
+            _ if t.scroll || t.roll => rect.y() + line * at as i32,
             VAlign::Top => rect.y(),
             VAlign::Middle => rect.y() + (rect.height() as i32 - block) / 2,
             VAlign::Bottom => rect.bottom() - block,
@@ -1352,7 +1530,7 @@ impl<'t> Ui<'_, 't> {
             for (n, text) in lines.iter().enumerate() {
                 let at = Rect::new(rect.x(), top + line * n as i32, rect.width(), line as u32);
                 let marquee = t.marquee && lines.len() == 1;
-                self.cut_label(text, (face, size, ink), at, t.align, marquee)?;
+                self.cut_label(text, (face, size, ink), at, t.align, (marquee, t.container))?;
             }
             return Ok(());
         }
@@ -1360,8 +1538,16 @@ impl<'t> Ui<'_, 't> {
             .text
             .as_mut()
             .ok_or_else(|| self.catalog.text("error.font_init"))?;
+        // A wrapped line fits its box by its advances: drawn as is, its last
+        // letter's ink may reach a little past (never "…" nor cut there).
+        let reach = if t.wrap { i32::from(px) } else { 0 };
+        let (rx, rw) = match t.align {
+            Align::Left => (rect.x(), rect.width() + reach as u32),
+            Align::Right => (rect.x() - reach, rect.width() + reach as u32),
+            Align::Center => (rect.x() - reach, rect.width() + 2 * reach as u32),
+        };
         for (n, text) in lines.iter().enumerate() {
-            let at = Rect::new(rect.x(), top + line * n as i32, rect.width(), line as u32);
+            let at = Rect::new(rx, top + line * n as i32, rw, line as u32);
             let mut style = Style {
                 face,
                 size: px,
@@ -1800,6 +1986,7 @@ impl<'t> Ui<'_, 't> {
             align: style.align,
             frame,
             text_band: style.text_band,
+            bar: style.bar,
         });
         let drawn = match backdrop {
             Screen::Games { system, folder } if layout.list.mark == Mark::Grid => {
@@ -2003,6 +2190,8 @@ pub(super) struct ListLook {
     pub frame: Option<(PathBuf, Slices)>,
     /// The selected row's band as wide as its text.
     pub text_band: bool,
+    /// A mark at the row's left edge in place of the band (`ListStyle::bar`).
+    pub bar: Option<[f32; 3]>,
 }
 
 fn face(font: Font) -> Face {

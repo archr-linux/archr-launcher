@@ -49,7 +49,7 @@ impl SystemVars {
             t
         };
         let base = fill(&self.vars);
-        let own = self
+        let mut own: Vec<(String, Table)> = self
             .systems
             .iter()
             .filter(|(_, vars)| named.iter().any(|n| vars.contains_key(n)))
@@ -59,6 +59,20 @@ impl SystemVars {
                 (system.clone(), fill(&all))
             })
             .collect();
+        // A system with its own variables but not these keeps the theme's
+        // (Mega Drive), never those of the name it shares pictures with
+        // (Genesis): `Element::for_system` would take the shared one.
+        let shared: Vec<String> = self
+            .systems
+            .keys()
+            .filter(|system| !own.iter().any(|(s, _)| s == *system))
+            .filter(|system| {
+                crate::render::shared_system(system.trim_start_matches('@'))
+                    .is_some_and(|other| own.iter().any(|(s, _)| s == other))
+            })
+            .cloned()
+            .collect();
+        own.extend(shared.into_iter().map(|system| (system, base.clone())));
         Some((base, own))
     }
 }
@@ -377,6 +391,12 @@ pub struct ListStyle {
     /// The selected row's band only as wide as its text
     /// (`selected.width = "text"`), not the whole row.
     pub text_band: bool,
+    /// In place of the band, a mark at the row's left edge
+    /// (`selected.bar = { w, h, y }`): its width (a fraction of the
+    /// screen's), its height and how far below the row's top it starts
+    /// (fractions of the screen's height), as ES-DE's selector of
+    /// `selectorWidth`, `selectorHeight` and `selectorVerticalOffset`.
+    pub bar: Option<[f32; 3]>,
 }
 
 /// Five stars: the theme's pictures (`star`, and `star_half`,
@@ -397,6 +417,9 @@ pub struct Stars {
     pub size: Option<f32>,
     pub spacing: Option<f32>,
     pub align: Align,
+    /// No stars at all for a game not rated (`hide_zero`, ES-DE's
+    /// `hideIfZero`), not five empty ones.
+    pub hide_zero: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -479,6 +502,21 @@ pub struct Text {
     /// (`long_text = "marquee"`), as EmulationStation's text does.
     pub cut: bool,
     pub marquee: bool,
+    /// Wrapped text longer than its box rolls up by itself, waits at its
+    /// end and starts again (`long_text = "roll"`, EmulationStation's
+    /// vertical container); `container` says how.
+    pub roll: bool,
+    /// How a sliding line (`marquee`) or a rolling text (`roll`) moves,
+    /// as EmulationStation's container: None, the launcher's own slide.
+    pub container: Option<Container>,
+}
+/// EmulationStation's text container: seconds before it moves and at its
+/// end, and its speed (`containerScrollSpeed`, 1 the usual).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Container {
+    pub delay: f32,
+    pub speed: f32,
+    pub reset: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VAlign {
@@ -525,6 +563,9 @@ pub struct Slices {
     /// A focus frame's size, times the picture it frames (`box`, from its
     /// middle): ES-DE's selector lies inside the picture's edge.
     pub size: f32,
+    /// A focus frame drawn beneath the picture (`under`), as ES-DE's
+    /// `selectorLayer` "bottom": a glow around it, not over it.
+    pub under: bool,
 }
 
 /// The list's own colors, over the theme's: rows, the selected row's fill
@@ -597,6 +638,10 @@ pub struct ActionsLook {
     pub fill: Option<Rgba>,
     pub selected_color: Option<Rgba>,
     pub selected_fill: Option<Rgba>,
+    /// The focus as the theme's list marks its row (`selected_bar =
+    /// { w, h }`, as `selected.bar`): a mark at the button's left in
+    /// `selected_fill`, its word in `selected_color`, no block.
+    pub selected_bar: Option<[f32; 2]>,
 }
 
 /// Something the screen knows, filled in as it is drawn.
@@ -869,6 +914,7 @@ const STARS: &[&str] = &[
     "empty_opacity",
     "spacing",
     "align",
+    "hide_zero",
 ];
 const COMMON: &[&str] = &[
     "id", "kind", "base", "rect", "anchor", "z", "opacity", "rotate", "pivot", "when", "enter",
@@ -1220,8 +1266,24 @@ impl Scene {
                     "fill",
                     "selected_color",
                     "selected_fill",
+                    "selected_bar",
                     "align",
                 ]);
+                let selected_bar = match t.get("selected_bar") {
+                    Some(Value::Table(b)) => {
+                        let at = format!("{}.selected_bar", r.at);
+                        let b = Reader { table: b, at: &at };
+                        b.known(&["w", "h"]);
+                        b.number_opt_in("w", 0., 1.)
+                            .zip(b.number_opt_in("h", 0., 1.))
+                            .map(|(w, h)| [w, h])
+                    }
+                    Some(_) => {
+                        log::warn!("Theme {}.selected_bar must be {{ w, h }}; ignored", r.at);
+                        None
+                    }
+                    None => None,
+                };
                 Kind::Actions(ActionsLook {
                     right: r.align("align", Align::Left) == Align::Right,
                     font: t.contains_key("font").then(|| self.font(&r, "font")),
@@ -1229,6 +1291,7 @@ impl Scene {
                     fill: r.color("fill"),
                     selected_color: r.color("selected_color"),
                     selected_fill: r.color("selected_fill"),
+                    selected_bar,
                 })
             }
             _ => {
@@ -1423,6 +1486,7 @@ impl Scene {
             "fit_text",
             "shrink_min",
             "long_text",
+            "container",
         ];
         if only.is_empty() {
             r.known_with(&keys);
@@ -1434,16 +1498,43 @@ impl Scene {
             return None;
         };
         let wrap = r.flag("wrap", false);
-        let (scroll, cut, marquee) = r.pick(
+        let (scroll, cut, marquee, roll) = r.pick(
             "long_text",
-            (false, false, false),
+            (false, false, false, false),
             &[
-                ("ellipsis", (false, false, false)),
-                ("scroll", (true, false, false)),
-                ("clip", (false, true, false)),
-                ("marquee", (false, true, true)),
+                ("ellipsis", (false, false, false, false)),
+                ("scroll", (true, false, false, false)),
+                ("clip", (false, true, false, false)),
+                ("marquee", (false, true, true, false)),
+                ("roll", (false, false, false, true)),
             ],
         );
+        if roll && !wrap {
+            log::warn!(
+                "Theme {}.long_text: only wrapped text (wrap = true) rolls; it is cut",
+                r.at
+            );
+        }
+        let container = match r.table.get("container") {
+            None => None,
+            Some(Value::Table(t)) => {
+                let at = format!("{}.container", r.at);
+                let c = Reader { table: t, at: &at };
+                c.known(&["delay", "speed", "reset"]);
+                Some(Container {
+                    delay: c.number("delay", 4.5, 0., 60.),
+                    speed: c.number("speed", 1., 0.1, 10.),
+                    reset: c.number("reset", 7., 0., 60.),
+                })
+            }
+            Some(_) => {
+                log::warn!(
+                    "Theme {}.container must be {{ delay, speed, reset }}; ignored",
+                    r.at
+                );
+                None
+            }
+        };
         if scroll && !wrap {
             log::warn!(
                 "Theme {}.long_text: only wrapped text (wrap = true) scrolls; it ends in \"…\"",
@@ -1496,6 +1587,8 @@ impl Scene {
             scroll: scroll && wrap,
             cut,
             marquee,
+            roll: roll && wrap,
+            container,
         })
     }
 
@@ -1615,6 +1708,8 @@ impl Scene {
             scroll: false,
             cut: false,
             marquee: false,
+            roll: false,
+            container: None,
         };
         let label = Text {
             font: self.font(r, "label_font"),
@@ -2094,6 +2189,7 @@ fn stars(r: &Reader, align: Align) -> Stars {
         size: None,
         spacing: r.number_opt_in("spacing", 0., 0.2),
         align: r.align("align", align),
+        hide_zero: r.flag("hide_zero", false),
         full,
         empty,
         empty_color,
@@ -2166,7 +2262,28 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         Some(Value::Table(s)) => {
             let at = format!("{}.selected", r.at);
             let s = Reader { table: s, at: &at };
-            s.known(&["height", "fill", "color", "frame", "width"]);
+            s.known(&["height", "fill", "color", "frame", "width", "bar"]);
+            ink.style.bar = match s.table.get("bar") {
+                None => None,
+                Some(Value::Table(b)) => {
+                    let bat = format!("{at}.bar");
+                    let b = Reader { table: b, at: &bat };
+                    b.known(&["w", "h", "y"]);
+                    match (b.number_opt_in("w", 0., 1.), b.number_opt_in("h", 0., 1.)) {
+                        (Some(w), Some(h)) => {
+                            Some([w, h, b.number_opt_in("y", -1., 1.).unwrap_or(0.)])
+                        }
+                        _ => {
+                            log::warn!("Theme {bat} needs w and h; the band");
+                            None
+                        }
+                    }
+                }
+                Some(_) => {
+                    log::warn!("Theme {at}.bar must be a table; the band");
+                    None
+                }
+            };
             ink.style.text_band = match s.table.get("width") {
                 None => false,
                 Some(Value::String(w)) if w == "text" => true,
@@ -2253,6 +2370,7 @@ fn nine(r: &Reader) -> Option<Slices> {
         tile: r.flag("tile", false),
         tint: r.color("tint"),
         size: r.number("box", 1., 0.5, 1.5),
+        under: r.flag("under", false),
     })
 }
 /// A `frame = { image, slice, scale, tile }` table.
@@ -2262,7 +2380,7 @@ fn slices(value: &Value, at: &str) -> Option<Slices> {
         return None;
     };
     let r = Reader { table, at };
-    r.known(&["image", "slice", "scale", "tile", "tint", "box"]);
+    r.known(&["image", "slice", "scale", "tile", "tint", "box", "under"]);
     nine(&r)
 }
 

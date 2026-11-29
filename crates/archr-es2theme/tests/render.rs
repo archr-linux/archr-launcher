@@ -202,7 +202,8 @@ fn library(pictures: &Path) -> Data {
             "PlayStation Portable",
             (300, 420),
             (480, 272),
-            &["Lumines"],
+            // A real PSP title too long for a wheel's two lines.
+            &["God of War - Chains of Olympus", "Lumines"],
         ),
         (
             "scummvm",
@@ -282,8 +283,9 @@ fn library(pictures: &Path) -> Data {
                 {
                     std::fs::copy(&real, &boxart).unwrap();
                 }
-                // Two games in three have a wheel logo.
-                let wheel = (k % 3 != 2).then(|| {
+                // Two games in three have a wheel logo; the long PSP title
+                // has none, as on the consoles (its wheel shows the name).
+                let wheel = (k % 3 != 2 && !g.starts_with("God of War")).then(|| {
                     let p = pictures.join(format!("{name}-{k}-logo.png"));
                     logo(&p, (400, 150), [hue[1], 40, hue[0]]);
                     p
@@ -582,7 +584,11 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             frame(&mut ui, &mut app, "detalhes");
             // Systems the original theme has no art for: ScummVM, and
             // PICO-8 with one game and no pictures.
-            for (system, shot) in [("scummvm", "jogos-scummvm"), ("pico-8", "jogos-pico8")] {
+            for (system, shot) in [
+                ("scummvm", "jogos-scummvm"),
+                ("pico-8", "jogos-pico8"),
+                ("psp", "jogos-psp"),
+            ] {
                 app.screen = Screen::Games {
                     system: system.into(),
                     folder: String::new(),

@@ -13,9 +13,10 @@ mod scene;
 pub use home::{Grid, Hero, Home, ShelfKind, ShelfStyle, Tab};
 pub(crate) use scene::{safe_path, substitute};
 pub use scene::{
-    ActionsLook, Anim, Badge, Collection, Data, Ease, Element, Field, Fields, Fill, Focus, Font,
-    HintStyle, Hints, Image, ImageFit, Item, Kind, ListInk, ListStyle, Piece, Ring, Scene, Shadow,
-    Shape, Slices, Stars, SystemStatus, SystemVars, Template, Text, VAlign, Video, Wheel, ANIM_MAX,
+    ActionsLook, Anim, Badge, Collection, Container, Data, Ease, Element, Field, Fields, Fill,
+    Focus, Font, HintStyle, Hints, Image, ImageFit, Item, Kind, ListInk, ListStyle, Piece, Ring,
+    Scene, Shadow, Shape, Slices, Stars, SystemStatus, SystemVars, Template, Text, VAlign, Video,
+    Wheel, ANIM_MAX,
 };
 
 /// Id of the classic list layout, which every theme offers.

@@ -305,6 +305,16 @@ impl<'t> Ui<'_, 't> {
                     .is_some_and(|p| p.has(k) && p.peek(k).is_none())
             });
             if missing {
+                let under = matches!(
+                    c.selected.frame.as_ref().filter(|_| spot.focus > 0.5),
+                    Some(Ring::Slices(s)) if s.under
+                );
+                if let (true, Some(Ring::Slices(slices))) = (under, c.selected.frame.as_ref()) {
+                    let path = slices.image.fill(|_| String::new(), |k| self.phrase(k));
+                    if let Some(path) = self.theme_file(&path) {
+                        self.slices(&path, slices, sized(cell, slices.size))?;
+                    }
+                }
                 if let Some(fill) = c.item.text_fill {
                     let a = (f32::from(fill.a) * spot.alpha).round() as u8;
                     self.rounded(cell, c.item.radius * tall, Rgba { a, ..fill }, None)?;
@@ -347,8 +357,11 @@ impl<'t> Ui<'_, 't> {
                 )?;
                 // The focus's picture frame around the empty cell too: the
                 // one in focus must show.
-                if let Some(Ring::Slices(slices)) =
-                    c.selected.frame.as_ref().filter(|_| spot.focus > 0.5)
+                if let Some(Ring::Slices(slices)) = c
+                    .selected
+                    .frame
+                    .as_ref()
+                    .filter(|_| spot.focus > 0.5 && !under)
                 {
                     let path = slices.image.fill(|_| String::new(), |k| self.phrase(k));
                     if let Some(path) = self.theme_file(&path) {
@@ -455,6 +468,19 @@ impl<'t> Ui<'_, 't> {
             let ink = Rgba { a, ..*color };
             self.rounded(around, (round * tall).max(radius + k as f32), ink, None)?;
         }
+        // A picture frame set beneath it (ES-DE's selector at the bottom
+        // layer: a glow around the picture).
+        if let Some(Ring::Slices(slices)) = c
+            .selected
+            .frame
+            .as_ref()
+            .filter(|f| spot.focus > 0.5 && matches!(f, Ring::Slices(s) if s.under))
+        {
+            let path = slices.image.fill(|_| String::new(), |k| self.phrase(k));
+            if let Some(path) = self.theme_file(&path) {
+                self.slices(&path, slices, sized(dst, slices.size))?;
+            }
+        }
         let alpha = (spot.alpha * 255.).round() as u8;
         // From the items' tint (or none) to the focus's as it comes.
         let white = Rgba {
@@ -531,7 +557,12 @@ impl<'t> Ui<'_, 't> {
         texture.set_color_mod(255, 255, 255);
         drawn?;
         // A picture frame lies over it.
-        if let Some(Ring::Slices(slices)) = c.selected.frame.as_ref().filter(|_| spot.focus > 0.5) {
+        if let Some(Ring::Slices(slices)) = c
+            .selected
+            .frame
+            .as_ref()
+            .filter(|f| spot.focus > 0.5 && !matches!(f, Ring::Slices(s) if s.under))
+        {
             let path = slices.image.fill(|_| String::new(), |k| self.phrase(k));
             if let Some(path) = self.theme_file(&path) {
                 self.slices(&path, slices, sized(dst, slices.size))?;

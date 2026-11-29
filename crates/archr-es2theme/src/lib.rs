@@ -560,7 +560,7 @@ fn write_toml(
     // System variables, in files under the launcher's 64 KiB each.
     let mut chunk = String::new();
     let mut n = 1;
-    for (system, list) in &b.system_vars {
+    for (system, list) in &launcher_system_vars(b, opts.systems.as_ref()) {
         let mut table = format!("\n[system.{}.vars]\n", key(system));
         for (k, v) in list {
             let _ = writeln!(table, "{} = {}", key(k), inline(v));
@@ -672,7 +672,7 @@ fn write_toml(
             // An ES-DE theme: its games screen with the game in focus,
             // and its buttons in the list's colors and font.
             if b.top.get("collections").is_some() {
-                esde_details(&mut out, v, &b.vars);
+                esde_details(&mut out, v, &b.vars, theme_bar(&b.views));
             } else {
                 details(&mut out, v, &b.vars);
             }
@@ -975,7 +975,21 @@ fn media_overrides(src: &Path) -> Vec<(String, (Vec<String>, String))> {
 /// ES-DE has no details screen: the theme's games screen stays as it is,
 /// the game in focus, its description scrolling, and the buttons go in a
 /// strip at the foot of the list's box in the list's own colors and font.
-fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]) {
+/// The narrow mark a theme's game list puts on its row (Atelier's tick,
+/// `selected.bar`), in any of its views: its width and height as written.
+fn theme_bar(views: &[build::BuiltView]) -> Option<(String, String)> {
+    views.iter().flat_map(|v| &v.games).find_map(|e| {
+        let bar = e.t.get("selected")?.get("bar")?;
+        Some((inline(bar.get("w")?), inline(bar.get("h")?)))
+    })
+}
+
+fn esde_details(
+    out: &mut String,
+    v: &build::BuiltView,
+    vars: &[(String, Value)],
+    theme_bar: Option<(String, String)>,
+) {
     let at = format!("view.{}.details", key(&v.id));
     let _ = writeln!(
         out,
@@ -1140,7 +1154,10 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
     };
     let mut band = false;
     let mut right = false;
-    if on_art {
+    // Never on the list, the art or a carousel: a place clear of all
+    // (and of the hints), else the hints' place, else a band.
+    let _ = on_art;
+    {
         let gone = |out: &mut String| {
             let ids: Vec<Value> = boxes
                 .iter()
@@ -1333,7 +1350,23 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         let c = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok().map(f32::from);
         Some((0.299 * c(0)? + 0.587 * c(2)? + 0.114 * c(4)?) / 255.)
     };
+    // The list's narrow mark (`selected.bar`): its parts as written; a
+    // view of covers takes the one its theme's lists have (its buttons are
+    // words, as the lists').
+    let bar = |k: &str| {
+        own.get("selected")
+            .and_then(|s| s.get("bar"))
+            .and_then(|b| b.get(k))
+            .map(inline)
+            .or_else(|| {
+                theme_bar
+                    .as_ref()
+                    .map(|(w, h)| if k == "w" { w.clone() } else { h.clone() })
+            })
+    };
     let selected_color = match (&selected_fill, selected_color) {
+        // Beside a mark, no block: the list's own selected ink.
+        (_, ink) if bar("w").is_some() => ink,
         (Some(fill), ink) => {
             let f = light(fill);
             let i = ink.as_deref().and_then(light);
@@ -1363,29 +1396,10 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
             let _ = writeln!(out, "{field} = {value}");
         }
     }
-    // The list ends above the buttons: they cover none of its rows.
-    let is_list = v
-        .collection
-        .first()
-        .and_then(|id| v.games.iter().find(|e| &e.id == id))
-        .is_some_and(|e| e.t.get("kind").and_then(Value::as_str) == Some("list"));
-    if let (Some(first), Some(_), true, false) =
-        (v.collection.first(), &v.collection_rect, is_list, on_art)
-    {
-        let mut box_ = Table::new();
-        box_.insert("x".into(), Value::Float(map::r5(x as f32)));
-        box_.insert("y".into(), Value::Float(map::r5(y as f32)));
-        box_.insert("w".into(), Value::Float(map::r5(w as f32)));
-        box_.insert(
-            "h".into(),
-            Value::Float(map::r5((h - strip - 0.01).max(0.05) as f32)),
-        );
-        let _ = writeln!(
-            out,
-            "\n[[{at}.el]]\nid = {}\nrect = {}\nanchor = \"top-left\"",
-            inline(&Value::String(first.clone())),
-            inline(&Value::Table(box_))
-        );
+    // The theme's list marks its row with a narrow bar (Atelier's tick):
+    // the buttons' focus the same, no block.
+    if let (Some(w), Some(h)) = (bar("w"), bar("h")) {
+        let _ = writeln!(out, "selected_bar = {{ w = {w}, h = {h} }}");
     }
 }
 
@@ -1641,6 +1655,32 @@ fn copy_files(
         }
     }
     Ok((count, bytes))
+}
+
+/// The theme's variables per system, also under the names the console's
+/// launcher gives those systems: ES-DE's files are named after `<theme>`
+/// (`pico8`, `auto-lastplayed`) where the launcher's row is `pico-8` or
+/// `recent` (`@recent`). A name the theme already has keeps its own.
+fn launcher_system_vars(
+    b: &Built,
+    systems: Option<&store::Systems>,
+) -> BTreeMap<String, Vec<(String, Value)>> {
+    let mut all = b.system_vars.clone();
+    let Some(systems) = systems else {
+        return all;
+    };
+    for row in &systems.rows {
+        // The launcher looks a collection up without its `@`.
+        let id = row.id.clone();
+        if all.contains_key(&id) {
+            continue;
+        }
+        let names = std::iter::once(&row.id).chain(&row.aliases);
+        if let Some(list) = names.filter_map(|a| b.system_vars.get(a)).next() {
+            all.insert(id, list.clone());
+        }
+    }
+    all
 }
 
 /// The launcher's collection an ES-DE automatic collection's picture

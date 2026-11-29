@@ -845,7 +845,21 @@ impl Ui<'_, '_> {
             } else {
                 self.px(10.) as f32
             };
-            if focused {
+            if let (true, Some([w, h])) = (focused, self.actions_bar) {
+                // The theme's mark of its list's row, at the button's left.
+                let (sw, sh) = (self.frame.width as f32, self.frame.height as f32);
+                let (bw, bh) = (
+                    (w * sw).round().max(1.) as u32,
+                    (h * sh).round().max(1.) as u32,
+                );
+                let mark = Rect::new(
+                    rect.x(),
+                    rect.y() + (rect.height() as i32 - bh as i32) / 2,
+                    bw,
+                    bh,
+                );
+                self.rounded(mark, 0., theme.highlight_bg, None)?;
+            } else if focused {
                 if !self.framed("button_selected", rect)? {
                     self.rounded(rect, round, theme.highlight_bg, None)?;
                 }

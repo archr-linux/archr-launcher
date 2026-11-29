@@ -3,7 +3,7 @@ pub use crate::text::PreparedText;
 use crate::{
     i18n::I18n,
     icons::Glyph,
-    layout::{Backdrop, Header, Layout, List, Mark, Scroll, View},
+    layout::{Backdrop, Container, Header, Layout, List, Mark, Scroll, View},
     motion::{Motion, Tween, CROSSFADE, LIFT, SELECT},
     primitives::{crop, gradient, Geometry, Shadow, WHOLE},
     startup::StartupTrace,
@@ -61,6 +61,25 @@ pub fn shared_system(name: &str) -> Option<&'static str> {
     system_art::shared(name)
 }
 use system_art::SystemArt;
+
+/// EmulationStation's horizontal container, measured on ES-DE 3.4 at
+/// 640x480 and 1024x768: it slides 3.96 font sizes a second at speed 1
+/// (`containerScrollSpeed`), with a gap of 6 font sizes before the copy.
+const TICKER_SPEED: f32 = 3.96;
+const TICKER_GAP: f32 = 6.;
+/// Its vertical container rolls 1.07 font sizes a second at speed 1 and
+/// comes back to the top fading in.
+const ROLL_SPEED: f32 = 1.07;
+const ROLL_FADE: f32 = 0.3;
+
+/// A text's key for its motion: the text and the width it moves in.
+fn text_key(text: &str, width: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    width.hash(&mut h);
+    h.finish()
+}
 
 /// No text is drawn smaller than this many screen pixels, on any screen
 /// and at any text size: on a small screen the text keeps it while the
@@ -531,6 +550,8 @@ pub struct Ui<'font, 'texture> {
     actions_face: Option<Face>,
     /// A theme's buttons end at their box's right side (`align = "right"`).
     actions_right: bool,
+    /// A theme's buttons' focus as its list's mark (`ActionsLook::selected_bar`).
+    actions_bar: Option<[f32; 2]>,
     /// A free screen's list: its face, alignment and selected picture.
     list_look: Option<scene::ListLook>,
     motion: Motion,
@@ -547,10 +568,12 @@ pub struct Ui<'font, 'texture> {
     pixel_art: bool,
     /// The list cursor's blink phase as last drawn; None when nothing blinks.
     blink: Option<bool>,
-    /// A text scrolling in its box (EmulationStation's marquee): the text
-    /// and when it came; `marquee_live`, one moved in the last frame.
-    marquee: Option<(String, Instant)>,
-    marquee_live: bool,
+    /// Texts that slide or roll in their box (EmulationStation's marquee
+    /// and container): each one's key, when it came and when it was last
+    /// drawn; `motion_wake`, the soonest one moves again (the frame's time
+    /// while one moves), when the loop must draw.
+    motions: Vec<(u64, Instant, Instant)>,
+    motion_wake: Option<Instant>,
     effects: effects::Effects<'texture>,
     look: look::Look<'texture>,
     scene_cache: scene::SceneCache<'texture>,
@@ -687,6 +710,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             hint_ink: None,
             actions_face: None,
             actions_right: false,
+            actions_bar: None,
             list_look: None,
             motion: Motion::On,
             shadow_style: ShadowStyle::Soft,
@@ -696,8 +720,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             pinned: None,
             pixel_art: false,
             blink: None,
-            marquee: None,
-            marquee_live: false,
+            motions: Vec::new(),
+            motion_wake: None,
             effects: effects::Effects::default(),
             look: look::Look::default(),
             scene_cache: scene::SceneCache::default(),
@@ -861,6 +885,32 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     pub fn animating(&self) -> bool {
         self.animating
     }
+    /// Milliseconds until a still text starts to slide or roll again (0
+    /// while one moves); the loop sleeps no longer.
+    pub fn wake_ms(&self, now: Instant) -> u32 {
+        self.motion_wake.map_or(u32::MAX, |at| {
+            at.saturating_duration_since(now)
+                .as_millis()
+                .min(u128::from(u32::MAX)) as u32
+        })
+    }
+    /// When the text `key` came (now, the first time it is drawn); texts
+    /// not drawn for half a second are forgotten.
+    fn motion_since(&mut self, key: u64) -> Instant {
+        let now = self.frame.now;
+        if let Some(m) = self.motions.iter_mut().find(|m| m.0 == key) {
+            m.2 = now;
+            return m.1;
+        }
+        self.motions
+            .retain(|m| now.saturating_duration_since(m.2) < Duration::from_millis(500));
+        self.motions.push((key, now, now));
+        now
+    }
+    /// The loop draws again at `at` (now: the next frame).
+    fn wake_at(&mut self, at: Instant) {
+        self.motion_wake = Some(self.motion_wake.map_or(at, |w| w.min(at)));
+    }
     /// Timer work, separate from rendering; sysfs refresh is rate limited.
     /// The USB advice's sequence, to notice that it changed.
     pub fn usb_seq(&self) -> u64 {
@@ -878,7 +928,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.dongle = Some(card);
         }
         let blink = self.blink.is_some_and(|on| on != self.blink_on(now));
-        let marquee = std::mem::take(&mut self.marquee_live);
+        let marquee = self.motion_wake.is_some_and(|at| at <= now);
         let look = self.look_tick();
         let scene = self.scene_cache.poll();
         let toasts = self.toasts.tick(now);
@@ -1011,7 +1061,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         (face, size, color): (Face, f32, Rgba),
         panel: Rect,
         align: Align,
-        marquee: bool,
+        (marquee, container): (bool, Option<Container>),
     ) -> Result<(), String> {
         let wide = self.measure(text, face, size)? as i32;
         if wide <= panel.width() as i32 {
@@ -1030,21 +1080,44 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             }
         }
         let over = wide - panel.width() as i32;
+        // EmulationStation's container: the line and a copy of it after a
+        // gap go round, then it waits again (`ticker`: the copy's place).
+        let mut ticker = None;
         let offset = if marquee {
             let now = self.frame.now;
-            let since = match &self.marquee {
-                Some((t, at)) if t == text => *at,
-                _ => {
-                    self.marquee = Some((text.to_owned(), now));
-                    now
+            let since = self.motion_since(text_key(text, panel.width()));
+            let t = now.saturating_duration_since(since).as_secs_f32();
+            match container {
+                Some(c) => {
+                    let font = f32::from(self.frame.font_size(size));
+                    let gap = (font * TICKER_GAP).round();
+                    let speed = (c.speed * TICKER_SPEED * font).max(1.);
+                    let travel = (wide as f32 + gap) / speed;
+                    let cycle = c.delay + travel;
+                    let at = t % cycle;
+                    let shift = ((at - c.delay).max(0.) * speed).round() as i32;
+                    if at < c.delay {
+                        let left = c.delay - at;
+                        self.wake_at(now + Duration::from_secs_f32(left));
+                    } else {
+                        self.wake_at(now);
+                    }
+                    ticker = Some(wide + gap as i32);
+                    shift
                 }
-            };
-            let speed = 40. * self.frame.scale;
-            let travel = over as f32 / speed.max(1.);
-            let cycle = 1.5 + travel + 1.;
-            let t = now.saturating_duration_since(since).as_secs_f32() % cycle;
-            self.marquee_live = true;
-            ((t - 1.5).clamp(0., travel) * speed).round() as i32
+                None => {
+                    let speed = 40. * self.frame.scale;
+                    let travel = over as f32 / speed.max(1.);
+                    let cycle = 1.5 + travel + 1.;
+                    let t = t % cycle;
+                    match t {
+                        t if t < 1.5 => self.wake_at(now + Duration::from_secs_f32(1.5 - t)),
+                        t if t < 1.5 + travel => self.wake_at(now),
+                        t => self.wake_at(now + Duration::from_secs_f32(cycle - t)),
+                    }
+                    ((t - 1.5).clamp(0., travel) * speed).round() as i32
+                }
+            }
         } else {
             0
         };
@@ -1064,7 +1137,18 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             wide as u32 + 4,
             panel.height(),
         );
-        let drawn = self.label_aligned(text, (face, size, color), wide_rect, Align::Left);
+        let mut drawn = self.label_aligned(text, (face, size, color), wide_rect, Align::Left);
+        if let (Some(step), true) = (ticker, drawn.is_ok()) {
+            let next = Rect::new(
+                wide_rect.x() + step,
+                panel.y(),
+                wide as u32 + 4,
+                panel.height(),
+            );
+            if next.x() < panel.right() {
+                drawn = self.label_aligned(text, (face, size, color), next, Align::Left);
+            }
+        }
         self.canvas.set_clip_rect(outer);
         drawn
     }
@@ -1306,6 +1390,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         self.canvas.clear();
         self.store_wanted.clear();
         self.scene_clip = None;
+        self.motion_wake = None;
         self.finish(
             theme,
             settings.is_some() && !theme.screens.settings.themed(),
@@ -2102,6 +2187,21 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.rounded(pill, radius, fill, None)?;
             self.geometry
                 .dashed(&mut self.canvas, pill, radius, theme.highlight_bg)?;
+        } else if let Some([w, h, y]) = self
+            .list_look
+            .as_ref()
+            .and_then(|l| l.bar)
+            .filter(|_| len > 0 && pill && !text_band)
+        {
+            // ES-DE's selector of a few pixels at the row's left edge.
+            let (sw, sh) = (self.frame.width as f32, self.frame.height as f32);
+            let bar = Rect::new(
+                margin,
+                mark_y + (y * sh).round() as i32,
+                (w * sw).round().max(1.) as u32,
+                (h * sh).round().max(1.) as u32,
+            );
+            self.rounded(bar, 0., theme.highlight_bg, None)?;
         } else if len > 0 && pill && !text_band {
             let pill = Rect::new(margin, mark_y, list_width, selected.max(1.) as u32);
             let own = self.list_look.as_ref().and_then(|l| l.frame.clone());
@@ -2337,7 +2437,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         (face, size, c),
                         at,
                         align.unwrap_or(Align::Left),
-                        l.marquee && selected,
+                        (l.marquee && selected, None),
                     )?,
                     Some(align) => self.label_aligned(line, (face, size, c), at, align)?,
                     None => self.label(line, (face, size, c), at)?,

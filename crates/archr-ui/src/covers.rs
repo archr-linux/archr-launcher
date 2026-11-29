@@ -52,7 +52,20 @@ pub struct Thumbnail {
 /// Metadata and all cache I/O belong on the loader thread.
 pub fn thumbnail_path(cache: &Path, source: &Path, width: u32, height: u32) -> io::Result<PathBuf> {
     let mut hash = 0xcbf29ce484222325u64;
-    for byte in source.as_os_str().as_encoded_bytes() {
+    // Pictures that may be clear in parts are shrunk with their alpha
+    // applied since 0.6.2: their older thumbnails (darker edges) are made
+    // again, under another name.
+    let clear = source
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| {
+            matches!(
+                e.to_ascii_lowercase().as_str(),
+                "png" | "svg" | "webp" | "gif"
+            )
+        });
+    let version: &[u8] = if clear { b"a1:" } else { b"" };
+    for byte in version.iter().chain(source.as_os_str().as_encoded_bytes()) {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x100000001b3);
     }
@@ -118,6 +131,11 @@ fn thumbnail(
                     (width, height)
                 };
                 image.resize(w, h, image::imageops::FilterType::Nearest)
+            } else if image.color().has_alpha() {
+                // Averaged with the alpha applied: the clear pixels' color
+                // (black, in a drawing) must not darken what shows (a line
+                // finer than a pixel lost half its ink).
+                shrink_clear(image.to_rgba8(), width, height)
             } else {
                 image.thumbnail(width, height)
             };
@@ -138,6 +156,33 @@ fn thumbnail(
         height: image.height(),
         rgba: image.into_raw(),
     })
+}
+
+/// `image` within `width`x`height`, its shape kept, averaged with its alpha
+/// applied.
+fn shrink_clear(mut image: image::RgbaImage, width: u32, height: u32) -> image::DynamicImage {
+    let k = (width as f32 / image.width().max(1) as f32)
+        .min(height as f32 / image.height().max(1) as f32);
+    let (w, h) = (
+        ((image.width() as f32 * k).round() as u32).max(1),
+        ((image.height() as f32 * k).round() as u32).max(1),
+    );
+    for p in image.pixels_mut() {
+        let a = u16::from(p[3]);
+        for c in 0..3 {
+            p[c] = ((u16::from(p[c]) * a + 127) / 255) as u8;
+        }
+    }
+    let mut small = image::imageops::thumbnail(&image, w, h);
+    for p in small.pixels_mut() {
+        let a = u16::from(p[3]);
+        if a > 0 {
+            for c in 0..3 {
+                p[c] = ((u16::from(p[c]) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
+    image::DynamicImage::ImageRgba8(small)
 }
 
 fn decode(path: &Path, width: u32, height: u32) -> io::Result<image::DynamicImage> {

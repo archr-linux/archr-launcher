@@ -1347,6 +1347,8 @@ fn run(
                 .min(countdown)
                 .min(told)
                 .min(settings.wait_ms())
+                // A text that slides or rolls (a theme's) moves again then.
+                .min(ui.wake_ms(now))
         };
         // A held button keeps SDL's own (1 ms) wait: its release and repeats
         // stay exactly as before. Otherwise the idle wait below.

@@ -886,11 +886,17 @@ impl Mapper<'_> {
         if let Some(a) = align {
             t.insert("align".into(), s(a));
         }
-        let wrap = wrap.unwrap_or(g.h >= font_size * 2.4);
         // An ES-DE container scrolls its text from the top: its
-        // verticalAlignment does not apply.
+        // verticalAlignment does not apply. A horizontal one is one line,
+        // however tall its box.
         let container = self.esde && flag(el.get("container")) == Some(true);
-        let valign = if container {
+        let sideways = container && el.get("containerType").map(str::trim) == Some("horizontal");
+        let wrap = if sideways {
+            false
+        } else {
+            wrap.unwrap_or(g.h >= font_size * 2.4)
+        };
+        let valign = if container && !sideways {
             Some("top")
         } else {
             el.get("verticalAlignment").map(str::trim)
@@ -920,15 +926,36 @@ impl Mapper<'_> {
         // no "…" (a horizontal container slides its line through); a
         // single line that does not fit ends in "...", as the launcher's.
         if self.esde {
-            let sliding = container && el.get("containerType").map(str::trim) == Some("horizontal");
             t.insert(
                 "long_text".into(),
-                s(match (container || wrap, sliding && !wrap) {
-                    (_, true) => "marquee",
-                    (true, false) => "clip",
-                    (false, false) => "ellipsis",
+                s(match (container, sideways, wrap) {
+                    (_, true, _) => "marquee",
+                    // A vertical container rolls its text up by itself.
+                    (true, false, true) => "roll",
+                    (true, false, false) | (false, _, true) => "clip",
+                    (false, _, false) => "ellipsis",
                 }),
             );
+            // How it moves: ES-DE's defaults where the theme says nothing.
+            if container {
+                let mut c = Table::new();
+                let get = |k: &str, d: f32| el.get(k).and_then(num).unwrap_or(d);
+                c.insert(
+                    "delay".into(),
+                    f(get("containerStartDelay", 4.5).clamp(0., 60.)),
+                );
+                c.insert(
+                    "speed".into(),
+                    f(get("containerScrollSpeed", 1.).clamp(0.1, 10.)),
+                );
+                if !sideways {
+                    c.insert(
+                        "reset".into(),
+                        f(get("containerResetDelay", 7.).clamp(0., 60.)),
+                    );
+                }
+                t.insert("container".into(), Value::Table(c));
+            }
             // The play time ("Não jogado" where ES-DE writes "Unplayed"):
             // a little smaller, never cut with "…".
             if t.get("text")
@@ -980,6 +1007,30 @@ impl Mapper<'_> {
         t.insert("fill".into(), s(c));
         let z = text.get("z").and_then(Value::as_integer).unwrap_or(0);
         t.insert("z".into(), Value::Integer(z));
+        Some(t)
+    }
+
+    /// ES-DE's carousel background (`color`) as a box of the carousel's
+    /// size just beneath it; none when clear or in the older ES.
+    fn carousel_fill(&mut self, el: &El, carousel: &Table) -> Option<Table> {
+        if !self.esde {
+            return None;
+        }
+        let (c, a) = el.get("color").and_then(color)?;
+        if a == 0 {
+            return None;
+        }
+        let mut t = Table::new();
+        t.insert("kind".into(), s("rect"));
+        // Its own box: `verticalOffset` moves the items, not the box.
+        let g = self.geo(el, (0., 0.38), (1., 0.24), (0., 0.), None);
+        self.place(&mut t, &g);
+        if let Some(v) = carousel.get("when") {
+            t.insert("when".into(), v.clone());
+        }
+        t.insert("fill".into(), s(c));
+        let z = carousel.get("z").and_then(Value::as_integer).unwrap_or(0);
+        t.insert("z".into(), Value::Integer(z - 1));
         Some(t)
     }
 
@@ -1449,9 +1500,11 @@ impl Mapper<'_> {
             let made: Vec<Table> = match (el.kind.as_str(), el.name.as_str()) {
                 ("carousel", _) if !carousel => {
                     carousel = true;
-                    self.carousel(el, logo.as_ref(), logo_text.as_ref())
-                        .into_iter()
-                        .collect()
+                    let made = self.carousel(el, logo.as_ref(), logo_text.as_ref());
+                    // ES-DE's carousel paints its area in `color` beneath
+                    // its items (a theme can leave the page to it).
+                    let fill = made.as_ref().and_then(|t| self.carousel_fill(el, t));
+                    made.into_iter().chain(fill).collect()
                 }
                 // ES-DE's systems as a grid of logos, or as a list.
                 ("grid", _) if self.esde && !carousel => {
@@ -1696,6 +1749,13 @@ impl Mapper<'_> {
         if self.esde {
             if let Some((c, _)) = el.get("textColor").and_then(color) {
                 item.insert("color".into(), s(c));
+            }
+            // ES-DE's color for every item's picture (line drawings in the
+            // scheme's ink).
+            if let Some((c, _)) = el.get("imageColor").and_then(color) {
+                if !c.starts_with("#FFFFFF") {
+                    item.insert("tint".into(), s(c));
+                }
             }
             if let Some((c, a)) = el.get("textBackgroundColor").and_then(color) {
                 if a > 0 {
@@ -2243,6 +2303,22 @@ impl Mapper<'_> {
             sel.insert("fill".into(), s("#00000000"));
             sel.remove("width");
         }
+        // An ES-DE bar narrower than the list (Atelier's tick): that mark
+        // at the row's left edge, its own height and offset, not a band.
+        if let Some(w) = el
+            .get("selectorWidth")
+            .and_then(num)
+            .filter(|w| self.esde && *w > 0. && *w < g.w * 0.9)
+        {
+            let h = el.get("selectorHeight").and_then(num).unwrap_or(row);
+            let y = el.get("selectorVerticalOffset").and_then(num).unwrap_or(0.);
+            let mut bar = Table::new();
+            bar.insert("w".into(), f(w.min(1.)));
+            bar.insert("h".into(), f(h.clamp(0.001, 0.3)));
+            bar.insert("y".into(), f(y.clamp(-0.3, 0.3)));
+            sel.insert("bar".into(), Value::Table(bar));
+            sel.remove("width");
+        }
         // ES-DE's picture for the selected row, in place of the bar: a
         // nine-slice frame whose corners are half the bar tall.
         let bar = sel
@@ -2528,8 +2604,13 @@ impl Mapper<'_> {
             .filter(|p| !p.is_empty())
             .and_then(|_| self.selector_frame(el, "selectorImage", item_h));
         if let Some(mut frame) = frame {
+            // Its color's alpha too (Atelier's glow at 40%).
             if let Some((c, _)) = el.get("selectorColor").and_then(color) {
-                frame.insert("tint".into(), s(format!("{}FF", &c[..7])));
+                frame.insert("tint".into(), s(c));
+            }
+            // `selectorLayer` "bottom": beneath the picture.
+            if el.get("selectorLayer").map(str::trim) == Some("bottom") {
+                frame.insert("under".into(), Value::Boolean(true));
             }
             // ES-DE draws it at `selectorRelativeScale` of the cell, the
             // picture at `imageRelativeScale`: over the picture's edge.
@@ -3246,6 +3327,10 @@ impl Mapper<'_> {
         }
         let mut t = Table::new();
         t.insert("kind".into(), s("rating"));
+        // ES-DE's `hideIfZero`: no stars for a game not rated.
+        if self.esde && flag(el.get("hideIfZero")) == Some(true) {
+            t.insert("hide_zero".into(), Value::Boolean(true));
+        }
         let (w, h) = el.get("size").and_then(pair).unwrap_or((0., 0.06));
         let h = if h > 0. { h } else { w / 5. * self.shape.ratio };
         let (x, y) = el.get("pos").and_then(pair).unwrap_or((0.01, 0.6));
@@ -3370,10 +3455,13 @@ impl Mapper<'_> {
                         "releasedate" => "${game.year}".into(),
                         // A theme's word for never (Canvas's "Never"): the
                         // console's own.
+                        // ES-DE's relative date writes "never" for a game
+                        // never played, with or without a word of the theme.
                         "lastplayed"
-                            if el
-                                .get("defaultValue")
-                                .is_some_and(|d| !matches!(d.trim(), "" | ":space:")) =>
+                            if self.esde
+                                || el
+                                    .get("defaultValue")
+                                    .is_some_and(|d| !matches!(d.trim(), "" | ":space:")) =>
                         {
                             "${game.last_played.never}".into()
                         }
@@ -3422,6 +3510,15 @@ impl Mapper<'_> {
                                 return out;
                             }
                             t.to_owned()
+                        }
+                        // A text the theme gives but this system leaves
+                        // empty (a variable of the system's): kept, empty,
+                        // so that the systems that fill it in draw it with
+                        // the scheme's colors.
+                        Some(_)
+                            if self.esde && el.prop("text").is_some_and(|p| p.var.is_some()) =>
+                        {
+                            String::new()
                         }
                         _ => return out,
                     }

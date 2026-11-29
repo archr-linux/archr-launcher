@@ -192,8 +192,51 @@ fn fill(
                 look.ink = None;
             }
             // A drawing of the device (a controller): where the original
-            // has none, ES-DE shows nothing, and so does the theme.
+            // has none, ES-DE shows nothing, and so does the theme. Arch R's
+            // own rows (itch.io, Modules, a module's app) get Douglas's mark
+            // alone, white on nothing, drawn as the theme draws its
+            // drawings (its tint); the systems ES-DE also has keep the
+            // theme's fallback.
             if drawings {
+                let ours = matches!(row.id.as_str(), "itchio" | "modules" | "desempenho");
+                if let (true, true, Some([_, white]), Some(font)) =
+                    (ours, ext == "svg", icon, font.as_deref())
+                {
+                    let (sw, sh) = look.shape;
+                    let k = 2. * (size.0 as f32 / sw).min(size.1 as f32 / sh);
+                    let (w, h) = (
+                        (sw * k).round().max(16.) as u32,
+                        (sh * k).round().max(16.) as u32,
+                    );
+                    if let Some(svg) = crate::vector::card(
+                        "",
+                        Some(white),
+                        font,
+                        (w, h),
+                        (0.5, 0.5, 0.5),
+                        "#FFFFFF",
+                        None,
+                    ) {
+                        if std::fs::write(&to, &svg).is_ok() {
+                            made += 1;
+                        }
+                        // `logos/` copied from this folder (the carousel's
+                        // `system.logo`): the same there.
+                        let logos = out.join("logos");
+                        let mirror = dir != "logos"
+                            && samples.first().is_some_and(|p| {
+                                p.file_name().is_some_and(|n| {
+                                    let twin = logos.join(n);
+                                    twin.metadata().ok().map(|m| m.len())
+                                        == p.metadata().ok().map(|m| m.len())
+                                })
+                            });
+                        let twin = logos.join(format!("{}.svg", row.id));
+                        if mirror && !twin.exists() && std::fs::write(&twin, &svg).is_ok() {
+                            made += 1;
+                        }
+                    }
+                }
                 continue;
             }
             // Logos on transparency in many colors, or one folder of them
