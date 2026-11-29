@@ -729,7 +729,7 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
         let (w, h) = t.split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
     };
-    let Some((_, sh)) = probe(&["-format", "%wx%h", "info:"]) else {
+    let Some((sw, sh)) = probe(&["-format", "%wx%h", "info:"]) else {
         return false;
     };
     let Some((_, ih)) = probe(&["-trim", "-format", "%wx%h", "info:"]) else {
@@ -740,7 +740,46 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
     if std::fs::write(&font, include_bytes!("../assets/esde/Akrobat-SemiBold.ttf")).is_err() {
         return false;
     }
-    // The ink trimmed, then as much room above and below as the sample has.
+    // The capitals' band (an "H" in the same font and size) sets the
+    // height: accents never make a name's letters smaller.
+    let cap = Command::new("magick")
+        .args([
+            "-density",
+            "72",
+            "-background",
+            "none",
+            "-fill",
+            "white",
+            "-font",
+        ])
+        .arg(&font)
+        .args([
+            "-pointsize",
+            "200",
+            "-strokewidth",
+            "9",
+            "-stroke",
+            "white",
+            "label:H",
+        ])
+        .args(["-trim", "-format", "%h %Y", "info:"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .and_then(|o| {
+            let t = String::from_utf8_lossy(&o.stdout).to_string();
+            let mut it = t
+                .split_whitespace()
+                .map(|n| n.trim_start_matches('+').parse::<f32>().ok());
+            Some((it.next()??, it.next()??))
+        });
+    let Some((cap_h, cap_y)) = cap else {
+        let _ = std::fs::remove_file(&font);
+        return false;
+    };
+    let tall = (cap_h / ratio).round();
+    let top = (cap_y - (tall - cap_h) / 2.).round().max(0.);
+    let wide_min = (tall * sw / sh.max(1.)).round();
     let ok = Command::new("magick")
         .args([
             "-density",
@@ -754,16 +793,13 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
         .arg(&font)
         .args(["-pointsize", "200", "-strokewidth", "9", "-stroke", "white"])
         .arg(format!("label:{}", name.to_uppercase()))
-        .args([
-            "-trim",
-            "+repage",
-            "-gravity",
-            "center",
-            "-set",
-            "option:ih",
-            "%h",
-        ])
-        .args(["-extent", &format!("%[fx:w]x%[fx:h/{ratio}]")])
+        // The letters' line cut to the capitals' band, sides trimmed.
+        .args(["-crop", &format!("0x{tall}+0+{top}"), "+repage"])
+        .args(["-define", "trim:edges=east,west", "-trim", "+repage"])
+        .args(["-gravity", "center", "-background", "none"])
+        // At least as wide as the sample at this height: a short name is
+        // never fitted larger than the sample's letters.
+        .args(["-extent", &format!("%[fx:max(w,{wide_min})]x{tall}")])
         .arg(to)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
