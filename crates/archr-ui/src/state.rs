@@ -780,6 +780,16 @@ impl App {
 
     /// The games screen's steps in `system`: its own carousel or grid's,
     /// the one of the name it shares, or the view's.
+    /// Whether left and right page the current screen's list (a column of
+    /// rows) rather than step to the item beside (a grid, a row).
+    pub fn pages_sideways(&self) -> bool {
+        let nav = match &self.screen {
+            Screen::Systems => self.systems_nav,
+            Screen::Games { system, .. } => self.games_nav_of(system),
+            _ => return true,
+        };
+        !nav.free || (nav.columns <= 1 && nav.axis == Axis::Vertical)
+    }
     pub fn games_nav_of(&self, system: &str) -> Nav {
         let id = system.trim_start_matches('@');
         self.games_navs

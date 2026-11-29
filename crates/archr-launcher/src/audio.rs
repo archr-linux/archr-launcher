@@ -505,7 +505,7 @@ fn navigation<P: PartialEq>(
 
 /// The event for a press on the systems, games and quick menu screens.
 pub fn browse(
-    button: Button,
+    (button, pages): (Button, bool),
     before: (&Screen, usize),
     after: (&Screen, usize),
     outcome: &Outcome,
@@ -543,6 +543,14 @@ pub fn browse(
             if a != b && !matches!(button, Button::A | Button::B) =>
         {
             Some(Event::Page)
+        }
+        // Left or right to the item beside, in a grid or a row: a step.
+        _ if matches!(button, Button::Left | Button::Right)
+            && !pages
+            && before.0 == after.0
+            && before.1 != after.1 =>
+        {
+            Some(Event::Move)
         }
         _ => navigation(button, before, after),
     }
@@ -627,7 +635,7 @@ pub(crate) mod tests {
         let (systems, snes, nes) = (Screen::Systems, screen("snes"), screen("nes"));
         let quick = Screen::QuickMenu { game: None };
         let none = Outcome::None;
-        let cue = |b, from, to, o: &Outcome| browse(b, from, to, o);
+        let cue = |b, from, to, o: &Outcome| browse((b, true), from, to, o);
         assert_eq!(
             cue(Button::Down, (&systems, 0), (&systems, 1), &none),
             Some(Event::Browse)

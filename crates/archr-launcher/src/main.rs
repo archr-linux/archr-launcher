@@ -1515,7 +1515,7 @@ fn run(
                 audio::settings(button, before, &after)
             } else {
                 audio::browse(
-                    button,
+                    (button, app.pages_sideways()),
                     (&before.0, before.1),
                     (&app.screen, app.cursor),
                     &requested,
