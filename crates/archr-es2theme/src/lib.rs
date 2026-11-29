@@ -359,6 +359,7 @@ fn min_launcher(b: &Built) -> &'static str {
         v.systems.iter().chain(&v.games).any(|e| {
             e.t.get("selected").and_then(|s| s.get("fill")).is_some()
                 || e.t.get("item").and_then(|i| i.get("tint")).is_some()
+                || e.t.values().any(|x| x.to_string().contains("${game.rating.short}"))
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
                     && e.t.get("item").and_then(|i| i.get("w")).is_some())
         })

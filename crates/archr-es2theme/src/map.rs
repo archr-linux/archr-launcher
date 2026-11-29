@@ -2771,7 +2771,7 @@ impl Mapper<'_> {
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
                         // ES-DE writes the rating out of 5 ("3.5").
-                        "rating" => "${game.rating}".into(),
+                        "rating" => "${game.rating.short}".into(),
                         // ES-DE's names for the system's.
                         "systemName" => "${system.name}".into(),
                         "systemFullname" => "${system.fullName}".into(),

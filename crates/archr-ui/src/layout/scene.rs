@@ -530,6 +530,9 @@ pub enum Data {
     /// The players as the game list says them ("1-2"), without words.
     GamePlayersCount,
     GameRating,
+    /// The rating as EmulationStation writes it: out of 5, to the nearest
+    /// half, no ",0" ("4", "3,5").
+    GameRatingShort,
     GameLastPlayed,
     /// The game's pictures: in `src`, the files; in text, nothing.
     GameCover,
@@ -581,6 +584,7 @@ impl Data {
             ("game", "players") => Self::GamePlayers,
             ("game", field) if field.split('.').eq(["players", "count"]) => Self::GamePlayersCount,
             ("game", "rating") => Self::GameRating,
+            ("game", field) if field.split('.').eq(["rating", "short"]) => Self::GameRatingShort,
             ("game", "last_played") => Self::GameLastPlayed,
             ("game", "cover") => Self::GameCover,
             ("game", "screenshot") => Self::GameScreenshot,

@@ -78,6 +78,7 @@ struct Facts<'a> {
     game: Option<&'a archr_index::Game>,
     players: String,
     rating: String,
+    rating_short: String,
     played: String,
     index: usize,
     total: usize,
@@ -111,6 +112,7 @@ impl Facts<'_> {
             Data::GamePlayers => self.players.clone(),
             Data::GamePlayersCount => game(&|g| g.players.clone().unwrap_or_default()),
             Data::GameRating => self.rating.clone(),
+            Data::GameRatingShort => self.rating_short.clone(),
             Data::GameLastPlayed => self.played.clone(),
             Data::GameCover
             | Data::GameScreenshot
@@ -695,6 +697,14 @@ impl<'t> Ui<'_, 't> {
             .map_or_else(String::new, |r| {
                 format!("{:.1}", f32::from(r) / 20.).replace('.', &catalog.text("details.decimal"))
             });
+        let rating_short = game.and_then(|g| g.details.rating).map_or_else(String::new, |r| {
+            let halves = (f32::from(r) / 10.).round() as u32;
+            if halves % 2 == 0 {
+                (halves / 2).to_string()
+            } else {
+                format!("{}{}5", halves / 2, catalog.text("details.decimal"))
+            }
+        });
         let item_name = match backdrop {
             Screen::Games { system, folder } => App::level(data, system, folder)
                 .and_then(|l| l.folder(cursor).map(str::to_owned))
@@ -724,6 +734,7 @@ impl<'t> Ui<'_, 't> {
                 .map(|t| catalog.relative_time(t, self.frame.unix))
                 .unwrap_or_default(),
             rating,
+            rating_short,
             stars: game.and_then(|g| g.details.rating),
             logo,
             image,
