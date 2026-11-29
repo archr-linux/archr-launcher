@@ -278,6 +278,7 @@ impl<'a> CoverCache<'a> {
         let jobs = Arc::new((Mutex::new(Jobs::default()), Condvar::new()));
         let (done, ready) = mpsc::sync_channel(16);
         let shared = Arc::clone(&jobs);
+        let stats = std::env::var_os("ARCHR_FRAME_STATS").is_some();
         std::thread::spawn(move || {
             cleanup_thumbnails(&dir);
             let (lock, signal) = &*shared;
@@ -302,11 +303,19 @@ impl<'a> CoverCache<'a> {
                 let Some(key) = candidates.first() else {
                     continue;
                 };
+                let began = std::time::Instant::now();
                 let result = candidates
                     .iter()
                     .find(|path| path.is_file())
                     .map(|path| thumbnail(&dir, path, (width, height), (pixel, enlarge)))
                     .transpose();
+                if stats {
+                    log::warn!(
+                        "picture decoded in {} ms ({width}x{height}): {}",
+                        began.elapsed().as_millis(),
+                        key.display()
+                    );
+                }
                 if done.send((key.clone(), result)).is_err() {
                     return;
                 }

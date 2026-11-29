@@ -18,6 +18,9 @@ mod collection;
 /// Decoded pictures a free screen keeps: the full-screen pictures of a
 /// 1024x768 screen's system and its two neighbours, and the game's.
 const SCENE_BUDGET: u64 = 48 << 20;
+/// Each collection's item pictures (at their cells' size): a systems grid
+/// of 30 tiles of 300x300 takes about 11 MiB.
+const TILES_BUDGET: u64 = 24 << 20;
 
 /// A focus that moves again sooner than this after the last move (the
 /// d-pad held: it repeats every 80 ms) shows the new item at once.
@@ -198,6 +201,12 @@ type Wrapping = (String, u32, u16, Font);
 pub(super) struct SceneCache<'t> {
     /// Its pictures, made for this folder and screen size.
     pictures: Option<(Option<PathBuf>, (u32, u32), CoverCache<'t>)>,
+    /// A collection's item pictures, made for its cell (a tile of the
+    /// systems' grid is small): one loader per folder and cell size, the
+    /// last few kept, so that the systems' tiles are still there on the
+    /// way back from a games screen. `tile` is the one in use.
+    tiles: Vec<((Option<PathBuf>, (u32, u32)), CoverCache<'t>)>,
+    tile: usize,
     /// The font files named, as given and as found in the theme folder
     /// (an empty path when missing: the regular face stands in).
     fonts: (Vec<String>, Option<PathBuf>, Vec<PathBuf>),
@@ -319,12 +328,24 @@ fn pose(anim: &Anim, secs: f32, motion: Motion, (w, h): (f32, f32)) -> Pose {
         }
     }
 }
-impl SceneCache<'_> {
+impl<'t> SceneCache<'t> {
     pub fn poll(&mut self) -> bool {
-        self.pictures.as_mut().is_some_and(|(_, _, c)| c.poll())
+        let tiles = self
+            .tiles
+            .iter_mut()
+            .fold(false, |any, (_, c)| c.poll() | any);
+        self.pictures.as_mut().is_some_and(|(_, _, c)| c.poll()) | tiles
     }
     pub fn idle(&self) -> bool {
         self.pictures.as_ref().is_none_or(|(_, _, c)| c.idle())
+            && self.tiles.iter().all(|(_, c)| c.idle())
+    }
+    /// The item pictures' loader in use.
+    pub(super) fn tiles(&self) -> Option<&CoverCache<'t>> {
+        self.tiles.get(self.tile).map(|(_, c)| c)
+    }
+    pub(super) fn tiles_mut(&mut self) -> Option<&mut CoverCache<'t>> {
+        self.tiles.get_mut(self.tile).map(|(_, c)| c)
     }
     /// A grid's focus grown at once, and every element in its place.
     pub fn snap(&mut self) {
@@ -426,16 +447,29 @@ impl<'t> Ui<'_, 't> {
                 );
             }
         }
-        let mut wanted: Vec<Vec<PathBuf>> = Vec::new();
+        let mut items: Vec<Vec<PathBuf>> = Vec::new();
         for (_, facts) in spots.iter().rev() {
             if let Some(c) = scene.collection() {
                 for paths in [&c.item.image, &c.item.logo].map(|src| self.files(src, facts)) {
-                    if !paths.is_empty() && !wanted.contains(&paths) {
-                        wanted.push(paths);
+                    if !paths.is_empty() && !items.contains(&paths) {
+                        items.push(paths);
                     }
                 }
             }
         }
+        // The items' pictures at most one and a half times their largest
+        // cell (the focus grown), in steps of 32 pixels.
+        let focus = scene.collection().map_or(1., |c| c.selected.scale);
+        let cell = spots.iter().fold((0f32, 0f32), |(w, h), (spot, _)| {
+            let (sw, sh) = spot.reach(focus);
+            (w.max(sw), h.max(sh))
+        });
+        if !items.is_empty() {
+            let step = |v: f32| ((v * 1.5 / 32.).ceil().max(1.) * 32.) as u32;
+            let tiles = self.tile_pictures(theme.pixel_images, (step(cell.0), step(cell.1)));
+            tiles.request_candidates(&items);
+        }
+        let mut wanted: Vec<Vec<PathBuf>> = Vec::new();
         wanted.extend(self.wanted(shown.iter().copied(), &facts));
         // A large picture takes 0.3 s or more to load the first time on
         // the RK3326: the systems on either side are asked for once this
@@ -903,6 +937,34 @@ impl<'t> Ui<'_, 't> {
         if let Some(text) = &mut self.text {
             text.set_files(&self.scene_cache.fonts.2);
         }
+    }
+
+    /// The loader of the items' pictures for cells of `bound` pixels: the
+    /// one already made for it, or a new one (the oldest of four goes).
+    fn tile_pictures(&mut self, pixel: bool, bound: (u32, u32)) -> &mut CoverCache<'t> {
+        let key = (self.theme_dir.clone(), bound);
+        let cache = &mut self.scene_cache;
+        cache.tiles.retain(|((dir, _), _)| *dir == key.0);
+        match cache.tiles.iter().position(|(k, _)| *k == key) {
+            Some(at) => cache.tile = at,
+            None => {
+                if cache.tiles.len() >= 4 {
+                    cache.tiles.remove(0);
+                }
+                let creator = self.creator.expect("configured before drawing");
+                let root = self.root.clone().unwrap_or_else(|| PathBuf::from("/"));
+                let loader = CoverCache::within(
+                    creator,
+                    root.join("storage/.cache/archr-launcher/thumbs/scene"),
+                    bound,
+                    pixel,
+                )
+                .with_budget(TILES_BUDGET);
+                cache.tiles.push((key, loader));
+                cache.tile = cache.tiles.len() - 1;
+            }
+        }
+        &mut cache.tiles[cache.tile].1
     }
 
     /// The scene's picture loader: pictures at most one and a half times

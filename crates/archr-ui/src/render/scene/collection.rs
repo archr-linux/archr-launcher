@@ -45,6 +45,15 @@ fn mix(a: f32, b: f32, k: f32) -> f32 {
     a + (b - a) * k
 }
 
+impl Spot {
+    /// The most room its picture may take, in pixels: its cell or box,
+    /// whichever is larger, grown by `focus` (the focus's scale).
+    pub(super) fn reach(&self, focus: f32) -> (f32, f32) {
+        let k = focus.max(self.scale).max(1.);
+        (self.cell.0.max(self.w) * k, self.cell.1.max(self.h) * k)
+    }
+}
+
 impl<'t> Ui<'_, 't> {
     /// The items `c` shows now in `area`, the farthest from the focus first,
     /// each with its data; `opacity` is the items' out of focus.
@@ -292,9 +301,8 @@ impl<'t> Ui<'_, 't> {
         let Some(picture) = self.item_picture(c, spot, cell, paths.first())? else {
             let missing = paths.first().is_none_or(|k| {
                 self.scene_cache
-                    .pictures
-                    .as_ref()
-                    .is_some_and(|(_, _, p)| p.has(k) && p.peek(k).is_none())
+                    .tiles()
+                    .is_some_and(|p| p.has(k) && p.peek(k).is_none())
             });
             if missing {
                 if let Some(fill) = c.item.text_fill {
@@ -376,12 +384,7 @@ impl<'t> Ui<'_, 't> {
             return Ok(None);
         };
         let tall = self.frame.height as f32;
-        let size = match self
-            .scene_cache
-            .pictures
-            .as_ref()
-            .and_then(|(_, _, p)| p.peek(key))
-        {
+        let size = match self.scene_cache.tiles().and_then(|p| p.peek(key)) {
             Some(texture) => texture.query(),
             None => return Ok(None),
         };
@@ -469,8 +472,8 @@ impl<'t> Ui<'_, 't> {
                 ))
             }
         };
-        let (pictures, canvas, geometry) = match &mut self.scene_cache.pictures {
-            Some((_, _, cache)) => (cache, &mut self.canvas, &mut self.geometry),
+        let (pictures, canvas, geometry) = match self.scene_cache.tiles_mut() {
+            Some(cache) => (cache, &mut self.canvas, &mut self.geometry),
             None => return Ok(None),
         };
         let Some(texture) = pictures.get_mut(key) else {
@@ -534,8 +537,8 @@ impl<'t> Ui<'_, 't> {
 
     /// A loaded picture inside `rect`, whole and centered.
     fn logo_over(&mut self, path: &PathBuf, rect: Rect, opacity: f32) -> Result<(), String> {
-        let (pictures, canvas) = match &mut self.scene_cache.pictures {
-            Some((_, _, cache)) => (cache, &mut self.canvas),
+        let (pictures, canvas) = match self.scene_cache.tiles_mut() {
+            Some(cache) => (cache, &mut self.canvas),
             None => return Ok(()),
         };
         let Some(texture) = pictures.get_mut(path) else {
