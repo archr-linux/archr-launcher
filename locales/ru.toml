@@ -2018,6 +2018,10 @@
 "remove.read_only" = "Карта доступна только для чтения."
 "remove.gone" = "Карты или файла больше нет."
 "remove.failed" = "Проверьте карту и попробуйте снова."
+"game.unplayed" = "Не запускалась"
+"game.never" = "Никогда"
+"game.unknown" = "Неизвестно"
+"game.unknown_short" = "н/д"
 
 # System › Remote support (Suporte-*); the chip beside the status pill and
 # archr-osd's pill over a game

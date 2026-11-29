@@ -2025,6 +2025,10 @@
 "remove.read_only" = "存储卡为只读。"
 "remove.gone" = "存储卡或文件已不在。"
 "remove.failed" = "请检查存储卡后重试。"
+"game.unplayed" = "未玩过"
+"game.never" = "从未"
+"game.unknown" = "未知"
+"game.unknown_short" = "无"
 
 # System › Remote support (Suporte-*); the chip beside the status pill and
 # archr-osd's pill over a game

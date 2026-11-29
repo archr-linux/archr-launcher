@@ -2018,6 +2018,10 @@
 "remove.read_only" = "Die Karte ist schreibgeschützt."
 "remove.gone" = "Die Karte oder die Datei ist nicht mehr da."
 "remove.failed" = "Prüfe die Karte und versuche es erneut."
+"game.unplayed" = "Nie gespielt"
+"game.never" = "Nie"
+"game.unknown" = "Unbekannt"
+"game.unknown_short" = "k.A."
 
 # System › Remote support (Suporte-*); the chip beside the status pill and
 # archr-osd's pill over a game

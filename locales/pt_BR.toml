@@ -2018,6 +2018,10 @@
 "remove.read_only" = "O cartão está somente leitura."
 "remove.gone" = "O cartão ou o arquivo não está mais lá."
 "remove.failed" = "Confira o cartão e tente de novo."
+"game.unplayed" = "Não jogado"
+"game.never" = "Nunca"
+"game.unknown" = "Desconhecido"
+"game.unknown_short" = "N/D"
 
 # System › Remote support (Suporte-*); the chip beside the status pill and
 # archr-osd's pill over a game
