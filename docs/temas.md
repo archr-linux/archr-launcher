@@ -924,6 +924,7 @@ vale.
 | `${system.count}`, `${system.games}` | quantos jogos: "213" e "213 jogos" (no idioma) |
 | `${system.favorites}` | quantos favoritos (vazio numa coleção, como no ES-DE) |
 | `${dado|@frase}`, `${dado|palavras}` | (desde o 0.6.2) o dado, ou, vazio, a frase do catálogo (`@game.unknown`: "Desconhecido") ou as palavras dadas: o `defaultValue` do ES-DE |
+| ícones no texto | (desde o 0.6.2) os ícones da FontAwesome 4.7 (`\u{F11B}` controle, `\u{F005}` estrela...) desenhados no meio do texto, como o ES-DE escreve o contador de jogos; a fonte vem no launcher (SIL OFL 1.1, `fonts/LICENSE-FontAwesome`) |
 | `${system.games.full}` | (desde o 0.6.2) "24 jogos (1 favorito)", como o `gamecount` do ES-DE; sem favoritos, só "24 jogos" |
 | `${game.name}`, `${game.description}`, `${game.genre}`, `${game.developer}`, `${game.publisher}` | do jogo em foco (tela de jogos) ou aberto (tela de detalhes) |
 | `${game.year}`, `${game.players}` | ano e jogadores ("1 a 2 jogadores") |
@@ -1395,7 +1396,7 @@ favorite = { corner = "top-right", size = 0.2 }
 | `spacing` | 0 a 1 | o retângulo dividido por `visible` | carrossel: a distância entre os meios de dois itens (fração da altura numa coluna, da largura numa fila); grade: o espaço entre células (fração da altura), `0.02` |
 | `align` | `left`, `center`, `right` | `center` | carrossel em coluna: o lado do retângulo em que os itens ficam |
 | `valign` | `top`, `middle`, `bottom` | `middle` | carrossel em fila (desde o 0.6.2): a borda do retângulo em que os itens (imagem e nome) ficam encostados; `bottom` põe a base de todos na base do retângulo, o do foco crescendo para cima (o `itemVerticalAlignment` do ES-DE) |
-| `wheel` | `{ angle, pivot }` | nenhuma | roda: todos os itens no meio, cada posição girada `angle` graus (no sentido do relógio) em torno de `pivot`, em tamanhos de item a partir do canto de cima à esquerda do item (`[-3, 0.5]`) |
+| `wheel` | `{ angle, pivot }` | nenhuma | roda: todos os itens no meio, cada posição girada `angle` graus (no sentido do relógio) em torno de `pivot`, em tamanhos de item a partir do canto de cima à esquerda do item (`[-3, 0.5]`); `upright = true` (desde o 0.6.2): os itens andam pela roda mas ficam de pé, sem girar (o `itemAxisHorizontal` do ES-DE) |
 | `columns`, `rows` | 1 a 8 | `3`, `3` | grade: colunas e linhas à vista; as linhas rolam uma a uma. `rows` com fração (desde o 0.6.2): `2.4` mostra duas linhas inteiras e o começo da terceira, cortada na borda |
 | `opacity` | 0 a 1 | `1` | a dos itens fora de foco |
 | `selected` | `{ scale, opacity, tint, color, frame, fill, margins }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`), moldura e (desde o 0.6.2) `fill`: um bloco de cor do tamanho da célula inteira, por trás da imagem; `margins = [antes, depois]` (carrossel, desde o 0.6.2): o espaço a mais antes e depois do item em foco, frações da tela ao longo do carrossel (o `selectedItemMargins` do ES-DE) |

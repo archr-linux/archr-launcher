@@ -1520,6 +1520,9 @@ impl Mapper<'_> {
                 "pivot".into(),
                 Value::Array(vec![f(px.clamp(-10., 10.)), f(py.clamp(-10., 10.))]),
             );
+            if flag(el.get("itemAxisHorizontal")) == Some(true) {
+                w.insert("upright".into(), Value::Boolean(true));
+            }
             t.insert("wheel".into(), Value::Table(w));
         }
         let mut item = Table::new();
@@ -1561,6 +1564,10 @@ impl Mapper<'_> {
             },
         );
         item.insert("text".into(), s("${item.name}"));
+        // ES-DE breaks a long name into lines that fit the item.
+        if self.esde {
+            item.insert("wrap".into(), Value::Boolean(true));
+        }
         if let Some(lt) = logo_text {
             if let Some(font) = lt.get("fontPath").filter(|f| !f.is_empty()) {
                 item.insert("font".into(), s(font));
@@ -3421,7 +3428,13 @@ impl Mapper<'_> {
             "gamelistinfo" => {
                 if let Some(t) = self.text(
                     el,
-                    "${list.index} / ${list.total}",
+                    // ES-DE's: the games and the favorites, each behind its
+                    // FontAwesome icon (gamepad, star).
+                    if self.esde {
+                        "\u{F11B} ${list.total}  \u{F005} ${system.favorites}"
+                    } else {
+                        "${list.index} / ${list.total}"
+                    },
                     (0., 0.),
                     (0., 0.),
                     z,
@@ -3709,7 +3722,7 @@ fn room_for_defaults(els: &mut [OutEl]) {
             }
             e.t.insert("long_text".into(), Value::String("clip".into()));
             e.t.insert("fit_text".into(), Value::String("shrink".into()));
-            e.t.insert("shrink_min".into(), Value::Float(0.5));
+            e.t.insert("shrink_min".into(), Value::Float(0.8));
         }
     }
 }

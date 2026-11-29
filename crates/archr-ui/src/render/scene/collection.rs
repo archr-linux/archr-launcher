@@ -776,10 +776,11 @@ fn carousel(
                 bx - w / 2. + wheel.pivot.0 * w,
                 by - h / 2. + wheel.pivot.1 * h,
             );
-            degrees = d * wheel.angle;
-            let (sin, cos) = degrees.to_radians().sin_cos();
+            let turn = d * wheel.angle;
+            let (sin, cos) = turn.to_radians().sin_cos();
             let (dx, dy) = (bx - px, by - py);
             (x, y) = (px + dx * cos - dy * sin, py + dx * sin + dy * cos);
+            degrees = if wheel.upright { 0. } else { turn };
         }
         spots.push(Spot {
             index: k.rem_euclid(n) as usize,

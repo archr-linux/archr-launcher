@@ -1123,11 +1123,21 @@ impl<'t> Ui<'_, 't> {
     ) -> Result<(), String> {
         let mut text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
         // "Not played" that does not fit even shrunk: the shorter word.
-        if t.shrink && !t.wrap && text == self.catalog.text("game.unplayed") {
-            let face = face(t.font);
-            let least = t.size * self.frame.reference().1 * t.shrink_min;
-            if self.measure(&text, face, least)? > rect.width() {
-                text = self.catalog.text("game.never");
+        // A default word that does not fit even shrunk: its short form.
+        if t.shrink && !t.wrap {
+            let short = if text == self.catalog.text("game.unplayed") {
+                Some("game.never")
+            } else if text == self.catalog.text("game.unknown") {
+                Some("game.unknown_short")
+            } else {
+                None
+            };
+            if let Some(key) = short {
+                let face = face(t.font);
+                let least = t.size * self.frame.reference().1 * t.shrink_min;
+                if self.measure(&text, face, least)? > rect.width() {
+                    text = self.catalog.text(key);
+                }
             }
         }
         let ink = (t.color.unwrap_or(theme.text), opacity);

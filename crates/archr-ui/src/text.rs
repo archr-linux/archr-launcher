@@ -178,6 +178,9 @@ struct Fonts<'font> {
     /// The theme's `font_hinting`; mono unless it says (see force_autohint).
     hinting: Hinting,
     cjk: Option<(u16, Font<'font, 'static>)>,
+    /// Icons a theme writes in its text (FontAwesome's, as ES-DE draws its
+    /// game count), loaded on the first one.
+    icons: Option<(u16, Font<'font, 'static>)>,
 }
 impl<'font> Fonts<'font> {
     fn new(ttf: &'font Sdl2TtfContext, paths: FacePaths) -> Self {
@@ -191,6 +194,7 @@ impl<'font> Fonts<'font> {
             measurements: VecDeque::new(),
             hinting: Hinting::Mono,
             cjk: None,
+            icons: None,
         }
     }
     /// Every face, loaded and to load, hinted `hinting`; widths measured
@@ -266,21 +270,35 @@ impl<'font> Fonts<'font> {
         text: &'a str,
         face: Face,
         size: u16,
-    ) -> Result<Vec<(bool, &'a str)>, String> {
+    ) -> Result<Vec<(u8, &'a str)>, String> {
         let primary = self.font(face, size)?;
-        let mut glyphs: Vec<_> = text
+        // 0: the face itself; 1: the CJK fallback; 2: the icons.
+        let mut glyphs: Vec<(usize, char, u8)> = text
             .char_indices()
-            .map(|(at, ch)| (at, ch, primary.find_glyph(ch).is_none()))
+            .map(|(at, ch)| (at, ch, u8::from(primary.find_glyph(ch).is_none())))
             .collect();
-        if glyphs.iter().any(|(_, _, missing)| *missing) {
+        if glyphs
+            .iter()
+            .any(|(_, ch, missing)| *missing == 1 && is_icon(*ch))
+        {
+            let icons = self.icon_font(size)?;
+            for (_, ch, missing) in &mut glyphs {
+                if *missing == 1 && is_icon(*ch) && icons.find_glyph(*ch).is_some() {
+                    *missing = 2;
+                }
+            }
+        }
+        if glyphs.iter().any(|(_, _, missing)| *missing == 1) {
             let fallback = self.cjk_font(face, size)?;
             for (_, ch, missing) in &mut glyphs {
-                *missing = *missing && fallback.find_glyph(*ch).is_some();
+                if *missing == 1 && fallback.find_glyph(*ch).is_none() {
+                    *missing = 0;
+                }
             }
         }
         let mut runs = Vec::new();
         let mut start = 0;
-        let mut fallback = glyphs.first().is_some_and(|g| g.2);
+        let mut fallback = glyphs.first().map_or(0, |g| g.2);
         for (at, _, next) in glyphs {
             if next != fallback {
                 runs.push((fallback, &text[start..at]));
@@ -294,16 +312,38 @@ impl<'font> Fonts<'font> {
         Ok(runs)
     }
 
+    /// FontAwesome 4.7 (SIL OFL 1.1, fonts/LICENSE-FontAwesome), as ES-DE
+    /// ships it: the icons themes write in their text.
+    fn icon_font(&mut self, size: u16) -> Result<&Font<'font, 'static>, String> {
+        if self.icons.is_none() {
+            let bytes = include_bytes!("../../../fonts/fontawesome-webfont.ttf");
+            let mut font = self
+                .ttf
+                .load_font_from_rwops(RWops::from_bytes(bytes)?, size)?;
+            font.set_hinting(self.hinting.sdl());
+            self.icons = Some((size, font));
+        }
+        let (loaded, font) = self.icons.as_mut().expect("loaded icon face");
+        if *loaded != size {
+            // SAFETY: exclusively owned live font, as with the primary faces.
+            if unsafe { sdl2::sys::ttf::TTF_SetFontSize(font.raw(), i32::from(size)) } != 0 {
+                return Err(sdl2::get_error());
+            }
+            *loaded = size;
+        }
+        Ok(font)
+    }
+
     fn run_font(
         &mut self,
-        fallback: bool,
+        fallback: u8,
         face: Face,
         size: u16,
     ) -> Result<&Font<'font, 'static>, String> {
-        if fallback {
-            self.cjk_font(face, size)
-        } else {
-            self.font(face, size)
+        match fallback {
+            1 => self.cjk_font(face, size),
+            2 => self.icon_font(size),
+            _ => self.font(face, size),
         }
     }
 
@@ -333,7 +373,7 @@ impl<'font> Fonts<'font> {
         smooth: bool,
     ) -> Result<Surface<'static>, String> {
         let runs = self.runs(text, style.face, style.size)?;
-        if let [(false, run)] = runs.as_slice() {
+        if let [(0, run)] = runs.as_slice() {
             return rasterize(self.font(style.face, style.size)?, run, style, smooth);
         }
         use sdl2::pixels::PixelFormatEnum;
@@ -1304,7 +1344,7 @@ mod tests {
                     let text = "设置 RetroArch · 语言";
                     assert_eq!(
                         fonts.runs(text, face, size).unwrap(),
-                        [(true, "设置"), (false, " RetroArch · "), (true, "语言")]
+                        [(1, "设置"), (0, " RetroArch · "), (1, "语言")]
                     );
                     let width = fonts.measure(text, face, size, tracking).unwrap();
                     let fitted = fonts.fitted(text, style, width / 2).unwrap();
@@ -1914,4 +1954,9 @@ mod tests {
             )
             .unwrap();
     }
+}
+
+/// FontAwesome's icons live in the private use area.
+fn is_icon(ch: char) -> bool {
+    ('\u{F000}'..='\u{F2FF}').contains(&ch)
 }

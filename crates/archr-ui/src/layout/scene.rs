@@ -294,6 +294,9 @@ pub struct Wheel {
     pub angle: f32,
     /// The wheel's middle, in item sizes from the item's top left corner.
     pub pivot: (f32, f32),
+    /// The items go round the wheel but stay level (ES-DE's
+    /// itemAxisHorizontal).
+    pub upright: bool,
 }
 /// One item of a collection: its picture (the first source that exists,
 /// with the item's data), a logo over it, and its name when it has none.
@@ -1671,7 +1674,7 @@ impl Scene {
                 Some(Value::Table(w)) => {
                     let at = format!("{}.wheel", r.at);
                     let w = Reader { table: w, at: &at };
-                    w.known(&["angle", "pivot"]);
+                    w.known(&["angle", "pivot", "upright"]);
                     let pivot = match w.table.get("pivot") {
                         None => (-3., 0.5),
                         Some(value) => pair(value, -50., 50.).unwrap_or_else(|| {
@@ -1682,6 +1685,7 @@ impl Scene {
                     Some(Wheel {
                         angle: w.number("angle", 5., -90., 90.),
                         pivot,
+                        upright: w.flag("upright", false),
                     })
                 }
                 Some(_) => {

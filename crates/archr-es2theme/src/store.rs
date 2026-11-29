@@ -233,6 +233,14 @@ fn fill(
                 look.light = false;
                 look.ink = None;
             }
+            // An ES-DE theme of loose logos whose systems show their name
+            // when the logo is missing (Artflix's MUSIC PLAYER, TOOLS): no
+            // made picture; the launcher writes the name in the theme's
+            // style, as ES-DE does.
+            let esde = written.iter().any(|(_, t)| t.contains("\"_esde/"));
+            if esde && !schemes && text_sample.is_none() && dir == "logos" && look.clear {
+                continue;
+            }
             if let (Some(sample), true) = (&text_sample, dir == "logos") {
                 let name = if row.id == "moonlight" {
                     "Moonlight"
