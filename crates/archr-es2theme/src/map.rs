@@ -3157,6 +3157,11 @@ impl Mapper<'_> {
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
                         "playcount" => "${game.playcount}".into(),
+                        // A theme's own word for none (`defaultValue`,
+                        // a blank in Adroit): the time alone; else ES-DE's.
+                        "playtime" if el.get("defaultValue").is_some() => {
+                            "${game.playtime.time}".into()
+                        }
                         "playtime" => "${game.playtime}".into(),
                         // ES-DE writes the rating out of 5 ("3.5").
                         "rating" => "${game.rating.short}".into(),

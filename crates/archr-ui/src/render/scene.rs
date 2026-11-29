@@ -119,6 +119,14 @@ impl Facts<'_> {
             Data::GameRatingShort => self.rating_short.clone(),
             Data::GamePlayCount => game(&|g| g.details.playcount.to_string()),
             Data::GamePlayTime => self.playtime.clone(),
+            // The time alone: nothing when the game was never played.
+            Data::GamePlayTimeOnly => game(&|g| {
+                if g.details.playtime == 0 {
+                    String::new()
+                } else {
+                    self.playtime.clone()
+                }
+            }),
             Data::GameDate | Data::GameDateMonth => game(&|g| {
                 let d = &g.details.released;
                 let part = |a: usize, b: usize| d.get(a..b).unwrap_or("");

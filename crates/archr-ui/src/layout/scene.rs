@@ -618,6 +618,7 @@ pub enum Data {
     /// How many times the game was launched.
     GamePlayCount,
     GamePlayTime,
+    GamePlayTimeOnly,
     GameLastPlayed,
     /// The game's pictures: in `src`, the files; in text, nothing.
     GameCover,
@@ -675,6 +676,7 @@ impl Data {
             ("game", "date") => Self::GameDate,
             ("game", "playcount") => Self::GamePlayCount,
             ("game", "playtime") => Self::GamePlayTime,
+            ("game", "playtime.time") => Self::GamePlayTimeOnly,
             ("game", field) if field.split('.').eq(["date", "month"]) => Self::GameDateMonth,
             ("game", "last_played") => Self::GameLastPlayed,
             ("game", "cover") => Self::GameCover,

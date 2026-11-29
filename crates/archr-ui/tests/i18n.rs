@@ -555,6 +555,8 @@ const CONFIG_KEYS: &[&str] = &[
     "launcher.sounds",
     "launcher.sounds_volume",
     "launcher.theme_music",
+    // A theme data field (`${game.playtime.time}`), not a phrase.
+    "playtime.time",
     "launcher.text_size",
     "launcher.toasts",
     "launcher.toasts.duration",

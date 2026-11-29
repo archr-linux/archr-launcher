@@ -75,7 +75,14 @@ fn fill(
     let font = theme_font(out, written);
     let colors = own_colors(out, systems);
     let (mut copied, mut made) = (0, 0);
+    // The folders, to find a folder's siblings: one per color scheme
+    // (Canvas's `logo/dark`, `logo/light`...).
+    let dirs: Vec<String> = groups.keys().map(|(d, ..)| d.clone()).collect();
+    let parent = |d: &str| d.rsplit_once('/').map_or("", |(p, _)| p).to_owned();
     for ((dir, prefix, suffix), exts) in groups {
+        let per_scheme = dirs
+            .iter()
+            .any(|d| *d != dir && parent(d) == parent(&dir) && !parent(&dir).is_empty());
         let folder = out.join(&dir);
         let Ok(entries) = std::fs::read_dir(&folder) else {
             continue;
@@ -166,11 +173,16 @@ fn fill(
             if drawings {
                 continue;
             }
-            // Logos on transparency in many colors (no ink of their own):
-            // no color of ours reads on every scheme's ground; the launcher
+            // Logos on transparency in many colors, or one folder of them
+            // per color scheme (no ink of their own): no color of ours
+            // reads on every scheme's ground; the launcher
             // writes the name in the theme's text color, as ES-DE does
             // for a system without a logo.
-            if look.clear && look.ink.is_none() && !colors.contains_key(&row.id) {
+            if look.clear
+                && look.ink.is_none()
+                && (look.colorful || per_scheme)
+                && !colors.contains_key(&row.id)
+            {
                 continue;
             }
             // Moonlight by its short name, as its mark says it.
@@ -389,6 +401,9 @@ struct Look {
     /// The logos' own color, when they all share one (Cathode's red):
     /// the ink on transparency.
     ink: Option<String>,
+    /// Logos on transparency in many colors (Canvas's): no ink of ours
+    /// reads on every ground they are drawn on.
+    colorful: bool,
 }
 impl Look {
     fn of(base: Option<&Path>, samples: &[&Path]) -> Self {
@@ -515,6 +530,14 @@ impl Look {
                 (a > 0.01).then(|| [r, g, b].map(|c| (c / a).min(1.)))
             })
             .collect();
+        let colorful = hues.len() >= 2 && {
+            let n = hues.len() as f32;
+            let avg = [0, 1, 2].map(|k| hues.iter().map(|h| h[k]).sum::<f32>() / n);
+            hues.iter()
+                .map(|h| (0..3).map(|k| (h[k] - avg[k]).abs()).fold(0., f32::max))
+                .fold(0., f32::max)
+                >= 0.35
+        };
         if clear {
             // One color they all share, strong enough to read: the ink.
             let ink = (hues.len() >= 2)
@@ -549,6 +572,7 @@ impl Look {
                 shape,
                 mask: None,
                 ink,
+                colorful,
             };
         }
         // The default picture is the ground when it is a picture of its
@@ -625,6 +649,7 @@ impl Look {
                 .find(|p| edge(p).is_some_and(|a| a >= 0.6))
                 .map(|p| p.to_path_buf()),
             ink: None,
+            colorful: false,
         }
     }
 }
