@@ -228,9 +228,9 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
-        if text.len() as u64 > 64 * 1024 {
+        if text.len() as u64 > 256 * 1024 {
             notes.insert(format!(
-                "{file} passa de 64 KiB: o launcher não o lê; divida a visualização à mão"
+                "{file} passa de 256 KiB: o launcher não o lê; divida a visualização à mão"
             ));
         }
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;

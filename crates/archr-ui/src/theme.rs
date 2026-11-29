@@ -6,7 +6,7 @@ use std::{
     sync::OnceLock,
 };
 
-const MAX_THEME_BYTES: u64 = 64 * 1024;
+const MAX_THEME_BYTES: u64 = 256 * 1024;
 /// The installed default theme: what other themes do not bring (fonts,
 /// console pictures, sounds, icons) comes from here.
 pub const DEFAULT_THEME_DIR: &str = "/usr/share/archr-launcher/themes/default";
@@ -372,7 +372,7 @@ pub struct ThemeChoice {
 /// A theme offers at most this many options.
 pub const MAX_OPTIONS: usize = 12;
 /// Choices one option offers at most.
-const MAX_CHOICES: usize = 24;
+const MAX_CHOICES: usize = 64;
 /// Included files nest at most this deep (theme.toml is 0).
 const MAX_INCLUDE_DEPTH: u8 = 4;
 

@@ -1087,7 +1087,7 @@ todos os sistemas e fica com o `[vars]`, com aviso. Fora dos `el` (as chaves
 do topo, as tabelas fixas) vale sempre o `[vars]`. As coleções usam o id sem
 o `@` (`[system.favorites.vars]`). Só `vars` muda por sistema; outra chave
 em `[system.<id>]` gera aviso. Muitos sistemas cabem em vários arquivos com
-`include` (cada arquivo até 64 KiB). Desde o launcher 0.6.0.
+`include` (cada arquivo até 256 KiB desde o 0.6.2; antes, 64 KiB). Desde o launcher 0.6.0.
 
 ### Condições: `when`
 
@@ -1227,7 +1227,8 @@ onde a variável é usada: nas telas livres e nas chaves do topo (`accent`,
 é a escolha de quem nunca escolheu; sem ele, ou se ele não for uma das
 escolhas, vale a primeira. Opções e escolhas aparecem na ordem alfabética
 do id (como as visualizações); ids só com letras, números, `_` e `-`. Um
-tema tem até 12 opções, e cada opção de 2 a 24 escolhas.
+tema tem até 12 opções, e cada opção de 2 a 64 escolhas (até a 0.6.1, 24:
+um launcher mais velho mostra só as 24 primeiras).
 
 A escolha fica guardada por tema no `system.cfg`, em
 `launcher.theme_option.<pasta do tema>.<opção>=<escolha>`, e volta quando o

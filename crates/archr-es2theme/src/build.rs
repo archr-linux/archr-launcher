@@ -594,7 +594,7 @@ pub fn build(
         built.options.truncate(12);
     }
     for o in &mut built.options {
-        o.choices.truncate(24);
+        o.choices.truncate(64);
     }
     built
 }
@@ -1084,10 +1084,19 @@ fn element(
             present[c * 3 + s] = tables[c * 3 + s].is_some();
             if shapes.contains(&s) {
                 if let Some(t) = &tables[c * 3 + s] {
-                    if signature(t) != sig {
+                    let own = signature(t);
+                    if own != sig {
                         if let Some(Some((subset, choice))) = reads.choices.get(c) {
+                            // The fields one has and the other lacks.
+                            let odd: Vec<&str> = own
+                                .iter()
+                                .filter(|k| !sig.contains(k))
+                                .chain(sig.iter().filter(|k| !own.contains(k)))
+                                .map(String::as_str)
+                                .collect();
                             built.lost.insert(format!(
-                                "`{subset}` = `{choice}` muda a forma do elemento `{id}` (tela de {screen}); fica a forma do padrão"
+                                "`{subset}` = `{choice}` muda a forma do elemento `{id}` (tela de {screen}; campos {}); fica a forma do padrão",
+                                odd.join(", ")
                             ));
                         }
                     }

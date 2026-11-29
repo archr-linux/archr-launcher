@@ -1384,9 +1384,13 @@ impl Mapper<'_> {
         // a fourth showing at the edge), the items beyond in full: the
         // step is the box over the count, and every item that reaches the
         // box draws.
-        let visible = if self.esde && (count - count.round()).abs() > 0.01 {
+        // The step is written for whole counts too (the launcher's own
+        // step then): an option that turns 3 into 3.5 keeps one shape.
+        if self.esde {
             let along = if vertical { g.h } else { g.w };
             t.insert("spacing".into(), f(along / count));
+        }
+        let visible = if self.esde && (count - count.round()).abs() > 0.01 {
             (count.ceil() + 2.).min(15.)
         } else {
             count.round()
@@ -1899,12 +1903,14 @@ impl Mapper<'_> {
         let mut sel = Table::new();
         // The launcher's highlight is at least a row tall (the row's when
         // left out).
+        // ES-DE writes it even at a row (the same drawing) so that an option
+        // that grows it keeps one shape.
         if let Some(h) = el
             .get("selectorHeight")
             .and_then(num)
-            .filter(|h| *h > row + 0.001)
+            .filter(|h| *h > row + 0.001 || self.esde)
         {
-            sel.insert("height".into(), f(h.min(0.3)));
+            sel.insert("height".into(), f(h.max(row).min(0.3)));
         }
         if let Some((c, _)) = el.get("selectorColor").and_then(color) {
             sel.insert("fill".into(), s(c));

@@ -995,7 +995,7 @@ pub fn prepare(
     }
     if gone > 0 {
         notes.insert(format!(
-            "Loja: {gone} arquivos que o tema não usa ficaram de fora (escolhas além das 24 de uma opção, variantes não convertidas)"
+            "Loja: {gone} arquivos que o tema não usa ficaram de fora (escolhas além das 64 de uma opção, variantes não convertidas)"
         ));
     }
     if let Some(systems) = systems {

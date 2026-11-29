@@ -387,7 +387,7 @@ fn unknown_keys_are_ignored() {
 #[test]
 fn oversized_theme_returns_builtin() {
     let mut source = String::from("margin = 0.2\n#");
-    source.push_str(&" ".repeat(64 * 1024 - source.len()));
+    source.push_str(&" ".repeat(256 * 1024 - source.len()));
     assert_eq!(load(&source).margin, 0.2);
     source.push(' ');
     assert_eq!(load(&source), Theme::builtin());
@@ -466,7 +466,7 @@ fn warnings_report_invalid_fields_and_one_syntax_error() {
     load("margin = 0.2\ntext = [");
     WARNINGS.with(|warnings| assert_eq!(warnings.borrow().len(), 1));
     WARNINGS.with(|warnings| warnings.borrow_mut().clear());
-    load(&format!("margin = 0.2\n#{}", " ".repeat(64 * 1024)));
+    load(&format!("margin = 0.2\n#{}", " ".repeat(256 * 1024)));
     WARNINGS.with(|warnings| assert_eq!(warnings.borrow().len(), 1));
     WARNINGS.with(|warnings| warnings.borrow_mut().clear());
     load("background = 'bad'\nfont_size = 'bad'\nmargin = nan\nlist_width = 2.0\ncover = {}\nsystem_screen = 'bad'\nfont = '../bad.ttf'");
