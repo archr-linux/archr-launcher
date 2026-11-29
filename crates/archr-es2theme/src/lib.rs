@@ -943,7 +943,11 @@ fn e_is_art(id: &str) -> bool {
     ]
     .iter()
     .any(|k| id.contains(k))
-        && !id.contains("background")
+        && (!id.contains("background")
+            // A system's own picture behind the screen, however faint
+            // (Alekfull's background art): art, not a ground.
+            || ["background-art", "background-art-square", "background-art-wide"]
+                .contains(&id.as_str()))
 }
 
 /// ES-DE's `<override>`s in capabilities.xml: for each variant, the
