@@ -367,14 +367,28 @@ impl<'font> Fonts<'font> {
         // do); else SDL_ttf's measure of the run.
         let glyphs = self.hinting == Hinting::Light;
         for (fallback, run) in self.runs(text, face, size)? {
+            // The font's own advances (unhinted, no kerning) at this size,
+            // each rounded to a pixel: what ES-DE's shaping adds up.
+            let advances: Option<i32> = if glyphs && fallback == 0 {
+                self.font(face, size)?;
+                self.resolved
+                    .get(&face)
+                    .and_then(|i| self.fonts.get(*i))
+                    .and_then(|loaded| ttf_parser::Face::parse(&loaded._bytes, 0).ok())
+                    .and_then(|parsed| {
+                        let em = f32::from(parsed.units_per_em().max(1));
+                        run.chars()
+                            .map(|c| {
+                                let id = parsed.glyph_index(c)?;
+                                let units = parsed.glyph_hor_advance(id)?;
+                                Some((f32::from(units) * f32::from(size) / em).round() as i32)
+                            })
+                            .sum()
+                    })
+            } else {
+                None
+            };
             let font = self.run_font(fallback, face, size)?;
-            let advances: Option<i32> = glyphs
-                .then(|| {
-                    run.chars()
-                        .map(|c| font.find_glyph_metrics(c).map(|m| m.advance))
-                        .sum()
-                })
-                .flatten();
             width += match advances {
                 Some(a) => a.max(0) as u32,
                 None => font.size_of(run).map_err(|e| e.to_string())?.0,
@@ -720,6 +734,22 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
             self.entries
                 .retain(|e| !matches!(e.style.face, Face::File(_)));
         }
+    }
+    /// How tall a line of `text` stands before its spacing: the font size,
+    /// or under light hinting (ES-DE's) its tallest glyph's bitmap when
+    /// taller, as ES-DE grows its line height for accents and descenders.
+    pub(crate) fn line_px(&mut self, text: &str, face: Face, size: u16) -> Result<u16, String> {
+        if self.fonts.hinting != Hinting::Light {
+            return Ok(size);
+        }
+        let font = self.fonts.font(face, size)?;
+        let tallest = text
+            .chars()
+            .filter_map(|c| font.find_glyph_metrics(c))
+            .map(|m| m.maxy - m.miny)
+            .max()
+            .unwrap_or(0);
+        Ok(size.max(tallest.clamp(0, i32::from(u16::MAX)) as u16))
     }
     /// The theme's `font_hinting`: texts drawn under another one are made again.
     pub fn set_hinting(&mut self, hinting: Hinting) {

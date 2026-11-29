@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 archr-io = { path = "../archr-io" }
 archr-index = { path = "../archr-index" }
 archr-config = { path = "../archr-config" }

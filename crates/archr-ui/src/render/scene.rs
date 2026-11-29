@@ -967,6 +967,14 @@ impl<'t> Ui<'_, 't> {
         &mut cache.tiles[cache.tile].1
     }
 
+    /// A line's height before spacing (see `TextCache::line_px`).
+    fn line_px(&mut self, text: &str, face: Face, px: u16) -> Result<u16, String> {
+        match &mut self.text {
+            Some(cache) => cache.line_px(text, face, px),
+            None => Ok(px),
+        }
+    }
+
     /// The scene's picture loader: pictures at most one and a half times
     /// the screen (a full-screen picture still covers it without blur).
     fn scene_pictures(&mut self, pixel: bool) -> &mut CoverCache<'t> {
@@ -1231,7 +1239,8 @@ impl<'t> Ui<'_, 't> {
                 .unwrap_or(least);
         }
         let px = self.frame.font_size(size);
-        let line = (f32::from(px) * t.line).round().max(1.) as i32;
+        let tall = self.line_px(&text, face, px)?;
+        let line = (f32::from(tall) * t.line).round().max(1.) as i32;
         let room = if t.wrap {
             (rect.height() as i32 / line).max(1) as usize
         } else {
@@ -1311,7 +1320,8 @@ impl<'t> Ui<'_, 't> {
     ) -> Result<(), String> {
         let face = face(t.font);
         let px = self.frame.font_size(size);
-        let line = (f32::from(px) * t.line).round().max(1.) as i32;
+        let tall = self.line_px(&lines.concat(), face, px)?;
+        let line = (f32::from(tall) * t.line).round().max(1.) as i32;
         let block = line * lines.len() as i32;
         let top = match t.valign {
             _ if t.scroll => rect.y() + line * at as i32,
