@@ -439,7 +439,7 @@ fn oversized_archives_stop_before_filling_the_card() {
     // One byte past the unpacked limit, in zeros: a few kilobytes compressed.
     let mut header = tar::Header::new_gnu();
     header
-        .set_path("kaio-dev-neon-abc123/sounds/huge.wav")
+        .set_path("kaio-dev-neon-abc123/art/huge.png")
         .unwrap();
     header.set_size(EXTRACTED_LIMIT + 1);
     header.set_mode(0o644);
@@ -457,7 +457,7 @@ fn oversized_archives_stop_before_filling_the_card() {
     let tarball = builder.into_inner().unwrap().finish().unwrap();
     assert!(tarball.len() < 2 << 20);
     assert_eq!(extract(&tarball, &into), Err("store.too_big"));
-    assert!(!into.join("sounds/huge.wav").exists());
+    assert!(!into.join("art/huge.png").exists());
     // A download over the tarball limit never arrives (curl stops it).
     let fake = Fake::default();
     let big = vec![0u8; TARBALL_LIMIT as usize + 1];

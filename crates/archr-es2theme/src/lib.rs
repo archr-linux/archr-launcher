@@ -785,9 +785,11 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
             inline(&Value::String(d.clone()))
         );
     }
-    let Some(r) = &v.collection_rect else { return };
+    // Without a list's box: a strip above the foot of the screen.
+    let empty = Table::new();
+    let r = v.collection_rect.as_ref().unwrap_or(&empty);
     let get = |k: &str, d: f64| r.get(k).and_then(Value::as_float).unwrap_or(d);
-    let (x, y, w, h) = (get("x", 0.), get("y", 0.15), get("w", 0.45), get("h", 0.75));
+    let (x, y, w, h) = (get("x", 0.05), get("y", 0.15), get("w", 0.9), get("h", 0.75));
     let strip = (h * 0.12).clamp(0.05, 0.08);
     let mut rect = Table::new();
     rect.insert("x".into(), Value::Float(map::r5(x as f32)));

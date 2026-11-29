@@ -634,13 +634,16 @@ fn esde_round_two_layout() {
     assert!(games
         .iter()
         .all(|e| e["id"].as_str() != Some("tempolabel") && e["id"].as_str() != Some("tempoLabel")));
+    // ES-DE has no details screen: the games screen stays, with its
+    // buttons; no card of the launcher's.
     let details = t["view"][view]["details"]["el"].as_array().unwrap();
-    let card = details
+    assert!(details
         .iter()
-        .find(|e| e["id"].as_str() == Some("fundo-ficha"))
-        .unwrap();
-    assert_eq!(card["fill"].as_str(), Some("#FFFFFFE6"));
-    assert!(details.iter().all(|e| e["id"].as_str() != Some("ficha")));
+        .all(|e| e.get("id").and_then(Value::as_str) != Some("fundo-ficha")));
+    assert!(details
+        .iter()
+        .any(|e| e.get("kind").and_then(Value::as_str) == Some("actions")));
+    assert!(t["view"][view]["details"].get("remove").is_none());
     assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
 }
 
