@@ -55,6 +55,8 @@ const HINTS_Z: i64 = 995;
 /// Where the converted theme keeps ES-DE's pictures for the help and the
 /// system status (`assets/esde`, copied by `write_esde_assets`).
 pub const ESDE_DIR: &str = "_esde";
+/// The name of ES-DE's own clock, for a view whose theme has none.
+const DEFAULT_CLOCK: &str = "clock_default";
 pub const ESDE_HELP: &str = "_esde/help";
 pub const ESDE_STATUS: &str = "_esde/status";
 /// A mark on a video table while a screen is made: ES plays its sound.
@@ -1351,12 +1353,43 @@ impl Mapper<'_> {
 
     // ------------------------------------------------------------ systems
 
+    /// The view's elements, and ES-DE's own clock when the theme draws
+    /// none there: its light font, small, white, at the top left.
+    fn with_default_clock(&self, view: &View) -> Vec<El> {
+        let mut els = view.els.clone();
+        if self.esde && !els.iter().any(|e| e.kind == "clock") {
+            let prop = |k: &str, v: &str| {
+                (
+                    k.to_owned(),
+                    crate::es::Prop {
+                        value: v.into(),
+                        var: None,
+                    },
+                )
+            };
+            els.push(El {
+                kind: "clock".into(),
+                name: DEFAULT_CLOCK.into(),
+                extra: true,
+                props: vec![
+                    prop("pos", "0.018 0.016"),
+                    prop("fontSize", "0.035"),
+                    prop("color", "FFFFFF"),
+                ],
+                paths: Vec::new(),
+                story: Vec::new(),
+            });
+        }
+        els
+    }
+
     fn systems(&mut self, view: &View, screen: &View) -> Vec<OutEl> {
         let mut out = Vec::new();
         let logo = view.el("logo").cloned();
         let logo_text = view.el("logoText").cloned();
         let mut carousel = false;
-        for el in &view.els {
+        let els = self.with_default_clock(view);
+        for el in &els {
             let made: Vec<Table> = match (el.kind.as_str(), el.name.as_str()) {
                 ("carousel", _) if !carousel => {
                     carousel = true;
@@ -1502,6 +1535,27 @@ impl Mapper<'_> {
         ) {
             (true, Some(b), Some(a)) => (b.max(0.).ceil() + a.max(0.).ceil() + 1.).min(15.),
             _ => visible,
+        };
+        // An ES-DE row moved off the middle draws more items on the far
+        // side, as many as fit the shift: the launcher draws them on both.
+        let visible = if self.esde && !kind.ends_with("_wheel") {
+            let (key, along) = if vertical {
+                ("verticalOffset", g.h)
+            } else {
+                ("horizontalOffset", g.w)
+            };
+            let item = el
+                .get("itemSize")
+                .and_then(pair)
+                .map(|(w, h)| if vertical { h } else { w });
+            let step = along / count;
+            let off = shift(key).abs();
+            match item.map(|i| i.min(step)).filter(|i| *i > 0.01) {
+                Some(i) if off > 0. => (visible + 2. * (along * off / i).ceil()).min(15.),
+                _ => visible,
+            }
+        } else {
+            visible
         };
         t.insert("visible".into(), Value::Integer(visible as i64));
         if kind.ends_with("_wheel") {
@@ -1830,8 +1884,19 @@ impl Mapper<'_> {
             .get("iconColor")
             .and_then(color)
             .map_or("#777777FF".into(), |(c, _)| c);
-        t.insert("color".into(), s(text));
-        t.insert("badge".into(), s(icon));
+        // ES-DE fades the whole row by `opacity`.
+        let opacity = el
+            .get("opacity")
+            .and_then(num)
+            .map_or(1., |o| if o > 1. { o / 255. } else { o })
+            .clamp(0., 1.);
+        let faded = |c: String| -> String {
+            let a = u8::from_str_radix(c.get(7..9).unwrap_or("FF"), 16).unwrap_or(255);
+            let a = (f32::from(a) * opacity).round() as u8;
+            format!("{}{:02X}", &c[..7], a)
+        };
+        t.insert("color".into(), s(faded(text)));
+        t.insert("badge".into(), s(faded(icon)));
         let font = el
             .get("fontPath")
             .filter(|f| !f.is_empty() && self.has(f))
@@ -1913,8 +1978,9 @@ impl Mapper<'_> {
             .cloned()
             .collect();
         // Built-in elements first, then the extras: ES's order for equal z.
-        let mut order: Vec<&El> = view.els.iter().filter(|e| !e.extra).collect();
-        order.extend(view.els.iter().filter(|e| e.extra));
+        let els = self.with_default_clock(view);
+        let mut order: Vec<&El> = els.iter().filter(|e| !e.extra).collect();
+        order.extend(els.iter().filter(|e| e.extra));
         for el in order {
             if el.name.starts_with("gridtile") || el.kind == "gridtile" {
                 continue;
@@ -2109,6 +2175,11 @@ impl Mapper<'_> {
         }
         if let Some((c, _)) = el.get("selectedColor").and_then(color) {
             sel.insert("color".into(), s(c));
+        }
+        // An ES-DE bar no wide: no bar at all.
+        if self.esde && el.get("selectorWidth").and_then(num) == Some(0.) {
+            sel.insert("fill".into(), s("#00000000"));
+            sel.remove("width");
         }
         // ES-DE's picture for the selected row, in place of the bar: a
         // nine-slice frame whose corners are half the bar tall.
@@ -3354,6 +3425,10 @@ impl Mapper<'_> {
                 {
                     // ES-DE sets the line on its pos (the top, for an
                     // origin at the top), not in the middle of a taller box.
+                    if el.name == DEFAULT_CLOCK {
+                        t.insert("font".into(), s(format!("{ESDE_DIR}/Akrobat-Regular.ttf")));
+                        self.out.esde_assets = true;
+                    }
                     let oy = el.get("origin").and_then(pair).map_or(0., |(_, y)| y);
                     if oy < 0.25 {
                         t.insert("valign".into(), s("top"));
@@ -3440,6 +3515,20 @@ impl Mapper<'_> {
                     z,
                     Some(false),
                 ) {
+                    let mut t = t;
+                    // No width (or none ES-DE can read, as "w 0.02"): ES-DE
+                    // sizes the box to the words, so they start at `pos`.
+                    let sized = el.get("size").and_then(pair).is_some_and(|(w, _)| w > 0.);
+                    if self.esde && !sized {
+                        t.remove("align");
+                        // As wide as the words can get ("9999 / 999"), not
+                        // the rest of the screen: what is beside it is free.
+                        if let Some(Value::Table(r)) = t.get_mut("rect") {
+                            if let Some(w) = r.get("w").and_then(Value::as_float) {
+                                r.insert("w".into(), f(w.min(0.2) as f32));
+                            }
+                        }
+                    }
                     out.push(t);
                     self.mapped("gamelistinfo", "text `${list.index} / ${list.total}`");
                 }

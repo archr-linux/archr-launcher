@@ -107,8 +107,8 @@ impl Facts<'_> {
             Data::SystemCount => self.count.to_string(),
             Data::SystemGames => self.games.clone(),
             // ES-DE's game count: "24 jogos (1 favorito)", the favorites
-            // only when there are some (none for a collection).
-            Data::SystemGamesFull if self.favorites > 0 && !self.collection => {
+            // even when none ("0 favoritos"), but not for a collection.
+            Data::SystemGamesFull if !self.collection => {
                 format!("{} ({})", self.games, self.favorites_text)
             }
             Data::SystemGamesFull => self.games.clone(),

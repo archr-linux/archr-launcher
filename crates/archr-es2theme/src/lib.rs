@@ -1031,7 +1031,31 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
                 _ => (0., 0.),
             };
             let (x0, y0) = (g("x")? - ax * w0, g("y")? - ay * h0);
-            Some((e.id.clone(), kind, (x0, y0, x0 + w0, y0 + h0)))
+            let (mut x0, mut x1) = (x0, x0 + w0);
+            // A column of items (a vertical carousel, a wheel) fills only
+            // its items' width, at its side of the box, however wide the
+            // box: a little more for a wheel's drift.
+            if kind == "carousel" && e.t.get("axis").and_then(Value::as_str) == Some("vertical") {
+                let item = e.t.get("item").and_then(Value::as_table);
+                let scale =
+                    e.t.get("selected")
+                        .and_then(|s| s.get("scale"))
+                        .and_then(Value::as_float)
+                        .unwrap_or(1.)
+                        .max(1.);
+                if let Some(iw) = item.and_then(|i| i.get("w")).and_then(&num) {
+                    let col = iw * scale * if e.t.contains_key("wheel") { 1.35 } else { 1. };
+                    match e.t.get("align").and_then(Value::as_str) {
+                        Some("left") => x1 = x0 + col,
+                        Some("right") => x0 = x1 - col,
+                        _ => {
+                            let mid = (x0 + x1) / 2.;
+                            (x0, x1) = (mid - col / 2., mid + col / 2.);
+                        }
+                    }
+                }
+            }
+            Some((e.id.clone(), kind, (x0, y0, x1, y0 + h0)))
         })
         .collect();
     // A carousel of pictures: its foot is a picture too.
@@ -1145,10 +1169,14 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
             for (_, kind, (ex0, ey0, ex1, ey1)) in &boxes {
                 // Only what reaches the hints' middle line shares the band.
                 let mid_y = (hy0 + hy1) / 2.;
-                if *kind == "hints" || *ey1 <= mid_y || *ey0 >= *hy1 {
+                // Something small at the band's side (a counter) shares it
+                // as soon as it reaches into it.
+                let small = (ex1 - ex0) < 0.3;
+                let reach = if small { *hy0 } else { mid_y };
+                if *kind == "hints" || *ey1 <= reach || *ey0 >= *hy1 {
                     continue;
                 }
-                if matches!(*kind, "text" | "image" | "rect") && (ex1 - ex0) < 0.95 {
+                if matches!(*kind, "text" | "image" | "rect" | "carousel") && (ex1 - ex0) < 0.95 {
                     let mid = (ex0 + ex1) / 2.;
                     if mid < (x0 + x1) / 2. {
                         x0 = x0.max(*ex1 + 0.01);
@@ -1162,7 +1190,12 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
             let floor = boxes
                 .iter()
                 .filter(|(_, k, (ex0, ey0, ex1, ey1))| {
-                    matches!(*k, "text") && *ey0 < *hy0 && *ey1 > *hy0 && *ex1 > x0 && *ex0 < x1
+                    matches!(*k, "text")
+                        && (ex1 - ex0) >= 0.3
+                        && *ey0 < *hy0
+                        && *ey1 > *hy0
+                        && *ex1 > x0
+                        && *ex0 < x1
                 })
                 .map(|(_, _, (_, _, _, ey1))| *ey1)
                 .fold(*hy0, f64::max);

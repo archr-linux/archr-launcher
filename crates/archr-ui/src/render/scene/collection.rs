@@ -772,14 +772,22 @@ fn carousel(
         // A wheel: every item in the middle, turned about the pivot.
         if let Some(wheel) = wheel {
             let (bx, by) = if vertical { (side, cy) } else { (cx, cy) };
+            // An upright item only travels: its corner goes round a pivot
+            // level with its top, as ES-DE moves it. A turning item turns
+            // whole about the pivot.
+            let (ox, oy) = (bx - w / 2., by - h / 2.);
             let (px, py) = (
-                bx - w / 2. + wheel.pivot.0 * w,
-                by - h / 2. + wheel.pivot.1 * h,
+                ox + wheel.pivot.0 * w,
+                oy + if wheel.upright { 0. } else { wheel.pivot.1 * h },
             );
+            let (bx, by) = if wheel.upright { (ox, oy) } else { (bx, by) };
             let turn = d * wheel.angle;
             let (sin, cos) = turn.to_radians().sin_cos();
             let (dx, dy) = (bx - px, by - py);
             (x, y) = (px + dx * cos - dy * sin, py + dx * sin + dy * cos);
+            if wheel.upright {
+                (x, y) = (x + w / 2., y + h / 2.);
+            }
             degrees = if wheel.upright { 0. } else { turn };
         }
         spots.push(Spot {
