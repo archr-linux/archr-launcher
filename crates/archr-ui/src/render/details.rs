@@ -764,12 +764,14 @@ impl Ui<'_, '_> {
         let mut size = 14.;
         // Never under 12 px on screen (9 for a theme's own buttons, whose
         // texts run small): past that the labels are cut ("…").
-        let least = if self.actions_face.is_some() { 9. } else { 12. };
+        let least = if self.actions_face.is_some() { 8. } else { 12. };
         let floor = self.frame.min_size().max(least / self.frame.font.max(1.));
         let mut gap = self.px(8.);
         let between = labels.len().saturating_sub(1) as i32;
+        // A theme's own buttons sit close, as its hints do.
+        let room = if self.actions_face.is_some() { 0.6 } else { 1. };
         let (mut widths, mut pad) = loop {
-            let pad = self.px(size + 1.);
+            let pad = self.px(size * room + 1.);
             let mut widths = Vec::new();
             for (n, label) in labels.iter().enumerate() {
                 // As drawn: the icon's side, then its gap (rounded apart).

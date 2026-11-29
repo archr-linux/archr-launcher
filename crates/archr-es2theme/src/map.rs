@@ -3205,7 +3205,11 @@ impl Mapper<'_> {
                         "playcount" => "${game.playcount}".into(),
                         // A theme's own word for none (`defaultValue`,
                         // a blank in Adroit): the time alone; else ES-DE's.
-                        "playtime" if el.get("defaultValue").is_some() => {
+                        "playtime"
+                            if el
+                                .get("defaultValue")
+                                .is_some_and(|d| matches!(d.trim(), "" | ":space:")) =>
+                        {
                             "${game.playtime.time}".into()
                         }
                         "playtime" => "${game.playtime}".into(),
