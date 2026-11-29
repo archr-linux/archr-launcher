@@ -337,7 +337,12 @@ impl<'t> Ui<'_, 't> {
                     &c.item.text,
                     facts,
                     spot,
-                    (c.selected.scale.max(1.), c.item.wrap, valign),
+                    (
+                        c.selected.scale.max(1.),
+                        c.item.wrap,
+                        valign,
+                        c.item.fill.is_some() || c.item.text_fill.is_some(),
+                    ),
                     ink,
                 )?;
                 // The focus's picture frame around the empty cell too: the
@@ -599,7 +604,7 @@ impl<'t> Ui<'_, 't> {
         t: &Text,
         facts: &Facts<'_>,
         spot: &Spot,
-        (grow, wrap, valign): (f32, bool, VAlign),
+        (grow, wrap, valign, boxed): (f32, bool, VAlign, bool),
         ink: Rgba,
     ) -> Result<(), String> {
         let text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
@@ -639,8 +644,22 @@ impl<'t> Ui<'_, 't> {
         );
         // Lines that fit the item, centered together (`item.wrap`).
         let lines = if wrap {
-            let w = (width as f32 * 0.9).max(1.) as u32;
-            super::system_art::wrap(&text, w, |t| self.measure(t, face, size))?
+            // A name in a box keeps off its edges; a bare one (an ES-DE
+            // carousel's) takes the item's whole width, as ES-DE wraps it.
+            let w = (width as f32 * if boxed { 0.9 } else { 1. }).max(1.) as u32;
+            let mut lines = super::system_art::wrap(&text, w, |t| self.measure(t, face, size))?;
+            // No more lines than the item holds; the last one that fits
+            // ends in "…", as ES-DE's.
+            let fits = (tall as f32 / (f32::from(px) * 1.15)).floor().max(1.) as usize;
+            if lines.len() > fits {
+                let rest = lines.split_off(fits - 1).join(" ");
+                let mut cut = rest.clone();
+                while !cut.is_empty() && self.measure(&format!("{cut}…"), face, size)? > w {
+                    cut.pop();
+                }
+                lines.push(format!("{}…", cut.trim_end()));
+            }
+            lines
         } else {
             vec![text]
         };
