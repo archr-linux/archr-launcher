@@ -1223,6 +1223,7 @@ impl Mapper<'_> {
             let (mut games, collection, description) = self.games(&view, &screen);
             // Hints moved up: a row of items under them goes up too.
             bars_on_top(&mut games);
+            room_for_defaults(&mut games);
             // ES-DE's hints keep its size and place (`esde_hints`): they
             // stay where the theme puts them.
             if !self.esde && clear_of_hints(&mut games) {
@@ -3661,4 +3662,54 @@ mod tests {
 /// Two decimals: a row count kept readable in the TOML.
 fn map_round(v: f32) -> f32 {
     (v * 100.).floor() / 100.
+}
+
+/// A field with a default word (`${game.genre|@game.unknown}`) whose box
+/// runs into the next field on its row (the theme's cell holds its icon
+/// there): the box ends before that icon, and the word shrinks to fit,
+/// never over it. ES-DE's "Unknown" was short enough not to.
+fn room_for_defaults(els: &mut [OutEl]) {
+    let num = |t: &Table, k: &str| {
+        t.get("rect")
+            .and_then(|r| r.get(k))
+            .and_then(Value::as_float)
+    };
+    let starts: Vec<(Option<Value>, f64, f64)> = els
+        .iter()
+        .filter(|e| e.t.get("kind").and_then(Value::as_str) == Some("text"))
+        .filter_map(|e| Some((e.t.get("when").cloned(), num(&e.t, "x")?, num(&e.t, "y")?)))
+        .collect();
+    for e in els.iter_mut() {
+        let defaulted =
+            e.t.get("text")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.contains("|@"));
+        if !defaulted
+            || e.t
+                .get("anchor")
+                .and_then(Value::as_str)
+                .is_some_and(|a| a != "left")
+        {
+            continue;
+        }
+        let (Some(x), Some(y), Some(w)) = (num(&e.t, "x"), num(&e.t, "y"), num(&e.t, "w")) else {
+            continue;
+        };
+        let when = e.t.get("when").cloned();
+        let next = starts
+            .iter()
+            .filter(|(wh, nx, ny)| *wh == when && (*ny - y).abs() < 0.005 && *nx > x + 0.01)
+            .map(|(_, nx, _)| *nx)
+            .fold(f64::INFINITY, f64::min);
+        // The next field's icon sits just before its text.
+        let room = next - 0.024 - x;
+        if next.is_finite() && room < w && room > 0.03 {
+            if let Some(Value::Table(r)) = e.t.get_mut("rect") {
+                r.insert("w".into(), Value::Float(r5(room as f32) as f64));
+            }
+            e.t.insert("long_text".into(), Value::String("clip".into()));
+            e.t.insert("fit_text".into(), Value::String("shrink".into()));
+            e.t.insert("shrink_min".into(), Value::Float(0.5));
+        }
+    }
 }

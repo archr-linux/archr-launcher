@@ -503,6 +503,11 @@ impl<'t> Ui<'_, 't> {
                 }
                 Kind::Rating(stars) => match facts.stars {
                     Some(rating) => ui.stars(stars, rating, rect, inner, &facts, theme),
+                    // A game not rated, with the theme's empty stars: all
+                    // empty, as ES-DE draws it.
+                    None if facts.game.is_some() && stars.empty.is_some() => {
+                        ui.stars(stars, 0, rect, inner, &facts, theme)
+                    }
                     None => Ok(()),
                 },
                 Kind::Fields(fields) => ui.scene_fields(fields, rect, inner, &facts, theme),

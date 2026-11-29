@@ -750,17 +750,26 @@ fn library_for_esde() {
             );
             put(&["marquees"], &g.details.logo);
             xml.push_str(&format!(
-                "  <game>\n    <path>./{}</path>\n    <name>{}</name>\n    <sortname>{k:03} {}</sortname>\n    <desc>{}</desc>\n    <rating>{}</rating>\n    <releasedate>{}T000000</releasedate>\n    <developer>{}</developer>\n    <publisher>{}</publisher>\n    <genre>{}</genre>\n    <players>{}</players>\n",
+                "  <game>\n    <path>./{}</path>\n    <name>{}</name>\n    <sortname>{k:03} {}</sortname>\n    <desc>{}</desc>\n    <rating>{}</rating>\n{}    <developer>{}</developer>\n    <publisher>{}</publisher>\n    <genre>{}</genre>\n{}",
                 esc(&g.path.to_string_lossy()),
                 esc(&g.name),
                 esc(&g.name),
                 esc(&g.details.description),
                 f32::from(g.details.rating.unwrap_or(0)) / 100.,
-                g.details.released,
+                // A field the game lacks is left out (ES-DE then shows the
+                // theme's default value, as on the consoles).
+                if g.details.released.is_empty() {
+                    String::new()
+                } else {
+                    format!("    <releasedate>{}T000000</releasedate>\n", g.details.released)
+                },
                 esc(&g.details.developer),
                 esc(&g.details.publisher),
                 esc(&g.details.genre),
-                esc(g.players.as_deref().unwrap_or("1")),
+                g.players
+                    .as_deref()
+                    .map(|p| format!("    <players>{}</players>\n", esc(p)))
+                    .unwrap_or_default(),
             ));
             if g.favorite {
                 xml.push_str("    <favorite>true</favorite>\n");
