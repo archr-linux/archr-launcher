@@ -753,7 +753,17 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
             "-font",
         ])
         .arg(&font)
-        .args(["-pointsize", "200", "label:H"])
+        // The sample's own word (its file's name), else an "H": its ink's
+        // band matches the sample's exactly, overshoots and all.
+        .args(["-pointsize", "200"])
+        .arg(format!(
+            "label:{}",
+            sample
+                .file_stem()
+                .map(|w| w.to_string_lossy().to_uppercase())
+                .filter(|w| w.chars().all(|c| c.is_ascii_alphanumeric()))
+                .unwrap_or_else(|| "H".into())
+        ))
         .args(["-trim", "-format", "%h %Y", "info:"])
         .stderr(Stdio::null())
         .output()
