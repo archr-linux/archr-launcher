@@ -217,11 +217,18 @@ fn fill(
             // another system under it, no tint of its own), white.
             // (Logos on transparency keep theirs: the mark and name alone,
             // as the theme's fallback text; Adroit's.)
-            if schemes && optioned {
+            // The default scheme's folder becomes `logos/` (the launcher's
+            // own), not named by an option: the same cards there.
+            if schemes && (optioned || (dir == "logos" && text_sample.is_none())) {
+                // Its cards' outline (rounded corners and margin) stays; a
+                // card with a caption takes its frame instead (`frame`).
+                let mask = look
+                    .mask
+                    .take()
+                    .filter(|_| look.frame.is_none() && !look.clear);
                 look.clear = false;
                 look.base = None;
-                // The frame's own outline (its caption cut away), else none.
-                look.mask = None;
+                look.mask = mask;
                 look.color = "3A3A3A".into();
                 look.light = false;
                 look.ink = None;

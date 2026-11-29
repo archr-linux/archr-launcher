@@ -3270,6 +3270,28 @@ impl Mapper<'_> {
                     }
                 };
                 let wrap = (text == "${game.description}").then_some(true);
+                // ES-DE's `defaultValue` for an empty field: the console's word
+                // for it (Unknown, Never, Unplayed), else the theme's own.
+                let text = match (
+                    self.esde && el.get("metadata").is_some(),
+                    el.get("defaultValue").map(str::trim),
+                ) {
+                    (true, Some(d)) if !d.is_empty() && d != ":space:" => {
+                        match text.strip_prefix("${").and_then(|t| t.strip_suffix('}')) {
+                            Some(inner) if !inner.contains('$') && !inner.contains('|') => {
+                                let or = match d.to_lowercase().as_str() {
+                                    "unknown" => "@game.unknown".to_owned(),
+                                    "never" => "@game.never".to_owned(),
+                                    "unplayed" => "@game.unplayed".to_owned(),
+                                    _ => d.to_owned(),
+                                };
+                                format!("${{{inner}|{or}}}")
+                            }
+                            _ => text,
+                        }
+                    }
+                    _ => text,
+                };
                 if let Some(mut t) = self.text(el, &text, (0., 0.), (0., 0.), z, wrap) {
                     if text.starts_with("${game.players") {
                         roomy(&mut t, 2.2);

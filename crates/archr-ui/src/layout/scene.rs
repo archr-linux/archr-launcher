@@ -733,6 +733,9 @@ pub enum Piece {
     Data(Data),
     /// A catalog phrase (`@description`), in the user's language.
     Phrase(String),
+    /// Data, else what stands in when it is empty (`${game.genre|@game.unknown}`:
+    /// a phrase; `${game.genre|N/A}`: words), as ES-DE's `defaultValue`.
+    DataOr(Data, String),
 }
 impl Template {
     pub fn parse(source: &str, at: &str) -> Self {
@@ -745,11 +748,18 @@ impl Template {
             let Some(end) = rest[start..].find('}') else {
                 break;
             };
-            let name = &rest[start + 2..start + end];
+            let inner = &rest[start + 2..start + end];
+            let (name, or) = match inner.split_once('|') {
+                Some((n, o)) => (n, Some(o)),
+                None => (inner, None),
+            };
             match Data::parse(name) {
                 Some(data) => {
                     push_text(&mut pieces, &rest[..start]);
-                    pieces.push(Piece::Data(data));
+                    pieces.push(match or {
+                        Some(o) => Piece::DataOr(data, o.to_owned()),
+                        None => Piece::Data(data),
+                    });
                 }
                 None => {
                     log::warn!("Theme {at}: unknown data ${{{name}}}; written as is");
@@ -764,7 +774,7 @@ impl Template {
     /// The data it holds.
     pub fn data(&self) -> impl Iterator<Item = Data> + '_ {
         self.0.iter().filter_map(|piece| match piece {
-            Piece::Data(data) => Some(*data),
+            Piece::Data(data) | Piece::DataOr(data, _) => Some(*data),
             _ => None,
         })
     }
@@ -776,6 +786,16 @@ impl Template {
                 Piece::Text(text) => out.push_str(text),
                 Piece::Data(data) => out.push_str(&value(*data)),
                 Piece::Phrase(key) => out.push_str(&phrase(key)),
+                Piece::DataOr(data, or) => {
+                    let v = value(*data);
+                    if !v.trim().is_empty() {
+                        out.push_str(&v);
+                    } else if let Some(key) = or.strip_prefix('@') {
+                        out.push_str(&phrase(key));
+                    } else {
+                        out.push_str(or);
+                    }
+                }
             }
         }
         out

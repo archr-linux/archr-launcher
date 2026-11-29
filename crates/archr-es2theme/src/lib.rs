@@ -447,6 +447,7 @@ fn min_launcher(b: &Built) -> &'static str {
                         || x.contains("${game.playcount}")
                         || x.contains("${game.playtime}")
                         || x.contains("${system.games.full}")
+                        || (x.contains("${") && x.contains('|'))
                         || x.contains("${game.last_played.never}")
                 })
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")

@@ -296,6 +296,28 @@ fn library(pictures: &Path) -> Data {
             .collect();
         data.games.push(((*name).into(), list));
     }
+    // A game with no metadata at all (as a ScummVM game found by a scan on
+    // the consoles): no picture, text, rating, date or players.
+    if let Some((_, games)) = data.games.iter_mut().find(|(s, _)| s == "scummvm") {
+        games.push(Game {
+            path: "Flight of the Amazon Queen.rom".into(),
+            name: "Flight of the Amazon Queen".into(),
+            image: None,
+            video: None,
+            favorite: false,
+            last_played: None,
+            year: None,
+            players: None,
+            details: archr_index::Details::default(),
+        });
+    }
+    if let Some(sys) = data.systems.iter_mut().find(|s| s.name == "scummvm") {
+        sys.game_count = data
+            .games
+            .iter()
+            .find(|(s, _)| s == "scummvm")
+            .map_or(0, |(_, g)| g.len() as u32);
+    }
     // Tools as on the R36S (.14): its real entries and SVG pictures, from
     // `ARCHR_ES2THEME_TOOLS` (a folder with `gamelist.xml` and `images/`).
     if let Some(dir) = std::env::var_os("ARCHR_ES2THEME_TOOLS").map(PathBuf::from) {
@@ -538,6 +560,13 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                 app.cursor = 0;
                 frame(&mut ui, &mut app, shot);
             }
+            // The ScummVM game with no metadata.
+            app.screen = Screen::Games {
+                system: "scummvm".into(),
+                folder: String::new(),
+            };
+            app.cursor = 1;
+            frame(&mut ui, &mut app, "semdados");
             app.screen = Screen::Systems;
             for (name, shot) in [
                 ("scummvm", "sistemas-scummvm"),

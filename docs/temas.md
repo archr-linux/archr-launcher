@@ -923,6 +923,7 @@ vale.
 | `${system.maker}`, `${system.year}` | fabricante e ano, do catálogo de sistemas |
 | `${system.count}`, `${system.games}` | quantos jogos: "213" e "213 jogos" (no idioma) |
 | `${system.favorites}` | quantos favoritos (vazio numa coleção, como no ES-DE) |
+| `${dado|@frase}`, `${dado|palavras}` | (desde o 0.6.2) o dado, ou, vazio, a frase do catálogo (`@game.unknown`: "Desconhecido") ou as palavras dadas: o `defaultValue` do ES-DE |
 | `${system.games.full}` | (desde o 0.6.2) "24 jogos (1 favorito)", como o `gamecount` do ES-DE; sem favoritos, só "24 jogos" |
 | `${game.name}`, `${game.description}`, `${game.genre}`, `${game.developer}`, `${game.publisher}` | do jogo em foco (tela de jogos) ou aberto (tela de detalhes) |
 | `${game.year}`, `${game.players}` | ano e jogadores ("1 a 2 jogadores") |
