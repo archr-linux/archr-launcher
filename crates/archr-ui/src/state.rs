@@ -447,6 +447,22 @@ pub struct Nav {
     pub free: bool,
 }
 impl Nav {
+    /// A free screen's carousel or grid.
+    fn of_collection(c: &crate::layout::Collection) -> Self {
+        let (axis, page, columns) = match c.shape {
+            crate::layout::Shape::Carousel { axis, visible, .. } => (axis, visible, 1),
+            crate::layout::Shape::Grid { columns, rows, .. } => {
+                (Axis::Vertical, columns * rows, columns)
+            }
+        };
+        Self {
+            axis,
+            page,
+            columns,
+            wrap: c.wrap,
+            free: true,
+        }
+    }
     pub fn vertical(page: usize) -> Self {
         Self {
             axis: Axis::Vertical,
@@ -513,19 +529,7 @@ impl Nav {
         let page = ((area - taller) / pitch).floor().max(1.) as usize;
         let scene = layout.scene.as_ref();
         if let Some(c) = scene.and_then(crate::layout::Scene::collection) {
-            let (axis, page, columns) = match c.shape {
-                crate::layout::Shape::Carousel { axis, visible, .. } => (axis, visible, 1),
-                crate::layout::Shape::Grid { columns, rows, .. } => {
-                    (Axis::Vertical, columns * rows, columns)
-                }
-            };
-            return Self {
-                axis,
-                page,
-                columns,
-                wrap: c.wrap,
-                free: true,
-            };
+            return Self::of_collection(c);
         }
         Self {
             axis: list.axis,
@@ -550,6 +554,9 @@ pub struct App {
     /// List navigation of the systems and the games screens.
     pub systems_nav: Nav,
     pub games_nav: Nav,
+    /// A system whose games screen has its own carousel or grid (a theme's
+    /// per-system cover sizes): its own steps.
+    pub games_navs: std::collections::BTreeMap<String, Nav>,
     /// An app's list (API 4), laid out by the theme's `[app]`.
     pub app_nav: Nav,
     /// `global.netplay` is on: the quick menu offers the lobby.
@@ -714,6 +721,7 @@ impl App {
             cursor: 0,
             systems_nav: Nav::vertical(page_size),
             games_nav: Nav::vertical(page_size),
+            games_navs: std::collections::BTreeMap::new(),
             app_nav: Nav::vertical(page_size),
             netplay: false,
             details_focus: 0,
@@ -770,10 +778,33 @@ impl App {
         }
     }
 
+    /// The games screen's steps in `system`: its own carousel or grid's,
+    /// the one of the name it shares, or the view's.
+    pub fn games_nav_of(&self, system: &str) -> Nav {
+        let id = system.trim_start_matches('@');
+        self.games_navs
+            .get(id)
+            .or_else(|| crate::render::shared_system(id).and_then(|o| self.games_navs.get(o)))
+            .copied()
+            .unwrap_or(self.games_nav)
+    }
+
     /// Follows the active view; called again whenever the theme or the view changes.
     pub fn set_view(&mut self, view: &View) {
         self.systems_nav = Nav::of(&view.systems, view.screen);
         self.games_nav = Nav::of(&view.games, view.screen);
+        self.games_navs.clear();
+        let own = view.games.scene.as_ref().and_then(|s| {
+            s.elements
+                .iter()
+                .find(|e| matches!(e.kind, crate::layout::Kind::Collection(_)))
+        });
+        for (system, e) in own.iter().flat_map(|e| &e.variants) {
+            if let crate::layout::Kind::Collection(c) = &e.kind {
+                self.games_navs
+                    .insert(system.clone(), Nav::of_collection(c));
+            }
+        }
         self.app_nav = Nav::of(&view.app, view.screen);
         // A free screen's own grid or carousel takes the d-pad instead.
         let collection = view
@@ -1138,7 +1169,7 @@ impl App {
         self.cursor = self.cursor.min(last);
         let nav = match self.screen {
             Screen::Systems => Some(self.systems_nav),
-            Screen::Games { .. } => Some(self.games_nav),
+            Screen::Games { ref system, .. } => Some(self.games_nav_of(system)),
             _ => None,
         };
         if let Some(next) = nav
@@ -1166,10 +1197,9 @@ impl App {
             Button::Up => self.cursor = self.cursor.saturating_sub(1),
             Button::Down => self.cursor = self.cursor.saturating_add(1).min(last),
             Button::L | Button::R if !matches!(self.screen, Screen::QuickMenu { .. }) => {
-                let step = if matches!(self.screen, Screen::Games { .. }) {
-                    self.games_nav
-                } else {
-                    self.systems_nav
+                let step = match &self.screen {
+                    Screen::Games { system, .. } => self.games_nav_of(system),
+                    _ => self.systems_nav,
                 }
                 .step();
                 self.cursor = if b == Button::L {

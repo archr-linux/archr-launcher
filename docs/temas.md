@@ -1082,8 +1082,15 @@ nas telas livres (sistemas, jogos e detalhes): vale a do sistema, senão a
 do sistema cujo nome ele divide (`megadrive` acha `genesis`, como os logos),
 senão a do `[vars]` (com o formato e as opções). Vale em qualquer campo de
 um elemento (cor, texto, caminho, número, `opacity`), inclusive no que ele
-herda com `base`; uma coleção (`list`, `carousel`, `grid`) é a mesma em
-todos os sistemas e fica com o `[vars]`, com aviso. Fora dos `el` (as chaves
+herda com `base`; na tela de sistemas, uma coleção (`list`, `carousel`,
+`grid`) é a mesma em todos os sistemas e fica com o `[vars]`, com aviso. Na
+tela de jogos (e na de detalhes), que mostra um sistema só, um `carousel` ou
+uma `grid` pode ser do sistema (desde o 0.6.2: o tamanho das capas de cada
+sistema), contanto que seja do mesmo tipo, no mesmo eixo e com o mesmo
+`loop`; as colunas podem mudar, e o d-pad segue as do sistema. O valor de um
+sistema pode ser o nome de outra variável (`"$capa_3x4"`, desde o 0.6.2):
+vale o valor dela com o formato e as opções, de modo que uma família de
+sistemas muda com o tamanho da fonte como as outras. Fora dos `el` (as chaves
 do topo, as tabelas fixas) vale sempre o `[vars]`. As coleções usam o id sem
 o `@` (`[system.favorites.vars]`). Só `vars` muda por sistema; outra chave
 em `[system.<id>]` gera aviso. Muitos sistemas cabem em vários arquivos com
@@ -1380,10 +1387,11 @@ favorite = { corner = "top-right", size = 0.2 }
 | `visible` | 1 a 15 | `3` | carrossel: quantos itens aparecem inteiros; o de cada ponta some aos poucos. É também a página de L1/R1 |
 | `spacing` | 0 a 1 | o retângulo dividido por `visible` | carrossel: a distância entre os meios de dois itens (fração da altura numa coluna, da largura numa fila); grade: o espaço entre células (fração da altura), `0.02` |
 | `align` | `left`, `center`, `right` | `center` | carrossel em coluna: o lado do retângulo em que os itens ficam |
+| `valign` | `top`, `middle`, `bottom` | `middle` | carrossel em fila (desde o 0.6.2): a borda do retângulo em que os itens (imagem e nome) ficam encostados; `bottom` põe a base de todos na base do retângulo, o do foco crescendo para cima (o `itemVerticalAlignment` do ES-DE) |
 | `wheel` | `{ angle, pivot }` | nenhuma | roda: todos os itens no meio, cada posição girada `angle` graus (no sentido do relógio) em torno de `pivot`, em tamanhos de item a partir do canto de cima à esquerda do item (`[-3, 0.5]`) |
 | `columns`, `rows` | 1 a 8 | `3`, `3` | grade: colunas e linhas à vista; as linhas rolam uma a uma. `rows` com fração (desde o 0.6.2): `2.4` mostra duas linhas inteiras e o começo da terceira, cortada na borda |
 | `opacity` | 0 a 1 | `1` | a dos itens fora de foco |
-| `selected` | `{ scale, opacity, tint, color, frame, fill }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`), moldura e (desde o 0.6.2) `fill`: um bloco de cor do tamanho da célula inteira, por trás da imagem |
+| `selected` | `{ scale, opacity, tint, color, frame, fill, margins }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`), moldura e (desde o 0.6.2) `fill`: um bloco de cor do tamanho da célula inteira, por trás da imagem; `margins = [antes, depois]` (carrossel, desde o 0.6.2): o espaço a mais antes e depois do item em foco, frações da tela ao longo do carrossel (o `selectedItemMargins` do ES-DE) |
 | `selected.frame` | `{ color, width, radius }` ou `{ image, slice, scale, tile }` | nenhuma | uma linha em volta da imagem (por trás dela) ou uma imagem do tema em 9-slice por cima |
 | `loop` | `true`/`false` | `false` | do último item, um passo adiante volta ao primeiro |
 | `reflection` | 0 a 1 | `0` | carrossel: a metade de baixo da imagem de novo, de cabeça para baixo, sumindo |
@@ -2843,7 +2851,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.6.2` | `${game.playcount}`; `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
+| `0.6.2` | `${game.playcount}`; `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); no carrossel em fila, `valign` e `selected.margins`; carrossel ou grade da tela de jogos por sistema e valor de sistema que nomeia outra variável; até 64 escolhas por opção e 256 KiB por arquivo; `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 

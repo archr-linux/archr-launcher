@@ -1103,6 +1103,20 @@ fn system_vars(
         }
         Some(_) => log::warn!("Theme key system must hold [system.<id>.vars] tables; ignored"),
     }
+    // A system's value may name one of the theme's variables (`"$name"`):
+    // it takes that one's value, its shape and choices applied (a family
+    // of systems that changes with the font size, as the others do).
+    for own in systems.values_mut() {
+        for (_, value) in own.iter_mut() {
+            let named = match value {
+                toml::Value::String(text) => text.strip_prefix('$').and_then(|n| vars.get(n)),
+                _ => None,
+            };
+            if let Some(found) = named {
+                *value = found.clone();
+            }
+        }
+    }
     std::sync::Arc::new(crate::layout::SystemVars {
         vars: vars.clone(),
         systems,

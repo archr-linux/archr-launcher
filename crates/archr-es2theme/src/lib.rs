@@ -205,8 +205,41 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
             system_es_vars.push((system.clone(), es_vars.unwrap_or_default()));
             models.push((system, model));
         }
-        build::per_system(&mut built, reads.base(), &models, &mut notes);
+        let wants = build::per_system(&mut built, reads.base(), &models, &mut notes);
         build::per_system_text(&mut built, &reads.at[0].vars, &system_es_vars);
+        // A games screen's list or carousel a system draws its own way:
+        // that system read again on each choice and shape that moves it.
+        let mut family_files = BTreeSet::new();
+        let read = |system: &str, c: usize, s: usize| -> Option<Model> {
+            let shape_ratio = SHAPES[s].1;
+            let mut model = Model::default();
+            for variant in &variants {
+                let mut picked = BTreeMap::new();
+                if let Some(r) = &ratio {
+                    if let Some(n) = r.nearest(shape_ratio) {
+                        picked.insert(r.name.clone(), n.to_owned());
+                    }
+                }
+                if let Some(v) = variant {
+                    picked.insert("variant".into(), v.clone());
+                }
+                if let Some(Some((subset, choice))) = reads.choices.get(c) {
+                    picked.insert(subset.clone(), choice.clone());
+                }
+                let es = es::load_for(src, &opts.lang, &picked, Some(system)).ok()?;
+                let mut m = map::model(&es, src, Shape { ratio: shape_ratio }, logos.as_deref());
+                if let Some(v) = variant {
+                    for view in &mut m.views {
+                        view.id = format!("{}-{}", map::id_of(v), view.id);
+                    }
+                }
+                model.views.extend(m.views);
+                family_files.extend(m.files);
+            }
+            Some(model)
+        };
+        build::family_vars(&mut built, &reads, &wants, read, &mut notes);
+        files.extend(family_files);
     }
 
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;

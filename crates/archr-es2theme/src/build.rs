@@ -628,7 +628,8 @@ pub fn per_system(
     base: &Model,
     systems: &[(String, Model)],
     notes: &mut BTreeSet<String>,
-) {
+) -> Vec<Want> {
+    let mut wants = Vec::new();
     let mut taken: BTreeSet<String> = built.vars.iter().map(|(n, _)| n.clone()).collect();
     let mut by_values: BTreeMap<String, String> = BTreeMap::new();
     let mut new_vars: Vec<(String, Value)> = Vec::new();
@@ -741,10 +742,27 @@ pub fn per_system(
                         continue;
                     }
                     if collection {
-                        notes.insert(format!(
-                            "a coleção `{}` (tela de {screen}) muda conforme o sistema; vale a do padrão em todos",
-                            e.id
-                        ));
+                        // The games screen shows one system: its list or
+                        // carousel may be its own (`family_vars`). The
+                        // systems screen shows them all with one.
+                        if games && in_base {
+                            wants.push(Want {
+                                view: view.id.clone(),
+                                id: e.id.clone(),
+                                path: path.clone(),
+                                systems: systems
+                                    .iter()
+                                    .zip(&values[1..])
+                                    .filter(|(_, v)| key_of(v) != key_of(&default))
+                                    .map(|((system, _), v)| (system.clone(), v.clone()))
+                                    .collect(),
+                            });
+                        } else {
+                            notes.insert(format!(
+                                "a coleção `{}` (tela de {screen}) muda conforme o sistema; vale a do padrão em todos",
+                                e.id
+                            ));
+                        }
                         continue;
                     }
                     let here = get_leaf(&Value::Table(e.t.clone()), &path).cloned();
@@ -803,6 +821,204 @@ pub fn per_system(
     built.vars.extend(new_vars);
     for (system, vars) in per {
         built.system_vars.entry(system).or_default().extend(vars);
+    }
+    wants
+}
+
+/// A field of a games screen's collection that some systems draw their
+/// own way (ES-DE's per-system cover sizes), and those systems' values
+/// on the classic screen with the defaults.
+pub struct Want {
+    pub view: String,
+    pub id: String,
+    pub path: String,
+    pub systems: Vec<(String, Value)>,
+}
+
+/// The systems of `wants` in families (the same values everywhere), each
+/// read again with the choices and shapes that move those fields: a
+/// family's values become variables of their own (classic, per shape, per
+/// choice), and its systems point the collection's variables at them
+/// (`[system.<id>.vars]` naming a variable). `read` reads a system on
+/// choice `c` and shape `s`.
+pub fn family_vars(
+    built: &mut Built,
+    reads: &Reads,
+    wants: &[Want],
+    mut read: impl FnMut(&str, usize, usize) -> Option<Model>,
+    notes: &mut BTreeSet<String>,
+) {
+    if wants.is_empty() {
+        return;
+    }
+    let choices = reads.choices.len();
+    // Choice `c` as option and choice indexes in `built.options`.
+    let at: Vec<Option<(usize, usize)>> = reads
+        .choices
+        .iter()
+        .map(|c| {
+            let (subset, choice) = c.as_ref()?;
+            let oi = built.options.iter().position(|o| o.subset == *subset)?;
+            let id = map::id_of(choice);
+            let ci = built.options[oi]
+                .choices
+                .iter()
+                .position(|(i, ..)| *i == id)?;
+            Some((oi, ci))
+        })
+        .collect();
+    // Each want's field as written: a variable, or a value made one.
+    let mut taken: BTreeSet<String> = built.vars.iter().map(|(n, _)| n.clone()).collect();
+    let mut fields: Vec<Option<String>> = Vec::new();
+    for w in wants {
+        let Some(e) = built
+            .views
+            .iter_mut()
+            .find(|v| v.id == w.view)
+            .and_then(|v| v.games.iter_mut().find(|e| e.id == w.id))
+        else {
+            notes.insert(format!(
+                "a coleção `{}` (tela de jogos) muda conforme o sistema e com o formato ao mesmo tempo; vale a do padrão em todos",
+                w.id
+            ));
+            fields.push(None);
+            continue;
+        };
+        let here = get_leaf(&Value::Table(e.t.clone()), &w.path).cloned();
+        let name = match here {
+            Some(Value::String(v)) if v.starts_with('$') => v[1..].to_owned(),
+            Some(value) => {
+                let hint = var_name(&format!(
+                    "{}_{}",
+                    w.id,
+                    w.path.replace(['.', '['], "_").replace(']', "")
+                ));
+                let mut name = hint.clone();
+                let mut n = 2;
+                while taken.contains(&name) {
+                    name = format!("{hint}_{n}");
+                    n += 1;
+                }
+                taken.insert(name.clone());
+                built.vars.push((name.clone(), value));
+                let mut t = Value::Table(std::mem::take(&mut e.t));
+                set_leaf(&mut t, &w.path, Value::String(format!("${name}")));
+                let Value::Table(t) = t else { unreachable!() };
+                e.t = t;
+                name
+            }
+            None => {
+                fields.push(None);
+                continue;
+            }
+        };
+        fields.push(Some(name));
+    }
+    // The choices that move any of these variables (the others leave a
+    // family as on the defaults).
+    let mut moving: BTreeSet<usize> = BTreeSet::new();
+    for (c, place) in at.iter().enumerate() {
+        if let Some((oi, ci)) = place {
+            let set = &built.options[*oi].choices[*ci].2;
+            if set
+                .iter()
+                .any(|(n, _)| fields.iter().flatten().any(|f| f == n))
+            {
+                moving.insert(c);
+            }
+        }
+    }
+    // Families: the systems with the same values in every want.
+    let mut families: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut every: BTreeSet<&str> = BTreeSet::new();
+    for w in wants {
+        every.extend(w.systems.iter().map(|(s, _)| s.as_str()));
+    }
+    for system in every {
+        let key = wants
+            .iter()
+            .map(|w| {
+                w.systems
+                    .iter()
+                    .find(|(s, _)| s == system)
+                    .map_or_else(String::new, |(_, v)| key_of(v))
+            })
+            .collect::<Vec<_>>()
+            .join("\u{1}");
+        families.entry(key).or_default().push(system.to_owned());
+    }
+    let value_in = |m: &Model, w: &Want| -> Option<Value> {
+        let v = m.views.iter().find(|v| v.id == w.view)?;
+        let e = v.games.iter().find(|e| e.id == w.id)?;
+        leaf_map(&e.t).get(&w.path).cloned()
+    };
+    // One variable per field variable and family, however many views use it.
+    let mut made: BTreeSet<(String, String)> = BTreeSet::new();
+    for members in families.values() {
+        let first = &members[0];
+        // Its reads: the defaults on every shape, and each moving choice.
+        let mut got: BTreeMap<(usize, usize), Model> = BTreeMap::new();
+        for c in std::iter::once(0).chain(moving.iter().copied()) {
+            for s in 0..3 {
+                if let Some(m) = read(first, c, s) {
+                    got.insert((c, s), m);
+                }
+            }
+        }
+        for (w, field) in wants.iter().zip(&fields) {
+            let Some(field) = field else { continue };
+            let Some(own) = w.systems.iter().find(|(s, _)| s == first) else {
+                continue;
+            };
+            if !made.insert((field.clone(), first.clone())) {
+                continue;
+            }
+            let mut values = Vec::with_capacity(3 * choices);
+            for c in 0..choices {
+                for s in 0..3 {
+                    let c = if moving.contains(&c) { c } else { 0 };
+                    let v = got
+                        .get(&(c, s))
+                        .and_then(|m| value_in(m, w))
+                        .or_else(|| got.get(&(0, s)).and_then(|m| value_in(m, w)))
+                        .unwrap_or_else(|| own.1.clone());
+                    values.push(v);
+                }
+            }
+            let hint = var_name(&format!("{field}_{first}"));
+            let mut name = hint.clone();
+            let mut n = 2;
+            while taken.contains(&name) {
+                name = format!("{hint}_{n}");
+                n += 1;
+            }
+            taken.insert(name.clone());
+            built.vars.push((name.clone(), values[0].clone()));
+            for s in 1..3 {
+                if key_of(&values[s]) != key_of(&values[0]) {
+                    built
+                        .aspect_vars
+                        .entry(SHAPES[s].0)
+                        .or_default()
+                        .push((name.clone(), values[s].clone()));
+                }
+            }
+            for (c, place) in at.iter().enumerate().skip(1) {
+                if let Some((oi, ci)) = place {
+                    if key_of(&values[c * 3]) != key_of(&values[0]) {
+                        built.options[*oi].choices[*ci]
+                            .2
+                            .push((name.clone(), values[c * 3].clone()));
+                    }
+                }
+            }
+            for system in members {
+                let own = built.system_vars.entry(system.clone()).or_default();
+                if !own.iter().any(|(n, _)| n == field) {
+                    own.push((field.clone(), Value::String(format!("${name}"))));
+                }
+            }
+        }
     }
 }
 

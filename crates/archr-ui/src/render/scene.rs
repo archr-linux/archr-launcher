@@ -962,10 +962,62 @@ impl<'t> Ui<'_, 't> {
                     (part[2] * tw).round().max(1.) as u32,
                     (part[3] * th).round().max(1.) as u32,
                 );
-                texture.set_alpha_mod(alpha);
-                let drawn = canvas.copy(texture, src, dst);
-                texture.set_alpha_mod(255);
-                drawn
+                match image.gradient {
+                    None => {
+                        texture.set_alpha_mod(alpha);
+                        let drawn = canvas.copy(texture, src, dst);
+                        texture.set_alpha_mod(255);
+                        drawn
+                    }
+                    // In strips, each with its share of the colors: a
+                    // few pixels apart, the steps do not show.
+                    Some((from, to, axis)) => {
+                        let vertical = axis == crate::layout::Axis::Vertical;
+                        let (long, src_long) = if vertical {
+                            (dst.height(), src.height())
+                        } else {
+                            (dst.width(), src.width())
+                        };
+                        let n = (long / 3).clamp(1, 96);
+                        let mut drawn = Ok(());
+                        for i in 0..n {
+                            let (a, b) = (long * i / n, long * (i + 1) / n);
+                            let (sa, sb) = (src_long * i / n, src_long * (i + 1) / n);
+                            if b <= a || sb <= sa {
+                                continue;
+                            }
+                            let k = (i as f32 + 0.5) / n as f32;
+                            let c = |x: u8, y: u8| {
+                                (f32::from(x) + (f32::from(y) - f32::from(x)) * k).round() as u8
+                            };
+                            texture.set_color_mod(
+                                c(from.r, to.r),
+                                c(from.g, to.g),
+                                c(from.b, to.b),
+                            );
+                            let strip_alpha = (f32::from(alpha) * f32::from(c(from.a, to.a)) / 255.)
+                                .round() as u8;
+                            texture.set_alpha_mod(strip_alpha);
+                            let (d, s) = if vertical {
+                                (
+                                    Rect::new(dst.x(), dst.y() + a as i32, dst.width(), b - a),
+                                    Rect::new(src.x(), src.y() + sa as i32, src.width(), sb - sa),
+                                )
+                            } else {
+                                (
+                                    Rect::new(dst.x() + a as i32, dst.y(), b - a, dst.height()),
+                                    Rect::new(src.x() + sa as i32, src.y(), sb - sa, src.height()),
+                                )
+                            };
+                            drawn = canvas.copy(texture, s, d);
+                            if drawn.is_err() {
+                                break;
+                            }
+                        }
+                        texture.set_alpha_mod(255);
+                        drawn
+                    }
+                }
             };
             texture.set_color_mod(255, 255, 255);
             return drawn;

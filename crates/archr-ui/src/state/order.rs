@@ -30,7 +30,9 @@ impl App {
         } else {
             collections.chain(apps).chain(systems).collect()
         };
-        rows.into_iter().filter(|row| !hidden.contains(row)).collect()
+        rows.into_iter()
+            .filter(|row| !hidden.contains(row))
+            .collect()
     }
 
     /// Saved order applied to the default rows. Unknown saved ids are ignored,

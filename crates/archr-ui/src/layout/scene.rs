@@ -126,6 +126,19 @@ pub struct Element {
     pub kind: Kind,
 }
 
+/// Two carousels or grids the d-pad moves through alike (a grid's
+/// columns may differ: each system keeps its own steps, `State::games_nav_of`).
+fn same_moves(a: &Kind, b: &Kind) -> bool {
+    let (Kind::Collection(a), Kind::Collection(b)) = (a, b) else {
+        return false;
+    };
+    let way = |c: &Collection| match c.shape {
+        Shape::Carousel { axis, .. } => Some(axis),
+        Shape::Grid { .. } => None,
+    };
+    a.wrap == b.wrap && way(a) == way(b)
+}
+
 impl Element {
     /// The element as the system `system` (an id without its `@`) draws
     /// it: its own variant, the one of the name it shares, or this one.
@@ -257,8 +270,11 @@ pub enum Shape {
     Carousel {
         axis: super::Axis,
         visible: usize,
-        /// Across the axis, where items sit in the box.
+        /// Across the axis, where items sit in the box: `align` in a
+        /// column, `valign` along a row (their bottoms on the box's bottom
+        /// edge, as EmulationStation's itemVerticalAlignment).
         align: Align,
+        valign: VAlign,
         wheel: Option<Wheel>,
     },
     /// `columns` by `rows` cells; the rows scroll to keep the focus in view.
@@ -314,6 +330,10 @@ pub struct Focus {
     /// A block of color behind the focused item, as large as its whole
     /// cell (ES-DE's selector), grown with it.
     pub fill: Option<Rgba>,
+    /// A carousel's room before and after the focused item (fractions of
+    /// the screen along its axis): the others keep that much further off
+    /// (ES-DE's selectedItemMargins).
+    pub margins: (f32, f32),
 }
 /// A frame around the focused picture: a colored line, or a theme picture
 /// in nine slices.
@@ -402,6 +422,10 @@ pub struct Image {
     /// Horizontal place of a contained picture narrower than its box.
     pub align: Align,
     pub tint: Option<Rgba>,
+    /// A tint that goes from one color to another across the picture
+    /// (`from` at the top, or left, `to` at the bottom, or right), alpha
+    /// included: ES-DE's `color` to `colorEnd`. Over `tint`.
+    pub gradient: Option<(Rgba, Rgba, super::Axis)>,
     /// Corner radius, a fraction of the screen height.
     pub radius: f32,
     /// Drawn instead when no source exists.
@@ -853,12 +877,21 @@ impl Scene {
                     continue;
                 }
                 if !own.is_empty() {
-                    if COLLECTIONS.contains(&kind) {
+                    // The systems screen shows every system with one list,
+                    // carousel or grid; the games screen shows one system,
+                    // whose carousel or grid may be its own while the
+                    // d-pad moves through it the same way.
+                    let collection = COLLECTIONS.contains(&kind);
+                    if collection && (place.screen == "systems" || kind == "list") {
                         log::warn!("Theme {at}: a list, carousel or grid is the same on every system; system vars ignored");
                     } else {
                         for (system, t) in &own {
                             let at = format!("{at}[system.{system}]");
                             if let Some(v) = scene.element(t, place, &at, list) {
+                                if collection && !same_moves(&element.kind, &v.kind) {
+                                    log::warn!("Theme {at}: a system's carousel or grid moves as the others' (kind, axis, loop); ignored");
+                                    continue;
+                                }
                                 element.variants.insert(system.clone(), v);
                             }
                         }
@@ -1214,6 +1247,7 @@ impl Scene {
             "fit",
             "align",
             "tint",
+            "gradient",
             "radius",
             "fallback",
             "fallback_text",
@@ -1279,6 +1313,39 @@ impl Scene {
             ),
             align: r.align("align", Align::Center),
             tint: r.color("tint"),
+            gradient: match r.table.get("gradient") {
+                None => None,
+                Some(Value::Table(g)) => {
+                    let at = format!("{}.gradient", r.at);
+                    let g = Reader { table: g, at: &at };
+                    g.known(&["from", "to", "axis"]);
+                    match (g.color("from"), g.color("to")) {
+                        (Some(from), Some(to)) => Some((
+                            from,
+                            to,
+                            g.pick(
+                                "axis",
+                                super::Axis::Vertical,
+                                &[
+                                    ("vertical", super::Axis::Vertical),
+                                    ("horizontal", super::Axis::Horizontal),
+                                ],
+                            ),
+                        )),
+                        _ => {
+                            log::warn!("Theme {at} needs from and to; ignored");
+                            None
+                        }
+                    }
+                }
+                Some(_) => {
+                    log::warn!(
+                        "Theme {}.gradient must be {{ from, to, axis }}; ignored",
+                        r.at
+                    );
+                    None
+                }
+            },
             radius: r.number("radius", 0., 0., 0.5),
             fallback,
         })
@@ -1523,7 +1590,7 @@ impl Scene {
     ) -> Option<Collection> {
         let carousel = kind == "carousel";
         let own: &[&str] = if carousel {
-            &["axis", "visible", "align", "wheel", "reflection"]
+            &["axis", "visible", "align", "valign", "wheel", "reflection"]
         } else {
             &["columns", "rows"]
         };
@@ -1580,6 +1647,15 @@ impl Scene {
                 ),
                 visible: r.number("visible", 3., 1., 15.).round() as usize,
                 align: r.align("align", Align::Center),
+                valign: r.pick(
+                    "valign",
+                    VAlign::Middle,
+                    &[
+                        ("top", VAlign::Top),
+                        ("middle", VAlign::Middle),
+                        ("bottom", VAlign::Bottom),
+                    ],
+                ),
                 wheel,
             }
         } else {
@@ -1613,7 +1689,9 @@ impl Scene {
             table: &selected,
             at: &at,
         };
-        s.known(&["scale", "opacity", "tint", "color", "frame", "fill"]);
+        s.known(&[
+            "scale", "opacity", "tint", "color", "frame", "fill", "margins",
+        ]);
         let frame = match s.table.get("frame") {
             None => None,
             Some(Value::Table(f)) if f.contains_key("image") => {
@@ -1685,6 +1763,15 @@ impl Scene {
                 color: s.color("color"),
                 frame,
                 fill: s.color("fill"),
+                margins: match s.table.get("margins") {
+                    None => (0., 0.),
+                    Some(v) => pair(v, 0., 0.5).unwrap_or_else(|| {
+                        log::warn!(
+                            "Theme {at}.margins must be [before, after] within 0..0.5; ignored"
+                        );
+                        (0., 0.)
+                    }),
+                },
             },
             spacing: r.number_opt_in("spacing", 0., 1.),
             wrap: r.flag("loop", false),
@@ -1898,6 +1985,7 @@ fn video(r: &Reader) -> Option<Video> {
             fit,
             align: Align::Center,
             tint: None,
+            gradient: None,
             radius,
             fallback: None,
         }),

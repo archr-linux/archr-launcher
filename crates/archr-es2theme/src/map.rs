@@ -823,9 +823,8 @@ impl Mapper<'_> {
         if auto_w {
             t.insert(AUTO_W.into(), Value::Boolean(true));
         }
-        if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty()) {
+        if let Some(font) = self.font_of(el) {
             t.insert("font".into(), s(font));
-            self.file(font, font);
         }
         t.insert("size".into(), f(font_size.clamp(0.01, 0.3)));
         if let Some((c, _)) = ink {
@@ -987,13 +986,33 @@ impl Mapper<'_> {
             .get("color")
             .and_then(color)
             .unwrap_or(("#FFFFFFFF".into(), 255));
+        // ES-DE's `color` to `colorEnd` across the picture: a gradient, its
+        // alpha too (a picture that fades in from clear).
+        let gradient = el
+            .get("colorEnd")
+            .and_then(color)
+            .filter(|(end, _)| self.esde && *end != tint)
+            .map(|(end, _)| {
+                let mut g = Table::new();
+                g.insert("from".into(), s(tint.clone()));
+                g.insert("to".into(), s(end));
+                if el.get("gradientType").map(str::trim) == Some("horizontal") {
+                    g.insert("axis".into(), s("horizontal"));
+                }
+                g
+            });
+        let (tint, alpha) = if gradient.is_some() {
+            ("#FFFFFFFF".to_owned(), 255)
+        } else {
+            (tint, alpha)
+        };
         if alpha == 0 {
             return None;
         }
         // A picture of one solid color (a theme's 1-pixel "pixel.png"
         // stretched over a box, tinted): a box of that color, drawn the
         // same on every launcher, rounded corners and all.
-        if let Some(rgb) = (src.len() == 1)
+        if let Some(rgb) = (src.len() == 1 && gradient.is_none())
             .then(|| solid(self.root, &src[0]))
             .flatten()
         {
@@ -1064,6 +1083,9 @@ impl Mapper<'_> {
             }
             if !tint.starts_with("#FFFFFF") {
                 t.insert("tint".into(), s(format!("{}FF", &tint[..7])));
+            }
+            if let Some(g) = &gradient {
+                t.insert("gradient".into(), Value::Table(g.clone()));
             }
             if let Some(r) = el
                 .get("roundCorners")
@@ -1350,6 +1372,23 @@ impl Mapper<'_> {
     }
 
     /// The system carousel: a row, a column or a wheel of logos.
+    /// An element's font: the theme's (copied), else in ES-DE its own
+    /// default, Akrobat (written with its other pictures).
+    fn font_of(&mut self, el: &El) -> Option<String> {
+        if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty() && self.has(f)) {
+            self.file(font, font);
+            return Some(font.to_owned());
+        }
+        if !self.esde {
+            return el.get("fontPath").filter(|f| !f.is_empty()).map(|font| {
+                self.file(font, font);
+                font.to_owned()
+            });
+        }
+        self.out.esde_assets = true;
+        Some(format!("{ESDE_DIR}/Akrobat-Regular.ttf"))
+    }
+
     fn carousel(&mut self, el: &El, logo: Option<&El>, logo_text: Option<&El>) -> Option<Table> {
         let get = |a: &str, b: &str| el.get(a).or_else(|| el.get(b));
         let kind = get("type", "type")
@@ -1471,19 +1510,22 @@ impl Mapper<'_> {
                     item.insert("text_fill".into(), s(format!("{}{:02X}", &c[..7], a)));
                 }
             }
-            if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty() && self.has(f)) {
+            if let Some(font) = self.font_of(el) {
                 item.insert("font".into(), s(font));
-                self.file(font, font);
             }
             let size = el.get("fontSize").and_then(num).unwrap_or(0.085);
             let rel = el.get("textRelativeScale").and_then(num).unwrap_or(1.);
             let lh = get("logoSize", "itemSize")
                 .and_then(pair)
                 .map_or(0.155, |(_, h)| h);
-            item.insert(
-                "size".into(),
-                f((size * rel * lh / 0.155 * 0.55).clamp(0.01, 0.2)),
-            );
+            // ES-DE draws the name at the theme's size; the old ES
+            // scaled it with the item.
+            let size = if self.esde {
+                size * rel
+            } else {
+                size * rel * lh / 0.155 * 0.55
+            };
+            item.insert("size".into(), f(size.clamp(0.01, 0.2)));
             let case = el.get("letterCase").map(str::trim);
             if case == Some("uppercase") {
                 item.insert("upper".into(), Value::Boolean(true));
@@ -1507,11 +1549,56 @@ impl Mapper<'_> {
             sel.insert("tint".into(), s(c));
         }
         sel.insert("opacity".into(), f(1.));
+        // ES-DE's room around the focused item, before and after it.
+        if self.esde {
+            if let Some((a, b)) = el.get("selectedItemMargins").and_then(pair) {
+                // Written at zero too: one shape for every value.
+                sel.insert(
+                    "margins".into(),
+                    Value::Array(vec![f(a.clamp(0., 0.5)), f(b.clamp(0., 0.5))]),
+                );
+            }
+        }
+        // ES-DE darkens the items out of focus (`unfocusedItemDimming`):
+        // their pictures in gray, the focused one's whole; the names keep
+        // their color.
+        let dim = el
+            .get("unfocusedItemDimming")
+            .and_then(num)
+            .filter(|d| self.esde && *d < 0.999);
+        if let Some(d) = dim {
+            if let Some(Value::Table(item)) = t.get_mut("item") {
+                if !item.contains_key("tint") {
+                    let g = (d.clamp(0., 1.) * 255.).round() as u8;
+                    item.insert("tint".into(), s(format!("#{g:02X}{g:02X}{g:02X}")));
+                    if !sel.contains_key("tint") {
+                        sel.insert("tint".into(), s("#FFFFFF"));
+                    }
+                    if !sel.contains_key("color") {
+                        if let Some(c) = item.get("color").cloned() {
+                            sel.insert("color".into(), c);
+                        }
+                    }
+                }
+            }
+        }
         t.insert("selected".into(), Value::Table(sel));
         let dim = get("minLogoOpacity", "unfocusedItemOpacity")
             .and_then(num)
             .unwrap_or(0.5);
         t.insert("opacity".into(), f(dim.clamp(0., 1.)));
+        // A row's items on the box's top or bottom edge (ES-DE).
+        if !vertical && self.esde {
+            match el.get("itemVerticalAlignment").map(str::trim) {
+                Some("top") => {
+                    t.insert("valign".into(), s("top"));
+                }
+                Some("bottom") => {
+                    t.insert("valign".into(), s("bottom"));
+                }
+                _ => {}
+            }
+        }
         if vertical {
             match get("logoAlignment", "itemHorizontalAlignment").map(str::trim) {
                 Some("left") => {
@@ -1880,9 +1967,8 @@ impl Mapper<'_> {
         t.insert("row".into(), f(row));
         // ES's rows touch: no room between them.
         t.insert("gap".into(), f(0.));
-        if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty()) {
+        if let Some(font) = self.font_of(el) {
             t.insert("font".into(), s(font));
-            self.file(font, font);
         }
         if let Some((c, _)) = el.get("primaryColor").and_then(color) {
             t.insert("color".into(), s(c));
@@ -2166,9 +2252,8 @@ impl Mapper<'_> {
                 item.insert("fill".into(), s(c));
             }
         }
-        if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty()) {
+        if let Some(font) = self.font_of(el) {
             item.insert("font".into(), s(font));
-            self.file(font, font);
         }
         if let Some((c, _)) = el.get("textColor").and_then(color) {
             item.insert("color".into(), s(c));

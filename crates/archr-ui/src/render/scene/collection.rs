@@ -4,7 +4,7 @@
 //! next item with the launcher's list motion; a grid scrolls by rows and its
 //! focus grows in. Animations off or reduced: everything moves at once.
 use super::*;
-use crate::layout::{Axis, Badge};
+use crate::layout::{Axis, Badge, VAlign};
 
 /// Where one item is drawn this frame.
 pub(super) struct Spot {
@@ -68,13 +68,14 @@ impl<'t> Ui<'_, 't> {
                 axis,
                 visible,
                 align,
+                valign,
                 wheel,
             } => {
                 let at = self.glide(&key, cursor, len, c.wrap);
                 let screen = (self.frame.width as f32, self.frame.height as f32);
                 carousel(
                     c,
-                    (axis, visible, align, wheel),
+                    (axis, visible, (align, valign), wheel),
                     (area, opacity),
                     (at, len),
                     screen,
@@ -313,11 +314,19 @@ impl<'t> Ui<'_, 't> {
                     }
                     None => ink,
                 };
+                let valign = match c.shape {
+                    Shape::Carousel {
+                        axis: crate::layout::Axis::Horizontal,
+                        valign,
+                        ..
+                    } => valign,
+                    _ => VAlign::Middle,
+                };
                 self.item_name(
                     &c.item.text,
                     facts,
                     spot,
-                    (c.selected.scale.max(1.), c.item.wrap),
+                    (c.selected.scale.max(1.), c.item.wrap, valign),
                     ink,
                 )?;
             }
@@ -388,7 +397,21 @@ impl<'t> Ui<'_, 't> {
                     Align::Right => cell.right() - w as i32,
                     Align::Center => cell.x() + ((cell.width() as f32 - w) / 2.).round() as i32,
                 };
-                let y = cell.y() + ((cell.height() as f32 - h) / 2.).round() as i32;
+                // A row carousel set to the top or bottom keeps its
+                // pictures there too.
+                let level = match c.shape {
+                    Shape::Carousel {
+                        axis: crate::layout::Axis::Horizontal,
+                        valign,
+                        ..
+                    } => valign,
+                    _ => VAlign::Middle,
+                };
+                let y = match level {
+                    VAlign::Top => cell.y(),
+                    VAlign::Bottom => cell.bottom() - h as i32,
+                    VAlign::Middle => cell.y() + ((cell.height() as f32 - h) / 2.).round() as i32,
+                };
                 (Rect::new(x, y, w as u32, h as u32), WHOLE)
             }
         };
@@ -560,7 +583,7 @@ impl<'t> Ui<'_, 't> {
         t: &Text,
         facts: &Facts<'_>,
         spot: &Spot,
-        (grow, wrap): (f32, bool),
+        (grow, wrap, valign): (f32, bool, VAlign),
         ink: Rgba,
     ) -> Result<(), String> {
         let text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
@@ -608,8 +631,22 @@ impl<'t> Ui<'_, 't> {
         // The lines' step shrinks with the item (each line is scaled about
         // its own middle).
         let line_h = f32::from(px) * 1.15 * (spot.scale / grow);
-        let first =
-            panel.y() as f32 + panel.height() as f32 / 2. - line_h * lines.len() as f32 / 2.;
+        // A row carousel set to the top or bottom keeps its names there:
+        // the lines' block against that edge of the item as drawn.
+        let block = line_h * lines.len() as f32;
+        let room = (spot.h * spot.scale - block).max(0.) / 2.;
+        let shift = match valign {
+            VAlign::Top => -room,
+            VAlign::Middle => 0.,
+            VAlign::Bottom => room,
+        };
+        let panel = Rect::new(
+            panel.x(),
+            (panel.y() as f32 + shift).round() as i32,
+            panel.width(),
+            panel.height(),
+        );
+        let first = panel.y() as f32 + panel.height() as f32 / 2. - block / 2.;
         for (n, line) in lines.iter().enumerate() {
             let at = if lines.len() == 1 {
                 panel
@@ -638,7 +675,12 @@ impl<'t> Ui<'_, 't> {
 /// fading there.
 fn carousel(
     c: &Collection,
-    (axis, visible, align, wheel): (Axis, usize, Align, Option<crate::layout::Wheel>),
+    (axis, visible, (align, valign), wheel): (
+        Axis,
+        usize,
+        (Align, VAlign),
+        Option<crate::layout::Wheel>,
+    ),
     (area, opacity): (Rect, f32),
     (at, len): (f32, usize),
     (sw, sh): (f32, f32),
@@ -695,10 +737,24 @@ fn carousel(
             Align::Right => area.right() as f32 - w * scale / 2.,
             Align::Center => cx,
         };
-        let (mut x, mut y, mut degrees) = if vertical {
-            (side, cy + d * spacing, 0.)
+        // Along a row, the item keeps to the box's top or bottom.
+        let level = match valign {
+            VAlign::Top => area.y() as f32 + h * scale / 2.,
+            VAlign::Bottom => area.bottom() as f32 - h * scale / 2.,
+            VAlign::Middle => cy,
+        };
+        // The focus's own room: the others further off by it, eased in
+        // over the first step.
+        let (before, after) = c.selected.margins;
+        let room = if d > 0. {
+            after * d.min(1.)
         } else {
-            (cx + d * spacing, cy, 0.)
+            -before * (-d).min(1.)
+        } * screen;
+        let (mut x, mut y, mut degrees) = if vertical {
+            (side, cy + d * spacing + room, 0.)
+        } else {
+            (cx + d * spacing + room, level, 0.)
         };
         // A wheel: every item in the middle, turned about the pivot.
         if let Some(wheel) = wheel {
