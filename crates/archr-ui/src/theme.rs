@@ -328,21 +328,21 @@ pub struct Theme {
     pub sounds: toml::Table,
     /// `[view.<id>]` tables in the order they apply: the builtin's, then the
     /// theme's own. "lista" always comes first.
-    views: Vec<(String, Vec<toml::Table>)>,
+    views: Shared<Vec<(String, Vec<toml::Table>)>>,
     /// `[vars]`: the builtin's, then the theme's own, already written into
     /// every value that names one.
-    vars: toml::Table,
+    vars: Shared<toml::Table>,
     /// `[system.<id>.vars]`, the builtin's then the theme's own: what the
     /// free screens draw their own way on each system.
-    system_vars: std::sync::Arc<crate::layout::SystemVars>,
+    system_vars: Shared<crate::layout::SystemVars>,
     /// `[app]` tables in the order they apply (the builtin's, then the
     /// theme's own): an app's screens (API 4), whatever the view.
-    app: Vec<toml::Table>,
+    app: Shared<Vec<toml::Table>>,
     /// The screen this theme is laid out for.
     pub shape: Shape,
     /// `[options.<id>]`: what the user may choose in Appearance, the
     /// inherited ones first.
-    options: Vec<ThemeOption>,
+    options: Shared<Vec<ThemeOption>>,
     /// The user's choices that are not the option's default, already
     /// written into `vars`.
     chosen: Vec<(String, String)>,
@@ -350,7 +350,7 @@ pub struct Theme {
     pub user: UserLook,
     /// Each theme.toml this one is built from, builtin first, with its
     /// folder: `fitted` lays them out again for another screen.
-    sources: Sources,
+    sources: Shared<Sources>,
 }
 
 /// `[options.<id>]`: one choice of the theme's, made in Appearance.
@@ -417,6 +417,37 @@ impl Default for UserLook {
 /// theme came from is not how it looks: themes compare by their fields.
 #[derive(Clone, Debug, Default)]
 struct Sources(Vec<(toml::Table, Option<PathBuf>)>);
+
+/// A theme's large tables, shared by its copies: a copy costs a count, and
+/// two copies of one theme are found equal without walking the tables.
+#[derive(Debug, Default)]
+struct Shared<T>(std::sync::Arc<T>);
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Self(std::sync::Arc::clone(&self.0))
+    }
+}
+impl<T: PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0) || *self.0 == *other.0
+    }
+}
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Self(std::sync::Arc::new(value))
+    }
+}
 impl PartialEq for Sources {
     fn eq(&self, _: &Self) -> bool {
         true
@@ -526,7 +557,7 @@ impl Theme {
     /// `chosen`; name, view and the user's look stay.
     fn rebuilt(&self, shape: Shape, chosen: &[(String, String)]) -> Self {
         let mut rebuilt: Option<Self> = None;
-        for (table, dir) in &self.sources.0 {
+        for (table, dir) in &self.sources.0 .0 {
             rebuilt = Some(Self::from_table(
                 table,
                 dir.as_deref(),
@@ -548,7 +579,7 @@ impl Theme {
         shape: Shape,
         chosen: &[(String, String)],
     ) -> Self {
-        let mut sources = defaults.map_or_else(Sources::default, |d| d.sources.clone());
+        let mut sources = defaults.map_or_else(Sources::default, |d| (*d.sources).clone());
         sources.0.push((source.clone(), dir.map(Path::to_path_buf)));
         let mut merged = for_aspect(source, shape.aspect);
         if merged.remove("include").is_some() {
@@ -765,14 +796,14 @@ impl Theme {
                 }
                 None => false,
             },
-            views,
-            vars,
-            system_vars,
-            app: app_tables(table, defaults),
+            views: views.into(),
+            vars: vars.into(),
+            system_vars: Shared(system_vars),
+            app: app_tables(table, defaults).into(),
             shape,
-            options,
+            options: options.into(),
             chosen: chosen.to_vec(),
-            sources,
+            sources: sources.into(),
         }
     }
     /// The layout `id` describes, or the classic one when the theme has no such view.
@@ -1136,7 +1167,7 @@ fn vars(
     options: &[ThemeOption],
     chosen: &[(String, String)],
 ) -> toml::Table {
-    let mut vars = defaults.map_or_else(toml::Table::new, |d| d.vars.clone());
+    let mut vars = defaults.map_or_else(toml::Table::new, |d| (*d.vars).clone());
     match table.get("vars") {
         None => {}
         Some(toml::Value::Table(own)) => vars.extend(scalars(own, "vars")),
@@ -1184,7 +1215,7 @@ fn scalars(table: &toml::Table, at: &str) -> toml::Table {
 
 /// The inherited `[options]` with this theme's own over them, by id.
 fn options(table: &toml::Table, defaults: Option<&Theme>) -> Vec<ThemeOption> {
-    let mut options = defaults.map_or_else(Vec::new, |d| d.options.clone());
+    let mut options = defaults.map_or_else(Vec::new, |d| (*d.options).clone());
     let own = match table.get("options") {
         None => return options,
         Some(toml::Value::Table(own)) => own,
@@ -1475,7 +1506,7 @@ pub(crate) fn inherit_screen(screen: &mut toml::Table, own: &toml::Table, at: &s
 
 /// The inherited `[app]` tables, with this theme's own after them.
 fn app_tables(table: &toml::Table, defaults: Option<&Theme>) -> Vec<toml::Table> {
-    let mut tables = defaults.map_or_else(Vec::new, |d| d.app.clone());
+    let mut tables = defaults.map_or_else(Vec::new, |d| (*d.app).clone());
     match table.get("app") {
         None => {}
         Some(toml::Value::Table(own)) => {
@@ -1520,7 +1551,7 @@ fn view_tables(table: &toml::Table, defaults: Option<&Theme>) -> Vec<(String, Ve
         log::warn!("Unknown theme key {key}; ignored");
     }
     let mut views =
-        defaults.map_or_else(|| vec![(LISTA.to_owned(), Vec::new())], |d| d.views.clone());
+        defaults.map_or_else(|| vec![(LISTA.to_owned(), Vec::new())], |d| (*d.views).clone());
     let declared = match table.get("view") {
         None => return views,
         Some(toml::Value::Table(declared)) => declared,

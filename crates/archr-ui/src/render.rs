@@ -1272,6 +1272,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         art: Art<'_, '_>,
         settings: Option<&crate::settings::Settings>,
     ) -> Result<(), String> {
+        let began = std::time::Instant::now();
         self.frame = self.fresh_frame()?;
         self.frame.text = self.text_scale;
         self.scene_cache.begin_frame();
@@ -1592,6 +1593,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         self.capture()?;
         startup_phase!(self.startup, "first frame draw");
         self.canvas.present();
+        frame_stats::frame(began);
         self.has_presented = true;
         if self.startup.began().is_some() {
             self.startup.phase_once("first present");
@@ -4180,5 +4182,65 @@ mod tests {
         let alone = status_layout(616, 44, 1., 39, (true, Some(24)), (false, true));
         assert_eq!(alone.wifi, None);
         assert_eq!(alone.bluetooth.unwrap().x() - alone.pill.x(), 12);
+    }
+}
+
+/// With `ARCHR_FRAME_STATS` set, every two seconds of drawing logs how long
+/// the frames took (work up to the present) and how far apart they came.
+mod frame_stats {
+    use std::{cell::RefCell, time::Instant};
+
+    #[derive(Default)]
+    struct Stats {
+        since: Option<Instant>,
+        last: Option<Instant>,
+        work: Vec<f32>,
+        gaps: Vec<f32>,
+    }
+
+    thread_local! {
+        static ON: bool = std::env::var_os("ARCHR_FRAME_STATS").is_some();
+        static STATS: RefCell<Stats> = RefCell::default();
+    }
+
+    pub fn frame(began: Instant) {
+        if !ON.with(|on| *on) {
+            return;
+        }
+        let now = Instant::now();
+        STATS.with_borrow_mut(|s| {
+            s.work.push((now - began).as_secs_f32() * 1000.);
+            if let Some(last) = s.last {
+                s.gaps.push((now - last).as_secs_f32() * 1000.);
+            }
+            s.last = Some(now);
+            let since = *s.since.get_or_insert(now);
+            if (now - since).as_secs_f32() >= 2. {
+                let line = |v: &mut Vec<f32>| {
+                    v.sort_by(f32::total_cmp);
+                    let at = |q: f32| {
+                        v.get(((v.len() as f32 - 1.) * q) as usize)
+                            .copied()
+                            .unwrap_or(0.)
+                    };
+                    let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
+                    format!(
+                        "n={} mean={mean:.1} p50={:.1} p95={:.1} max={:.1}",
+                        v.len(),
+                        at(0.5),
+                        at(0.95),
+                        at(1.)
+                    )
+                };
+                log::warn!(
+                    "frame stats: work {} | gaps {}",
+                    line(&mut s.work),
+                    line(&mut s.gaps)
+                );
+                s.work.clear();
+                s.gaps.clear();
+                s.since = Some(now);
+            }
+        });
     }
 }
