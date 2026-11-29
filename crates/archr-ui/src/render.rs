@@ -162,6 +162,21 @@ impl Frame {
         };
         self.px(size).clamp(least, 128) as u16
     }
+    /// `font_size` before its rounding to whole pixels.
+    fn font_size_exact(self, value: f32) -> f32 {
+        let px = self.font_size(value);
+        let size = value * self.text * self.font;
+        if size <= self.min || self.grid > 0. {
+            return f32::from(px);
+        }
+        let exact = size * self.scale;
+        // Only where the rounding alone made the pixel size.
+        if (exact - f32::from(px)).abs() < 1. {
+            exact
+        } else {
+            f32::from(px)
+        }
+    }
     /// The smallest size worth asking for, before the text multipliers.
     fn min_size(self) -> f32 {
         // Below the screen-pixel floor every size looks the same.
@@ -1144,11 +1159,12 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     }
     fn measure(&mut self, text: &str, face: Face, size: f32) -> Result<u32, String> {
         let px = self.frame.font_size(size);
+        let exact = self.frame.font_size_exact(size);
         let tracking = self.tracking(size, px);
         self.text
             .as_mut()
             .ok_or_else(|| self.catalog.text("error.font_init"))?
-            .measure(text, face, px, tracking)
+            .measure(text, face, (px, exact), tracking)
             .map_err(|e| localized_error(&self.catalog, e))
     }
     /// The theme's `title_tracking` for text of `size` reference pixels
@@ -2146,13 +2162,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             let accent_ink = selected && on_pill;
             let step_in = selected && !pill && l.padding.is_none();
             let mut x = margin + inset + if step_in { self.px(14.) } else { 0 };
-            // ES-DE's names end a margin short of the far side twice
-            // over (measured: Canvas cuts "…the Mill" 5 px before the box).
-            let far = if l.padding.is_some() {
-                2 * inset
-            } else {
-                inset
-            };
+            // ES-DE clips its names at the box less a margin each side.
+            let far = inset;
             let mut right = margin + list_width as i32 - far;
             let folder_row = level.as_ref().and_then(|l| l.folders.get(i));
             let name = if let Some((name, count)) = folder_row {
@@ -2620,7 +2631,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                                 .measure(
                                     text,
                                     Face::Regular,
-                                    frame.font_size(size),
+                                    (frame.font_size(size), frame.font_size_exact(size)),
                                     tracking_for(em, size, frame.font_size(size)),
                                 )
                                 .map_err(|e| localized_error(catalog, e))

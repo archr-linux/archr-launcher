@@ -180,7 +180,10 @@ struct Fonts<'font> {
     /// Widths already measured, per face, size and tracking, then text: a
     /// lookup takes no allocation. Wrapping a long text measures many
     /// prefixes, so it holds up to `MEASURED` of them, then starts over.
-    measurements: HashMap<(Face, u16, i16), HashMap<String, u32>>,
+    measurements: HashMap<(Face, u32, i16), HashMap<String, u32>>,
+    /// The unrounded size a face was last measured at for each pixel size,
+    /// so that fitting a laid line to its box measures it the same way.
+    exact_of: HashMap<(Face, u16), f32>,
     measured: usize,
     /// The theme's `font_hinting`; mono unless it says (see force_autohint).
     hinting: Hinting,
@@ -199,6 +202,7 @@ impl<'font> Fonts<'font> {
             fonts: Vec::new(),
             resolved: HashMap::new(),
             measurements: HashMap::new(),
+            exact_of: HashMap::new(),
             measured: 0,
             hinting: Hinting::Mono,
             cjk: None,
@@ -218,17 +222,24 @@ impl<'font> Fonts<'font> {
         self.measurements.clear();
         self.measured = 0;
     }
-    fn measure(&mut self, text: &str, face: Face, size: u16, tracking: i16) -> Result<u32, String> {
+    fn measure(
+        &mut self,
+        text: &str,
+        (face, size, exact): (Face, u16, f32),
+        tracking: i16,
+    ) -> Result<u32, String> {
         let source = bounded_source(text);
+        self.exact_of.insert((face, size), exact);
+        let key = (face, exact.to_bits(), tracking);
         if let Some(width) = self
             .measurements
-            .get(&(face, size, tracking))
+            .get(&key)
             .and_then(|known| known.get(source))
         {
             return Ok(*width);
         }
         let text = sanitize(source);
-        let width = self.width(&text, face, size, f32::from(tracking) / 64.)?;
+        let width = self.width(&text, (face, size, exact), f32::from(tracking) / 64.)?;
         startup_phase!(
             self.startup,
             "text measurement [face={face:?}; size={size}px]"
@@ -239,7 +250,7 @@ impl<'font> Fonts<'font> {
         }
         self.measured += 1;
         self.measurements
-            .entry((face, size, tracking))
+            .entry(key)
             .or_default()
             .insert(source.to_owned(), width);
         Ok(width)
@@ -360,7 +371,14 @@ impl<'font> Fonts<'font> {
         }
     }
 
-    fn width(&mut self, text: &str, face: Face, size: u16, track: f32) -> Result<u32, String> {
+    /// `exact`: the size before it is rounded to whole pixels, which
+    /// ES-DE lays text out at (light hinting).
+    fn width(
+        &mut self,
+        text: &str,
+        (face, size, exact): (Face, u16, f32),
+        track: f32,
+    ) -> Result<u32, String> {
         let mut width = 0;
         // Light hinting is ES-DE's: its widths are each glyph's advance,
         // whole pixels, added up (wrapping and "…" then fall where ES-DE's
@@ -381,7 +399,7 @@ impl<'font> Fonts<'font> {
                             .map(|c| {
                                 let id = parsed.glyph_index(c)?;
                                 let units = parsed.glyph_hor_advance(id)?;
-                                Some((f32::from(units) * f32::from(size) / em).round() as i32)
+                                Some((f32::from(units) * exact / em).round() as i32)
                             })
                             .sum()
                     })
@@ -399,8 +417,13 @@ impl<'font> Fonts<'font> {
     }
 
     fn fitted(&mut self, text: &str, style: Style, limit: u32) -> Result<String, String> {
+        let exact = self
+            .exact_of
+            .get(&(style.face, style.size))
+            .copied()
+            .unwrap_or(f32::from(style.size));
         fit_measured(text, limit, |s| {
-            self.width(s, style.face, style.size, style.track())
+            self.width(s, (style.face, style.size, exact), style.track())
         })
     }
 
@@ -442,7 +465,11 @@ impl<'font> Fonts<'font> {
             letters += run.chars().count();
         }
         let width = self
-            .width(text, style.face, style.size, style.track())?
+            .width(
+                text,
+                (style.face, style.size, f32::from(style.size)),
+                style.track(),
+            )?
             .max(right.max(1) as u32);
         let mut out = Surface::new(
             width,
@@ -648,7 +675,7 @@ impl<'font> PreparedText<'font> {
         Ok(())
     }
     pub(crate) fn measure(&mut self, text: &str, face: Face, size: u16) -> Result<u32, String> {
-        self.fonts.measure(text, face, size, 0)
+        self.fonts.measure(text, (face, size, f32::from(size)), 0)
     }
 }
 
@@ -738,18 +765,55 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
     /// How tall a line of `text` stands before its spacing: the font size,
     /// or under light hinting (ES-DE's) its tallest glyph's bitmap when
     /// taller, as ES-DE grows its line height for accents and descenders.
-    pub(crate) fn line_px(&mut self, text: &str, face: Face, size: u16) -> Result<u16, String> {
+    pub(crate) fn line_px(
+        &mut self,
+        text: &str,
+        face: Face,
+        (size, exact): (u16, f32),
+    ) -> Result<f32, String> {
         if self.fonts.hinting != Hinting::Light {
-            return Ok(size);
+            return Ok(f32::from(size));
         }
-        let font = self.fonts.font(face, size)?;
-        let tallest = text
-            .chars()
-            .filter_map(|c| font.find_glyph_metrics(c))
-            .map(|m| m.maxy - m.miny)
-            .max()
+        self.fonts.font(face, size)?;
+        let fonts = &self.fonts;
+        let tallest = fonts
+            .resolved
+            .get(&face)
+            .and_then(|i| fonts.fonts.get(*i))
+            .and_then(|loaded| ttf_parser::Face::parse(&loaded._bytes, 0).ok())
+            .map(|parsed| {
+                let k = exact / f32::from(parsed.units_per_em().max(1));
+                // ES-DE takes each glyph's bitmap rows. A font with its own
+                // hinting snaps the box to the nearest rows; an unhinted one
+                // (autohinted) covers it, a row more for the smoothing
+                // (measured on Akrobat and Gilroy at 640 and 1024).
+                // (`force_autohint` renamed its fpgm to _pgm.)
+                // Looked for one by one: the renamed tag breaks the
+                // records' order a lookup relies on.
+                let hinted = parsed.raw_face().table_records.into_iter().any(|r| {
+                    r.tag == ttf_parser::Tag::from_bytes(b"fpgm")
+                        || r.tag == ttf_parser::Tag::from_bytes(b"_pgm")
+                });
+                let rows = |id: ttf_parser::GlyphId| {
+                    parsed.glyph_bounding_box(id).map_or(0, |b| {
+                        let (top, bottom) = (f32::from(b.y_max) * k, f32::from(b.y_min) * k);
+                        if hinted {
+                            (top.round() - bottom.round()) as i32
+                        } else {
+                            (top.ceil() - bottom.floor()) as i32 + 1
+                        }
+                    })
+                };
+                // ES-DE counts the missing-glyph box ("\n") too.
+                text.chars()
+                    .filter_map(|c| parsed.glyph_index(c))
+                    .chain(std::iter::once(ttf_parser::GlyphId(0)))
+                    .map(rows)
+                    .max()
+                    .unwrap_or(0)
+            })
             .unwrap_or(0);
-        Ok(size.max(tallest.clamp(0, i32::from(u16::MAX)) as u16))
+        Ok(exact.round().max(tallest as f32))
     }
     /// The theme's `font_hinting`: texts drawn under another one are made again.
     pub fn set_hinting(&mut self, hinting: Hinting) {
@@ -873,10 +937,10 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
         &mut self,
         text: &str,
         face: Face,
-        size: u16,
+        (size, exact): (u16, f32),
         tracking: i16,
     ) -> Result<u32, String> {
-        self.fonts.measure(text, face, size, tracking)
+        self.fonts.measure(text, (face, size, exact), tracking)
     }
     pub fn draw(
         &mut self,
@@ -1364,7 +1428,9 @@ mod tests {
                     let plain =
                         rasterize(fonts.font(face, size).unwrap(), text, style, true).unwrap();
                     assert_eq!(
-                        fonts.measure(text, face, size, tracking).unwrap(),
+                        fonts
+                            .measure(text, (face, size, f32::from(size)), tracking)
+                            .unwrap(),
                         tracked_width(fonts.font(face, size).unwrap(), text, style.track())
                             .unwrap()
                     );
@@ -1400,10 +1466,17 @@ mod tests {
                         fonts.runs(text, face, size).unwrap(),
                         [(1, "设置"), (0, " RetroArch · "), (1, "语言")]
                     );
-                    let width = fonts.measure(text, face, size, tracking).unwrap();
+                    let width = fonts
+                        .measure(text, (face, size, f32::from(size)), tracking)
+                        .unwrap();
                     let fitted = fonts.fitted(text, style, width / 2).unwrap();
                     assert!(fitted.ends_with('…'));
-                    assert!(fonts.measure(&fitted, face, size, tracking).unwrap() <= width / 2);
+                    assert!(
+                        fonts
+                            .measure(&fitted, (face, size, f32::from(size)), tracking)
+                            .unwrap()
+                            <= width / 2
+                    );
                     for smooth in [true, false] {
                         let surface = fonts.rasterize(text, style, smooth).unwrap();
                         assert!(
@@ -1445,7 +1518,7 @@ mod tests {
                     .iter()
                     .map(|key| {
                         fonts
-                            .measure(&catalog.text(key), Face::Regular, 13, 0)
+                            .measure(&catalog.text(key), (Face::Regular, 13, 13.), 0)
                             .unwrap()
                             + 26
                     })
@@ -1455,7 +1528,7 @@ mod tests {
             }
             for key in ["menu.title", "menu.suspend", "menu.reboot", "menu.shutdown"] {
                 let width = fonts
-                    .measure(&catalog.text(key), Face::Semibold, 15, 0)
+                    .measure(&catalog.text(key), (Face::Semibold, 15, 15.), 0)
                     .unwrap();
                 assert!(width <= 292, "{code}: {key}: {width}px");
             }
@@ -1466,16 +1539,16 @@ mod tests {
                 "error.operation",
             ] {
                 for line in catalog.text(key).lines() {
-                    let width = fonts.measure(line, Face::Semibold, 16, 0).unwrap();
+                    let width = fonts.measure(line, (Face::Semibold, 16, 16.), 0).unwrap();
                     assert!(width <= 332, "{code}: {key}: {width}px");
                 }
             }
             let default = fonts
-                .measure(&catalog.text("menu.default"), Face::Semibold, 15, 0)
+                .measure(&catalog.text("menu.default"), (Face::Semibold, 15, 15.), 0)
                 .unwrap();
             assert!(default <= 146, "{code}: default core {default}px");
             let core = fonts
-                .measure(&catalog.text("menu.core"), Face::Semibold, 15, 0)
+                .measure(&catalog.text("menu.core"), (Face::Semibold, 15, 15.), 0)
                 .unwrap();
             assert!(core + default + 44 <= 292, "{code}: core row");
         }
@@ -1767,10 +1840,15 @@ mod tests {
         cache.fonts.fonts.clear();
         cache.fonts.resolved.clear();
         cache.fonts.paths = std::array::from_fn(|_| vec![]);
-        assert_eq!(cache.measure(source, Face::Regular, 17, 0).unwrap(), width);
-        assert!(cache.measure(source, Face::Regular, 18, 0).is_err());
-        assert!(cache.measure(source, Face::Semibold, 17, 0).is_err());
-        assert!(cache.measure("different", Face::Regular, 17, 0).is_err());
+        assert_eq!(
+            cache.measure(source, Face::Regular, (17, 17.), 0).unwrap(),
+            width
+        );
+        assert!(cache.measure(source, Face::Regular, (18, 18.), 0).is_err());
+        assert!(cache.measure(source, Face::Semibold, (17, 17.), 0).is_err());
+        assert!(cache
+            .measure("different", Face::Regular, (17, 17.), 0)
+            .is_err());
     }
 
     #[test]
@@ -1949,7 +2027,9 @@ mod tests {
         );
         let reference = load_font(&ttf, "Inter-Regular", 13);
         assert_eq!(
-            cache.measure("Alias sizes", Face::Regular, 13, 0).unwrap(),
+            cache
+                .measure("Alias sizes", Face::Regular, (13, 13.), 0)
+                .unwrap(),
             reference.size_of("Alias sizes").unwrap().0
         );
         assert!(

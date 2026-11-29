@@ -710,7 +710,12 @@ impl Ui<'_, '_> {
             theme,
             |text, face, size| {
                 let px = frame.font_size(size);
-                text_cache.measure(text, face, px, super::tracking_for(em, size, px))
+                text_cache.measure(
+                    text,
+                    face,
+                    (px, f32::from(px)),
+                    super::tracking_for(em, size, px),
+                )
             },
         )?;
         for label in labels {

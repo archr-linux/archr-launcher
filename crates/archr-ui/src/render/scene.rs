@@ -968,10 +968,10 @@ impl<'t> Ui<'_, 't> {
     }
 
     /// A line's height before spacing (see `TextCache::line_px`).
-    fn line_px(&mut self, text: &str, face: Face, px: u16) -> Result<u16, String> {
+    fn line_px(&mut self, text: &str, face: Face, px: (u16, f32)) -> Result<f32, String> {
         match &mut self.text {
             Some(cache) => cache.line_px(text, face, px),
-            None => Ok(px),
+            None => Ok(f32::from(px.0)),
         }
     }
 
@@ -1239,8 +1239,8 @@ impl<'t> Ui<'_, 't> {
                 .unwrap_or(least);
         }
         let px = self.frame.font_size(size);
-        let tall = self.line_px(&text, face, px)?;
-        let line = (f32::from(tall) * t.line).round().max(1.) as i32;
+        let tall = self.line_px(&text, face, (px, self.frame.font_size_exact(size)))?;
+        let line = (tall * t.line).round().max(1.) as i32;
         let room = if t.wrap {
             (rect.height() as i32 / line).max(1) as usize
         } else {
@@ -1320,8 +1320,12 @@ impl<'t> Ui<'_, 't> {
     ) -> Result<(), String> {
         let face = face(t.font);
         let px = self.frame.font_size(size);
-        let tall = self.line_px(&lines.concat(), face, px)?;
-        let line = (f32::from(tall) * t.line).round().max(1.) as i32;
+        let tall = self.line_px(
+            &lines.concat(),
+            face,
+            (px, self.frame.font_size_exact(size)),
+        )?;
+        let line = (tall * t.line).round().max(1.) as i32;
         let block = line * lines.len() as i32;
         let top = match t.valign {
             _ if t.scroll => rect.y() + line * at as i32,
