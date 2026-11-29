@@ -1120,7 +1120,7 @@ impl<'t> Ui<'_, 't> {
         let face = face(t.font);
         let mut size = t.size * self.frame.reference().1;
         if t.shrink && !t.wrap {
-            let least = (size * 0.6).max(self.frame.min_size());
+            let least = (size * t.shrink_min).max(self.frame.min_size());
             size = self
                 .shrink(&text, face, size, least, rect.width())?
                 .unwrap_or(least);

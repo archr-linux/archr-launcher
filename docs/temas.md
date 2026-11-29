@@ -573,6 +573,7 @@ Valores de `list`:
 - `scroll`: `"edge"` (rola ao chegar na borda) ou `"center"` (mantém a escolha no meio).
 - `whole_rows = true` (desde o launcher 0.6.2): só as linhas que cabem inteiras na caixa aparecem; nenhum nome cortado na borda de cima ou de baixo. Um launcher mais antigo ignora a chave e desenha como antes.
 - `counts = false` (desde o 0.6.2): a lista de sistemas sem o número de jogos ao lado do nome.
+- `exact = true` (desde o 0.6.2): as linhas na altura exata, com fração de pixel, como o EmulationStation; sem ela, cada linha tem pixels inteiros.
 - `icons = false` (desde o 0.6.2): as linhas de coleções e apps sem ícone, só o nome.
 - `favorite = "before"` (desde o 0.6.2): a estrela do jogo favorito antes do nome (como no EmulationStation), não na ponta direita da linha.
 - `selected.width = "text"` (desde o 0.6.2): a faixa da linha escolhida só da largura do texto, não da linha toda.
@@ -900,7 +901,7 @@ wrap = true                               # quebra linha; a última que cabe ter
 | `upper` | `true`/`false` | `false`: em maiúsculas |
 | `shadow` | `{ color, x, y }` (deslocamento em frações da altura) | nenhuma |
 | `wrap` | `true`/`false` | `false`: uma linha, com "…" se não couber |
-| `fit_text` | `ellipsis`, `shrink` | `ellipsis`; `shrink`: a linha que não cabe diminui até 60 % do `size` antes do "…" |
+| `fit_text` | `ellipsis`, `shrink` | `ellipsis`; `shrink`: a linha que não cabe diminui até 60 % do `size` antes do "…" (até `shrink_min` vezes o `size`, de 0,5 a 1, desde o 0.6.2) |
 | `line` | 0,8 a 3 | `1.25`: altura da linha, vezes o tamanho da letra |
 | `long_text` | `ellipsis`, `scroll`, `clip`, `marquee` | `ellipsis`: o texto que não cabe termina em "…"; `scroll`: rola com ↑/↓ (só na tela de detalhes, com `wrap = true`); `clip` (desde o 0.6.2): cortado seco na borda, como o EmulationStation; `marquee` (0.6.2): cortado e deslizando até o fim, volta e recomeça |
 
@@ -929,7 +930,7 @@ vale.
 | `${game.rating.short}` | (desde o 0.6.2) a nota como o EmulationStation escreve: de meio em meio, sem ",0" ("4", "3,5") |
 | `${game.date}`, `${game.date.month}` | (desde o 0.6.2) a data de lançamento como o EmulationStation escreve: "1989-01-15" e "1989-01" (só o que a gamelist tem) |
 | `${game.playcount}` | (desde o 0.6.2) quantas vezes o jogo foi aberto; o launcher grava `playcount` e `lastplayed` na gamelist a cada abertura, como o EmulationStation |
-| `${game.playtime}` | (desde o 0.6.2) o tempo jogado, da `playtime` da gamelist (`1h 5m`, `12m`); sem tempo, "Nunca jogado" na língua do console, mesmo que o jogo já tenha sido aberto (como o `playtime` do ES-DE); `${game.playtime.time}` é só o tempo, vazio sem ele |
+| `${game.playtime}` | (desde o 0.6.2) o tempo jogado, da `playtime` da gamelist (`1h 5m`, `12m`); sem tempo, "Não jogado" na língua do console, mesmo que o jogo já tenha sido aberto (como o `playtime` do ES-DE); `${game.playtime.time}` é só o tempo, vazio sem ele |
 | `${game.last_played}` | quando foi jogado ("há 2 dias") |
 | `${list.index}`, `${list.total}` | a posição do item em foco, a partir de 1, e quantos há |
 | `${item}` | o id do item em foco: o sistema, ou o nome do arquivo do jogo |
@@ -1395,7 +1396,7 @@ favorite = { corner = "top-right", size = 0.2 }
 | `columns`, `rows` | 1 a 8 | `3`, `3` | grade: colunas e linhas à vista; as linhas rolam uma a uma. `rows` com fração (desde o 0.6.2): `2.4` mostra duas linhas inteiras e o começo da terceira, cortada na borda |
 | `opacity` | 0 a 1 | `1` | a dos itens fora de foco |
 | `selected` | `{ scale, opacity, tint, color, frame, fill, margins }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`), moldura e (desde o 0.6.2) `fill`: um bloco de cor do tamanho da célula inteira, por trás da imagem; `margins = [antes, depois]` (carrossel, desde o 0.6.2): o espaço a mais antes e depois do item em foco, frações da tela ao longo do carrossel (o `selectedItemMargins` do ES-DE) |
-| `selected.frame` | `{ color, width, radius }` ou `{ image, slice, scale, tile }` | nenhuma | uma linha em volta da imagem (por trás dela) ou uma imagem do tema em 9-slice por cima |
+| `selected.frame` | `{ color, width, radius }` ou `{ image, slice, scale, tile, box }` | nenhuma | uma linha em volta da imagem (por trás dela) ou uma imagem do tema em 9-slice por cima; `box` (desde o 0.6.2): o tamanho da moldura em vezes a imagem, a partir do meio (o seletor do ES-DE fica por dentro da borda da imagem); também no item sem imagem |
 | `loop` | `true`/`false` | `false` | do último item, um passo adiante volta ao primeiro |
 | `reflection` | 0 a 1 | `0` | carrossel: a metade de baixo da imagem de novo, de cabeça para baixo, sumindo |
 | `favorite` | `true`, `false` ou `{ image, corner, size, tint }` | a estrela do launcher no canto de cima à direita, nos jogos | o selo do jogo favorito: imagem do tema, canto (`top-left`, `top-right`, `bottom-left`, `bottom-right`), lado em fração da altura da imagem |

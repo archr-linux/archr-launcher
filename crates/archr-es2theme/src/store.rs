@@ -83,6 +83,12 @@ fn fill(
         let per_scheme = dirs
             .iter()
             .any(|d| *d != dir && parent(d) == parent(&dir) && !parent(&dir).is_empty());
+        // A folder an option picks (a color scheme's own pictures): a row
+        // it lacks never takes another scheme's; Douglas's marks where he
+        // gave one, else the theme's text (as ES-DE writes the name).
+        let optioned = written
+            .iter()
+            .any(|(f, t)| f.ends_with("options.toml") && t.contains(&format!("\"{dir}/")));
         let folder = out.join(&dir);
         let Ok(entries) = std::fs::read_dir(&folder) else {
             continue;
@@ -178,12 +184,25 @@ fn fill(
             // reads on every scheme's ground; the launcher
             // writes the name in the theme's text color, as ES-DE does
             // for a system without a logo.
-            if look.clear
+            if optioned && (icon.is_none() || row.id == "moonlight") {
+                continue;
+            }
+            if !optioned
+                && look.clear
                 && look.ink.is_none()
                 && (look.colorful || per_scheme)
                 && !colors.contains_key(&row.id)
             {
                 continue;
+            }
+            // A mark on a scheme's logos (no ground of its own): on a card,
+            // to read on every scheme's screen.
+            if optioned && look.clear {
+                look.clear = false;
+                look.base = None;
+                look.color = "3A3A3A".into();
+                look.light = false;
+                look.ink = None;
             }
             // Moonlight by its short name, as its mark says it.
             let name = if row.id == "moonlight" {

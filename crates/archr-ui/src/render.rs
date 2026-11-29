@@ -1962,7 +1962,14 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let (top, bottom, margin, list_width) = (area.y(), area.bottom(), area.x(), area.width());
         // Games never use tiles; such a theme gets the pill.
         let pill = l.mark != Mark::Bar;
-        let [row, selected, gap] = [l.row, l.selected, l.gap].map(|h| self.frame.size(h).round());
+        let [row, selected, gap] = [l.row, l.selected, l.gap].map(|h| {
+            let v = self.frame.size(h);
+            if l.exact {
+                v
+            } else {
+                v.round()
+            }
+        });
         let extra = selected - row;
         let separator = if collections > 0 {
             self.px(15.) as f32

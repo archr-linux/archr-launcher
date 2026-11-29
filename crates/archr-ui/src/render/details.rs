@@ -762,8 +762,10 @@ impl Ui<'_, '_> {
         let mut icons = true;
         let icon = |n: usize, icons: bool| icons && buttons[n].icon.is_some();
         let mut size = 14.;
-        // Never under 12 px on screen: past that the labels are cut ("…").
-        let floor = self.frame.min_size().max(12. / self.frame.font.max(1.));
+        // Never under 12 px on screen (9 for a theme's own buttons, whose
+        // texts run small): past that the labels are cut ("…").
+        let least = if self.actions_face.is_some() { 9. } else { 12. };
+        let floor = self.frame.min_size().max(least / self.frame.font.max(1.));
         let mut gap = self.px(8.);
         let between = labels.len().saturating_sub(1) as i32;
         let (mut widths, mut pad) = loop {

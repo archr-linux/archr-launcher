@@ -382,6 +382,23 @@ fn system_fallbacks(images: &mut Vec<String>, had_default: bool, mut note: impl 
     }
 }
 
+impl Mapper<'_> {
+    /// ES-DE's fallback picture: a fixed `defaultImage` of the theme, else
+    /// none (the item's name shows).
+    fn esde_default(&mut self, el: &El, images: &mut Vec<String>) {
+        if let Some(p) = el
+            .get("defaultImage")
+            .filter(|p| !p.is_empty() && !p.contains("${") && self.has(p))
+        {
+            let p = p.to_owned();
+            self.file(&p, &p);
+            if !images.contains(&p) {
+                images.push(p);
+            }
+        }
+    }
+}
+
 /// The folder of the systems' logos: the first `${system.theme}` picture
 /// of the systems screen's carousel or grid (`staticImage`, `logo`).
 pub fn logo_dir(es: &Es) -> Option<String> {
@@ -888,6 +905,17 @@ impl Mapper<'_> {
                     (false, false) => "ellipsis",
                 }),
             );
+            // The play time ("Não jogado" where ES-DE writes "Unplayed"):
+            // a little smaller, never cut with "…".
+            if t.get("text")
+                .and_then(Value::as_str)
+                .is_some_and(|x| x.contains("${game.playtime"))
+                && !wrap
+            {
+                t.insert("long_text".into(), s("clip"));
+                t.insert("fit_text".into(), s("shrink"));
+                t.insert("shrink_min".into(), f(0.85));
+            }
         }
         if wrap {
             t.insert("wrap".into(), Value::Boolean(true));
@@ -1185,11 +1213,13 @@ impl Mapper<'_> {
             let (mut games, collection, description) = self.games(&view, &screen);
             // Hints moved up: a row of items under them goes up too.
             bars_on_top(&mut games);
-            if clear_of_hints(&mut games) {
+            // ES-DE's hints keep its size and place (`esde_hints`): they
+            // stay where the theme puts them.
+            if !self.esde && clear_of_hints(&mut games) {
                 lift_over_hints(&mut games);
             }
             let mut systems = systems.clone();
-            if clear_of_hints(&mut systems) {
+            if !self.esde && clear_of_hints(&mut systems) {
                 lift_over_hints(&mut systems);
             }
             self.out.views.push(OutView {
@@ -1503,6 +1533,11 @@ impl Mapper<'_> {
             // A folder the user fills (ES-DE's "custom images"): empty, ES-DE
             // shows each system's name on its card; so do we.
             images.extend([String::new(), String::new()]);
+        } else if self.esde {
+            // ES-DE has no other picture: a system the folder lacks shows
+            // its name (never another scheme's art), or the theme's own
+            // default picture.
+            self.esde_default(el, &mut images);
         } else {
             system_fallbacks(&mut images, generic, |n| self.note(n));
         }
@@ -2074,6 +2109,10 @@ impl Mapper<'_> {
         // ES shows the rows its box holds whole, none cut at an edge, and
         // no number of games beside a system's name.
         t.insert("whole_rows".into(), Value::Boolean(true));
+        // ES-DE's rows keep their fractional height (no whole pixels).
+        if self.esde {
+            t.insert("exact".into(), Value::Boolean(true));
+        }
         // ES-DE cuts a long name at the row's edge; the selected one
         // slides through unless the theme says not to.
         if self.esde {
@@ -2161,6 +2200,8 @@ impl Mapper<'_> {
                 .collect();
             if self.none_there(&statics) {
                 images.extend([String::new(), String::new()]);
+            } else if self.esde {
+                self.esde_default(el, &mut images);
             } else {
                 system_fallbacks(&mut images, generic, |n| self.note(n));
             }
@@ -2339,6 +2380,11 @@ impl Mapper<'_> {
             if let Some((c, _)) = el.get("selectorColor").and_then(color) {
                 frame.insert("tint".into(), s(format!("{}FF", &c[..7])));
             }
+            // ES-DE draws it at `selectorRelativeScale` of the cell, the
+            // picture at `imageRelativeScale`: over the picture's edge.
+            let rel = el.get("selectorRelativeScale").and_then(num).unwrap_or(1.);
+            let img = el.get("imageRelativeScale").and_then(num).unwrap_or(1.);
+            frame.insert("box".into(), f((rel / img.max(0.1)).clamp(0.5, 1.5)));
             sel.insert("frame".into(), Value::Table(frame));
         } else if let Some((c, a)) = el.get("selectorColor").and_then(color) {
             if a > 0 {
@@ -3516,6 +3562,15 @@ fn clear_of_hints(els: &mut [OutEl]) -> bool {
         }
         let Some((hx0, hy0, hx1, hy1)) = bounds(&e.t) else {
             continue;
+        };
+        // Centered in a wide box, the hints take its middle only: a text
+        // at the box's ends (Canvas's game count) is not under them.
+        let centered = e.t.get("align").and_then(Value::as_str) == Some("center");
+        let (hx0, hx1) = if centered && hx1 - hx0 > 0.6 {
+            let q = (hx1 - hx0) * 0.25;
+            (hx0 + q, hx1 - q)
+        } else {
+            (hx0, hx1)
         };
         let hh = hy1 - hy0;
         let when = e.t.get("when").cloned();

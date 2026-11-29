@@ -1041,74 +1041,91 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
             let art = !ground && (*kind == "video" || (*kind == "image" && e_is_art(id)));
             art && x0 < &(bx + bw) && x1 > &bx && y0 < &(by + bh) && y1 > &by
         });
-    // A band the theme leaves free, from the foot up: on no element but
-    // full-screen grounds and the hints.
-    let free = |bx: f64, by: f64, bw: f64, bh: f64| {
-        !boxes.iter().any(|(_, kind, (x0, y0, x1, y1))| {
-            let ground = (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
-            // A grid or carousel's focus grows past its box.
-            let grow = if matches!(*kind, "grid" | "carousel") {
-                0.07
+    // A box for the buttons, from the foot up and from the left: on
+    // nothing the theme shows (its texts, logos, art, lists), only on its
+    // dressing (grounds, dividers, fades). First clear of the hints too;
+    // else over them, and they go (the buttons say what they said).
+    let dressing = |id: &str, kind: &str, (x0, y0, x1, y1): (f64, f64, f64, f64)| {
+        let id = id.to_lowercase();
+        let ground = (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
+        let thin = (y1 - y0) <= 0.012 || (x1 - x0) <= 0.012;
+        ground
+            || (kind == "rect" && thin)
+            || (kind == "image"
+                && [
+                    "fade",
+                    "shadow",
+                    "divider",
+                    "background",
+                    "gradient",
+                    "overlay",
+                ]
+                .iter()
+                .any(|w| id.contains(w))
+                && !e_is_art(&id))
+    };
+    let blocked = |x: f64, y: f64, w: f64, h: f64, hints_too: bool, cut: bool| {
+        boxes.iter().any(|(id, kind, (x0, y0, x1, y1))| {
+            // Last resort: a grid's last row, cut by the screen's bar, may
+            // go under a band (its top three quarters stay clear).
+            let y1 = if cut && matches!(*kind, "grid" | "carousel") {
+                &(*y0 + (*y1 - *y0) * 0.75)
             } else {
-                0.
+                y1
             };
-            !ground
-                && *kind != "hints"
-                && *x0 < bx + bw
-                && *x1 > bx
-                && *y0 - grow < by + bh
-                && *y1 + grow > by
+            let (mx, my) = match *kind {
+                "grid" | "carousel" => (0.0, 0.07),
+                "hints" if hints_too => (0.01, 0.015),
+                "hints" => return false,
+                _ if dressing(id, kind, (*x0, *y0, *x1, *y1)) => return false,
+                _ => (0.005, 0.005),
+            };
+            *x0 - mx < x + w && *x1 + mx > x && *y0 - my < y + h && *y1 + my > y
         })
     };
-    let hints_shown = boxes
-        .iter()
-        .find(|(_, k, _)| *k == "hints")
-        .filter(|(_, _, (x0, y0, x1, y1))| *x0 < 0.95 && *y0 < 0.98 && x1 - x0 > 0.1 && *y1 > 0.)
-        .map(|(_, _, b)| *b);
-    // A free box anywhere, from the foot up and from the left: three
-    // buttons' room, on nothing the theme draws (but its grounds).
-    let tall = bh.min(0.055);
-    let mut found = None;
-    if on_art {
-        let wide = 0.42;
-        let mut y = 0.98 - tall;
-        'search: while y > 0.02 {
-            let mut x = 0.02;
-            while x + wide <= 0.98 {
-                let on_hints = boxes.iter().any(|(_, kind, (x0, y0, x1, y1))| {
-                    *kind == "hints" && *x0 < x + wide && *x1 > x && *y0 < y + tall && *y1 > y
-                });
-                if free(x, y, wide, tall) && !on_hints {
-                    found = Some((x, y, wide, tall));
-                    break 'search;
+    let search = |hints_too: bool, cut: bool| -> Option<(f64, f64, f64, f64)> {
+        for (wide, tall) in [(0.42, 0.045), (0.36, 0.04), (0.3, 0.035), (0.28, 0.035)] {
+            let mut y = 0.985 - tall;
+            while y > 0.02 {
+                let mut x = 0.02;
+                while x + wide <= 0.98 {
+                    if !blocked(x, y, wide, tall, hints_too, cut) {
+                        return Some((x, y, wide, tall));
+                    }
+                    x += 0.01;
                 }
-                x += 0.02;
+                y -= 0.005;
             }
-            y -= 0.01;
         }
-    }
-    if let Some(place) = found {
-        (bx, by, bw, bh) = place;
-    } else if on_art && hints_shown.is_none() {
-        let mut y = 0.98 - tall;
-        while y > 0.4 {
-            if free(0.03, y, 0.3, tall) {
-                (bx, by, bw, bh) = (0.03, y, 0.3, tall);
-                break;
-            }
-            y -= 0.01;
-        }
-    } else if on_art {
-        if let Some((_, _, (x0, y0, x1, y1))) = boxes.iter().find(|(_, k, _)| *k == "hints") {
-            // In the hints' place, kept on the screen.
-            let h = (y1 - y0).max(0.05);
-            (bx, by, bw, bh) = (*x0, y0.min(0.99 - h), (x1 - x0).min(0.6), h);
-            let gone: Vec<Value> = boxes
+        None
+    };
+    let mut band = false;
+    if on_art {
+        let gone = |out: &mut String| {
+            let ids: Vec<Value> = boxes
                 .iter()
                 .filter(|(_, k, _)| *k == "hints")
                 .map(|(id, _, _)| Value::String(id.clone()))
                 .collect();
-            let _ = writeln!(out, "remove = {}", inline(&Value::Array(gone)));
+            if !ids.is_empty() {
+                let _ = writeln!(out, "remove = {}", inline(&Value::Array(ids)));
+            }
+        };
+        if let Some(place) = search(true, false) {
+            (bx, by, bw, bh) = place;
+        } else if let Some(place) = search(false, false) {
+            (bx, by, bw, bh) = place;
+            gone(out);
+        } else if let Some(place) = search(false, true) {
+            (bx, by, bw, bh) = place;
+            band = true;
+            gone(out);
+        } else {
+            // No room anywhere: a band of the theme's ground at the foot,
+            // over its hints.
+            (bx, by, bw, bh) = (0., 0.94, 1., 0.06);
+            band = true;
+            gone(out);
         }
     }
     for d in &v.description {
@@ -1123,6 +1140,14 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
     rect.insert("y".into(), Value::Float(map::r5(by as f32)));
     rect.insert("w".into(), Value::Float(map::r5(bw as f32)));
     rect.insert("h".into(), Value::Float(map::r5(bh as f32)));
+    if band {
+        let _ = writeln!(
+            out,
+            "\n[[{at}.el]]\nid = \"faixa-botoes\"\nkind = \"rect\"\nrect = {{ x = 0.0, y = {}, w = 1.0, h = {} }}\nfill = \"#000000CC\"\nz = 899",
+            map::r5((by - 0.008) as f32),
+            map::r5((bh + 0.016) as f32)
+        );
+    }
     let _ = writeln!(
         out,
         "\n[[{at}.el]]\nid = \"botoes\"\nkind = \"actions\"\nrect = {}\nz = 900",

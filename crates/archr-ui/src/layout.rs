@@ -78,6 +78,9 @@ pub struct List {
     /// Only rows the box holds whole are drawn (`whole_rows`): no name
     /// cut at the box's top or bottom.
     pub whole_rows: bool,
+    /// Rows at their exact height, fractions of a pixel kept (`exact`), as
+    /// EmulationStation lays them; else whole pixels.
+    pub exact: bool,
     /// Each system row shows its number of games (`counts`).
     pub counts: bool,
     /// The collections' and apps' rows show their icon (`icons`).
@@ -291,6 +294,7 @@ impl View {
             opacity: 1.,
             columns: 4,
             whole_rows: false,
+            exact: false,
             counts: true,
             icons: true,
             star_before: false,
@@ -721,6 +725,7 @@ impl List {
                 "opacity",
                 "columns",
                 "whole_rows",
+                "exact",
                 "counts",
                 "icons",
                 "favorite",
@@ -730,6 +735,7 @@ impl List {
         );
         self.columns = r.number("columns", self.columns as f32, 1., 8.) as usize;
         self.whole_rows = r.flag("whole_rows", self.whole_rows);
+        self.exact = r.flag("exact", self.exact);
         self.counts = r.flag("counts", self.counts);
         self.icons = r.flag("icons", self.icons);
         self.cut = r.flag("cut", self.cut);

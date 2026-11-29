@@ -460,6 +460,8 @@ pub struct Text {
     /// One line too long for its box gets smaller, down to 60 % of `size`,
     /// before it ends in "…" (`fit_text = "shrink"`).
     pub shrink: bool,
+    /// How small a shrinking line may get, times `size` (`shrink_min`).
+    pub shrink_min: f32,
     /// Line height, times the font size.
     pub line: f32,
     /// Wrapped text longer than its box scrolls with ↑ and ↓ instead of
@@ -513,6 +515,9 @@ pub struct Slices {
     pub tile: bool,
     /// Multiplies the picture's colours (a white pattern takes this one).
     pub tint: Option<Rgba>,
+    /// A focus frame's size, times the picture it frames (`box`, from its
+    /// middle): ES-DE's selector lies inside the picture's edge.
+    pub size: f32,
 }
 
 /// The list's own colors, over the theme's: rows, the selected row's fill
@@ -1376,6 +1381,7 @@ impl Scene {
             "wrap",
             "line",
             "fit_text",
+            "shrink_min",
             "long_text",
         ];
         if only.is_empty() {
@@ -1445,6 +1451,7 @@ impl Scene {
             shadow,
             wrap,
             shrink: r.pick("fit_text", false, &[("ellipsis", false), ("shrink", true)]),
+            shrink_min: r.number("shrink_min", 0.6, 0.5, 1.),
             line: r.number("line", 1.25, 0.8, 3.),
             scroll: scroll && wrap,
             cut,
@@ -1563,6 +1570,7 @@ impl Scene {
             shadow: None,
             wrap: false,
             shrink: true,
+            shrink_min: 0.6,
             line: 1.25,
             scroll: false,
             cut: false,
@@ -1575,6 +1583,7 @@ impl Scene {
             align: Align::Left,
             upper: r.flag("upper_labels", false),
             shrink: false,
+            shrink_min: 0.6,
             ..value.clone()
         };
         let mut stars = stars(r, Align::Right);
@@ -2058,6 +2067,7 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "align",
         "loop",
         "whole_rows",
+        "exact",
         "counts",
         "icons",
         "favorite",
@@ -2148,6 +2158,7 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "cursor",
         "columns",
         "whole_rows",
+        "exact",
         "counts",
         "icons",
         "favorite",
@@ -2185,6 +2196,7 @@ fn nine(r: &Reader) -> Option<Slices> {
         scale: r.number("scale", 1., 0.25, 8.),
         tile: r.flag("tile", false),
         tint: r.color("tint"),
+        size: r.number("box", 1., 0.5, 1.5),
     })
 }
 /// A `frame = { image, slice, scale, tile }` table.
@@ -2194,7 +2206,7 @@ fn slices(value: &Value, at: &str) -> Option<Slices> {
         return None;
     };
     let r = Reader { table, at };
-    r.known(&["image", "slice", "scale", "tile", "tint"]);
+    r.known(&["image", "slice", "scale", "tile", "tint", "box"]);
     nine(&r)
 }
 

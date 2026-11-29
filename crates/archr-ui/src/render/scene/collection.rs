@@ -329,6 +329,16 @@ impl<'t> Ui<'_, 't> {
                     (c.selected.scale.max(1.), c.item.wrap, valign),
                     ink,
                 )?;
+                // The focus's picture frame around the empty cell too: the
+                // one in focus must show.
+                if let Some(Ring::Slices(slices)) =
+                    c.selected.frame.as_ref().filter(|_| spot.focus > 0.5)
+                {
+                    let path = slices.image.fill(|_| String::new(), |k| self.phrase(k));
+                    if let Some(path) = self.theme_file(&path) {
+                        self.slices(&path, slices, sized(cell, slices.size))?;
+                    }
+                }
             }
             return Ok(());
         };
@@ -513,7 +523,7 @@ impl<'t> Ui<'_, 't> {
         if let Some(Ring::Slices(slices)) = c.selected.frame.as_ref().filter(|_| spot.focus > 0.5) {
             let path = slices.image.fill(|_| String::new(), |k| self.phrase(k));
             if let Some(path) = self.theme_file(&path) {
-                self.slices(&path, slices, dst)?;
+                self.slices(&path, slices, sized(dst, slices.size))?;
             }
         }
         Ok(Some(dst))
@@ -783,4 +793,21 @@ fn carousel(
         });
     }
     spots
+}
+
+/// `rect` grown or shrunk by `k` about its middle.
+fn sized(rect: Rect, k: f32) -> Rect {
+    if (k - 1.).abs() < 0.001 {
+        return rect;
+    }
+    let (w, h) = (
+        (rect.width() as f32 * k).round().max(1.),
+        (rect.height() as f32 * k).round().max(1.),
+    );
+    Rect::new(
+        rect.x() + ((rect.width() as f32 - w) / 2.).round() as i32,
+        rect.y() + ((rect.height() as f32 - h) / 2.).round() as i32,
+        w as u32,
+        h as u32,
+    )
 }
