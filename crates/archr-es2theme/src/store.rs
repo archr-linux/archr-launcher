@@ -737,7 +737,7 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
     };
     let ratio = (ih / sh.max(1.)).clamp(0.2, 1.);
     let font = to.with_extension("akrobat.ttf");
-    if std::fs::write(&font, include_bytes!("../assets/esde/Akrobat-SemiBold.ttf")).is_err() {
+    if std::fs::write(&font, include_bytes!("../assets/esde/Akrobat-Bold.ttf")).is_err() {
         return false;
     }
     // The capitals' band (an "H" in the same font and size) sets the
@@ -753,15 +753,7 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
             "-font",
         ])
         .arg(&font)
-        .args([
-            "-pointsize",
-            "200",
-            "-strokewidth",
-            "9",
-            "-stroke",
-            "white",
-            "label:H",
-        ])
+        .args(["-pointsize", "200", "label:H"])
         .args(["-trim", "-format", "%h %Y", "info:"])
         .stderr(Stdio::null())
         .output()
@@ -777,6 +769,45 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
         let _ = std::fs::remove_file(&font);
         return false;
     };
+    // The sample's own word (its file's name, "emulators") in this font:
+    // how much wider the sample sets its letters.
+    let word = sample
+        .file_stem()
+        .map(|w| w.to_string_lossy().to_uppercase())
+        .unwrap_or_default();
+    let ours = Command::new("magick")
+        .args([
+            "-density",
+            "72",
+            "-background",
+            "none",
+            "-fill",
+            "white",
+            "-font",
+        ])
+        .arg(&font)
+        .args(["-pointsize", "200", &format!("label:{word}"), "-trim"])
+        .args(["-format", "%wx%h", "info:"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .and_then(|o| {
+            let t = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+            let (w, h) = t.split_once('x')?;
+            Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))
+        });
+    let inked = probe(&["-trim", "-format", "%wx%h", "info:"]);
+    let xscale = match (ours, inked) {
+        (Some((ow, oh)), Some((iw, ih))) if ow > 0. && ih > 0. => {
+            let k = (iw / ih) / (ow / oh);
+            if (0.7..=1.6).contains(&k) {
+                k
+            } else {
+                1.
+            }
+        }
+        _ => 1.,
+    };
     let tall = (cap_h / ratio).round();
     let top = (cap_y - (tall - cap_h) / 2.).round().max(0.);
     let wide_min = (tall * sw / sh.max(1.)).round();
@@ -791,8 +822,10 @@ fn text_logo(to: &Path, name: &str, sample: &Path) -> bool {
             "-font",
         ])
         .arg(&font)
-        .args(["-pointsize", "200", "-strokewidth", "9", "-stroke", "white"])
+        .args(["-pointsize", "200"])
         .arg(format!("label:{}", name.to_uppercase()))
+        // As wide as the sample sets its letters (Adroit stretched them).
+        .args(["-resize", &format!("{:.2}%x100%!", xscale * 100.)])
         // The letters' line cut to the capitals' band, sides trimmed.
         .args(["-crop", &format!("0x{tall}+0+{top}"), "+repage"])
         .args(["-define", "trim:edges=east,west", "-trim", "+repage"])
