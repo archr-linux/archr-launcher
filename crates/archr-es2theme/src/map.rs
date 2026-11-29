@@ -1513,7 +1513,8 @@ impl Mapper<'_> {
 
     /// The system carousel: a row, a column or a wheel of logos.
     /// An element's font: the theme's (copied), else in ES-DE its own
-    /// default, Akrobat (written with its other pictures).
+    /// default, Akrobat SemiBold (ES-DE's FONT_PATH_REGULAR, for texts,
+    /// lists, carousels and grids), written with its other pictures.
     fn font_of(&mut self, el: &El) -> Option<String> {
         if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty() && self.has(f)) {
             self.file(font, font);
@@ -1526,7 +1527,7 @@ impl Mapper<'_> {
             });
         }
         self.out.esde_assets = true;
-        Some(format!("{ESDE_DIR}/Akrobat-Regular.ttf"))
+        Some(format!("{ESDE_DIR}/Akrobat-SemiBold.ttf"))
     }
 
     fn carousel(&mut self, el: &El, logo: Option<&El>, logo_text: Option<&El>) -> Option<Table> {
@@ -3310,7 +3311,18 @@ impl Mapper<'_> {
                         }
                         _ => vec!["game.screenshot", "game.cover"],
                     };
-                    let src: Vec<String> = src.into_iter().map(str::to_owned).collect();
+                    let mut src: Vec<String> = src.into_iter().map(str::to_owned).collect();
+                    // ES-DE's `default`: the theme's picture when the game
+                    // has none (Artflix's brick wall).
+                    if let Some(d) = el.get("default").filter(|d| !d.is_empty()) {
+                        let d = d.to_owned();
+                        if d.contains("${") || self.has(&d) {
+                            if !d.contains("${") {
+                                self.file(&d, &d);
+                            }
+                            src.push(d);
+                        }
+                    }
                     out.extend(self.image(el, src, (0.5, 0.5), (0.4, 0.4), (0., 0.), z, None));
                     return out;
                 }
@@ -3482,7 +3494,11 @@ impl Mapper<'_> {
                 {
                     // ES-DE sets the line on its pos (the top, for an
                     // origin at the top), not in the middle of a taller box.
-                    if el.name == DEFAULT_CLOCK {
+                    // ES-DE's clock is in its light face unless the theme
+                    // names a font (its own or `clock_default`).
+                    if el.name == DEFAULT_CLOCK
+                        || el.get("fontPath").filter(|f| !f.is_empty()).is_none()
+                    {
                         t.insert("font".into(), s(format!("{ESDE_DIR}/Akrobat-Regular.ttf")));
                         self.out.esde_assets = true;
                     }

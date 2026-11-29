@@ -362,12 +362,23 @@ impl<'font> Fonts<'font> {
 
     fn width(&mut self, text: &str, face: Face, size: u16, track: f32) -> Result<u32, String> {
         let mut width = 0;
+        // Light hinting is ES-DE's: its widths are each glyph's advance,
+        // whole pixels, added up (wrapping and "…" then fall where ES-DE's
+        // do); else SDL_ttf's measure of the run.
+        let glyphs = self.hinting == Hinting::Light;
         for (fallback, run) in self.runs(text, face, size)? {
-            width += self
-                .run_font(fallback, face, size)?
-                .size_of(run)
-                .map_err(|e| e.to_string())?
-                .0;
+            let font = self.run_font(fallback, face, size)?;
+            let advances: Option<i32> = glyphs
+                .then(|| {
+                    run.chars()
+                        .map(|c| font.find_glyph_metrics(c).map(|m| m.advance))
+                        .sum()
+                })
+                .flatten();
+            width += match advances {
+                Some(a) => a.max(0) as u32,
+                None => font.size_of(run).map_err(|e| e.to_string())?.0,
+            };
         }
         let gaps = text.chars().count().saturating_sub(1) as f32;
         Ok((width as f32 + gaps * track).round().max(0.) as u32)
