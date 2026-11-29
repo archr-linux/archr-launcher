@@ -528,10 +528,35 @@ fn write_toml(
     if !options.is_empty() {
         parts.push(("parts/options.toml".into(), options));
     }
+    let overrides = media_overrides(src);
     for v in &b.views {
         let mut out = String::new();
         let _ = writeln!(out, "[view.{}]", key(&v.id));
         let _ = writeln!(out, "name = {}", names(&v.name.0, &v.name.1));
+        // ES-DE's `noMedia` override: a system without these pictures is
+        // drawn as another variant.
+        if let Some((media, to)) = overrides
+            .iter()
+            .find_map(|(variant, rule)| {
+                v.id.strip_prefix(&format!("{}-", map::id_of(variant)))
+                    .map(|rest| (rule, rest))
+            })
+            .and_then(|((media, to), rest)| {
+                let target = format!("{}-{rest}", map::id_of(to));
+                b.views
+                    .iter()
+                    .any(|w| w.id == target)
+                    .then(|| (media.clone(), target))
+            })
+        {
+            let list: Vec<Value> = media.into_iter().map(Value::String).collect();
+            let _ = writeln!(
+                out,
+                "no_media = {{ media = {}, view = {} }}",
+                inline(&Value::Array(list)),
+                inline(&Value::String(to))
+            );
+        }
         for e in &v.systems {
             element(&mut out, &format!("view.{}.systems", key(&v.id)), e);
         }
@@ -768,6 +793,56 @@ fn details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]) {
     );
 }
 
+/// ES-DE's `<override>`s in capabilities.xml: for each variant, the
+/// launcher's pictures whose absence on a system (`noMedia`, `noVideos`)
+/// draws it as another variant, and that variant.
+fn media_overrides(src: &Path) -> Vec<(String, (Vec<String>, String))> {
+    let Ok(text) = std::fs::read_to_string(src.join("capabilities.xml")) else {
+        return Vec::new();
+    };
+    let tag = |block: &str, t: &str| -> Option<String> {
+        let open = format!("<{t}>");
+        let a = block.find(&open)? + open.len();
+        let b = a + block[a..].find(&format!("</{t}>"))?;
+        Some(block[a..b].trim().to_owned())
+    };
+    let mut out = Vec::new();
+    for chunk in text.split("<variant name=\"").skip(1) {
+        let Some((name, body)) = chunk.split_once('"') else {
+            continue;
+        };
+        let body = body.split("</variant>").next().unwrap_or("");
+        for over in body.split("<override>").skip(1) {
+            let over = over.split("</override>").next().unwrap_or("");
+            let (Some(trigger), Some(to)) = (tag(over, "trigger"), tag(over, "useVariant")) else {
+                continue;
+            };
+            let kinds = match trigger.as_str() {
+                "noVideos" => "video".to_owned(),
+                "noMedia" => tag(over, "mediaType").unwrap_or_else(|| "miximage".into()),
+                _ => continue,
+            };
+            let mut media: Vec<String> = Vec::new();
+            for k in kinds.split(',').map(str::trim) {
+                let m = match k {
+                    "cover" | "backcover" | "3dbox" | "physicalmedia" => "cover",
+                    "miximage" | "screenshot" | "titlescreen" | "fanart" => "screenshot",
+                    "marquee" => "logo",
+                    "video" => "video",
+                    _ => continue,
+                };
+                if !media.iter().any(|x| x == m) {
+                    media.push(m.to_owned());
+                }
+            }
+            if !media.is_empty() {
+                out.push((name.trim().to_owned(), (media, to)));
+            }
+        }
+    }
+    out
+}
+
 /// ES-DE has no details screen: the theme's games screen stays as it is,
 /// the game in focus, its description scrolling, and the buttons go in a
 /// strip at the foot of the list's box in the list's own colors and font.
@@ -807,15 +882,59 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
         "\n[[{at}.el]]\nid = \"botoes\"\nkind = \"actions\"\nrect = {}\nz = 900",
         inline(&Value::Table(rect))
     );
+    // The list's (or grid's) own fields as written, variables and all: a
+    // color scheme changes them.
+    let own = v
+        .collection
+        .first()
+        .and_then(|id| v.games.iter().find(|e| &e.id == id))
+        .map(|e| e.t.clone())
+        .unwrap_or_default();
+    // The systems screen's list or grid: its focus when the games one has
+    // none of its own (Adroit's games grid only grows the focus).
+    let systems_own = v
+        .systems
+        .iter()
+        .find(|e| {
+            matches!(
+                e.t.get("kind").and_then(Value::as_str),
+                Some("list" | "grid" | "carousel")
+            )
+        })
+        .map(|e| e.t.clone())
+        .unwrap_or_default();
+    let field = |path: &[&str]| -> Option<String> {
+        let get = |t: &Table| -> Option<String> {
+            let mut at = t.get(path[0])?;
+            for k in &path[1..] {
+                at = at.get(*k)?;
+            }
+            Some(inline(at))
+        };
+        get(&own).or_else(|| (path[0] == "selected").then(|| get(&systems_own)).flatten())
+    };
     let ink = |k: &str| v.list_ink.get(k).map(inline);
-    // At rest only the word, as the theme writes its list; the focus in
-    // the list's selection colors.
+    let font = field(&["font"])
+        .or_else(|| field(&["item", "font"]))
+        .or_else(|| ink("font"));
+    let color = field(&["color"])
+        .or_else(|| field(&["item", "color"]))
+        .or_else(|| ink("color"));
+    // The focus: the list's band, or the grid's block or ring, and the
+    // ink on it (its selected text, or the picture's tint there).
+    let selected_fill = field(&["selected", "fill"])
+        .or_else(|| field(&["selected", "frame", "color"]))
+        .or_else(|| ink("accent"));
+    let selected_color = field(&["selected", "color"])
+        .or_else(|| field(&["selected", "tint"]))
+        .or_else(|| ink("accent_text"));
+    // At rest only the word, as the theme writes its list.
     let _ = writeln!(out, "fill = \"#00000000\"");
     for (field, value) in [
-        ("font", ink("font")),
-        ("color", ink("color")),
-        ("selected_fill", ink("accent")),
-        ("selected_color", ink("accent_text")),
+        ("font", font),
+        ("color", color),
+        ("selected_fill", selected_fill),
+        ("selected_color", selected_color),
     ] {
         if let Some(value) = value {
             let _ = writeln!(out, "{field} = {value}");

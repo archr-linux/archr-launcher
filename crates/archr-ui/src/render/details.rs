@@ -821,13 +821,19 @@ impl Ui<'_, '_> {
         for (n, (label, button)) in labels.iter().zip(buttons).enumerate() {
             let focused = n == focus;
             let rect = Rect::new(x, area.y(), widths[n] as u32, area.height());
+            // A theme's own buttons: square, as its list's band.
+            let round = if self.actions_face.is_some() {
+                0.
+            } else {
+                self.px(10.) as f32
+            };
             if focused {
                 if !self.framed("button_selected", rect)? {
-                    self.rounded(rect, self.px(10.) as f32, theme.highlight_bg, None)?;
+                    self.rounded(rect, round, theme.highlight_bg, None)?;
                 }
             } else if self.actions_face.is_some() {
-                // A theme's own buttons: its color at rest, no glass.
-                self.rounded(rect, self.px(10.) as f32, theme.surface, None)?;
+                // At rest: its color (none: the word alone), no glass.
+                self.rounded(rect, round, theme.surface, None)?;
             } else {
                 let colors = (theme.surface, theme.border);
                 self.panel_named("button", rect, self.px(10.) as f32, colors)?;

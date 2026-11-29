@@ -495,6 +495,10 @@ pub struct Ui<'font, 'texture> {
     pub shots_split: Option<usize>,
     /// The active view and the theme it was resolved from.
     view: Option<(Theme, View)>,
+    /// The theme's `no_media` rule for its view in use, and the views it
+    /// leads to, made once.
+    no_media: Option<(Theme, Option<(Vec<String>, String)>)>,
+    no_media_views: std::collections::HashMap<String, View>,
     /// A theme that reshapes Settings, and itself as Settings draw it
     /// (`settings_render::lit`): the focus lit, the text on it kept.
     settings_look: Option<(Theme, Theme)>,
@@ -650,6 +654,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             shots_grid: (1, 1),
             shots_split: None,
             view: None,
+            no_media: None,
+            no_media_views: std::collections::HashMap::new(),
             settings_look: None,
             animating: false,
             born: Instant::now(),
@@ -919,6 +925,46 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.scene_cache.systems.clear();
         }
         self.view.as_ref().expect("resolved view").1.clone()
+    }
+    /// The view the games screen of `backdrop`'s system is drawn with: the
+    /// theme's other view when that system has none of the pictures its
+    /// view needs (`no_media`), else the one in use.
+    fn view_on(&mut self, theme: &Theme, backdrop: &Screen, data: &dyn DataSource) -> View {
+        let system = match backdrop {
+            Screen::Games { system, .. } | Screen::Details { system, .. } => system.clone(),
+            _ => return self.view(theme),
+        };
+        let other = match &self.no_media {
+            Some((seen, rule)) if seen == theme => rule.clone(),
+            _ => {
+                let rule = theme.no_media(&theme.active_view);
+                self.no_media = Some((theme.clone(), rule.clone()));
+                self.no_media_views.clear();
+                rule
+            }
+        };
+        let Some((media, view)) = other else {
+            return self.view(theme);
+        };
+        let games = data.games(&system);
+        let has = games.iter().any(|g| {
+            media.iter().any(|m| match m.as_str() {
+                "cover" => g.image.is_some(),
+                "screenshot" => g.details.screenshot.is_some(),
+                "logo" => g.details.logo.is_some(),
+                "video" => g.video.is_some(),
+                _ => false,
+            })
+        });
+        if has || games.is_empty() {
+            return self.view(theme);
+        }
+        if let Some(found) = self.no_media_views.get(&view) {
+            return found.clone();
+        }
+        let found = theme.view(&view);
+        self.no_media_views.insert(view, found.clone());
+        found
     }
     /// A theme rectangle on this screen.
     fn area(&self, rect: Rect01) -> Rect {
@@ -1281,7 +1327,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.animating = false;
         } else {
             let (backdrop, cursor) = app.backdrop();
-            let view = self.view(theme);
+            let view = self.view_on(theme, backdrop, data);
             // The details screen shares the games page: no slide between them.
             let games = !matches!(backdrop, Screen::Systems | Screen::Home { .. });
             let shelves = home::home_at(backdrop).zip(view.home.as_ref());

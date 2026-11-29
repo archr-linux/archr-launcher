@@ -803,6 +803,33 @@ impl Theme {
             });
         Some(own.unwrap_or(&self.music)).filter(|m| !m.is_empty())
     }
+    /// `[view.<id>.no_media] media = [...], view = "<other>"`: on a system
+    /// none of whose games has any of these pictures (`cover`,
+    /// `screenshot`, `logo`, `video`), its games screen is drawn as the
+    /// view `<other>` (EmulationStation's `noMedia` override). None: as
+    /// the view in use.
+    pub fn no_media(&self, id: &str) -> Option<(Vec<String>, String)> {
+        let table = self
+            .view_tables(id, 0)
+            .into_iter()
+            .rev()
+            .find_map(|t| t.get("no_media").and_then(toml::Value::as_table).cloned())?;
+        let view = table.get("view")?.as_str()?.to_owned();
+        if view == id || !self.views.iter().any(|(v, _)| *v == view) {
+            log::warn!("Theme view.{id}.no_media.view names no other view of this theme; ignored");
+            return None;
+        }
+        let media = table
+            .get("media")
+            .and_then(toml::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|m| m.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_else(|| vec!["cover".into(), "screenshot".into()]);
+        Some((media, view))
+    }
     /// The tables of the view `id` in the order they apply. A view with
     /// `base = "<other>"` is the other one's tables made one, with its own
     /// laid over: an element with an id the other has changes only the

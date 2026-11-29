@@ -523,6 +523,8 @@ e pode alterá-las ou criar novas.
 
 A visualização com que o tema abre é a dele: `default_view = "<id>"` no `theme.toml` (uma visualização que existe, própria ou herdada); sem ela, a primeira das visualizações que o tema declara (pela ordem dos ids); sem nenhuma, a do tema base (`lista`). Ao escolher o tema em Aparência, a Visualização passa a ser essa; o usuário ainda pode trocar depois.
 
+`no_media = { media = ["cover", "screenshot"], view = "<outra>" }` numa visualização (desde o 0.6.2): num sistema em que nenhum jogo tem nenhuma dessas imagens (`cover`, `screenshot`, `logo`, `video`), a tela de jogos daquele sistema usa a visualização `<outra>` (o `noMedia`/`noVideos` do ES-DE).
+
 `collections = "last"` no `theme.toml` (desde o 0.6.2) põe na tela de sistemas os sistemas primeiro, depois os apps do Arch R e as coleções no fim, como no EmulationStation; o padrão (`"first"`) põe coleções e apps no topo. Uma ordem que o usuário salvou continua valendo.
 
 ```toml
@@ -2839,7 +2841,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.6.2` | `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
+| `0.6.2` | `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 

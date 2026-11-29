@@ -416,7 +416,9 @@ impl View {
         known(
             table,
             at,
-            &["name", "systems", "games", "home", "details", "music"],
+            &[
+                "name", "systems", "games", "home", "details", "music", "no_media",
+            ],
         );
         if let Some(value) = table.get("home") {
             Home::overlay(&mut self.home, value, &format!("{at}.home"));
