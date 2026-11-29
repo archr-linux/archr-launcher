@@ -182,8 +182,8 @@ pub(super) struct SceneCache<'t> {
     pub list: Option<(ListInk, Theme)>,
     /// Each system's logo, picture and clip files, found once per theme.
     pub systems: HashMap<String, [Option<PathBuf>; 3]>,
-    /// The launcher's star, drawn at a few sizes.
-    stars: Vec<(u32, Texture<'t>)>,
+    /// Stars drawn at a few sizes: the launcher's (no file) and the theme's.
+    stars: Vec<(Option<PathBuf>, u32, Texture<'t>)>,
     /// A carousel's place: its list, the cursor it last saw and where it
     /// stands counting every turn (a loop keeps going the same way).
     glide: Option<(String, usize, f32)>,
@@ -1335,10 +1335,7 @@ impl<'t> Ui<'_, 't> {
         tint: Option<Rgba>,
         opacity: f32,
     ) -> Result<(), String> {
-        let found = match path {
-            Some(path) => self.picture(path),
-            None => self.launcher_star(cell.width().max(cell.height())),
-        };
+        let found = self.star_picture(path, cell.width().max(cell.height()));
         let Some((texture, canvas)) = found else {
             return Ok(());
         };
@@ -1365,12 +1362,26 @@ impl<'t> Ui<'_, 't> {
         drawn
     }
 
-    /// The launcher's star, `side` pixels square.
-    fn launcher_star(&mut self, side: u32) -> Option<(&mut Texture<'t>, &mut Canvas<Window>)> {
-        let stars = &mut self.scene_cache.stars;
-        if !stars.iter().any(|(s, _)| *s == side) {
+    /// A star (the theme's file, or the launcher's when `path` is None)
+    /// made `side` pixels at most. A theme's star is shrunk once with a
+    /// smooth filter: the screen's scaling skips pixels at a few pixels
+    /// tall, breaking thin outlines and filling the gaps between points.
+    fn star_picture(
+        &mut self,
+        path: Option<&Path>,
+        side: u32,
+    ) -> Option<(&mut Texture<'t>, &mut Canvas<Window>)> {
+        let found = |stars: &[(Option<PathBuf>, u32, Texture<'t>)]| {
+            stars
+                .iter()
+                .position(|(p, s, _)| p.as_deref() == path && *s == side)
+        };
+        if found(&self.scene_cache.stars).is_none() {
             let creator = self.creator?;
-            let image = crate::icons::rasterize_picture(STAR_SVG.as_bytes(), side).ok()?;
+            let image = match path {
+                None => crate::icons::rasterize_picture(STAR_SVG.as_bytes(), side).ok()?,
+                Some(path) => star_image(path, side)?,
+            };
             let mut texture = creator
                 .create_texture_static(
                     sdl2::pixels::PixelFormatEnum::RGBA32,
@@ -1382,13 +1393,14 @@ impl<'t> Ui<'_, 't> {
                 .update(None, image.as_raw(), image.width() as usize * 4)
                 .ok()?;
             texture.set_blend_mode(BlendMode::Blend);
-            if stars.len() >= 4 {
+            let stars = &mut self.scene_cache.stars;
+            if stars.len() >= 8 {
                 stars.remove(0);
             }
-            stars.push((side, texture));
+            stars.push((path.map(Path::to_path_buf), side, texture));
         }
-        let texture = stars.iter_mut().find(|(s, _)| *s == side)?;
-        Some((&mut texture.1, &mut self.canvas))
+        let at = found(&self.scene_cache.stars)?;
+        Some((&mut self.scene_cache.stars[at].2, &mut self.canvas))
     }
 
     fn scene_fill(&mut self, fill: &Fill, rect: Rect, opacity: f32) -> Result<(), String> {
@@ -1820,4 +1832,46 @@ fn visible(element: &Element, facts: &Facts<'_>) -> bool {
             .any(|s| s.trim_start_matches('@') == facts.system))
         && element.collection.is_none_or(|c| c == facts.collection)
         && element.has.iter().all(|data| facts.has(*data))
+}
+
+/// A theme's star file (SVG or raster) fitted in `side` pixels square,
+/// shrunk with a smooth filter.
+fn star_image(path: &Path, side: u32) -> Option<image::RgbaImage> {
+    let side = side.max(1);
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+    {
+        let svg = std::fs::read(path).ok()?;
+        return crate::icons::rasterize_picture(&svg, side).ok();
+    }
+    let image = image::open(path).ok()?.to_rgba8();
+    let (w, h) = (image.width().max(1), image.height().max(1));
+    if w <= side && h <= side {
+        return Some(image);
+    }
+    let k = (side as f32 / w as f32).min(side as f32 / h as f32);
+    let (nw, nh) = (
+        ((w as f32 * k).round() as u32).max(1),
+        ((h as f32 * k).round() as u32).max(1),
+    );
+    // Mixed with alpha applied: a clear pixel's color (often black) must
+    // not darken the edges.
+    let mut image = image;
+    for p in image.pixels_mut() {
+        let a = u16::from(p[3]);
+        for c in 0..3 {
+            p[c] = ((u16::from(p[c]) * a + 127) / 255) as u8;
+        }
+    }
+    let mut small = image::imageops::resize(&image, nw, nh, image::imageops::FilterType::Triangle);
+    for p in small.pixels_mut() {
+        let a = u16::from(p[3]);
+        if a > 0 {
+            for c in 0..3 {
+                p[c] = ((u16::from(p[c]) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
+    Some(small)
 }
