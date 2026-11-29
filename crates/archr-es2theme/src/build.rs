@@ -386,11 +386,10 @@ pub fn build(
                     }
                 }
             }
-            let ring = l
-                .t
-                .get("selected")
-                .and_then(|s| s.get("frame"))
-                .and_then(|f| f.get("color"));
+            let ring =
+                l.t.get("selected")
+                    .and_then(|s| s.get("frame"))
+                    .and_then(|f| f.get("color"));
             if let (Some(c), false) = (ring, list_ink.contains_key("accent")) {
                 list_ink.insert("accent".into(), c.clone());
             }

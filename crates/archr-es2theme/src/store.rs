@@ -151,6 +151,7 @@ fn fill(
                 // The Modules row, and a module's app without a mark of
                 // its own.
                 "modules" | "desempenho" => Some(MODULES),
+                "moonlight" => Some(MOONLIGHT),
                 _ => None,
             };
             // On transparency over the row's own color (given below): the
@@ -165,7 +166,12 @@ fn fill(
             if drawings {
                 continue;
             }
-            let name = row.name.as_str();
+            // Moonlight by its short name, as its mark says it.
+            let name = if row.id == "moonlight" {
+                "Moonlight"
+            } else {
+                row.name.as_str()
+            };
             if made_in_style(&to, (name, icon), &look, size, font.as_deref()) {
                 made += 1;
             }
@@ -344,6 +350,12 @@ const MUSIC: [&str; 2] = [
 const TOOLS: [&str; 2] = [
     include_str!("../assets/tools-black.svg"),
     include_str!("../assets/tools-white.svg"),
+];
+
+/// Moonlight's mark: a crescent moon (drawn for Arch R), black and white.
+const MOONLIGHT: [&str; 2] = [
+    include_str!("../assets/moonlight-black.svg"),
+    include_str!("../assets/moonlight-white.svg"),
 ];
 
 /// The Modules row's mark (modules icon: SVG Repo), black and white.

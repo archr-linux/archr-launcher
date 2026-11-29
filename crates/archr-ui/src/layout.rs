@@ -85,6 +85,10 @@ pub struct List {
     /// A favorite game's star before its name (`favorite = "before"`), not
     /// at the row's right end.
     pub star_before: bool,
+    /// A name too long for its row is cut at the edge, no "…" (`cut`);
+    /// the selected one slides through (`marquee`).
+    pub cut: bool,
+    pub marquee: bool,
 }
 /// What a panel is made of: the theme's surface, or its glass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,6 +294,8 @@ impl View {
             counts: true,
             icons: true,
             star_before: false,
+            cut: false,
+            marquee: false,
         };
         let column = |x, width| Rect01 {
             x,
@@ -716,12 +722,16 @@ impl List {
                 "counts",
                 "icons",
                 "favorite",
+                "cut",
+                "marquee",
             ],
         );
         self.columns = r.number("columns", self.columns as f32, 1., 8.) as usize;
         self.whole_rows = r.flag("whole_rows", self.whole_rows);
         self.counts = r.flag("counts", self.counts);
         self.icons = r.flag("icons", self.icons);
+        self.cut = r.flag("cut", self.cut);
+        self.marquee = r.flag("marquee", self.marquee);
         self.star_before = r.pick(
             "favorite",
             self.star_before,

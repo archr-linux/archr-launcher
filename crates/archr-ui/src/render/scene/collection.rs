@@ -293,6 +293,10 @@ impl<'t> Ui<'_, 't> {
                     .is_some_and(|(_, _, p)| p.has(k) && p.peek(k).is_none())
             });
             if missing {
+                if let Some(fill) = c.item.text_fill {
+                    let a = (f32::from(fill.a) * spot.alpha).round() as u8;
+                    self.rounded(cell, c.item.radius * tall, Rgba { a, ..fill }, None)?;
+                }
                 // The name turns to the focus's color as the focus comes.
                 let ink = c.item.text.color.unwrap_or(theme.text);
                 let ink = match c.selected.color.or(c.selected.tint) {
@@ -587,7 +591,9 @@ impl<'t> Ui<'_, 't> {
         } else {
             vec![text]
         };
-        let line_h = f32::from(px) * 1.15;
+        // The lines' step shrinks with the item (each line is scaled about
+        // its own middle).
+        let line_h = f32::from(px) * 1.15 * (spot.scale / grow);
         let first =
             panel.y() as f32 + panel.height() as f32 / 2. - line_h * lines.len() as f32 / 2.;
         for (n, line) in lines.iter().enumerate() {

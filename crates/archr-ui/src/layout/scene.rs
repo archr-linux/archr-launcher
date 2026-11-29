@@ -298,6 +298,8 @@ pub struct Item {
     /// The name of an item without a picture breaks into lines that fit
     /// the item (`wrap = true`) instead of shrinking to one.
     pub wrap: bool,
+    /// A box of color behind an item drawn as its name (no picture).
+    pub text_fill: Option<Rgba>,
 }
 /// How the focused item stands out: larger, brighter, tinted, framed.
 #[derive(Clone, Debug, PartialEq)]
@@ -434,6 +436,11 @@ pub struct Text {
     /// Wrapped text longer than its box scrolls with ↑ and ↓ instead of
     /// ending in "…" (`long_text = "scroll"`, one per details screen).
     pub scroll: bool,
+    /// A line too long for its box is cut at its edge, no "…"
+    /// (`long_text = "clip"`); with `marquee` it also slides through
+    /// (`long_text = "marquee"`), as EmulationStation's text does.
+    pub cut: bool,
+    pub marquee: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VAlign {
@@ -575,6 +582,10 @@ pub enum Data {
     /// The rating as EmulationStation writes it: out of 5, to the nearest
     /// half, no ",0" ("4", "3,5").
     GameRatingShort,
+    /// The release date as EmulationStation writes it: `1989-01-15`
+    /// (`game.date`), `1989-01` (`game.date.month`).
+    GameDate,
+    GameDateMonth,
     GameLastPlayed,
     /// The game's pictures: in `src`, the files; in text, nothing.
     GameCover,
@@ -629,6 +640,8 @@ impl Data {
             ("game", field) if field.split('.').eq(["players", "count"]) => Self::GamePlayersCount,
             ("game", "rating") => Self::GameRating,
             ("game", field) if field.split('.').eq(["rating", "short"]) => Self::GameRatingShort,
+            ("game", "date") => Self::GameDate,
+            ("game", field) if field.split('.').eq(["date", "month"]) => Self::GameDateMonth,
             ("game", "last_played") => Self::GameLastPlayed,
             ("game", "cover") => Self::GameCover,
             ("game", "screenshot") => Self::GameScreenshot,
@@ -755,8 +768,21 @@ pub(super) struct Place<'a> {
 }
 
 const KINDS: &[&str] = &[
-    "image", "text", "rect", "frame", "list", "hints", "status", "panel", "rating", "fields",
-    "carousel", "grid", "video", "actions", "systemstatus",
+    "image",
+    "text",
+    "rect",
+    "frame",
+    "list",
+    "hints",
+    "status",
+    "panel",
+    "rating",
+    "fields",
+    "carousel",
+    "grid",
+    "video",
+    "actions",
+    "systemstatus",
 ];
 /// The kinds that take the d-pad: a screen has one of them.
 const COLLECTIONS: &[&str] = &["list", "carousel", "grid"];
@@ -1281,7 +1307,16 @@ impl Scene {
             return None;
         };
         let wrap = r.flag("wrap", false);
-        let scroll = r.pick("long_text", false, &[("ellipsis", false), ("scroll", true)]);
+        let (scroll, cut, marquee) = r.pick(
+            "long_text",
+            (false, false, false),
+            &[
+                ("ellipsis", (false, false, false)),
+                ("scroll", (true, false, false)),
+                ("clip", (false, true, false)),
+                ("marquee", (false, true, true)),
+            ],
+        );
         if scroll && !wrap {
             log::warn!(
                 "Theme {}.long_text: only wrapped text (wrap = true) scrolls; it ends in \"…\"",
@@ -1331,6 +1366,8 @@ impl Scene {
             shrink: r.pick("fit_text", false, &[("ellipsis", false), ("shrink", true)]),
             line: r.number("line", 1.25, 0.8, 3.),
             scroll: scroll && wrap,
+            cut,
+            marquee,
         })
     }
 
@@ -1447,6 +1484,8 @@ impl Scene {
             shrink: true,
             line: 1.25,
             scroll: false,
+            cut: false,
+            marquee: false,
         };
         let label = Text {
             font: self.font(r, "label_font"),
@@ -1670,8 +1709,21 @@ impl Scene {
         let at = format!("{}.item", r.at);
         let i = Reader { table, at: &at };
         i.known(&[
-            "image", "logo", "text", "font", "size", "color", "w", "h", "fit", "radius", "fill",
-            "tint", "wrap",
+            "image",
+            "logo",
+            "text",
+            "font",
+            "size",
+            "color",
+            "w",
+            "h",
+            "fit",
+            "radius",
+            "fill",
+            "tint",
+            "wrap",
+            "upper",
+            "text_fill",
         ]);
         let sources = |key: &str| match i.table.get(key) {
             None => None,
@@ -1695,7 +1747,7 @@ impl Scene {
         let image = sources("image").unwrap_or_else(|| vec![Template(vec![Piece::Data(picture)])]);
         let logo = sources("logo").unwrap_or_default();
         let mut text = table.clone();
-        text.retain(|k, _| ["text", "font", "size", "color"].contains(&k));
+        text.retain(|k, _| ["text", "font", "size", "color", "upper"].contains(&k));
         text.entry("text")
             .or_insert_with(|| Value::String("${item.name}".into()));
         text.insert("align".into(), Value::String("center".into()));
@@ -1729,6 +1781,7 @@ impl Scene {
             fill: i.color("fill"),
             tint: i.color("tint"),
             wrap,
+            text_fill: i.color("text_fill"),
         })
     }
 }
@@ -1895,6 +1948,8 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "counts",
         "icons",
         "favorite",
+        "cut",
+        "marquee",
     ]);
     let k = place.tall / 480.;
     let mut t = Table::new();
@@ -1983,6 +2038,8 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "counts",
         "icons",
         "favorite",
+        "cut",
+        "marquee",
     ] {
         if let Some(value) = r.table.get(key) {
             t.insert(key.into(), value.clone());

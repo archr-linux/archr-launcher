@@ -67,6 +67,11 @@ impl Metadata {
             }
             b"favorite" => self.favorite = text == "true",
             b"releasedate" => {
+                self.details.released = text
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .take(8)
+                    .collect();
                 self.year = text
                     .get(..4)
                     .and_then(|s| s.parse().ok())

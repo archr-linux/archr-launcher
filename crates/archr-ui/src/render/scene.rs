@@ -114,6 +114,18 @@ impl Facts<'_> {
             Data::GamePlayersCount => game(&|g| g.players.clone().unwrap_or_default()),
             Data::GameRating => self.rating.clone(),
             Data::GameRatingShort => self.rating_short.clone(),
+            Data::GameDate | Data::GameDateMonth => game(&|g| {
+                let d = &g.details.released;
+                let part = |a: usize, b: usize| d.get(a..b).unwrap_or("");
+                match (data, d.len()) {
+                    (_, 0..=3) => String::new(),
+                    (_, 4..=5) => part(0, 4).to_owned(),
+                    (Data::GameDateMonth, _) | (_, 6..=7) => {
+                        format!("{}-{}", part(0, 4), part(4, 6))
+                    }
+                    _ => format!("{}-{}-{}", part(0, 4), part(4, 6), part(6, 8)),
+                }
+            }),
             Data::GameLastPlayed => self.played.clone(),
             Data::GameCover
             | Data::GameScreenshot
@@ -470,6 +482,21 @@ impl<'t> Ui<'_, 't> {
                 Kind::Fields(fields) => ui.scene_fields(fields, rect, inner, &facts, theme),
                 Kind::Fill(fill) => ui.scene_fill(fill, rect, inner),
                 Kind::Frame(slices) => ui.scene_frame(slices, rect, &facts),
+                // On the details screen the list keeps to its own box there
+                // (above the buttons).
+                Kind::List(ink) if list_of.is_some() => {
+                    let mut own = layout.clone();
+                    own.list.rect = rect01;
+                    ui.scene_list(
+                        app,
+                        list_screen,
+                        (rows, list_cursor),
+                        data,
+                        (theme, ink, &facts),
+                        art,
+                        &own,
+                    )
+                }
                 Kind::List(ink) => ui.scene_list(
                     app,
                     list_screen,
@@ -1086,7 +1113,7 @@ impl<'t> Ui<'_, 't> {
         let (mut lines, size, room) = self.laid(text, t, rect)?;
         if lines.len() > room {
             lines.truncate(room);
-            if let Some(last) = lines.last_mut() {
+            if let Some(last) = lines.last_mut().filter(|_| !t.cut) {
                 last.push('…');
             }
         }
@@ -1125,6 +1152,15 @@ impl<'t> Ui<'_, 't> {
                 (s.y * tall).round() as i32,
             )
         });
+        // EmulationStation's cut (and sliding) lines.
+        if t.cut {
+            for (n, text) in lines.iter().enumerate() {
+                let at = Rect::new(rect.x(), top + line * n as i32, rect.width(), line as u32);
+                let marquee = t.marquee && lines.len() == 1;
+                self.cut_label(text, (face, size, ink), at, t.align, marquee)?;
+            }
+            return Ok(());
+        }
         let text_cache = self
             .text
             .as_mut()

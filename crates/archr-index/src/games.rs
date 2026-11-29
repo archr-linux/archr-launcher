@@ -36,6 +36,10 @@ pub struct Details {
     pub rating: Option<u8>,
     pub screenshot: Option<PathBuf>,
     pub logo: Option<PathBuf>,
+    /// The release date's digits as the gamelist gives them ("19890101";
+    /// "1989" when only the year is known), for `${game.date}`.
+    #[serde(default)]
+    pub released: String,
 }
 
 /// Remove balanced region/revision groups, retaining the stem if only tags remain.

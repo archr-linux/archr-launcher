@@ -526,6 +526,10 @@ pub struct Ui<'font, 'texture> {
     pixel_art: bool,
     /// The list cursor's blink phase as last drawn; None when nothing blinks.
     blink: Option<bool>,
+    /// A text scrolling in its box (EmulationStation's marquee): the text
+    /// and when it came; `marquee_live`, one moved in the last frame.
+    marquee: Option<(String, Instant)>,
+    marquee_live: bool,
     effects: effects::Effects<'texture>,
     look: look::Look<'texture>,
     scene_cache: scene::SceneCache<'texture>,
@@ -662,6 +666,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             pinned: None,
             pixel_art: false,
             blink: None,
+            marquee: None,
+            marquee_live: false,
             effects: effects::Effects::default(),
             look: look::Look::default(),
             scene_cache: scene::SceneCache::default(),
@@ -842,10 +848,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.dongle = Some(card);
         }
         let blink = self.blink.is_some_and(|on| on != self.blink_on(now));
+        let marquee = std::mem::take(&mut self.marquee_live);
         let look = self.look_tick();
         let scene = self.scene_cache.poll();
         let toasts = self.toasts.tick(now);
-        created || art || store || status || blink || look || scene || toasts
+        created || art || store || status || blink || marquee || look || scene || toasts
     }
     /// Loads what the theme store page asked for, sized for its largest box.
     fn store_tick(&mut self) -> bool {
@@ -916,6 +923,60 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     /// A theme rectangle on this screen.
     fn area(&self, rect: Rect01) -> Rect {
         pixels(rect, self.frame.width, self.frame.height)
+    }
+    /// `text` in `panel` as EmulationStation draws a line too long for it:
+    /// cut at its edge, no "…"; with `marquee`, it waits, slides left to
+    /// its end, waits and starts again.
+    fn cut_label(
+        &mut self,
+        text: &str,
+        (face, size, color): (Face, f32, Rgba),
+        panel: Rect,
+        align: Align,
+        marquee: bool,
+    ) -> Result<(), String> {
+        let wide = self.measure(text, face, size)? as i32;
+        if wide <= panel.width() as i32 {
+            return self.label_aligned(text, (face, size, color), panel, align);
+        }
+        let over = wide - panel.width() as i32;
+        let offset = if marquee {
+            let now = self.frame.now;
+            let since = match &self.marquee {
+                Some((t, at)) if t == text => *at,
+                _ => {
+                    self.marquee = Some((text.to_owned(), now));
+                    now
+                }
+            };
+            let speed = 40. * self.frame.scale;
+            let travel = over as f32 / speed.max(1.);
+            let cycle = 1.5 + travel + 1.;
+            let t = now.saturating_duration_since(since).as_secs_f32() % cycle;
+            self.marquee_live = true;
+            ((t - 1.5).clamp(0., travel) * speed).round() as i32
+        } else {
+            0
+        };
+        let outer = self.canvas.clip_rect();
+        let clip = match outer {
+            sdl2::render::ClippingRect::Some(o) => {
+                o.intersection(panel)
+                    .unwrap_or(Rect::new(panel.x(), panel.y(), 1, 1))
+            }
+            sdl2::render::ClippingRect::Zero => return Ok(()),
+            sdl2::render::ClippingRect::None => panel,
+        };
+        self.canvas.set_clip_rect(clip);
+        let wide_rect = Rect::new(
+            panel.x() - offset,
+            panel.y(),
+            wide as u32 + 4,
+            panel.height(),
+        );
+        let drawn = self.label_aligned(text, (face, size, color), wide_rect, Align::Left);
+        self.canvas.set_clip_rect(outer);
+        drawn
     }
     fn label(&mut self, text: &str, style: (Face, f32, Rgba), panel: Rect) -> Result<(), String> {
         self.label_aligned(text, style, panel, Align::Left)
@@ -2162,6 +2223,15 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             for (n, line) in lines.iter().enumerate() {
                 let at = Rect::new(x, y + step * n as i32, width, step.max(1) as u32);
                 match align {
+                    // EmulationStation's rows: cut at the edge, the
+                    // selected one sliding through.
+                    _ if l.cut => self.cut_label(
+                        line,
+                        (face, size, c),
+                        at,
+                        align.unwrap_or(Align::Left),
+                        l.marquee && selected,
+                    )?,
                     Some(align) => self.label_aligned(line, (face, size, c), at, align)?,
                     None => self.label(line, (face, size, c), at)?,
                 }
@@ -2737,7 +2807,10 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 // free screen's hints: in their own colors and style.
                 let own = self.hint_ink.clone();
                 let letter_ink = own.as_ref().and_then(|h| h.color).unwrap_or(theme.text);
-                if let Some(own) = own.as_ref().filter(|h| h.style == crate::layout::HintStyle::Outline) {
+                if let Some(own) = own
+                    .as_ref()
+                    .filter(|h| h.style == crate::layout::HintStyle::Outline)
+                {
                     let ring = own.badge.or(own.color).unwrap_or(theme.text);
                     let width = (1.5 * self.frame.scale).max(1.);
                     self.geometry.ring(
@@ -2748,8 +2821,12 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         ring,
                     )?;
                 }
-                let plain = own.as_ref().is_some_and(|h| h.style != crate::layout::HintStyle::Filled);
-                let ringed = own.as_ref().is_some_and(|h| h.style == crate::layout::HintStyle::Outline);
+                let plain = own
+                    .as_ref()
+                    .is_some_and(|h| h.style != crate::layout::HintStyle::Filled);
+                let ringed = own
+                    .as_ref()
+                    .is_some_and(|h| h.style == crate::layout::HintStyle::Outline);
                 if theme.user.text_hints || plain {
                     if button == '↕' {
                         let icon = self.frame.square(
@@ -2821,7 +2898,9 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         14.,
                     );
                     // A free screen's disc: the arrow in its letter's color.
-                    let ink = own.as_ref().map_or(theme.text, |own| own.letter.unwrap_or(theme.background));
+                    let ink = own
+                        .as_ref()
+                        .map_or(theme.text, |own| own.letter.unwrap_or(theme.background));
                     self.icon(Glyph::ArrowUpDown, icon, ink)?;
                 }
             }

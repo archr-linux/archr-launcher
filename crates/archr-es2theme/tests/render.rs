@@ -285,6 +285,7 @@ fn library(pictures: &Path) -> Data {
                         rating: Some(70 + 5 * (k % 5) as u8),
                         screenshot: Some(screenshot),
                         logo: wheel,
+                        released: format!("{}0101", 1989 + (k % 8)),
                     },
                 }
             })
@@ -323,6 +324,7 @@ fn library(pictures: &Path) -> Data {
                         rating: Some(100),
                         screenshot: None,
                         logo: None,
+                        released: "20220101".into(),
                     },
                 })
             })
@@ -710,13 +712,13 @@ fn library_for_esde() {
             );
             put(&["marquees"], &g.details.logo);
             xml.push_str(&format!(
-                "  <game>\n    <path>./{}</path>\n    <name>{}</name>\n    <sortname>{k:03} {}</sortname>\n    <desc>{}</desc>\n    <rating>{}</rating>\n    <releasedate>{}0101T000000</releasedate>\n    <developer>{}</developer>\n    <publisher>{}</publisher>\n    <genre>{}</genre>\n    <players>{}</players>\n",
+                "  <game>\n    <path>./{}</path>\n    <name>{}</name>\n    <sortname>{k:03} {}</sortname>\n    <desc>{}</desc>\n    <rating>{}</rating>\n    <releasedate>{}T000000</releasedate>\n    <developer>{}</developer>\n    <publisher>{}</publisher>\n    <genre>{}</genre>\n    <players>{}</players>\n",
                 esc(&g.path.to_string_lossy()),
                 esc(&g.name),
                 esc(&g.name),
                 esc(&g.details.description),
                 f32::from(g.details.rating.unwrap_or(0)) / 100.,
-                g.year.unwrap_or(1990),
+                g.details.released,
                 esc(&g.details.developer),
                 esc(&g.details.publisher),
                 esc(&g.details.genre),

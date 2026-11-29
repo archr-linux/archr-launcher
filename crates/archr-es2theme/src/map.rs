@@ -570,6 +570,11 @@ impl Mapper<'_> {
         self.out.notes.insert(text.into());
     }
     /// A file of the theme's, inside its folder (`es::contained`).
+    /// Per-system pictures (`a/${system.theme}.png`) of which the theme
+    /// has none at all: a folder left for the user to fill.
+    fn none_there(&self, patterns: &[String]) -> bool {
+        !patterns.is_empty() && patterns.iter().all(|p| matches(self.root, p).is_empty())
+    }
     fn has(&self, rel: &str) -> bool {
         crate::es::contained(self.root, rel).is_some_and(|f| f.is_file())
     }
@@ -873,6 +878,15 @@ impl Mapper<'_> {
             || el.get("letterCase").map(str::trim) == Some("uppercase")
         {
             t.insert("upper".into(), Value::Boolean(true));
+        }
+        // ES-DE cuts a text at its box, no "…"; a horizontal container
+        // slides one line through it.
+        if self.esde {
+            let sliding = container && el.get("containerType").map(str::trim) == Some("horizontal");
+            t.insert(
+                "long_text".into(),
+                s(if sliding && !wrap { "marquee" } else { "clip" }),
+            );
         }
         if wrap {
             t.insert("wrap".into(), Value::Boolean(true));
@@ -1410,7 +1424,13 @@ impl Mapper<'_> {
             }
         }
         let generic = el.get("defaultImage").is_some_and(|p| !p.contains("${"));
-        system_fallbacks(&mut images, generic, |n| self.note(n));
+        if self.esde && self.none_there(&static_image) {
+            // A folder the user fills (ES-DE's "custom images"): empty, ES-DE
+            // shows each system's name on its card; so do we.
+            images.extend([String::new(), String::new()]);
+        } else {
+            system_fallbacks(&mut images, generic, |n| self.note(n));
+        }
         item.insert(
             "image".into(),
             if images.len() == 1 {
@@ -1430,6 +1450,35 @@ impl Mapper<'_> {
             }
             if let Some((c, _)) = lt.get("color").and_then(color) {
                 item.insert("color".into(), s(c));
+            }
+        }
+        // ES-DE's own text items (a system without its picture): its
+        // color, box, font, size and case.
+        if self.esde {
+            if let Some((c, _)) = el.get("textColor").and_then(color) {
+                item.insert("color".into(), s(c));
+            }
+            if let Some((c, a)) = el.get("textBackgroundColor").and_then(color) {
+                if a > 0 {
+                    item.insert("text_fill".into(), s(format!("{}{:02X}", &c[..7], a)));
+                }
+            }
+            if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty() && self.has(f)) {
+                item.insert("font".into(), s(font));
+                self.file(font, font);
+            }
+            let size = el.get("fontSize").and_then(num).unwrap_or(0.085);
+            let rel = el.get("textRelativeScale").and_then(num).unwrap_or(1.);
+            let lh = get("logoSize", "itemSize")
+                .and_then(pair)
+                .map_or(0.155, |(_, h)| h);
+            item.insert(
+                "size".into(),
+                f((size * rel * lh / 0.155 * 0.55).clamp(0.01, 0.2)),
+            );
+            let case = el.get("letterCase").map(str::trim);
+            if case == Some("uppercase") {
+                item.insert("upper".into(), Value::Boolean(true));
             }
         }
         let (lw, lh) = get("logoSize", "itemSize")
@@ -1887,6 +1936,13 @@ impl Mapper<'_> {
         // ES shows the rows its box holds whole, none cut at an edge, and
         // no number of games beside a system's name.
         t.insert("whole_rows".into(), Value::Boolean(true));
+        // ES-DE cuts a long name at the row's edge; the selected one
+        // slides through unless the theme says not to.
+        if self.esde {
+            t.insert("cut".into(), Value::Boolean(true));
+            let slides = flag(el.get("textHorizontalScrolling")) != Some(false);
+            t.insert("marquee".into(), Value::Boolean(slides));
+        }
         t.insert("counts".into(), Value::Boolean(false));
         // Plain text rows: no icons for the collections, a favorite's star
         // before its name.
@@ -1955,7 +2011,17 @@ impl Mapper<'_> {
                 }
             }
             let generic = el.get("defaultImage").is_some_and(|p| !p.contains("${"));
-            system_fallbacks(&mut images, generic, |n| self.note(n));
+            let statics: Vec<String> = ["staticImage", "defaultImage"]
+                .iter()
+                .filter_map(|k| el.get(k))
+                .filter(|p| p.contains("${"))
+                .map(str::to_owned)
+                .collect();
+            if self.none_there(&statics) {
+                images.extend([String::new(), String::new()]);
+            } else {
+                system_fallbacks(&mut images, generic, |n| self.note(n));
+            }
         } else {
             let kinds = el.get("imageType").unwrap_or("marquee").to_owned();
             for kind in kinds.split(',').map(str::trim) {
@@ -2865,6 +2931,12 @@ impl Mapper<'_> {
         if let Some((c, _)) = el.get("color").and_then(color) {
             t.insert("color".into(), s(format!("{}FF", &c[..7])));
         }
+        // ES-DE tints the unfilled stars with `color` too.
+        if self.esde && el.get("unfilledColor").is_none() {
+            if let Some((c, _)) = el.get("color").and_then(color) {
+                t.insert("empty".into(), s(format!("{}FF", &c[..7])));
+            }
+        }
         if let Some((c, a)) = el.get("unfilledColor").and_then(color) {
             t.insert("empty".into(), s(format!("{}FF", &c[..7])));
             if a < 255 {
@@ -2921,6 +2993,13 @@ impl Mapper<'_> {
                         // ES-DE writes the list's own "1-2", no words.
                         "players" if self.esde => "${game.players.count}".into(),
                         "players" => "${game.players}".into(),
+                        // ES-DE's date in its `format` (`%Y-%m-%d` when
+                        // it says none).
+                        "releasedate" if self.esde => match el.get("format").map(str::trim) {
+                            Some("%Y") => "${game.year}".into(),
+                            Some("%Y-%m") => "${game.date.month}".into(),
+                            _ => "${game.date}".into(),
+                        },
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
                         // ES-DE writes the rating out of 5 ("3.5").

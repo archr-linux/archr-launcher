@@ -574,6 +574,7 @@ Valores de `list`:
 - `icons = false` (desde o 0.6.2): as linhas de coleções e apps sem ícone, só o nome.
 - `favorite = "before"` (desde o 0.6.2): a estrela do jogo favorito antes do nome (como no EmulationStation), não na ponta direita da linha.
 - `selected.width = "text"` (desde o 0.6.2): a faixa da linha escolhida só da largura do texto, não da linha toda.
+- `cut = true` e `marquee = true` (desde o 0.6.2): o nome que não cabe é cortado na borda, sem "…", e o da linha escolhida desliza até o fim.
 - `cursor`: texto curto (até 4 caracteres, na fonte da lista) desenhado antes
   do item escolhido, piscando meio segundo aceso e meio apagado, por exemplo
   `cursor = "▶"` (a fonte precisa ter o caractere). Com Animações desligadas
@@ -899,7 +900,7 @@ wrap = true                               # quebra linha; a última que cabe ter
 | `wrap` | `true`/`false` | `false`: uma linha, com "…" se não couber |
 | `fit_text` | `ellipsis`, `shrink` | `ellipsis`; `shrink`: a linha que não cabe diminui até 60 % do `size` antes do "…" |
 | `line` | 0,8 a 3 | `1.25`: altura da linha, vezes o tamanho da letra |
-| `long_text` | `ellipsis`, `scroll` | `ellipsis`: o texto que não cabe termina em "…"; `scroll`: rola com ↑/↓ (só na tela de detalhes, com `wrap = true`) |
+| `long_text` | `ellipsis`, `scroll`, `clip`, `marquee` | `ellipsis`: o texto que não cabe termina em "…"; `scroll`: rola com ↑/↓ (só na tela de detalhes, com `wrap = true`); `clip` (desde o 0.6.2): cortado seco na borda, como o EmulationStation; `marquee` (0.6.2): cortado e deslizando até o fim, volta e recomeça |
 
 Um texto vazio (um jogo sem descrição) não desenha nada. Até 16 arquivos de
 fonte por tela; um arquivo que não existe usa a fonte regular do tema.
@@ -924,6 +925,7 @@ vale.
 | `${game.players.count}` | os jogadores como a lista de jogos diz ("1-2"), sem palavras (desde o launcher 0.6.0) |
 | `${game.rating}` | a nota de 0 a 5, com uma casa ("4,5") |
 | `${game.rating.short}` | (desde o 0.6.2) a nota como o EmulationStation escreve: de meio em meio, sem ",0" ("4", "3,5") |
+| `${game.date}`, `${game.date.month}` | (desde o 0.6.2) a data de lançamento como o EmulationStation escreve: "1989-01-15" e "1989-01" (só o que a gamelist tem) |
 | `${game.last_played}` | quando foi jogado ("há 2 dias") |
 | `${list.index}`, `${list.total}` | a posição do item em foco, a partir de 1, e quantos há |
 | `${item}` | o id do item em foco: o sistema, ou o nome do arquivo do jogo |
@@ -1395,6 +1397,7 @@ favorite = { corner = "top-right", size = 0.2 }
 | `fit`, `radius` | como numa imagem | `contain`, `0` |
 | `fill` | uma caixa de cor por trás de cada item | nenhuma |
 | `tint` | (desde o 0.6.2) a cor que multiplica a imagem de todos os itens (logos brancos escuros num esquema claro); o do foco passa para `selected.tint` | nenhuma |
+| `upper`, `text_fill` | (desde o 0.6.2) o nome do item sem imagem em caixa alta, e uma caixa de cor por trás dele | `false`, nenhuma |
 | `wrap` | (desde o 0.6.2) `true`: o nome do item sem imagem quebra em linhas que cabem no item, centradas, em vez de diminuir para caber numa só | `false` |
 
 Dentro do modelo, `${item}` é o id do item (o sistema, ou o nome do arquivo

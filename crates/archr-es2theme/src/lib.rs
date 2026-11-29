@@ -368,9 +368,10 @@ fn min_launcher(b: &Built) -> &'static str {
         v.systems.iter().chain(&v.games).any(|e| {
             e.t.get("selected").and_then(|s| s.get("fill")).is_some()
                 || e.t.get("item").and_then(|i| i.get("tint")).is_some()
-                || e.t
-                    .values()
-                    .any(|x| x.to_string().contains("${game.rating.short}"))
+                || e.t.values().any(|x| {
+                    let x = x.to_string();
+                    x.contains("${game.rating.short}") || x.contains("${game.date")
+                })
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
                     && e.t.get("item").and_then(|i| i.get("w")).is_some())
         })
@@ -789,7 +790,12 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
     let empty = Table::new();
     let r = v.collection_rect.as_ref().unwrap_or(&empty);
     let get = |k: &str, d: f64| r.get(k).and_then(Value::as_float).unwrap_or(d);
-    let (x, y, w, h) = (get("x", 0.05), get("y", 0.15), get("w", 0.9), get("h", 0.75));
+    let (x, y, w, h) = (
+        get("x", 0.05),
+        get("y", 0.15),
+        get("w", 0.9),
+        get("h", 0.75),
+    );
     let strip = (h * 0.12).clamp(0.05, 0.08);
     let mut rect = Table::new();
     rect.insert("x".into(), Value::Float(map::r5(x as f32)));
@@ -814,6 +820,23 @@ fn esde_details(out: &mut String, v: &build::BuiltView) {
         if let Some(value) = value {
             let _ = writeln!(out, "{field} = {value}");
         }
+    }
+    // The list ends above the buttons: they cover none of its rows.
+    if let (Some(first), Some(_)) = (v.collection.first(), &v.collection_rect) {
+        let mut box_ = Table::new();
+        box_.insert("x".into(), Value::Float(map::r5(x as f32)));
+        box_.insert("y".into(), Value::Float(map::r5(y as f32)));
+        box_.insert("w".into(), Value::Float(map::r5(w as f32)));
+        box_.insert(
+            "h".into(),
+            Value::Float(map::r5((h - strip - 0.01).max(0.05) as f32)),
+        );
+        let _ = writeln!(
+            out,
+            "\n[[{at}.el]]\nid = {}\nrect = {}\nanchor = \"top-left\"",
+            inline(&Value::String(first.clone())),
+            inline(&Value::Table(box_))
+        );
     }
 }
 
