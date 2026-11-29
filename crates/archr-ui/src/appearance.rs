@@ -199,7 +199,10 @@ impl Appearance {
         } else {
             theme.with_options(&self.options)
         };
-        if !self.view.is_empty() {
+        // A view saved for another theme opens this theme at its own default.
+        if self.view.is_empty() || !theme.has_view(&self.view) {
+            theme.active_view.clone_from(&theme.default_view);
+        } else {
             theme.active_view.clone_from(&self.view);
         }
         let preset = ACCENTS.iter().position(|a| *a == self.accent);
@@ -319,6 +322,27 @@ mod tests {
         assert!(bare.art.is_none() && bare.meta.is_none());
         let list = bare.list.rect;
         assert!((list.x + list.w + list.x - 1.).abs() < 1e-4);
+    }
+    #[test]
+    fn a_view_the_theme_lacks_opens_its_default_view() {
+        let table: toml::Table = toml::from_str(
+            "default_view = \"wheel\"\n[view.wheel]\nname = \"Wheel\"\n[view.list2]\nname = \"List\"\n",
+        )
+        .unwrap();
+        let theme = Theme::parse(&table);
+        assert_eq!(theme.default_view, "wheel");
+        let saved = |view: &str| Appearance {
+            view: view.into(),
+            ..Appearance::default()
+        };
+        // A view of another theme (Canvas's) never falls back to the default theme.
+        let styled = saved("grid-textlist-gamelist").apply(&theme);
+        assert_eq!(styled.active_view, "wheel");
+        assert_eq!(styled.view(&styled.active_view).id, "wheel");
+        assert_eq!(theme.view("grid-textlist-gamelist").id, "wheel");
+        // A view it has is kept; none saved opens the default.
+        assert_eq!(saved("list2").apply(&theme).active_view, "list2");
+        assert_eq!(saved("").apply(&theme).active_view, "wheel");
     }
     #[test]
     fn palette_colours_and_a_custom_background_reach_the_theme() {

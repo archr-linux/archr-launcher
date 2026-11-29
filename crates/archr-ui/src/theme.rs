@@ -808,10 +808,16 @@ impl Theme {
     }
     /// The layout `id` describes, or the classic one when the theme has no such view.
     pub fn view(&self, id: &str) -> View {
+        // An unknown id opens the theme's own default view.
         let (id, _) = self
             .views
             .iter()
             .find(|(view, _)| view == id)
+            .or_else(|| {
+                self.views
+                    .iter()
+                    .find(|(view, _)| *view == self.default_view)
+            })
             .unwrap_or(&self.views[0]);
         let mut view = View::lista(self);
         let classic = view.games.clone();
@@ -925,6 +931,10 @@ impl Theme {
         self.frames.iter().find(|(n, _)| n == name).map(|(_, f)| f)
     }
     /// Ids of the views this theme offers, with their names.
+    /// Whether `id` is one of this theme's views, its own or inherited.
+    pub fn has_view(&self, id: &str) -> bool {
+        self.views.iter().any(|(view, _)| view == id)
+    }
     pub fn views(&self) -> Vec<(String, Names)> {
         self.views
             .iter()
