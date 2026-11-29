@@ -882,11 +882,15 @@ impl Mapper<'_> {
         // ES-DE: a container or a text of many lines is cut at its box,
         // no "…" (a horizontal container slides its line through); a
         // single line that does not fit ends in "...", as the launcher's.
-        if self.esde && (container || wrap) {
+        if self.esde {
             let sliding = container && el.get("containerType").map(str::trim) == Some("horizontal");
             t.insert(
                 "long_text".into(),
-                s(if sliding && !wrap { "marquee" } else { "clip" }),
+                s(match (container || wrap, sliding && !wrap) {
+                    (_, true) => "marquee",
+                    (true, false) => "clip",
+                    (false, false) => "ellipsis",
+                }),
             );
         }
         if wrap {
