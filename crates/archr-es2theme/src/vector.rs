@@ -55,40 +55,48 @@ pub fn card(
         None if bare && mark.is_some() => (0., 0., 0., 400.),
         None => return None,
     };
+    // Laid out as large as the longest extra's name ("Music Player"):
+    // every made card's mark and letters at the same size.
     let (tw, th) = (tx1 - tx0, ty1 - ty0);
+    let (rw, rh) = name_box(&face, "Music Player").unwrap_or((tw, th));
+    let (lw, lh) = if bare {
+        (tw, th)
+    } else {
+        (tw.max(rw), th.max(rh))
+    };
     let wide = w > 3 * h;
-    let gap = if bare { 0. } else { th * 0.4 };
+    let gap = if bare { 0. } else { lh * 0.4 };
     // The piece's size and where the mark and the name go in it.
     let (pw, ph, mark_at, text_at) = match &mark {
         Some(m) => {
             let side = match (bare, wide) {
                 (true, _) => th,
-                (false, true) => th * 1.25,
-                (false, false) => th * 2.6,
+                (false, true) => lh * 1.25,
+                (false, false) => lh * 2.6,
             };
             let k = side / m.w.max(m.h);
             let (mw, mh) = (m.w * k, m.h * k);
             if bare {
                 (mw, mh, (0., 0., k), (0., 0.))
             } else if wide {
-                let ph = mh.max(th);
+                let ph = mh.max(lh);
                 (
-                    mw + gap + tw,
+                    mw + gap + lw,
                     ph,
                     (0., (ph - mh) / 2., k),
                     (mw + gap, (ph - th) / 2.),
                 )
             } else {
-                let pw = mw.max(tw);
+                let pw = mw.max(lw);
                 (
                     pw,
-                    mh + gap + th,
+                    mh + gap + lh,
                     ((pw - mw) / 2., 0., k),
-                    ((pw - tw) / 2., mh + gap),
+                    ((pw - tw) / 2., mh + gap + (lh - th) / 2.),
                 )
             }
         }
-        None => (tw, th, (0., 0., 1.), (0., 0.)),
+        None => (lw, lh, (0., 0., 1.), ((lw - tw) / 2., (lh - th) / 2.)),
     };
     let (w, h) = (w as f32, h as f32);
     let scale = (w * fit_w / pw).min(h * fit_h / ph);
@@ -234,4 +242,21 @@ mod tests {
         assert_eq!((m.x, m.y, m.w, m.h), (0., 0., 16., 16.));
         assert_eq!(m.body, "<path d=\"M0 0L1 1Z\" />");
     }
+}
+
+/// The width and height of `name`'s outlines in `face` (font units).
+fn name_box(face: &ttf_parser::Face<'_>, name: &str) -> Option<(f32, f32)> {
+    let mut text = Outline::default();
+    let mut pen = 0f32;
+    for c in name.chars() {
+        let Some(g) = face.glyph_index(c) else {
+            pen += f32::from(face.units_per_em()) * 0.3;
+            continue;
+        };
+        text.dx = pen;
+        let _ = face.outline_glyph(g, &mut text);
+        pen += f32::from(face.glyph_hor_advance(g).unwrap_or(0));
+    }
+    let (x0, y0, x1, y1) = text.bounds()?;
+    Some((x1 - x0, y1 - y0))
 }

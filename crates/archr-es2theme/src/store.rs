@@ -208,6 +208,7 @@ fn fill(
             if schemes {
                 look.clear = false;
                 look.base = None;
+                look.mask = None;
                 look.color = "3A3A3A".into();
                 look.light = false;
                 look.ink = None;
@@ -808,12 +809,35 @@ fn made_in_style(
             ]);
         }
     } else {
+        // As wide as the longest extra's name ("Music Player"): every made
+        // card's letters and mark at one size.
+        let measure = |text: &str| -> Option<u32> {
+            let mut m = Command::new("magick");
+            m.args(["-density", "72", "-background", "none"]);
+            if let Some(f) = font {
+                m.arg("-font").arg(f);
+            }
+            let o = m
+                .args(["-pointsize", &line.to_string(), &format!("label:{text}")])
+                .args(["-trim", "-format", "%w", "info:"])
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            String::from_utf8_lossy(&o.stdout).trim().parse().ok()
+        };
+        let wide_to = measure(name)
+            .unwrap_or(0)
+            .max(measure("Music Player").unwrap_or(0));
         cmd.args([
             "-pointsize",
             &line.to_string(),
             &format!("label:{name}"),
             "-trim",
             "+repage",
+            "-gravity",
+            "center",
+            "-extent",
+            &format!("{wide_to}x"),
         ]);
     }
     if let Some(mark) = mark.as_ref().filter(|_| !bare) {
