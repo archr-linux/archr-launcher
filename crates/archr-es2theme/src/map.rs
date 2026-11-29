@@ -610,9 +610,11 @@ impl Mapper<'_> {
     ) -> Geo {
         let (x, y) = el.get("pos").and_then(pair).unwrap_or(pos);
         let (ox, oy) = el.get("origin").and_then(pair).unwrap_or(origin);
-        let ar = picture
-            .and_then(|p| picture_ratio(self.root, p))
-            .or_else(|| media_ratio(el));
+        // A file's own shape is known; a game's picture (`imageType`) has
+        // its own each time: ES-DE fits the size of 0 to each picture.
+        let fixed = picture.and_then(|p| picture_ratio(self.root, p));
+        let media = el.get("imageType").is_some() || el.get("metadata").is_some();
+        let ar = fixed.or_else(|| (!media).then(|| media_ratio(el)).flatten());
         let sr = self.shape.ratio;
         let (mut w, mut h, mut fit) = if let Some((w, h)) = el.get("maxSize").and_then(pair) {
             (w, h, "contain")
@@ -643,6 +645,17 @@ impl Mapper<'_> {
             match ar {
                 Some(ar) if h > 0. => w = h * ar / sr,
                 Some(ar) if w > 0. => h = w * sr / ar,
+                // A game's picture: the size given, the other side as the
+                // picture's shape makes it (up to 2:1 either way), at the
+                // side the origin says.
+                None if media && h > 0. => {
+                    fit = "contain";
+                    w = h * 2. / sr;
+                }
+                None if media && w > 0. => {
+                    fit = "contain";
+                    h = w * sr * 2.;
+                }
                 _ => {
                     // The picture's shape is not known: a wide box it fits in.
                     fit = "contain";
@@ -1792,6 +1805,11 @@ impl Mapper<'_> {
             }
         }
         t.insert("loop".into(), Value::Boolean(true));
+        // ES-DE fills every place of a carousel or wheel, the items again
+        // when there are few (one alone stays one).
+        if self.esde {
+            t.insert("repeat".into(), Value::Boolean(true));
+        }
         self.common(&mut t, el, if self.esde { 50. } else { 40. });
         for key in ["logoPos", "colorEnd", "gradientType"] {
             if el.get(key).is_some() {
@@ -3007,6 +3025,11 @@ impl Mapper<'_> {
                 _ => "contain",
             }),
         );
+        if g.fit == "contain" && g.w < 3.9 && g.ox <= 0.01 {
+            t.insert("align".into(), s("left"));
+        } else if g.fit == "contain" && g.w < 3.9 && g.ox >= 0.99 {
+            t.insert("align".into(), s("right"));
+        }
         if let Some(r) = el
             .get("roundCorners")
             .or_else(|| el.get("cornerRadius"))

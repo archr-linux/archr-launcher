@@ -260,6 +260,10 @@ pub struct Collection {
     pub spacing: Option<f32>,
     /// One step past the last item comes to the first, and back.
     pub wrap: bool,
+    /// A looping carousel with fewer items than places shows them again
+    /// until every place is taken, as EmulationStation does (`repeat`);
+    /// one item alone stays one.
+    pub repeat: bool,
     /// The picture again upside down under it, at this opacity (0: none).
     pub reflection: f32,
     /// A game's mark when it is a favorite.
@@ -1653,7 +1657,9 @@ impl Scene {
         r.known_with(
             &[
                 own,
-                &["of", "item", "selected", "spacing", "loop", "favorite"],
+                &[
+                    "of", "item", "selected", "spacing", "loop", "repeat", "favorite",
+                ],
             ]
             .concat(),
         );
@@ -1832,6 +1838,7 @@ impl Scene {
             },
             spacing: r.number_opt_in("spacing", 0., 1.),
             wrap: r.flag("loop", false),
+            repeat: carousel && r.flag("repeat", false),
             reflection: if carousel {
                 r.number("reflection", 0., 0., 1.)
             } else {
@@ -2002,6 +2009,7 @@ fn video(r: &Reader) -> Option<Video> {
         "loop",
         "fallback",
         "brightness",
+        "align",
     ]);
     let list = |key: &str, each: fn(&str, &str) -> Template| -> Vec<Template> {
         let at = format!("{}.{key}", r.at);
@@ -2050,7 +2058,16 @@ fn video(r: &Reader) -> Option<Video> {
         still: (!still.is_empty()).then_some(Image {
             src: still,
             fit,
-            align: Align::Center,
+            // A picture narrower than the box keeps to its side.
+            align: r.pick(
+                "align",
+                Align::Center,
+                &[
+                    ("left", Align::Left),
+                    ("center", Align::Center),
+                    ("right", Align::Right),
+                ],
+            ),
             tint: None,
             gradient: None,
             brightness: r.number("brightness", 0., -1., 1.),

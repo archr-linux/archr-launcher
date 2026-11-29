@@ -731,7 +731,10 @@ fn carousel(
     let reach = (half + 1.).ceil() as i64;
     let middle = at.round() as i64;
     let n = len as i64;
-    let (lo, hi) = if c.wrap {
+    let (lo, hi) = if c.wrap && c.repeat && n > 1 {
+        // Every place taken, the items again and again.
+        (middle - reach, middle + reach)
+    } else if c.wrap {
         let lo = middle - (n - 1) / 2;
         ((middle - reach).max(lo), (middle + reach).min(lo + n - 1))
     } else {
