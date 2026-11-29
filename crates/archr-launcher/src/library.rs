@@ -48,6 +48,8 @@ pub struct Library {
     worker: Option<Worker>,
     /// Settings › Launcher › Show empty systems.
     pub show_empty: bool,
+    /// The theme lists the collections last.
+    pub collections_last: bool,
     /// Bumped by every new overview: a resync is over once it moves.
     pub overview_seq: u64,
 }
@@ -124,6 +126,7 @@ impl Library {
             store_writer: None,
             worker: None,
             show_empty: false,
+            collections_last: false,
             overview_seq: 0,
         }
     }
@@ -928,6 +931,9 @@ impl DataSource for Library {
     }
     fn show_empty(&self) -> bool {
         self.show_empty
+    }
+    fn collections_last(&self) -> bool {
+        self.collections_last
     }
     fn shows_folders(&self, system: &str) -> bool {
         self.store.shows_folders(system)

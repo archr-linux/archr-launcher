@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 const SIZES: [(u32, u32); 3] = [(640, 480), (720, 720), (1024, 768)];
 
 struct Data {
+    /// The theme lists the collections last.
+    last: bool,
     systems: Vec<SystemEntry>,
     games: Vec<(String, Vec<Game>)>,
     order: Vec<String>,
@@ -32,6 +34,9 @@ impl DataSource for Data {
     }
     fn apps(&self) -> &[archr_ui::apps::Row] {
         &self.apps
+    }
+    fn collections_last(&self) -> bool {
+        self.last
     }
     fn games(&self, system: &str) -> &[Game] {
         self.games
@@ -211,6 +216,7 @@ fn library(pictures: &Path) -> Data {
         ),
     ];
     let mut data = Data {
+        last: false,
         systems: Vec::new(),
         games: Vec::new(),
         order: Vec::new(),
@@ -353,7 +359,7 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
     let tmp = tempfile::tempdir().unwrap();
     let pictures = tmp.path().join("pictures");
     std::fs::create_dir_all(&pictures).unwrap();
-    let data = library(&pictures);
+    let mut data = library(&pictures);
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let default = Theme::load(&manifest.join("../../themes/default"));
     let mut loaded = Theme::load_over(dir, &default);
@@ -366,6 +372,8 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             .collect();
         loaded = loaded.with_options(&chosen);
     }
+    data.last = loaded.collections_last;
+    let data = data;
     let own: Vec<String> = default.views().into_iter().map(|(id, _)| id).collect();
     // `ARCHR_ES2THEME_VIEW=<id>` draws that view alone; `default`, the one
     // the theme opens with.

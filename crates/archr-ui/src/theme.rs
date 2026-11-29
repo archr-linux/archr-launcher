@@ -317,6 +317,10 @@ pub struct Theme {
     /// else the first of the theme's own views (by id), else its base's.
     /// Choosing the theme in Appearance switches to it.
     pub default_view: String,
+    /// `collections = "last"`: the systems screen lists the systems first,
+    /// then Arch R's apps, then the collections (as EmulationStation does);
+    /// the default puts the collections and apps first.
+    pub collections_last: bool,
     /// `[view.<id>]` tables in the order they apply: the builtin's, then the
     /// theme's own. "lista" always comes first.
     views: Vec<(String, Vec<toml::Table>)>,
@@ -731,6 +735,15 @@ impl Theme {
             active_view: LISTA.into(),
             user: UserLook::default(),
             default_view: default_view(table, &views, defaults),
+            collections_last: match table.get("collections") {
+                Some(toml::Value::String(c)) if c == "last" => true,
+                Some(toml::Value::String(c)) if c == "first" => false,
+                Some(_) => {
+                    log::warn!("Theme collections must be \"first\" or \"last\"; first");
+                    false
+                }
+                None => false,
+            },
             views,
             vars,
             system_vars,
@@ -871,6 +884,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "name",
     "view",
     "default_view",
+    "collections",
     "app",
     "sounds",
     "details_shot",

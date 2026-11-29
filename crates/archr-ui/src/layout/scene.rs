@@ -288,6 +288,9 @@ pub struct Item {
     /// Every item's picture in this color (white logos drawn dark on a
     /// light screen); the focused one turns to `selected.tint`.
     pub tint: Option<Rgba>,
+    /// The name of an item without a picture breaks into lines that fit
+    /// the item (`wrap = true`) instead of shrinking to one.
+    pub wrap: bool,
 }
 /// How the focused item stands out: larger, brighter, tinted, framed.
 #[derive(Clone, Debug, PartialEq)]
@@ -1577,7 +1580,7 @@ impl Scene {
         let i = Reader { table, at: &at };
         i.known(&[
             "image", "logo", "text", "font", "size", "color", "w", "h", "fit", "radius", "fill",
-            "tint",
+            "tint", "wrap",
         ]);
         let sources = |key: &str| match i.table.get(key) {
             None => None,
@@ -1605,7 +1608,10 @@ impl Scene {
         text.entry("text")
             .or_insert_with(|| Value::String("${item.name}".into()));
         text.insert("align".into(), Value::String("center".into()));
-        text.insert("fit_text".into(), Value::String("shrink".into()));
+        let wrap = i.flag("wrap", false);
+        if !wrap {
+            text.insert("fit_text".into(), Value::String("shrink".into()));
+        }
         let text = self.text(
             &Reader {
                 table: &text,
@@ -1631,6 +1637,7 @@ impl Scene {
             radius: i.number("radius", 0., 0., 0.5),
             fill: i.color("fill"),
             tint: i.color("tint"),
+            wrap,
         })
     }
 }
@@ -1795,6 +1802,8 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "loop",
         "whole_rows",
         "counts",
+        "icons",
+        "favorite",
     ]);
     let k = place.tall / 480.;
     let mut t = Table::new();
@@ -1881,6 +1890,8 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "columns",
         "whole_rows",
         "counts",
+        "icons",
+        "favorite",
     ] {
         if let Some(value) = r.table.get(key) {
             t.insert(key.into(), value.clone());

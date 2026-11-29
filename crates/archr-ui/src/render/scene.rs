@@ -1232,7 +1232,7 @@ impl<'t> Ui<'_, 't> {
 
     /// One star (the theme's picture, or the launcher's when `path` is
     /// None) fitted in `cell`, `part` of it from the left.
-    fn star(
+    pub(super) fn star(
         &mut self,
         path: Option<&Path>,
         cell: Rect,

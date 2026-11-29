@@ -232,11 +232,14 @@ impl<'t> Ui<'_, 't> {
                 _ => 0.,
             };
             let room = ((c.selected.scale - 1.).max(0.) * cell / 2. + ring).ceil() as i32 + 1;
+            // A cut row ends at the box's bottom, as EmulationStation cuts
+            // it (no room below for the focus to grow there).
+            let below = if part > 0. { 0 } else { room };
             self.canvas.set_clip_rect(Rect::new(
                 area.x() - room,
                 area.y() - room,
                 area.width() + 2 * room as u32,
-                area.height() + 2 * room as u32,
+                area.height() + (room + below) as u32,
             ));
         }
         let drawn = spots
@@ -306,7 +309,13 @@ impl<'t> Ui<'_, 't> {
                     }
                     None => ink,
                 };
-                self.item_name(&c.item.text, facts, spot, c.selected.scale.max(1.), ink)?;
+                self.item_name(
+                    &c.item.text,
+                    facts,
+                    spot,
+                    (c.selected.scale.max(1.), c.item.wrap),
+                    ink,
+                )?;
             }
             return Ok(());
         };
@@ -533,7 +542,7 @@ impl<'t> Ui<'_, 't> {
         t: &Text,
         facts: &Facts<'_>,
         spot: &Spot,
-        grow: f32,
+        (grow, wrap): (f32, bool),
         ink: Rgba,
     ) -> Result<(), String> {
         let text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
@@ -571,13 +580,36 @@ impl<'t> Ui<'_, 't> {
             f64::from(spot.degrees),
             spot.alpha,
         );
-        let text_cache = self
-            .text
-            .as_mut()
-            .ok_or_else(|| self.catalog.text("error.font_init"))?;
-        text_cache
-            .draw_ex(&mut self.canvas, &text, style, panel, turn)
-            .map_err(|e| localized_error(&self.catalog, e))
+        // Lines that fit the item, centered together (`item.wrap`).
+        let lines = if wrap {
+            let w = (width as f32 * 0.9).max(1.) as u32;
+            super::system_art::wrap(&text, w, |t| self.measure(t, face, size))?
+        } else {
+            vec![text]
+        };
+        let line_h = f32::from(px) * 1.15;
+        let first =
+            panel.y() as f32 + panel.height() as f32 / 2. - line_h * lines.len() as f32 / 2.;
+        for (n, line) in lines.iter().enumerate() {
+            let at = if lines.len() == 1 {
+                panel
+            } else {
+                Rect::new(
+                    panel.x(),
+                    (first + line_h * n as f32).round() as i32,
+                    panel.width(),
+                    line_h.round().max(1.) as u32,
+                )
+            };
+            let text_cache = self
+                .text
+                .as_mut()
+                .ok_or_else(|| self.catalog.text("error.font_init"))?;
+            text_cache
+                .draw_ex(&mut self.canvas, line, style, at, turn)
+                .map_err(|e| localized_error(&self.catalog, e))?;
+        }
+        Ok(())
     }
 }
 

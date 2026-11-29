@@ -13,19 +13,24 @@ impl App {
     pub fn default_rows(data: &dyn DataSource) -> Vec<String> {
         let hidden = data.hidden_systems();
         let empty = data.show_empty();
-        ["@favorites", "@recent"]
+        let collections = ["@favorites", "@recent"]
             .into_iter()
             .filter(|name| data.collection_len(name) > 0)
-            .map(str::to_owned)
-            .chain(data.apps().iter().map(|app| app.key.clone()))
-            .chain(
-                data.systems()
-                    .iter()
-                    .filter(|system| empty || system.game_count > 0)
-                    .map(|system| system.name.clone()),
-            )
-            .filter(|row| !hidden.contains(row))
-            .collect()
+            .map(str::to_owned);
+        let apps = data.apps().iter().map(|app| app.key.clone());
+        let systems = data
+            .systems()
+            .iter()
+            .filter(|system| empty || system.game_count > 0)
+            .map(|system| system.name.clone());
+        let rows: Vec<String> = if data.collections_last() {
+            // As EmulationStation: the systems, then the apps, then the
+            // collections.
+            systems.chain(apps).chain(collections).collect()
+        } else {
+            collections.chain(apps).chain(systems).collect()
+        };
+        rows.into_iter().filter(|row| !hidden.contains(row)).collect()
     }
 
     /// Saved order applied to the default rows. Unknown saved ids are ignored,

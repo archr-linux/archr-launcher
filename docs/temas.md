@@ -523,6 +523,8 @@ e pode alterá-las ou criar novas.
 
 A visualização com que o tema abre é a dele: `default_view = "<id>"` no `theme.toml` (uma visualização que existe, própria ou herdada); sem ela, a primeira das visualizações que o tema declara (pela ordem dos ids); sem nenhuma, a do tema base (`lista`). Ao escolher o tema em Aparência, a Visualização passa a ser essa; o usuário ainda pode trocar depois.
 
+`collections = "last"` no `theme.toml` (desde o 0.6.2) põe na tela de sistemas os sistemas primeiro, depois os apps do Arch R e as coleções no fim, como no EmulationStation; o padrão (`"first"`) põe coleções e apps no topo. Uma ordem que o usuário salvou continua valendo.
+
 ```toml
 [view.lado]
 name = { en = "Side", pt_BR = "Lado" }
@@ -569,6 +571,8 @@ Valores de `list`:
 - `scroll`: `"edge"` (rola ao chegar na borda) ou `"center"` (mantém a escolha no meio).
 - `whole_rows = true` (desde o launcher 0.6.2): só as linhas que cabem inteiras na caixa aparecem; nenhum nome cortado na borda de cima ou de baixo. Um launcher mais antigo ignora a chave e desenha como antes.
 - `counts = false` (desde o 0.6.2): a lista de sistemas sem o número de jogos ao lado do nome.
+- `icons = false` (desde o 0.6.2): as linhas de coleções e apps sem ícone, só o nome.
+- `favorite = "before"` (desde o 0.6.2): a estrela do jogo favorito antes do nome (como no EmulationStation), não na ponta direita da linha.
 - `selected.width = "text"` (desde o 0.6.2): a faixa da linha escolhida só da largura do texto, não da linha toda.
 - `cursor`: texto curto (até 4 caracteres, na fonte da lista) desenhado antes
   do item escolhido, piscando meio segundo aceso e meio apagado, por exemplo
@@ -1390,6 +1394,7 @@ favorite = { corner = "top-right", size = 0.2 }
 | `fit`, `radius` | como numa imagem | `contain`, `0` |
 | `fill` | uma caixa de cor por trás de cada item | nenhuma |
 | `tint` | (desde o 0.6.2) a cor que multiplica a imagem de todos os itens (logos brancos escuros num esquema claro); o do foco passa para `selected.tint` | nenhuma |
+| `wrap` | (desde o 0.6.2) `true`: o nome do item sem imagem quebra em linhas que cabem no item, centradas, em vez de diminuir para caber numa só | `false` |
 
 Dentro do modelo, `${item}` é o id do item (o sistema, ou o nome do arquivo
 do jogo), `${item.name}` o nome dele, e os dados `system.*` e `game.*` são os
@@ -2805,7 +2810,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.6.2` | `whole_rows`, `counts` e `selected.width` na lista; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
+| `0.6.2` | `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 

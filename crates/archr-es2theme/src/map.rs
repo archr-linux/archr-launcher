@@ -853,6 +853,10 @@ impl Mapper<'_> {
             Some("center") if wrap => {
                 t.insert("valign".into(), s("middle"));
             }
+            // ES-DE's text box centers its lines when it says nothing.
+            None if wrap && self.esde && !container => {
+                t.insert("valign".into(), s("middle"));
+            }
             _ => {}
         }
         if flag(el.get("forceUppercase")) == Some(true)
@@ -1150,6 +1154,10 @@ impl Mapper<'_> {
             .find_map(|v| v.els.iter().find(|e| e.kind == "textlist").cloned());
         let mut top = Table::new();
         top.insert("background".into(), s("#000000"));
+        // EmulationStation lists the collections after the systems.
+        if self.esde {
+            top.insert("collections".into(), s("last"));
+        }
         if let Some(l) = list {
             if let Some((c, _)) = l.get("selectorColor").and_then(color) {
                 top.insert("accent".into(), s(c));
@@ -1731,6 +1739,10 @@ impl Mapper<'_> {
         // no number of games beside a system's name.
         t.insert("whole_rows".into(), Value::Boolean(true));
         t.insert("counts".into(), Value::Boolean(false));
+        // Plain text rows: no icons for the collections, a favorite's star
+        // before its name.
+        t.insert("icons".into(), Value::Boolean(false));
+        t.insert("favorite".into(), s("before"));
         // ES's selector bar has square corners.
         t.insert("radius".into(), f(0.));
         self.common(&mut t, el, if self.esde { 50. } else { 20. });
@@ -1896,6 +1908,8 @@ impl Mapper<'_> {
             Value::Array(images.into_iter().map(s).collect()),
         );
         item.insert("text".into(), s("${item.name}"));
+        // A name without a picture breaks into lines, as ES-DE's.
+        item.insert("wrap".into(), Value::Boolean(true));
         // The picture's share of the item (ES-DE's `imageRelativeScale`).
         let rel = el
             .get("imageRelativeScale")
@@ -1968,6 +1982,8 @@ impl Mapper<'_> {
             t.insert("opacity".into(), f(o.clamp(0., 1.)));
         }
         t.insert("loop".into(), Value::Boolean(false));
+        // ES-DE marks no favorite on a grid's items.
+        t.insert("favorite".into(), Value::Boolean(false));
         self.common(&mut t, el, 50.);
         self.mapped(
             &format!("grid {} (ES-DE)", el.name),
@@ -1989,6 +2005,7 @@ impl Mapper<'_> {
         let mut t = self.carousel(el, None, None)?;
         t.insert("of".into(), s("games"));
         let images = self.esde_items(el, false);
+        t.insert("favorite".into(), Value::Boolean(false));
         if let Some(Value::Table(item)) = t.get_mut("item") {
             item.insert(
                 "image".into(),
@@ -2369,13 +2386,15 @@ impl Mapper<'_> {
         for p in own.iter().filter(|p| is_clip(p) && p.contains("${")) {
             stills.extend(self.sibling_pictures(p));
         }
-        if let Some(p) = el
-            .get("defaultImage")
-            .filter(|p| !p.contains("${") && self.has(p))
-            .map(str::to_owned)
-        {
-            self.file(&p, &p);
-            stills.push(p);
+        match el.get("defaultImage").map(str::to_owned) {
+            // One picture per system (Adroit's controller drawings): the
+            // game without a cover shows its system's.
+            Some(p) if p.contains("${system") => stills.push(self.logo_source(&p)),
+            Some(p) if self.has(&p) => {
+                self.file(&p, &p);
+                stills.push(p);
+            }
+            _ => {}
         }
         t.insert(
             "src".into(),
@@ -2751,6 +2770,8 @@ impl Mapper<'_> {
                         "players" => "${game.players}".into(),
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
+                        // ES-DE writes the rating out of 5 ("3.5").
+                        "rating" => "${game.rating}".into(),
                         // ES-DE's names for the system's.
                         "systemName" => "${system.name}".into(),
                         "systemFullname" => "${system.fullName}".into(),

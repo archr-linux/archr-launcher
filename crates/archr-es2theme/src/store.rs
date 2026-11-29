@@ -158,10 +158,12 @@ fn fill(
                 look.light = luminance(c) > 0.6;
                 look.ink = None;
             }
-            // A drawing of the device (a controller), not of its name:
-            // the mark alone, when there is one.
-            let bare = icon.is_some() && drawings;
-            let name = if bare { "" } else { row.name.as_str() };
+            // A drawing of the device (a controller): where the original
+            // has none, ES-DE shows nothing, and so does the theme.
+            if drawings {
+                continue;
+            }
+            let name = row.name.as_str();
             if made_in_style(&to, (name, icon), &look, size, font.as_deref()) {
                 made += 1;
             }

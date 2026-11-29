@@ -2014,7 +2014,19 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             } else if let Screen::Games { system, .. } = screen {
                 let i = level.as_ref().and_then(|l| l.game(i)).unwrap_or(i);
                 let game = &data.games(system)[i];
-                if game.favorite {
+                if game.favorite && l.star_before {
+                    // EmulationStation's "★ " before the name.
+                    let side = self.frame.font_size(size) as f32 * 0.8;
+                    let px = side.round() as i32;
+                    let star = Rect::new(
+                        x,
+                        y + (rh as i32 - px) / 2,
+                        px.max(1) as u32,
+                        px.max(1) as u32,
+                    );
+                    self.star(None, star, 1., Some(c), 1.)?;
+                    x += px + (px / 2).max(2);
+                } else if game.favorite {
                     let star = self.frame.square(
                         right - self.px(14.),
                         y + (rh as i32 - self.px(14.)) / 2,
@@ -2078,7 +2090,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     )? - self.px(14.);
                     // Moonlight and the Modules row are drawn like a
                     // regular system row, without an icon.
-                    if name.starts_with('@') && !crate::modules::system_row(name) {
+                    if l.icons && name.starts_with('@') && !crate::modules::system_row(name) {
                         let icon = self
                             .frame
                             .square(x, y + (rh as i32 - self.px(16.)) / 2, 16.);

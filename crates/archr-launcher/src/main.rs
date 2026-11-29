@@ -322,6 +322,7 @@ fn run(
             .unwrap_or_else(|| id.default_value().into())
     };
     library.show_empty = saved(Id::ShowEmpty) == "1";
+    library.collections_last = theme.collections_last;
     // Settings › Launcher › Open on: a power on may come back where the last
     // game was chosen, or to its system's row.
     // Last system: that system's row, or its list on a home root.
@@ -526,6 +527,7 @@ fn run(
                 || next.font_bold != theme.font_bold
                 || settings.state.base_dir != ui.theme_dir;
             theme = next;
+            library.collections_last = theme.collections_last;
             appearance::publish_osd_theme(&paths, &theme);
             app.set_view(&theme.view(&theme.active_view));
             ui.theme_dir = settings.state.base_dir.clone();

@@ -370,6 +370,10 @@ pub trait DataSource {
     fn show_empty(&self) -> bool {
         false
     }
+    /// The theme lists the collections last (`collections = "last"`).
+    fn collections_last(&self) -> bool {
+        false
+    }
     fn cores(&self, system: &str) -> Vec<(String, String)>;
     fn current_core(&self, system: &str, game: usize) -> Option<(String, String)>;
     /// This game's own MangoHud value ("" when it follows the system), and
