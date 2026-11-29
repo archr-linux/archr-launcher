@@ -558,6 +558,7 @@ const CONFIG_KEYS: &[&str] = &[
     // A theme data field (`${game.playtime.time}`), not a phrase.
     "playtime.time",
     "last_played.never",
+    "games.full",
     "launcher.text_size",
     "launcher.toasts",
     "launcher.toasts.duration",

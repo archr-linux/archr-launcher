@@ -980,6 +980,16 @@ impl Mapper<'_> {
                 self.note(format!("arquivo que não existe no tema: `{p}`"));
             }
         }
+        // ES-DE's `default`: the picture when the path finds none (Artflix's
+        // system logos: an SVG for a few, a PNG for the rest).
+        if self.esde && el.kind == "image" {
+            if let Some(d) = el.get("default").filter(|d| !d.is_empty()) {
+                let d = d.to_owned();
+                if !out.contains(&d) && (d.contains("${") || self.has(&d)) {
+                    out.push(d);
+                }
+            }
+        }
         out
     }
     fn picture_sources(&mut self, el: &El) -> Vec<String> {
@@ -3238,6 +3248,7 @@ impl Mapper<'_> {
                     match sd.trim() {
                         "name" => "${system.name}".to_owned(),
                         "fullname" => "${system.fullName}".into(),
+                        "gamecount" if self.esde => "${system.games.full}".into(),
                         "gamecount" | "gamecountGames" => "${system.games}".into(),
                         "gamecountGamesNoText" => "${system.count}".into(),
                         "gamecountFavorites" | "gamecountFavoritesNoText" => {

@@ -446,6 +446,8 @@ fn min_launcher(b: &Built) -> &'static str {
                         || x.contains("${game.date")
                         || x.contains("${game.playcount}")
                         || x.contains("${game.playtime}")
+                        || x.contains("${system.games.full}")
+                        || x.contains("${game.last_played.never}")
                 })
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
                     && e.t.get("item").and_then(|i| i.get("w")).is_some())
@@ -1022,6 +1024,9 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
                 Some("right") => (1., 0.5),
                 Some("top") => (0.5, 0.),
                 Some("bottom") => (0.5, 1.),
+                Some("top-right") => (1., 0.),
+                Some("bottom-left") => (0., 1.),
+                Some("bottom-right") => (1., 1.),
                 _ => (0., 0.),
             };
             let (x0, y0) = (g("x")? - ax * w0, g("y")? - ay * h0);

@@ -604,6 +604,7 @@ pub enum Data {
     /// "213 games", in the user's language.
     SystemGames,
     SystemFavorites,
+    SystemGamesFull,
     GameName,
     GameDescription,
     GameGenre,
@@ -666,6 +667,7 @@ impl Data {
             ("system", "year") => Self::SystemYear,
             ("system", "count") => Self::SystemCount,
             ("system", "games") => Self::SystemGames,
+            ("system", "games.full") => Self::SystemGamesFull,
             ("system", "favorites") => Self::SystemFavorites,
             ("system", "logo") => Self::SystemLogo,
             ("system", "image") => Self::SystemImage,

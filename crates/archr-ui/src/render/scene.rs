@@ -81,6 +81,7 @@ struct Facts<'a> {
     rating_short: String,
     clock: String,
     played: String,
+    favorites_text: String,
     playtime: String,
     never: String,
     index: usize,
@@ -105,6 +106,12 @@ impl Facts<'_> {
             Data::SystemYear => self.year.clone(),
             Data::SystemCount => self.count.to_string(),
             Data::SystemGames => self.games.clone(),
+            // ES-DE's game count: "24 jogos (1 favorito)", the favorites
+            // only when there are some (none for a collection).
+            Data::SystemGamesFull if self.favorites > 0 && !self.collection => {
+                format!("{} ({})", self.games, self.favorites_text)
+            }
+            Data::SystemGamesFull => self.games.clone(),
             // A collection's favorites are not counted, as in ES-DE: blank.
             Data::SystemFavorites if self.collection => String::new(),
             Data::SystemFavorites => self.favorites.to_string(),
@@ -813,6 +820,10 @@ impl<'t> Ui<'_, 't> {
                 &[("count", &count.to_string())],
             ),
             favorites: data.favorite_count(&system),
+            favorites_text: {
+                let n = data.favorite_count(&system);
+                catalog.plural("favorites.count", n as f64, &[("count", &n.to_string())])
+            },
             players: game
                 .and_then(|g| g.players.as_deref())
                 .map(|p| catalog.players(p))
