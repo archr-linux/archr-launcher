@@ -914,7 +914,7 @@ impl Mapper<'_> {
             {
                 t.insert("long_text".into(), s("clip"));
                 t.insert("fit_text".into(), s("shrink"));
-                t.insert("shrink_min".into(), f(0.85));
+                t.insert("shrink_min".into(), f(0.5));
             }
         }
         if wrap {
@@ -2128,12 +2128,12 @@ impl Mapper<'_> {
         // ES's selector bar has square corners.
         t.insert("radius".into(), f(0.));
         self.common(&mut t, el, if self.esde { 50. } else { 20. });
-        for key in [
-            "horizontalMargin",
-            "selectorColorEnd",
-            "scrollSound",
-            "selectorOffsetY",
-        ] {
+        // ES-DE's room before the names.
+        if self.esde {
+            let m = el.get("horizontalMargin").and_then(num).unwrap_or(0.);
+            t.insert("padding".into(), f(m.clamp(0., 0.2)));
+        }
+        for key in ["selectorColorEnd", "scrollSound", "selectorOffsetY"] {
             if el.get(key).is_some() {
                 self.note(format!("lista: `{key}` não existe no launcher; ignorado"));
             }
@@ -3201,6 +3201,15 @@ impl Mapper<'_> {
                             _ => "${game.date}".into(),
                         },
                         "releasedate" => "${game.year}".into(),
+                        // A theme's word for never (Canvas's "Never"): the
+                        // console's own.
+                        "lastplayed"
+                            if el
+                                .get("defaultValue")
+                                .is_some_and(|d| !matches!(d.trim(), "" | ":space:")) =>
+                        {
+                            "${game.last_played.never}".into()
+                        }
                         "lastplayed" => "${game.last_played}".into(),
                         "playcount" => "${game.playcount}".into(),
                         // A theme's own word for none (`defaultValue`,

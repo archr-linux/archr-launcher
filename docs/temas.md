@@ -931,6 +931,7 @@ vale.
 | `${game.date}`, `${game.date.month}` | (desde o 0.6.2) a data de lançamento como o EmulationStation escreve: "1989-01-15" e "1989-01" (só o que a gamelist tem) |
 | `${game.playcount}` | (desde o 0.6.2) quantas vezes o jogo foi aberto; o launcher grava `playcount` e `lastplayed` na gamelist a cada abertura, como o EmulationStation |
 | `${game.playtime}` | (desde o 0.6.2) o tempo jogado, da `playtime` da gamelist (`1h 5m`, `12m`); sem tempo, "Não jogado" na língua do console, mesmo que o jogo já tenha sido aberto (como o `playtime` do ES-DE); `${game.playtime.time}` é só o tempo, vazio sem ele |
+| `${game.last_played.never}` | (desde o 0.6.2) como `${game.last_played}`, mas "Nunca" (na língua do console) num jogo nunca aberto, como o `defaultValue` do ES-DE |
 | `${game.last_played}` | quando foi jogado ("há 2 dias") |
 | `${list.index}`, `${list.total}` | a posição do item em foco, a partir de 1, e quantos há |
 | `${item}` | o id do item em foco: o sistema, ou o nome do arquivo do jogo |

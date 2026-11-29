@@ -566,6 +566,12 @@ pub struct Ui<'font, 'texture> {
     pub default_theme_dir: Option<PathBuf>,
 }
 impl<'font, 'texture> Ui<'font, 'texture> {
+    /// The next screen opens as if new: its list or grid scrolled from
+    /// the top, as a theme's captures are taken (one screen per start).
+    pub fn forget_scroll(&mut self) {
+        self.list.key.clear();
+    }
+
     pub fn new(width: u32, height: u32, windowed: bool) -> Result<Self, String> {
         Self::new_traced(width, height, windowed, StartupTrace::default())
     }
@@ -2089,7 +2095,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         }
         // On a pill the selection's ink is the accent's; beside a bar it stays plain.
         let on_pill = pill || lifted;
-        let inset = if pill { self.px(14.) } else { 0 };
+        let inset = match l.padding {
+            Some(p) => (p * self.frame.width as f32).round() as i32,
+            None if pill => self.px(14.),
+            None => 0,
+        };
         for i in first..len.min(last) {
             let y = top + (y_of(i) + glide(i) - offset).round() as i32;
             let rh = if i == cursor { selected } else { row }.max(1.) as u32;
@@ -2109,7 +2119,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 look.and_then(|l| l.align),
             );
             let accent_ink = selected && on_pill;
-            let mut x = margin + inset + if selected && !pill { self.px(14.) } else { 0 };
+            let step_in = selected && !pill && l.padding.is_none();
+            let mut x = margin + inset + if step_in { self.px(14.) } else { 0 };
             let mut right = margin + list_width as i32 - inset;
             let folder_row = level.as_ref().and_then(|l| l.folders.get(i));
             let name = if let Some((name, count)) = folder_row {

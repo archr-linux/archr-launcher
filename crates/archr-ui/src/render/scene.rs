@@ -82,6 +82,7 @@ struct Facts<'a> {
     clock: String,
     played: String,
     playtime: String,
+    never: String,
     index: usize,
     total: usize,
     item: String,
@@ -140,6 +141,11 @@ impl Facts<'_> {
                 }
             }),
             Data::GameLastPlayed => self.played.clone(),
+            // Never played: the word for it (ES-DE's "Never").
+            Data::GameLastPlayedNever if self.game.is_some() && self.played.is_empty() => {
+                self.never.clone()
+            }
+            Data::GameLastPlayedNever => self.played.clone(),
             Data::GameCover
             | Data::GameScreenshot
             | Data::GameLogo
@@ -815,6 +821,7 @@ impl<'t> Ui<'_, 't> {
                 .unwrap_or_default(),
             // Time played ("1h 5m"), or "never played" (as ES-DE, even
             // when the game was started: only the time counts).
+            never: catalog.text("game.never"),
             playtime: game
                 .map(|g| match g.details.playtime {
                     0 => catalog.text("game.unplayed"),

@@ -707,6 +707,11 @@ fn write_toml(
             inline(&Value::String(v.id.clone()))
         );
     }
+    // ES-DE draws its letters at the font's own widths (FreeType's light
+    // hinting): the launcher's snapped ones run wider at small sizes.
+    if b.top.contains_key("collections") {
+        let _ = writeln!(top, "font_hinting = \"light\"");
+    }
     let (en, pt) = opts.description.clone().unwrap_or_else(|| {
         (
             format!("Converted from the EmulationStation theme \"{folder}\"."),
@@ -1047,7 +1052,10 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
     // else over them, and they go (the buttons say what they said).
     let dressing = |id: &str, kind: &str, (x0, y0, x1, y1): (f64, f64, f64, f64)| {
         let id = id.to_lowercase();
-        let ground = (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
+        // A full-screen picture is a ground, unless it is the game's art
+        // (a clip, a screenshot): buttons never go on art.
+        let art = kind == "video" || (kind == "image" && e_is_art(&id));
+        let ground = !art && (x1 - x0) >= 0.95 && (y1 - y0) >= 0.9;
         let thin = (y1 - y0) <= 0.012 || (x1 - x0) <= 0.012;
         ground
             || (kind == "rect" && thin)
@@ -1084,7 +1092,8 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         })
     };
     let search = |hints_too: bool, cut: bool| -> Option<(f64, f64, f64, f64)> {
-        for (wide, tall) in [(0.42, 0.045), (0.36, 0.04), (0.3, 0.035), (0.28, 0.035)] {
+        // Room for the three buttons whole; narrower, a label would be cut.
+        for (wide, tall) in [(0.42, 0.045), (0.42, 0.04)] {
             let mut y = 0.985 - tall;
             while y > 0.02 {
                 let mut x = 0.02;
@@ -1143,8 +1152,10 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
     if band {
         let _ = writeln!(
             out,
-            "\n[[{at}.el]]\nid = \"faixa-botoes\"\nkind = \"rect\"\nrect = {{ x = 0.0, y = {}, w = 1.0, h = {} }}\nfill = \"#000000CC\"\nz = 899",
+            "\n[[{at}.el]]\nid = \"faixa-botoes\"\nkind = \"rect\"\nrect = {{ x = {}, y = {}, w = {}, h = {} }}\nfill = \"#000000CC\"\nz = 899",
+            map::r5((bx - 0.01).max(0.) as f32),
             map::r5((by - 0.008) as f32),
+            map::r5((bw + 0.02).min(1.) as f32),
             map::r5((bh + 0.016) as f32)
         );
     }

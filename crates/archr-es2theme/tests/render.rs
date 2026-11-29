@@ -509,6 +509,8 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                 ("@modules", "modulos"),
             ] {
                 app.cursor = at(name);
+                // As ES-DE starts on each system: the grid scrolled fresh.
+                ui.forget_scroll();
                 frame(&mut ui, &mut app, shot);
             }
             app.cursor = at("megadrive");
@@ -543,6 +545,7 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                 ("tools", "sistemas-tools"),
             ] {
                 app.cursor = at(name);
+                ui.forget_scroll();
                 frame(&mut ui, &mut app, shot);
             }
             app.handle(Button::A, &data);

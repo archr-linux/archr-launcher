@@ -79,6 +79,13 @@ fn fill(
     // (Canvas's `logo/dark`, `logo/light`...).
     let dirs: Vec<String> = groups.keys().map(|(d, ..)| d.clone()).collect();
     let parent = |d: &str| d.rsplit_once('/').map_or("", |(p, _)| p).to_owned();
+    // A theme whose options pick its folders (Canvas's schemes): its marks
+    // go on one neutral card in every folder, never another picture.
+    let schemes = dirs.iter().any(|d| {
+        written
+            .iter()
+            .any(|(f, t)| f.ends_with("options.toml") && t.contains(&format!("\"{d}/")))
+    });
     for ((dir, prefix, suffix), exts) in groups {
         let per_scheme = dirs
             .iter()
@@ -195,9 +202,10 @@ fn fill(
             {
                 continue;
             }
-            // A mark on a scheme's logos (no ground of its own): on a card,
-            // to read on every scheme's screen.
-            if optioned && look.clear {
+            // Douglas's marks in a theme of schemes: on the same neutral card
+            // in every folder (the folder's shape and corners, no picture of
+            // another system under it, no tint of its own), white.
+            if schemes {
                 look.clear = false;
                 look.base = None;
                 look.color = "3A3A3A".into();

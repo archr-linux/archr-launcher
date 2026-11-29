@@ -156,10 +156,13 @@ impl<'t> Ui<'_, 't> {
         } else {
             self.list.scroll.target.round().max(0.) as usize
         };
+        // A row three quarters in view counts as shown (ES-DE's
+        // fractional rows): the focus may sit on it without a scroll.
+        let seen = shown + usize::from(part >= 0.75);
         let top = before
             .min(row)
-            .max((row + 1).saturating_sub(shown))
-            .min(total.saturating_sub(shown));
+            .max((row + 1).saturating_sub(seen))
+            .min(total.saturating_sub(seen));
         self.list.scroll.retarget(top as f32, now);
         if fresh {
             key.clone_into(&mut self.list.key);

@@ -81,6 +81,9 @@ pub struct List {
     /// Rows at their exact height, fractions of a pixel kept (`exact`), as
     /// EmulationStation lays them; else whole pixels.
     pub exact: bool,
+    /// The names' room from the box's sides, a fraction of the screen's
+    /// width (`padding`, ES-DE's horizontalMargin); else the launcher's.
+    pub padding: Option<f32>,
     /// Each system row shows its number of games (`counts`).
     pub counts: bool,
     /// The collections' and apps' rows show their icon (`icons`).
@@ -295,6 +298,7 @@ impl View {
             columns: 4,
             whole_rows: false,
             exact: false,
+            padding: None,
             counts: true,
             icons: true,
             star_before: false,
@@ -726,6 +730,7 @@ impl List {
                 "columns",
                 "whole_rows",
                 "exact",
+                "padding",
                 "counts",
                 "icons",
                 "favorite",
@@ -736,6 +741,9 @@ impl List {
         self.columns = r.number("columns", self.columns as f32, 1., 8.) as usize;
         self.whole_rows = r.flag("whole_rows", self.whole_rows);
         self.exact = r.flag("exact", self.exact);
+        if r.table.contains_key("padding") {
+            self.padding = Some(r.number("padding", 0., 0., 0.2));
+        }
         self.counts = r.flag("counts", self.counts);
         self.icons = r.flag("icons", self.icons);
         self.cut = r.flag("cut", self.cut);
