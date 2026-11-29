@@ -12,7 +12,7 @@ use archr_ui::{
     sounds::{Event, Sounds},
     state::{Button, Outcome, Screen},
 };
-use sdl2::mixer::{self, Channel, Chunk};
+use sdl2::mixer::{self, Channel, Chunk, Music};
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
@@ -72,6 +72,13 @@ pub struct Audio {
     dwell: Dwell,
     /// The last sound started, or the output opened.
     last: Instant,
+    /// The theme's background music: its file, the Appearance switch, and
+    /// held while an app is open.
+    music_file: Option<PathBuf>,
+    music_on: bool,
+    music_held: bool,
+    /// Playing (streamed by SDL_mixer on its own thread).
+    music: Option<Music<'static>>,
 }
 
 impl Audio {
@@ -85,9 +92,75 @@ impl Audio {
             queued: None,
             dwell: Dwell::default(),
             last: Instant::now(),
+            music_file: None,
+            music_on: true,
+            music_held: false,
+            music: None,
         };
         audio.open();
         audio
+    }
+    /// The theme's background music and the Appearance switch; it plays on
+    /// the launcher's screens, in a loop.
+    pub fn set_music(&mut self, file: Option<PathBuf>, on: bool) {
+        if file == self.music_file && on == self.music_on {
+            return;
+        }
+        self.stop_music();
+        self.music_file = file;
+        self.music_on = on;
+        if self.wants_music() {
+            self.unpark();
+            self.open();
+        }
+    }
+    /// An app is open (it has the screen, and may have its own sound): the
+    /// music stops until it closes.
+    pub fn hold_music(&mut self, held: bool) {
+        if held == self.music_held {
+            return;
+        }
+        self.music_held = held;
+        if held {
+            self.stop_music();
+        } else if self.wants_music() {
+            self.unpark();
+            self.open();
+        }
+    }
+    fn wants_music(&self) -> bool {
+        self.music_on && !self.music_held && !self.released && self.music_file.is_some()
+    }
+    fn stop_music(&mut self) {
+        if self.music.take().is_some() {
+            Music::halt();
+        }
+    }
+    /// Starts the music once the output is ready, when it should play.
+    fn start_music(&mut self) {
+        if self.music.is_some() || !self.wants_music() || !matches!(self.device, Device::Ready(_)) {
+            return;
+        }
+        let Some(file) = self.music_file.clone() else {
+            return;
+        };
+        match Music::from_file(&file) {
+            Ok(music) => {
+                // The system's volume: the music has none of its own.
+                Music::set_volume(mixer::MAX_VOLUME);
+                if let Err(error) = music.play(-1) {
+                    log::warn!("Cannot play the theme music {}: {error}", file.display());
+                    return;
+                }
+                log::info!("Theme music: {}", file.display());
+                self.music = Some(music);
+            }
+            Err(error) => {
+                log::warn!("Cannot open the theme music {}: {error}", file.display());
+                // Not again until the file or the switch changes.
+                self.music_file = None;
+            }
+        }
     }
     /// The output is open (or opening); parked counts as closed.
     pub fn is_open(&self) -> bool {
@@ -101,11 +174,10 @@ impl Audio {
         self.volume = volume.min(100);
         if enabled != self.enabled {
             self.enabled = enabled;
-            if enabled {
-                self.open();
-            } else {
-                self.close();
-            }
+            // The files load again with the switch (none when off; the
+            // output stays for the music).
+            self.close();
+            self.open();
         }
     }
     /// A different theme: its files replace the loaded ones.
@@ -117,11 +189,16 @@ impl Audio {
         }
     }
     fn open(&mut self) {
-        if !self.enabled || self.released || !matches!(self.device, Device::Closed) {
+        let music = self.wants_music();
+        if !(self.enabled || music) || self.released || !matches!(self.device, Device::Closed) {
             return;
         }
-        let files = self.sounds.files();
-        if files.is_empty() {
+        let files = if self.enabled {
+            self.sounds.files()
+        } else {
+            Vec::new()
+        };
+        if files.is_empty() && !music {
             return;
         }
         if let Err(error) = open_output() {
@@ -144,6 +221,7 @@ impl Audio {
         }));
     }
     fn close(&mut self) {
+        self.stop_music();
         match std::mem::replace(&mut self.device, Device::Closed) {
             Device::Closed => return,
             Device::Mute | Device::Parked(..) => {}
@@ -247,6 +325,7 @@ impl Audio {
             }
         }
         self.reopened(false);
+        self.start_music();
         if let (Device::Ready(chunks), Some(system)) = (&self.device, self.dwell.due(now)) {
             if let Some(chunk) = self.sounds.system(&system).and_then(|f| chunks.get(f)) {
                 start(SYSTEM, &chunk.0, self.volume);
@@ -261,6 +340,7 @@ impl Audio {
             || now.saturating_duration_since(self.last) < PARK_AFTER
             || self.dwell.due.is_some()
             || Channel::all().is_playing()
+            || self.music.is_some()
         {
             return;
         }
@@ -445,6 +525,13 @@ pub fn browse(
         }
         _ => navigation(button, before, after),
     }
+}
+
+/// The saved Appearance switch for the theme's music.
+pub fn saved_music(cfg: Option<&SystemCfg>) -> bool {
+    cfg.and_then(|cfg| cfg.get_setting(Id::ThemeMusic.key(), None, None))
+        .unwrap_or_else(|| Id::ThemeMusic.default_value().into())
+        == "1"
 }
 
 /// The saved switch and 0-100 volume, each falling back to its default.

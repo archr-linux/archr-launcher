@@ -778,11 +778,12 @@ impl Ui<'_, '_> {
                 };
                 // Drawn semibold when focused, regular otherwise; small
                 // hinted sizes can make either one the wider.
-                let mut text = self.measure(label, Face::Semibold, size)?.max(self.measure(
-                    label,
-                    Face::Regular,
-                    size,
-                )?) as i32;
+                let (bold, plain) = self
+                    .actions_face
+                    .map_or((Face::Semibold, Face::Regular), |f| (f, f));
+                let mut text = self
+                    .measure(label, bold, size)?
+                    .max(self.measure(label, plain, size)?) as i32;
                 if let Some(busy) = &buttons[n].busy {
                     let busy = self.measure(busy, Face::Semibold, size)? as i32;
                     text = text.max(busy + self.px(size * 1.8 + 6.));
@@ -824,6 +825,9 @@ impl Ui<'_, '_> {
                 if !self.framed("button_selected", rect)? {
                     self.rounded(rect, self.px(10.) as f32, theme.highlight_bg, None)?;
                 }
+            } else if self.actions_face.is_some() {
+                // A theme's own buttons: its color at rest, no glass.
+                self.rounded(rect, self.px(10.) as f32, theme.surface, None)?;
             } else {
                 let colors = (theme.surface, theme.border);
                 self.panel_named("button", rect, self.px(10.) as f32, colors)?;
@@ -845,10 +849,10 @@ impl Ui<'_, '_> {
                 (false, true) => theme.dim_text,
                 (false, false) => theme.text,
             };
-            let face = if focused {
-                Face::Semibold
-            } else {
-                Face::Regular
+            let face = match self.actions_face {
+                Some(face) => face,
+                None if focused => Face::Semibold,
+                None => Face::Regular,
             };
             if let (true, Some(busy)) = (button.working, &button.busy) {
                 self.scraping(rect, (busy, (face, size, ink)), pad, focused, theme)?;

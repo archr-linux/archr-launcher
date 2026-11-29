@@ -282,7 +282,7 @@ fn esde_system_files_become_system_vars() {
     let c = convert_pt(dir.path());
     assert!(c.warnings.is_empty(), "{:#?}", c.warnings);
     let t = read(dir.path());
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.0"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
     let view = "lista-gamelist";
     let var = |e: &Table, key: &str| e[key].as_str().unwrap().trim_start_matches('$').to_owned();
     let text = element(&t, view, "systems", "descricao");
@@ -343,7 +343,7 @@ fn esde_collection_names_show_by_when_collection() {
     assert_eq!(auto["when"]["collection"].as_bool(), Some(true));
     let els = t["view"][view]["systems"]["el"].as_array().unwrap();
     assert!(!els.iter().any(|e| e["id"].as_str() == Some("propria")));
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.0"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
 }
 
 /// ES-DE's font sizes are a theme option, "medium" first; a screen keeps
@@ -383,7 +383,7 @@ fn esde_font_sizes_clips_status_and_gifs() {
     let c = convert(dir.path());
     assert!(c.warnings.is_empty(), "{:#?}", c.warnings);
     let t = read(dir.path());
-    assert_eq!(t["min_launcher"].as_str(), Some("0.5.0"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
     let option = &t["options"]["fontsize"];
     assert_eq!(option["default"].as_str(), Some("medium"));
     let view = "lista-gamelist";
@@ -409,7 +409,9 @@ fn esde_font_sizes_clips_status_and_gifs() {
             .filter(|e| e["kind"].as_str() == Some(kind))
             .count()
     };
-    assert_eq!(kinds("systems", "status"), 1);
+    // ES-DE's clock and status: their own text and pictures, no pill.
+    assert_eq!(kinds("systems", "status"), 0);
+    assert!(kinds("systems", "systemstatus") + kinds("systems", "text") >= 1);
     assert_eq!(kinds("games", "video"), 1);
     let jogo = element(&t, view, "games", "jogo");
     assert_eq!(jogo["src"].as_str(), Some("game.video"));
@@ -616,13 +618,11 @@ fn esde_round_two_layout() {
     let fundo = element(&t, view, "systems", "fundo");
     assert_eq!(fundo["fallback"][0].as_str(), Some("images/${system}.png"));
     let systems = t["view"][view]["systems"]["el"].as_array().unwrap();
-    let status: Vec<&Value> = systems
-        .iter()
-        .filter(|e| e["kind"].as_str() == Some("status"))
-        .collect();
-    assert_eq!(status.len(), 1);
-    assert_eq!(status[0]["id"].as_str(), Some("relogio"));
-    assert!(systems.iter().all(|e| e["id"].as_str() != Some("clockBG")));
+    // ES-DE's clock: its own text, `${clock}`; its backdrop stays.
+    let relogio = element(&t, view, "systems", "relogio");
+    assert_eq!(relogio["kind"].as_str(), Some("text"));
+    assert_eq!(relogio["text"].as_str(), Some("${clock}"));
+    assert!(systems.iter().all(|e| e["kind"].as_str() != Some("status")));
     let titulo = element(&t, view, "games", "titulo");
     assert_ne!(titulo.get("valign").and_then(Value::as_str), Some("bottom"));
     let jogadores = element(&t, view, "games", "jogadores");
@@ -641,7 +641,7 @@ fn esde_round_two_layout() {
         .unwrap();
     assert_eq!(card["fill"].as_str(), Some("#FFFFFFE6"));
     assert!(details.iter().all(|e| e["id"].as_str() != Some("ficha")));
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.0"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
 }
 
 /// A picture of one solid color, tinted and rounded (ES-DE's 1-pixel
@@ -674,5 +674,5 @@ fn a_solid_picture_is_a_box_of_its_color() {
     assert_eq!(card["kind"].as_str(), Some("rect"));
     assert_eq!(card["fill"].as_str(), Some("#181716FF"));
     assert_eq!(card["radius"].as_float(), Some(0.01));
-    assert_eq!(t["min_launcher"].as_str(), Some("0.5.0"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
 }

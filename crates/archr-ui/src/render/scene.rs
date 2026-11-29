@@ -79,6 +79,7 @@ struct Facts<'a> {
     players: String,
     rating: String,
     rating_short: String,
+    clock: String,
     played: String,
     index: usize,
     total: usize,
@@ -126,6 +127,7 @@ impl Facts<'_> {
             Data::Item => self.item.clone(),
             Data::ItemName => self.item_name.clone(),
             Data::Aspect => self.aspect.to_owned(),
+            Data::Clock => self.clock.clone(),
         }
     }
     /// The file of one of the system's or the game's pictures or clips.
@@ -356,14 +358,31 @@ impl<'t> Ui<'_, 't> {
         // what is on screen.
         // A collection's items, placed for this frame, each with its data;
         // their pictures are asked for first, the focus's before the rest.
+        // On the details screen a theme's list or carousel stays as on the
+        // games screen, the game in focus (an EmulationStation theme has
+        // no details screen of its own).
+        let list_of = match backdrop {
+            Screen::Details { system, game } => Some((
+                Screen::Games {
+                    system: system.clone(),
+                    folder: String::new(),
+                },
+                *game,
+            )),
+            _ => None,
+        };
+        let (list_screen, list_cursor) = match &list_of {
+            Some((screen, game)) => (screen, *game),
+            None => (backdrop, cursor),
+        };
         let mut spots = Vec::new();
         for (e, at) in shown.iter().zip(&placed) {
             if let Kind::Collection(c) = &e.kind {
                 spots = self.spots(
                     c,
                     (at.rect, e.opacity),
-                    backdrop,
-                    (rows, cursor),
+                    list_screen,
+                    (rows, list_cursor),
                     data,
                     theme,
                 );
@@ -453,8 +472,8 @@ impl<'t> Ui<'_, 't> {
                 Kind::Frame(slices) => ui.scene_frame(slices, rect, &facts),
                 Kind::List(ink) => ui.scene_list(
                     app,
-                    backdrop,
-                    (rows, cursor),
+                    list_screen,
+                    (rows, list_cursor),
                     data,
                     (theme, ink, &facts),
                     art,
@@ -466,10 +485,29 @@ impl<'t> Ui<'_, 't> {
                 Kind::Hints(_) if matches!(app.screen, Screen::QuickMenu { .. }) => Ok(()),
                 Kind::Hints(hints) => ui.scene_hints(app, data, theme, layout, (hints, rect)),
                 Kind::Status(plain) => ui.status_pill(theme, Some(rect), *plain).map(|_| ()),
-                Kind::Actions => match facts.game {
+                Kind::SystemStatus(status) => ui.system_status(status, rect),
+                Kind::Actions(look) => match facts.game {
                     Some(game) => {
                         let buttons = ui.details_buttons(app, game);
-                        ui.details_actions((&buttons, app.details_focus), rect, theme)
+                        // The theme's colors over the launcher's.
+                        let mut own = theme.clone();
+                        if let Some(c) = look.color {
+                            own.text = c;
+                        }
+                        if let Some(c) = look.fill {
+                            own.surface = c;
+                            own.border = c;
+                        }
+                        if let Some(c) = look.selected_color {
+                            own.highlight_text = c;
+                        }
+                        if let Some(c) = look.selected_fill {
+                            own.highlight_bg = c;
+                        }
+                        ui.actions_face = look.font.map(face);
+                        let drawn = ui.details_actions((&buttons, app.details_focus), rect, &own);
+                        ui.actions_face = None;
+                        drawn
                     }
                     None => Ok(()),
                 },
@@ -557,7 +595,7 @@ impl<'t> Ui<'_, 't> {
                 | Kind::Collection(_)
                 | Kind::Hints(_)
                 | Kind::Status(_)
-                | Kind::Actions
+                | Kind::Actions(_)
         );
         // The list is placed by the layout, not by its box.
         let through = pose.moved()
@@ -697,14 +735,16 @@ impl<'t> Ui<'_, 't> {
             .map_or_else(String::new, |r| {
                 format!("{:.1}", f32::from(r) / 20.).replace('.', &catalog.text("details.decimal"))
             });
-        let rating_short = game.and_then(|g| g.details.rating).map_or_else(String::new, |r| {
-            let halves = (f32::from(r) / 10.).round() as u32;
-            if halves % 2 == 0 {
-                (halves / 2).to_string()
-            } else {
-                format!("{}{}5", halves / 2, catalog.text("details.decimal"))
-            }
-        });
+        let rating_short = game
+            .and_then(|g| g.details.rating)
+            .map_or_else(String::new, |r| {
+                let halves = (f32::from(r) / 10.).round() as u32;
+                if halves % 2 == 0 {
+                    (halves / 2).to_string()
+                } else {
+                    format!("{}{}5", halves / 2, catalog.text("details.decimal"))
+                }
+            });
         let item_name = match backdrop {
             Screen::Games { system, folder } => App::level(data, system, folder)
                 .and_then(|l| l.folder(cursor).map(str::to_owned))
@@ -735,6 +775,11 @@ impl<'t> Ui<'_, 't> {
                 .unwrap_or_default(),
             rating,
             rating_short,
+            clock: self
+                .status
+                .as_ref()
+                .map(|s| s.clock.clone())
+                .unwrap_or_default(),
             stars: game.and_then(|g| g.details.rating),
             logo,
             image,
@@ -1534,7 +1579,10 @@ impl<'t> Ui<'_, 't> {
         (hints, rect): (&Hints, Rect),
     ) -> Result<(), String> {
         let keys = self.hint_keys(app, data, layout);
-        self.hint_ink = Some(*hints);
+        if let Some(icons) = &hints.icons {
+            return self.esde_hints(&keys, hints, icons, rect);
+        }
+        self.hint_ink = Some(hints.clone());
         let margin = self.px(24.);
         let (y, h) = (rect.y(), rect.height());
         let drawn = (|| {
@@ -1551,6 +1599,156 @@ impl<'t> Ui<'_, 't> {
         })();
         self.hint_ink = None;
         drawn
+    }
+}
+
+impl Ui<'_, '_> {
+    /// EmulationStation's system status in `rect`: Bluetooth and Wi-Fi when
+    /// on, the battery's level and its percent, each a picture of the
+    /// theme's as tall as the box.
+    fn system_status(&mut self, s: &crate::layout::SystemStatus, rect: Rect) -> Result<(), String> {
+        let Some(status) = self.status.as_ref() else {
+            return Ok(());
+        };
+        let (battery, wifi, bluetooth) = (status.battery, status.wifi, status.bluetooth);
+        let mut pictures: Vec<&str> = Vec::new();
+        if bluetooth.radio() {
+            pictures.push("bluetooth");
+        }
+        if wifi == crate::status::Radio::Connected {
+            pictures.push("wifi");
+        }
+        let percent = battery
+            .filter(|_| s.percent)
+            .map(|b| format!("{}%", b.percent));
+        if let Some(b) = battery {
+            pictures.push(match (b.charging, b.percent) {
+                (true, _) => "battery_charging",
+                (_, 80..) => "battery_full",
+                (_, 50..) => "battery_high",
+                (_, 20..) => "battery_medium",
+                _ => "battery_low",
+            });
+        }
+        let ink = s.color.unwrap_or(Rgba {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        });
+        let side = rect.height();
+        let gap = (s.gap * self.frame.width as f32).round() as i32;
+        let face = s.font.map(face).unwrap_or(Face::Regular);
+        let size = side as f32 / self.frame.scale.max(0.01) * 0.75;
+        let text_w = match &percent {
+            Some(p) => self.measure(p, face, size)? as i32 + gap,
+            None => 0,
+        };
+        let total = pictures.len() as i32 * (side as i32 + gap)
+            - gap.min(pictures.len() as i32 * gap)
+            + text_w;
+        let mut x = match s.align {
+            Align::Left => rect.x(),
+            Align::Center => rect.x() + (rect.width() as i32 - total) / 2,
+            Align::Right => rect.right() - total,
+        };
+        for picture in pictures {
+            let path = self.theme_file(&format!("{}/{picture}.svg", s.icons));
+            let place = Rect::new(x, rect.y(), side, side);
+            if let Some((texture, canvas)) = path.as_deref().and_then(|p| self.picture(p)) {
+                texture.set_color_mod(ink.r, ink.g, ink.b);
+                texture.set_alpha_mod(ink.a);
+                canvas.copy(texture, None, place)?;
+            }
+            x += side as i32 + gap;
+        }
+        if let Some(p) = percent {
+            self.label(
+                &p,
+                (face, size, ink),
+                Rect::new(x, rect.y(), text_w.max(1) as u32 + 4, side),
+            )?;
+        }
+        Ok(())
+    }
+    /// EmulationStation's help: for each entry the button's picture (as
+    /// tall as the words' capitals and a quarter), a gap, the word; the
+    /// whole row placed in `rect` by its side.
+    fn esde_hints(
+        &mut self,
+        keys: &[(char, &'static str)],
+        hints: &Hints,
+        icons: &str,
+        rect: Rect,
+    ) -> Result<(), String> {
+        let face = hints.font.map(face).unwrap_or(Face::Regular);
+        let size = hints.size.unwrap_or(0.035) * self.frame.reference().1;
+        let px = f32::from(self.frame.font_size(size));
+        let icon = (px * 1.05).round().max(1.) as u32;
+        let width = self.frame.width as f32;
+        let icon_gap = (hints.icon_gap * width).round() as i32;
+        let gap = (hints.gap * width).round() as i32;
+        let ink = hints.color.unwrap_or(Rgba {
+            r: 0x77,
+            g: 0x77,
+            b: 0x77,
+            a: 255,
+        });
+        let tint = hints.badge.unwrap_or(ink);
+        let entries: Vec<(Vec<&str>, String)> = keys
+            .iter()
+            .map(|(button, key)| {
+                let pictures = match button {
+                    'A' => vec!["a"],
+                    'B' => vec!["b"],
+                    'X' => vec!["x"],
+                    'Y' => vec!["y"],
+                    '↕' => vec!["dpad_updown"],
+                    _ => vec![],
+                };
+                let word = self.catalog.text(key);
+                let word = if hints.upper {
+                    word.to_uppercase()
+                } else {
+                    word
+                };
+                (pictures, word)
+            })
+            .collect();
+        let mut widths = Vec::new();
+        for (pictures, word) in &entries {
+            let w = self.measure(word, face, size)? as i32;
+            widths.push(pictures.len() as i32 * (icon as i32 + icon_gap) + w);
+        }
+        let total: i32 = widths.iter().sum::<i32>() + gap * (entries.len() as i32 - 1).max(0);
+        let mut x = match hints.align {
+            Align::Left => rect.x(),
+            Align::Center => rect.x() + (rect.width() as i32 - total) / 2,
+            Align::Right => rect.right() - total,
+        };
+        let mid = rect.y() + rect.height() as i32 / 2;
+        for ((pictures, word), w) in entries.iter().zip(&widths) {
+            let mut at = x;
+            for picture in pictures {
+                let path = self.theme_file(&format!("{icons}/{picture}.svg"));
+                let place = Rect::new(at, mid - icon as i32 / 2, icon, icon);
+                if let Some((texture, canvas)) = path.as_deref().and_then(|p| self.picture(p)) {
+                    texture.set_color_mod(tint.r, tint.g, tint.b);
+                    texture.set_alpha_mod(tint.a);
+                    canvas.copy(texture, None, place)?;
+                }
+                at += icon as i32 + icon_gap;
+            }
+            let room = (x + w - at).max(1) as u32;
+            let line = (px * 1.4).round().max(1.) as u32;
+            self.label(
+                word,
+                (face, size, ink),
+                Rect::new(at, mid - line as i32 / 2, room + 2, line),
+            )?;
+            x += w + gap;
+        }
+        Ok(())
     }
 }
 

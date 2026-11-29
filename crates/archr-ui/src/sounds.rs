@@ -12,6 +12,8 @@ use std::{
 const MAX_THEME_BYTES: u64 = 64 * 1024;
 /// Longer files are music, not interface feedback.
 const MAX_SOUND_BYTES: u64 = 1024 * 1024;
+/// A theme's background music: one OGG Vorbis file, streamed.
+pub const MAX_MUSIC_BYTES: u64 = 8 * 1024 * 1024;
 const EXTENSIONS: [&str; 2] = ["ogg", "wav"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -85,6 +87,12 @@ impl Sounds {
                 _ => None,
             })
             .unwrap_or_default();
+        Self::from_table(dir, &table, base)
+    }
+    /// The theme in `dir` with its `[sounds]` already read (its includes,
+    /// options and variables applied: `Theme::sounds`).
+    pub fn from_table(dir: &Path, table: &toml::Table, base: &Self) -> Self {
+        let table = table.clone();
         let declared = |table: &toml::Table, name: &str| match table.get(name) {
             Some(toml::Value::String(path)) => Some(path.clone()),
             _ => None,
@@ -177,6 +185,33 @@ fn confine(dir: &Path, value: &str) -> Option<PathBuf> {
 
 fn usable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_SOUND_BYTES)
+}
+
+/// The theme's background music: an .ogg inside the theme, 8 MiB at most.
+pub fn music_file(dir: &Path, value: &str) -> Option<PathBuf> {
+    let path = Path::new(value);
+    let relative = path
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+    let found = dir.join(path).canonicalize().ok();
+    let inside = found
+        .as_ref()
+        .zip(dir.canonicalize().ok())
+        .is_some_and(|(found, dir)| found.starts_with(dir));
+    let ogg = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("ogg"));
+    let small = found
+        .as_deref()
+        .and_then(|f| fs::metadata(f).ok())
+        .is_some_and(|m| m.is_file() && m.len() <= MAX_MUSIC_BYTES);
+    if relative && inside && ogg && small {
+        found
+    } else {
+        log::warn!("Theme music {value:?} is not an .ogg of 8 MiB at most inside the theme; none");
+        None
+    }
 }
 
 #[cfg(test)]

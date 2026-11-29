@@ -140,6 +140,8 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
                 model.mapped.extend(m.mapped);
                 model.files.extend(m.files);
                 model.stills.extend(m.stills);
+                model.music_files.extend(m.music_files);
+                model.esde_assets |= m.esde_assets;
             }
             at.push(build::Read { model, vars });
         }
@@ -153,7 +155,10 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
     let mut files = BTreeSet::new();
     let mut mapped = BTreeSet::new();
     let mut stills = BTreeSet::new();
+    let mut music = BTreeSet::new();
+    let esde_assets = reads.at.iter().any(|r| r.model.esde_assets);
     for r in &reads.at {
+        music.extend(r.model.music_files.iter().cloned());
         stills.extend(r.model.stills.iter().cloned());
         notes.extend(r.model.notes.iter().cloned());
         files.extend(r.model.files.iter().cloned());
@@ -206,6 +211,10 @@ pub fn convert(src: &Path, out: &Path, opts: &Options) -> Result<Conversion, Str
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (count, bytes) = copy_files(src, out, &files, &mut notes)?;
     write_stills(src, out, &stills, &mut notes);
+    write_music(out, &music, &mut notes);
+    if esde_assets {
+        write_esde_assets(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    }
     let license = license_of(src);
     let name = opts.name.clone().unwrap_or_else(|| {
         src.file_name()
@@ -359,12 +368,16 @@ fn min_launcher(b: &Built) -> &'static str {
         v.systems.iter().chain(&v.games).any(|e| {
             e.t.get("selected").and_then(|s| s.get("fill")).is_some()
                 || e.t.get("item").and_then(|i| i.get("tint")).is_some()
-                || e.t.values().any(|x| x.to_string().contains("${game.rating.short}"))
+                || e.t
+                    .values()
+                    .any(|x| x.to_string().contains("${game.rating.short}"))
                 || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
                     && e.t.get("item").and_then(|i| i.get("w")).is_some())
         })
     });
-    if selector {
+    // ES-DE themes draw their help, clock, status, sounds and music with
+    // the 0.6.2 keys.
+    if selector || b.top.contains_key("collections") {
         return "0.6.2";
     }
     if rounded_tint {
@@ -525,7 +538,13 @@ fn write_toml(
             element(&mut out, &format!("view.{}.games", key(&v.id)), e);
         }
         if !v.games.is_empty() {
-            details(&mut out, v, &b.vars);
+            // An ES-DE theme: its games screen with the game in focus,
+            // and its buttons in the list's colors and font.
+            if b.top.get("collections").is_some() {
+                esde_details(&mut out, v);
+            } else {
+                details(&mut out, v, &b.vars);
+            }
         }
         parts.push((format!("parts/view-{}.toml", v.id), out));
     }
@@ -748,7 +767,184 @@ fn details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]) {
     );
 }
 
+/// ES-DE has no details screen: the theme's games screen stays as it is,
+/// the game in focus, its description scrolling, and the buttons go in a
+/// strip at the foot of the list's box in the list's own colors and font.
+fn esde_details(out: &mut String, v: &build::BuiltView) {
+    let at = format!("view.{}.details", key(&v.id));
+    let _ = writeln!(
+        out,
+        "\n# Detalhes: a tela de jogos do tema, com os botões no pé da lista, nas cores dela."
+    );
+    let _ = writeln!(out, "[{at}]");
+    let _ = writeln!(out, "base = \"games\"");
+    for d in &v.description {
+        let _ = writeln!(
+            out,
+            "\n[[{at}.el]]\nid = {}\nlong_text = \"scroll\"",
+            inline(&Value::String(d.clone()))
+        );
+    }
+    let Some(r) = &v.collection_rect else { return };
+    let get = |k: &str, d: f64| r.get(k).and_then(Value::as_float).unwrap_or(d);
+    let (x, y, w, h) = (get("x", 0.), get("y", 0.15), get("w", 0.45), get("h", 0.75));
+    let strip = (h * 0.12).clamp(0.05, 0.08);
+    let mut rect = Table::new();
+    rect.insert("x".into(), Value::Float(map::r5(x as f32)));
+    rect.insert("y".into(), Value::Float(map::r5((y + h - strip) as f32)));
+    rect.insert("w".into(), Value::Float(map::r5(w as f32)));
+    rect.insert("h".into(), Value::Float(map::r5(strip as f32)));
+    let _ = writeln!(
+        out,
+        "\n[[{at}.el]]\nid = \"botoes\"\nkind = \"actions\"\nrect = {}\nz = 900",
+        inline(&Value::Table(rect))
+    );
+    let ink = |k: &str| v.list_ink.get(k).map(inline);
+    // At rest only the word, as the theme writes its list; the focus in
+    // the list's selection colors.
+    let _ = writeln!(out, "fill = \"#00000000\"");
+    for (field, value) in [
+        ("font", ink("font")),
+        ("color", ink("color")),
+        ("selected_fill", ink("accent")),
+        ("selected_color", ink("accent_text")),
+    ] {
+        if let Some(value) = value {
+            let _ = writeln!(out, "{field} = {value}");
+        }
+    }
+}
+
 // ---------------------------------------------------------------- files
+
+/// ES-DE's pictures for the help's buttons and the system status, its
+/// help font and its license (MIT): the converted theme draws them as
+/// ES-DE does.
+const ESDE_ASSETS: &[(&str, &[u8])] = &[
+    ("help/a.svg", include_bytes!("../assets/esde/help/a.svg")),
+    ("help/b.svg", include_bytes!("../assets/esde/help/b.svg")),
+    ("help/x.svg", include_bytes!("../assets/esde/help/x.svg")),
+    ("help/y.svg", include_bytes!("../assets/esde/help/y.svg")),
+    (
+        "help/start.svg",
+        include_bytes!("../assets/esde/help/start.svg"),
+    ),
+    (
+        "help/select.svg",
+        include_bytes!("../assets/esde/help/select.svg"),
+    ),
+    ("help/lr.svg", include_bytes!("../assets/esde/help/lr.svg")),
+    (
+        "help/dpad.svg",
+        include_bytes!("../assets/esde/help/dpad.svg"),
+    ),
+    (
+        "help/dpad_updown.svg",
+        include_bytes!("../assets/esde/help/dpad_updown.svg"),
+    ),
+    (
+        "help/dpad_leftright.svg",
+        include_bytes!("../assets/esde/help/dpad_leftright.svg"),
+    ),
+    (
+        "status/bluetooth.svg",
+        include_bytes!("../assets/esde/status/bluetooth.svg"),
+    ),
+    (
+        "status/wifi.svg",
+        include_bytes!("../assets/esde/status/wifi.svg"),
+    ),
+    (
+        "status/cellular.svg",
+        include_bytes!("../assets/esde/status/cellular.svg"),
+    ),
+    (
+        "status/battery_full.svg",
+        include_bytes!("../assets/esde/status/battery_full.svg"),
+    ),
+    (
+        "status/battery_high.svg",
+        include_bytes!("../assets/esde/status/battery_high.svg"),
+    ),
+    (
+        "status/battery_medium.svg",
+        include_bytes!("../assets/esde/status/battery_medium.svg"),
+    ),
+    (
+        "status/battery_low.svg",
+        include_bytes!("../assets/esde/status/battery_low.svg"),
+    ),
+    (
+        "status/battery_charging.svg",
+        include_bytes!("../assets/esde/status/battery_charging.svg"),
+    ),
+    (
+        "Akrobat-Regular.ttf",
+        include_bytes!("../assets/esde/Akrobat-Regular.ttf"),
+    ),
+    (
+        "Akrobat-SemiBold.ttf",
+        include_bytes!("../assets/esde/Akrobat-SemiBold.ttf"),
+    ),
+    (
+        "LICENSE-ES-DE.txt",
+        include_bytes!("../assets/esde/LICENSE-ES-DE"),
+    ),
+];
+
+fn write_esde_assets(out: &Path) -> std::io::Result<()> {
+    for (rel, bytes) in ESDE_ASSETS {
+        let to = out.join(map::ESDE_DIR).join(rel);
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(to, bytes)?;
+    }
+    Ok(())
+}
+
+/// The theme's music: each copied clip (`music/<name>.ogg`, a video
+/// still) becomes its sound track alone, OGG Vorbis (ffmpeg). Without
+/// ffmpeg, or without a sound track, it goes and the theme is silent.
+fn write_music(out: &Path, music: &BTreeSet<String>, notes: &mut BTreeSet<String>) {
+    for rel in music {
+        let Some(to) = es::contained(out, rel) else {
+            continue;
+        };
+        let clip = to.with_extension("clip");
+        if std::fs::rename(&to, &clip).is_err() {
+            continue;
+        }
+        let done = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&clip)
+            .args([
+                "-vn",
+                "-ac",
+                "2",
+                "-ar",
+                "44100",
+                "-c:a",
+                "libvorbis",
+                "-q:a",
+                "3",
+            ])
+            .arg(&to)
+            .status()
+            .is_ok_and(|s| s.success());
+        let _ = std::fs::remove_file(&clip);
+        if done {
+            notes.insert(format!(
+                "música do tema: a trilha de áudio do vídeo virou `{rel}` (o vídeo fica mudo)"
+            ));
+        } else {
+            let _ = std::fs::remove_file(&to);
+            notes.insert(format!(
+                "música do tema `{rel}`: o ffmpeg não extraiu o áudio do vídeo; o tema fica sem música"
+            ));
+        }
+    }
+}
 
 fn copy_files(
     src: &Path,

@@ -508,6 +508,8 @@ pub struct Ui<'font, 'texture> {
     /// A free screen's hints element, while its hints are drawn: their
     /// colors and style over the theme's.
     hint_ink: Option<crate::layout::Hints>,
+    /// The details' buttons in a theme's face (both weights).
+    actions_face: Option<Face>,
     /// A free screen's list: its face, alignment and selected picture.
     list_look: Option<scene::ListLook>,
     motion: Motion,
@@ -650,6 +652,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             text_scale: 1.,
             face_letters: ['A', 'B', 'X', 'Y'],
             hint_ink: None,
+            actions_face: None,
             list_look: None,
             motion: Motion::On,
             shadow_style: ShadowStyle::Soft,
@@ -2686,7 +2689,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             // `[hints] lit`: A's in the text colour, the others secondary.
             let lit = theme.screens.hints.lit;
             let primary = lit && button == HintButton::Key('A');
-            let ink = match (lit, primary, self.hint_ink) {
+            let ink = match (lit, primary, self.hint_ink.as_ref()) {
                 (_, _, Some(own)) => own.color.unwrap_or(theme.text),
                 (_, true, _) => theme.text,
                 (true, false, _) => theme.text_secondary,
@@ -2732,9 +2735,9 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 );
                 // Appearance: the letter alone, in the text colour; a
                 // free screen's hints: in their own colors and style.
-                let own = self.hint_ink;
-                let letter_ink = own.and_then(|h| h.color).unwrap_or(theme.text);
-                if let Some(own) = own.filter(|h| h.style == crate::layout::HintStyle::Outline) {
+                let own = self.hint_ink.clone();
+                let letter_ink = own.as_ref().and_then(|h| h.color).unwrap_or(theme.text);
+                if let Some(own) = own.as_ref().filter(|h| h.style == crate::layout::HintStyle::Outline) {
                     let ring = own.badge.or(own.color).unwrap_or(theme.text);
                     let width = (1.5 * self.frame.scale).max(1.);
                     self.geometry.ring(
@@ -2745,8 +2748,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         ring,
                     )?;
                 }
-                let plain = own.is_some_and(|h| h.style != crate::layout::HintStyle::Filled);
-                let ringed = own.is_some_and(|h| h.style == crate::layout::HintStyle::Outline);
+                let plain = own.as_ref().is_some_and(|h| h.style != crate::layout::HintStyle::Filled);
+                let ringed = own.as_ref().is_some_and(|h| h.style == crate::layout::HintStyle::Outline);
                 if theme.user.text_hints || plain {
                     if button == '↕' {
                         let icon = self.frame.square(
@@ -2795,7 +2798,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         &mut self.canvas,
                         if button == '↕' { ' ' } else { button },
                         size,
-                        match (lit, primary, own) {
+                        match (lit, primary, own.as_ref()) {
                             (_, _, Some(own)) => own.badge.or(own.color).unwrap_or(theme.badge),
                             (_, true, _) => theme.text,
                             (true, false, _) => Rgba {
@@ -2804,7 +2807,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                             },
                             (false, _, _) => theme.badge,
                         },
-                        match own {
+                        match own.as_ref() {
                             Some(own) => own.letter.unwrap_or(theme.background),
                             None if primary => theme.background,
                             None => theme.text,
@@ -2818,7 +2821,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         14.,
                     );
                     // A free screen's disc: the arrow in its letter's color.
-                    let ink = own.map_or(theme.text, |own| own.letter.unwrap_or(theme.background));
+                    let ink = own.as_ref().map_or(theme.text, |own| own.letter.unwrap_or(theme.background));
                     self.icon(Glyph::ArrowUpDown, icon, ink)?;
                 }
             }

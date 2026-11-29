@@ -108,6 +108,7 @@
 "settings.sounds" = "主题音效"
 "settings.sounds_subtitle" = "导航、打开、返回及各平台音效"
 "settings.sounds_volume" = "音效音量"
+"settings.theme_music" = "主题背景音"
 "settings.audio" = "音频输出"
 "settings.gpu" = "GPU 驱动"
 "settings.reboot_required" = "重启后生效"

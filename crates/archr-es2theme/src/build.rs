@@ -374,6 +374,32 @@ pub fn build(
             if let Some(c) = l.t.get("selected").and_then(|s| s.get("fill")) {
                 list_ink.insert("accent".into(), c.clone());
             }
+            if let Some(c) = l.t.get("selected").and_then(|s| s.get("color")) {
+                list_ink.insert("accent_text".into(), c.clone());
+            }
+            // A grid or carousel: its items' face and ink, the focus's
+            // block or ring.
+            if let Some(item) = l.t.get("item").and_then(Value::as_table) {
+                for k in ["font", "color"] {
+                    if let (Some(v), false) = (item.get(k), list_ink.contains_key(k)) {
+                        list_ink.insert(k.into(), v.clone());
+                    }
+                }
+            }
+            let ring = l
+                .t
+                .get("selected")
+                .and_then(|s| s.get("frame"))
+                .and_then(|f| f.get("color"));
+            if let (Some(c), false) = (ring, list_ink.contains_key("accent")) {
+                list_ink.insert("accent".into(), c.clone());
+            }
+            if let (Some(c), false) = (
+                l.t.get("selected").and_then(|s| s.get("tint")),
+                list_ink.contains_key("accent_text"),
+            ) {
+                list_ink.insert("accent_text".into(), c.clone());
+            }
         }
         let display = |es: Option<&es::Es>, pt: bool| -> String {
             let found = es.and_then(|es| {
@@ -414,7 +440,34 @@ pub fn build(
     }
     // The top keys (accent, text...) move with the choices too.
     let mut top = reads.base().top.clone();
+    // A table of them (`[sounds]`): each of its keys moves on its own.
     for (key, value) in reads.base().top.clone() {
+        let Value::Table(table) = value else { continue };
+        let mut own = table.clone();
+        for (sub, v) in &table {
+            let values: Vec<Value> = reads
+                .at
+                .iter()
+                .map(|r| {
+                    r.model
+                        .top
+                        .get(&key)
+                        .and_then(|t| t.get(sub))
+                        .cloned()
+                        .unwrap_or_else(|| v.clone())
+                })
+                .collect();
+            if values.iter().map(key_of).collect::<BTreeSet<_>>().len() > 1 {
+                let name = vars.name(values, &format!("{key}_{sub}"));
+                own.insert(sub.clone(), Value::String(format!("${name}")));
+            }
+        }
+        top.insert(key, Value::Table(own));
+    }
+    for (key, value) in reads.base().top.clone() {
+        if value.is_table() {
+            continue;
+        }
         let values: Vec<Value> = reads
             .at
             .iter()

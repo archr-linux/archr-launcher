@@ -88,7 +88,14 @@ pub fn allowed(path: &str, size: u64) -> bool {
     const EXTENSIONS: [&str; 13] = [
         "toml", "png", "jpg", "jpeg", "webp", "svg", "ttf", "otf", "ogg", "wav", "txt", "md", "mp4",
     ];
-    if path.to_ascii_lowercase().ends_with(".mp4") && size > CLIP_LIMIT {
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".mp4") && size > CLIP_LIMIT {
+        return false;
+    }
+    // A sound is short (1 MiB); the theme's music (`music/`) up to 8 MiB.
+    let audio = lower.ends_with(".ogg") || lower.ends_with(".wav");
+    let music = lower.starts_with("music/") && lower.ends_with(".ogg");
+    if audio && size > if music { crate::sounds::MAX_MUSIC_BYTES } else { 1 << 20 } {
         return false;
     }
     let name = path.rsplit('/').next().unwrap_or(path);

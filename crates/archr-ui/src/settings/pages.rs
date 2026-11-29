@@ -105,6 +105,7 @@ pub const APPEARANCE: &[Row] = &[
     row(Id::FontWeight, "settings.font_weight", Kind::Value),
     row(Id::TextSize, "settings.text_size", Kind::Value),
     row(Id::Animations, "settings.animations", Kind::Value),
+    row(Id::ThemeMusic, "settings.theme_music", Kind::Toggle),
     row(Id::BatteryPercent, "settings.battery_percent", Kind::Toggle),
     row(Id::TextHints, "settings.text_hints", Kind::Toggle),
     row(Id::ShortcutsLink, "shortcuts.title", Kind::Action),

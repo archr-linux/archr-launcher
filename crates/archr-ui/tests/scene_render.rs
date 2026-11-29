@@ -2111,7 +2111,7 @@ fn details_screens_read_inherit_and_warn() {
         assert!(scene
             .elements
             .iter()
-            .any(|e| matches!(e.kind, Kind::Actions)));
+            .any(|e| matches!(e.kind, Kind::Actions(_))));
         let text = scene.elements.iter().find(|e| e.id == "descricao").unwrap();
         assert!(
             (text.rect.h - 0.14).abs() < 1e-4 && matches!(&text.kind, Kind::Text(t) if t.scroll)
@@ -2205,7 +2205,7 @@ kind = "rating"
     assert!(scene
         .elements
         .iter()
-        .any(|e| matches!(e.kind, Kind::Actions)));
+        .any(|e| matches!(e.kind, Kind::Actions(_))));
     // A games screen without elements: only the details' own.
     let said = warnings(|| view = theme.view("w"));
     assert!(

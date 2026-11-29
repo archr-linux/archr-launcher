@@ -108,6 +108,7 @@
 "settings.sounds" = "Sonidos del tema"
 "settings.sounds_subtitle" = "Navegar, abrir, volver, sonido de sistemas"
 "settings.sounds_volume" = "Volumen de los sonidos"
+"settings.theme_music" = "Música del tema"
 "settings.audio" = "Salida de audio"
 "settings.gpu" = "Controlador GPU"
 "settings.reboot_required" = "Requiere reiniciar para aplicar"

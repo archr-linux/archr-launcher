@@ -298,11 +298,18 @@ fn run(
     let startup_config = SystemCfg::load(&paths.config).ok();
     let (sounds_on, sounds_volume) = audio::saved(startup_config.as_ref());
     let mut audio = Audio::new(
-        theme_sounds(ui.theme_dir.as_deref(), &paths),
+        theme_sounds(ui.theme_dir.as_deref(), &theme, &paths),
         sounds_on,
         sounds_volume,
     );
     audio.play(Sound::Boot);
+    // The theme's background music: found when the theme or its choices
+    // change, switched in Appearance.
+    let mut music_file = theme_music(ui.theme_dir.as_deref(), &theme);
+    audio.set_music(
+        music_file.clone(),
+        audio::saved_music(startup_config.as_ref()),
+    );
     let mut seen_errors = 0;
     let (width, height) = ui.canvas.output_size()?;
     let saved_number = |key: &str, default: u64| {
@@ -490,6 +497,10 @@ fn run(
                 settings.state.value(Id::Sounds) == "1",
                 settings.state.value(Id::SoundsVolume).parse().unwrap_or(60),
             );
+            audio.set_music(
+                music_file.clone(),
+                settings.state.value(Id::ThemeMusic) == "1",
+            );
         }
         if settings.state.error_seq != seen_errors {
             seen_errors = settings.state.error_seq;
@@ -531,7 +542,8 @@ fn run(
             appearance::publish_osd_theme(&paths, &theme);
             app.set_view(&theme.view(&theme.active_view));
             ui.theme_dir = settings.state.base_dir.clone();
-            audio.set_sounds(theme_sounds(ui.theme_dir.as_deref(), &paths));
+            audio.set_sounds(theme_sounds(ui.theme_dir.as_deref(), &theme, &paths));
+            music_file = theme_music(ui.theme_dir.as_deref(), &theme);
             ui.text_scale = look.text_scale();
             ui.set_motion(look.animations);
             if reload {
@@ -887,6 +899,8 @@ fn run(
             }
             module_focus = focus;
         }
+        // An app has the screen (and may sound): the music waits.
+        audio.hold_music(ui.app.is_some());
         audio.poll();
         if library.poll() {
             recent_due = true;
@@ -1849,13 +1863,23 @@ fn run(
 }
 
 /// The sounds of the theme in `dir`, over the installed default theme's.
-fn theme_sounds(dir: Option<&std::path::Path>, paths: &Paths) -> Sounds {
+fn theme_sounds(dir: Option<&std::path::Path>, theme: &archr_ui::Theme, paths: &Paths) -> Sounds {
     let default = paths.at(archr_ui::DEFAULT_THEME_DIR);
     let base = Sounds::load(&default);
     match dir {
-        Some(dir) if dir != default => Sounds::load_over(dir, &base),
+        Some(dir) if dir != default => Sounds::from_table(dir, &theme.sounds, &base),
         _ => base,
     }
+}
+
+/// The theme's background music file, inside its folder.
+fn theme_music(
+    dir: Option<&std::path::Path>,
+    theme: &archr_ui::Theme,
+) -> Option<std::path::PathBuf> {
+    let dir = dir?;
+    let file = theme.music()?;
+    archr_ui::sounds::music_file(dir, file)
 }
 /// Lobby input: closing and refreshing are local; a chosen room becomes a terminal outcome.
 fn lobby_input(

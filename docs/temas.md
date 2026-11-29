@@ -2759,6 +2759,31 @@ nes = ""
 - O tema `default` traz um conjunto sintetizado (ver `themes/default/sounds/README.md`)
   e nenhum som por sistema.
 
+### Música do tema
+
+`music = "music/<nome>.ogg"` no `theme.toml` (desde o launcher 0.6.2) toca
+uma música de fundo em loop nas telas do launcher:
+
+```toml
+music = "$musica"            # aceita variável: cada escolha de uma opção
+[vars]                        # pode ter a sua, ou nenhuma ("")
+musica = "music/bgm.ogg"
+
+[view.minha]
+music = ""                    # uma visualização pode ter a sua (ou silêncio)
+```
+
+- Um arquivo OGG Vorbis de até 8 MiB, dentro do tema; tocado em streaming
+  pelo mesmo caminho de áudio dos sons (SDL_mixer), sem processo novo.
+- Para ao abrir um jogo, uma ferramenta ou um app de módulo, e volta ao sair.
+- Segue o volume do sistema (não tem volume próprio).
+- O usuário liga ou desliga em Configurações › Aparência › **Música do tema**
+  (ligada por padrão).
+- A Loja instala `music/*.ogg` de até 8 MiB; os sons (`sounds/` ou os que o
+  `[sounds]` nomeia) até 1 MiB cada.
+- O `[sounds]` também aceita variáveis, então uma opção pode trocar o pacote
+  de sons inteiro.
+
 ## Publicar na Loja de temas
 
 Configurações › Aparência › **Loja de temas** procura temas no GitHub, mostra
@@ -2811,7 +2836,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.6.2` | `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
+| `0.6.2` | `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 

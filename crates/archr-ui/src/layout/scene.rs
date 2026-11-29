@@ -193,6 +193,11 @@ pub enum Kind {
     Hints(Hints),
     /// Clock, battery and radios: the launcher's pill, or plain in `color`.
     Status(Option<Rgba>),
+    /// EmulationStation's system status: the radios' and the battery's
+    /// pictures of the theme (`icons` folder: `bluetooth.svg`, `wifi.svg`,
+    /// `battery_{full,high,medium,low,charging}.svg`) in a row as tall as
+    /// the box, from its side, and the battery's percent in `font`.
+    SystemStatus(SystemStatus),
     Panel(Panel),
     /// The game's rating as five stars, in halves.
     Rating(Stars),
@@ -205,7 +210,9 @@ pub enum Kind {
     Video(Video),
     /// The details screen's buttons (Play, Favorite, Scrape again), the
     /// focused one lit; L1 and R1 move the focus, as on the details.
-    Actions,
+    /// The details' buttons, in the theme's own font and colors when it
+    /// gives them.
+    Actions(ActionsLook),
 }
 
 /// A muted clip played in the box (the host's preview player), its still
@@ -488,7 +495,7 @@ impl ListInk {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Hints {
     pub align: Align,
     pub style: HintStyle,
@@ -497,6 +504,19 @@ pub struct Hints {
     pub badge: Option<Rgba>,
     /// The letter inside a filled disc.
     pub letter: Option<Rgba>,
+    /// EmulationStation's help (`icons = "<folder>"`): each button a
+    /// picture of the theme's (`a.svg`, `b.svg`, `x.svg`, `y.svg`,
+    /// `start.svg`, `select.svg`, `dpad_updown.svg`), then its word, left
+    /// to right from the box's side; None: the launcher's badges.
+    pub icons: Option<String>,
+    /// The words' face, size (fraction of the screen's height) and case.
+    pub font: Option<Font>,
+    pub size: Option<f32>,
+    pub upper: bool,
+    /// Between a button and its word, and between two entries (fractions
+    /// of the screen's width).
+    pub icon_gap: f32,
+    pub gap: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HintStyle {
@@ -506,6 +526,28 @@ pub enum HintStyle {
     Outline,
     /// The letter alone.
     Text,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SystemStatus {
+    pub icons: String,
+    pub color: Option<Rgba>,
+    pub font: Option<Font>,
+    pub align: Align,
+    /// Between two entries (fraction of the screen's width).
+    pub gap: f32,
+    pub percent: bool,
+}
+
+/// The details' buttons as a theme draws them: the words' face, their
+/// color and the button's, at rest and focused.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ActionsLook {
+    pub font: Option<Font>,
+    pub color: Option<Rgba>,
+    pub fill: Option<Rgba>,
+    pub selected_color: Option<Rgba>,
+    pub selected_fill: Option<Rgba>,
 }
 
 /// Something the screen knows, filled in as it is drawn.
@@ -559,6 +601,8 @@ pub enum Data {
     ItemName,
     /// `classic`, `square` or `wide`.
     Aspect,
+    /// The time, as the user's clock reads it ("14:32").
+    Clock,
 }
 impl Data {
     /// `system`, `system.name`, `game.description`...
@@ -595,6 +639,7 @@ impl Data {
             ("item", "") => Self::Item,
             ("item", "name") => Self::ItemName,
             ("aspect", "") => Self::Aspect,
+            ("clock", "") => Self::Clock,
             _ => return None,
         })
     }
@@ -711,7 +756,7 @@ pub(super) struct Place<'a> {
 
 const KINDS: &[&str] = &[
     "image", "text", "rect", "frame", "list", "hints", "status", "panel", "rating", "fields",
-    "carousel", "grid", "video", "actions",
+    "carousel", "grid", "video", "actions", "systemstatus",
 ];
 /// The kinds that take the d-pad: a screen has one of them.
 const COLLECTIONS: &[&str] = &["list", "carousel", "grid"];
@@ -756,10 +801,8 @@ impl Scene {
             // One list, carousel or grid: a second one is turned away
             // before it moves the first.
             let kind = table.get("kind").and_then(Value::as_str).unwrap_or("");
-            if details && COLLECTIONS.contains(&kind) {
-                log::warn!("Theme {at}: the details screen has no list, carousel or grid; ignored");
-                continue;
-            }
+            // The details screen may show the games screen's list (its
+            // game in focus); a second one is turned away below.
             if !details && kind == "actions" {
                 log::warn!("Theme {at}: actions belong to the details screen; ignored");
                 continue;
@@ -989,8 +1032,30 @@ impl Scene {
                 Kind::Collection(Box::new(self.carousel_or_grid(&r, kind, place)?))
             }
             "hints" => {
-                r.known_with(&["align", "style", "color", "badge", "letter_color"]);
+                r.known_with(&[
+                    "align",
+                    "style",
+                    "color",
+                    "badge",
+                    "letter_color",
+                    "icons",
+                    "font",
+                    "size",
+                    "upper",
+                    "icon_gap",
+                    "gap",
+                ]);
                 Kind::Hints(Hints {
+                    icons: r
+                        .table
+                        .get("icons")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    font: t.contains_key("font").then(|| self.font(&r, "font")),
+                    size: r.number_opt_in("size", 0.005, 0.2),
+                    upper: r.flag("upper", true),
+                    icon_gap: r.number("icon_gap", 0.00416, 0., 0.2),
+                    gap: r.number("gap", 0.00833, 0., 0.3),
                     align: r.align("align", Align::Right),
                     style: r.pick(
                         "style",
@@ -1010,6 +1075,22 @@ impl Scene {
                 r.known_with(&["color"]);
                 Kind::Status(r.color("color"))
             }
+            "systemstatus" => {
+                r.known_with(&["icons", "color", "font", "align", "gap", "percent"]);
+                Kind::SystemStatus(SystemStatus {
+                    icons: r
+                        .table
+                        .get("icons")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                    color: r.color("color"),
+                    font: t.contains_key("font").then(|| self.font(&r, "font")),
+                    align: r.align("align", Align::Right),
+                    gap: r.number("gap", 0.005, 0., 0.2),
+                    percent: r.flag("percent", true),
+                })
+            }
             "rating" => {
                 r.known_with(&[STARS, &["value", "size"]].concat());
                 if let Some(value) = r
@@ -1025,8 +1106,14 @@ impl Scene {
             "fields" => Kind::Fields(self.fields(&r)?),
             "video" => Kind::Video(video(&r)?),
             "actions" => {
-                r.known_with(&[]);
-                Kind::Actions
+                r.known_with(&["font", "color", "fill", "selected_color", "selected_fill"]);
+                Kind::Actions(ActionsLook {
+                    font: t.contains_key("font").then(|| self.font(&r, "font")),
+                    color: r.color("color"),
+                    fill: r.color("fill"),
+                    selected_color: r.color("selected_color"),
+                    selected_fill: r.color("selected_fill"),
+                })
             }
             _ => {
                 r.known_with(&["radius", "style", "gradient"]);
@@ -1405,7 +1492,7 @@ impl Scene {
             ]
             .concat(),
         );
-        let screen = if place.screen == "games" {
+        let screen = if matches!(place.screen, "games" | "details") {
             "games"
         } else {
             "systems"

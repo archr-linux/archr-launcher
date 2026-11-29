@@ -321,6 +321,11 @@ pub struct Theme {
     /// then Arch R's apps, then the collections (as EmulationStation does);
     /// the default puts the collections and apps first.
     pub collections_last: bool,
+    /// `music = "<file>"`: the theme's background music (its options may
+    /// change it, a view may have its own: `[view.<id>] music`); "" none.
+    music: String,
+    /// `[sounds]`, its options' choices applied.
+    pub sounds: toml::Table,
     /// `[view.<id>]` tables in the order they apply: the builtin's, then the
     /// theme's own. "lista" always comes first.
     views: Vec<(String, Vec<toml::Table>)>,
@@ -735,6 +740,18 @@ impl Theme {
             active_view: LISTA.into(),
             user: UserLook::default(),
             default_view: default_view(table, &views, defaults),
+            music: match table.get("music") {
+                Some(toml::Value::String(m)) => m.clone(),
+                Some(_) => {
+                    log::warn!("Theme music must be a file of the theme; none");
+                    String::new()
+                }
+                None => String::new(),
+            },
+            sounds: match table.get("sounds") {
+                Some(toml::Value::Table(t)) => t.clone(),
+                _ => toml::Table::new(),
+            },
             collections_last: match table.get("collections") {
                 Some(toml::Value::String(c)) if c == "last" => true,
                 Some(toml::Value::String(c)) if c == "first" => false,
@@ -770,6 +787,21 @@ impl Theme {
         view.games.fit_art(&self.user);
         view.app = crate::layout::app_layout(classic, &self.app);
         view
+    }
+    /// The background music of the view in use: its own `music`, else the
+    /// theme's; None for none ("" silences it).
+    pub fn music(&self) -> Option<&str> {
+        let own = self
+            .views
+            .iter()
+            .find(|(view, _)| *view == self.active_view)
+            .and_then(|(_, tables)| {
+                tables
+                    .iter()
+                    .rev()
+                    .find_map(|t| t.get("music").and_then(toml::Value::as_str))
+            });
+        Some(own.unwrap_or(&self.music)).filter(|m| !m.is_empty())
     }
     /// The tables of the view `id` in the order they apply. A view with
     /// `base = "<other>"` is the other one's tables made one, with its own
@@ -885,6 +917,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "view",
     "default_view",
     "collections",
+    "music",
     "app",
     "sounds",
     "details_shot",

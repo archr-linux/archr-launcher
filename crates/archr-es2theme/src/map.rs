@@ -38,6 +38,11 @@ pub struct Model {
     /// Clips whose first frame is written as a picture: the clip from the
     /// source's root, the picture in the output's.
     pub stills: BTreeSet<(String, String)>,
+    /// Copied clips whose sound track becomes the theme's music (the
+    /// output's path, an .ogg).
+    pub music_files: BTreeSet<String>,
+    /// ES-DE's help or status pictures are used: written into the theme.
+    pub esde_assets: bool,
 }
 
 /// The screen a read is measured for: width over height.
@@ -47,6 +52,11 @@ pub struct Shape {
 }
 
 const HINTS_Z: i64 = 995;
+/// Where the converted theme keeps ES-DE's pictures for the help and the
+/// system status (`assets/esde`, copied by `write_esde_assets`).
+pub const ESDE_DIR: &str = "_esde";
+pub const ESDE_HELP: &str = "_esde/help";
+pub const ESDE_STATUS: &str = "_esde/status";
 /// A mark on a video table while a screen is made: ES plays its sound.
 const AUDIO: &str = "\u{0}audio";
 /// A mark on a text as wide as its words in ES (no width): `fit_widths`
@@ -1158,6 +1168,66 @@ impl Mapper<'_> {
         if self.esde {
             top.insert("collections".into(), s("last"));
         }
+        // The theme's sounds (`<sound name="scroll">`), as the launcher's
+        // events; and a clip with sound in no game's place (a background
+        // music video): its sound track, the theme's music.
+        let mut sounds = Table::new();
+        let mut music: Option<String> = None;
+        let els: Vec<El> = es.views.iter().flat_map(|v| v.els.clone()).collect();
+        for el in &els {
+            match el.kind.as_str() {
+                "sound" => {
+                    let event = match el.name.as_str() {
+                        "scroll" => "move",
+                        "quicksysselect" => "page",
+                        "select" => "select",
+                        "back" => "back",
+                        "launch" => "launch",
+                        "favorite" => "favorite",
+                        _ => continue,
+                    };
+                    if sounds.contains_key(event) {
+                        continue;
+                    }
+                    let Some(p) = self.sources(el).into_iter().next() else {
+                        // A choice without this sound: silent there.
+                        sounds.insert(event.into(), s(""));
+                        continue;
+                    };
+                    self.file(&p, &p);
+                    sounds.insert(event.into(), s(p));
+                    self.mapped(&format!("sound {}", el.name), &format!("som `{event}`"));
+                }
+                "video" if music.is_none() && flag(el.get("audio")) == Some(true) => {
+                    let clip = self
+                        .sources(el)
+                        .into_iter()
+                        .find(|p| !p.contains("${") && !p.ends_with("/none"));
+                    if let Some(p) = clip {
+                        let stem = p
+                            .rsplit('/')
+                            .next()
+                            .and_then(|n| n.rsplit_once('.'))
+                            .map_or("music", |(s, _)| s)
+                            .to_owned();
+                        let to = format!("music/{stem}.ogg");
+                        self.file(&p, &to);
+                        self.out.music_files.insert(to.clone());
+                        music = Some(to);
+                        self.mapped(&format!("video {}", el.name), "música do tema (`music`)");
+                    } else {
+                        music = Some(String::new());
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !sounds.is_empty() {
+            top.insert("sounds".into(), Value::Table(sounds));
+        }
+        if self.esde {
+            top.insert("music".into(), s(music.unwrap_or_default()));
+        }
         if let Some(l) = list {
             if let Some((c, _)) = l.get("selectorColor").and_then(color) {
                 top.insert("accent".into(), s(c));
@@ -1288,11 +1358,21 @@ impl Mapper<'_> {
             ..g
         };
         self.place(&mut t, &g);
-        let visible = get("maxLogoCount", "maxItemCount")
+        let count = get("maxLogoCount", "maxItemCount")
             .and_then(num)
             .unwrap_or(3.)
-            .round()
             .clamp(1., 15.);
+        // ES-DE: `maxItemCount` items across the box (3.25 leaves a part of
+        // a fourth showing at the edge), the items beyond in full: the
+        // step is the box over the count, and every item that reaches the
+        // box draws.
+        let visible = if self.esde && (count - count.round()).abs() > 0.01 {
+            let along = if vertical { g.h } else { g.w };
+            t.insert("spacing".into(), f(along / count));
+            (count.ceil() + 2.).min(15.)
+        } else {
+            count.round()
+        };
         t.insert("visible".into(), Value::Integer(visible as i64));
         if kind.ends_with("_wheel") {
             let mut w = Table::new();
@@ -1436,6 +1516,9 @@ impl Mapper<'_> {
         if self.hidden(el) {
             return None;
         }
+        if self.esde {
+            return Some(self.esde_hints(el));
+        }
         let (x, y) = el.get("pos").and_then(pair).unwrap_or((0.012, 0.9515));
         let (ox, oy) = el.get("origin").and_then(pair).unwrap_or((0., 0.));
         let size = el.get("fontSize").and_then(num).unwrap_or(0.035).max(0.02);
@@ -1471,6 +1554,72 @@ impl Mapper<'_> {
         }
         self.mapped("helpsystem", "hints");
         Some(t)
+    }
+
+    /// ES-DE's help as ES-DE draws it: its button pictures (copied into
+    /// the theme), the words in its font, size, case and colors, where its
+    /// `pos` and `origin` put the row.
+    fn esde_hints(&mut self, el: &El) -> Table {
+        let (x, y) = el.get("pos").and_then(pair).unwrap_or((0.012, 0.9515));
+        let (ox, oy) = el.get("origin").and_then(pair).unwrap_or((0., 0.));
+        let size = el
+            .get("fontSize")
+            .and_then(num)
+            .unwrap_or(0.035)
+            .clamp(0.005, 0.2);
+        let h = size * 1.4;
+        let (rx, w, align) = if ox >= 0.75 {
+            (0., x, "right")
+        } else if ox > 0.25 {
+            let w = 2. * x.min(1. - x);
+            (x - w / 2., w, "center")
+        } else {
+            (x, (1. - x).max(0.05), "left")
+        };
+        let mut t = Table::new();
+        t.insert("kind".into(), s("hints"));
+        let top = (y - oy * h).clamp(0., 1. - h);
+        t.insert("rect".into(), rect(rx.max(0.), top, w, h));
+        t.insert("align".into(), s(align));
+        t.insert("icons".into(), s(ESDE_HELP));
+        t.insert("size".into(), f(size));
+        let text = el
+            .get("textColor")
+            .and_then(color)
+            .map_or("#777777FF".into(), |(c, _)| c);
+        let icon = el
+            .get("iconColor")
+            .and_then(color)
+            .map_or("#777777FF".into(), |(c, _)| c);
+        t.insert("color".into(), s(text));
+        t.insert("badge".into(), s(icon));
+        let font = el
+            .get("fontPath")
+            .filter(|f| !f.is_empty() && self.has(f))
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{}/Akrobat-Regular.ttf", ESDE_DIR));
+        if !font.starts_with(ESDE_DIR) {
+            self.file(&font, &font);
+        }
+        t.insert("font".into(), s(font));
+        let case = el.get("letterCase").map(str::trim);
+        t.insert(
+            "upper".into(),
+            Value::Boolean(!matches!(case, Some("none" | "lowercase" | "capitalize"))),
+        );
+        if let Some(g) = el.get("entrySpacing").and_then(num) {
+            t.insert("gap".into(), f(g.clamp(0., 0.3)));
+        }
+        if let Some(g) = el.get("iconTextSpacing").and_then(num) {
+            t.insert("icon_gap".into(), f(g.clamp(0., 0.2)));
+        }
+        t.insert("z".into(), Value::Integer(HINTS_Z));
+        self.out.esde_assets = true;
+        self.mapped(
+            "helpsystem",
+            "hints no estilo do ES-DE (desenhos dos botões e letra do tema)",
+        );
+        t
     }
 
     /// The `screen` view's clock and battery, on every screen.
@@ -2738,7 +2887,9 @@ impl Mapper<'_> {
                     let src = match kind.split(',').next().unwrap_or("").trim() {
                         "cover" | "backcover" | "3dbox" | "physicalmedia" => vec!["game.cover"],
                         "marquee" => vec!["game.logo"],
-                        "fanart" | "titlescreen" | "screenshot" | "miximage" => vec!["game.screenshot"],
+                        "fanart" | "titlescreen" | "screenshot" | "miximage" => {
+                            vec!["game.screenshot"]
+                        }
                         _ => vec!["game.screenshot", "game.cover"],
                     };
                     let src: Vec<String> = src.into_iter().map(str::to_owned).collect();
@@ -2753,7 +2904,9 @@ impl Mapper<'_> {
                     }
                     return out;
                 }
-                let first = src.first().map(|p| p.replace("${system}", "${system.theme}"));
+                let first = src
+                    .first()
+                    .map(|p| p.replace("${system}", "${system.theme}"));
                 out.extend(self.image(el, src, (0., 0.), (0., 0.), (0., 0.), z, first.as_deref()));
                 self.mapped("image extra", "image");
             }
@@ -2817,11 +2970,12 @@ impl Mapper<'_> {
                 self.mapped("text extra", "text");
             }
             "video" => {
-                let src: &[&str] = if el.get("imageType").is_some() || self.esde && el.paths.is_empty() {
-                    &["game.video"]
-                } else {
-                    &[]
-                };
+                let src: &[&str] =
+                    if el.get("imageType").is_some() || self.esde && el.paths.is_empty() {
+                        &["game.video"]
+                    } else {
+                        &[]
+                    };
                 if let Some(t) = self.video(el, src, z) {
                     out.push(t);
                 } else if !self.hidden(el) {
@@ -2838,7 +2992,9 @@ impl Mapper<'_> {
                     .collect();
                 if src.is_empty() {
                     if !self.hidden(el) && !el.paths.is_empty() {
-                        self.note("animação Lottie (`animation` .json) não existe no launcher; ignorada");
+                        self.note(
+                            "animação Lottie (`animation` .json) não existe no launcher; ignorada",
+                        );
                     }
                     return out;
                 }
@@ -2847,6 +3003,52 @@ impl Mapper<'_> {
                 self.mapped("animation (GIF)", "image parada (o primeiro quadro)");
             }
             // ES-DE's clock and battery/radio icons: the launcher's pill.
+            // ES-DE's clock: its time, in its font, size and color, where
+            // it is.
+            "clock" if self.esde => {
+                if self.hidden(el) {
+                    return out;
+                }
+                if let Some(t) =
+                    self.text(el, "${clock}", (0.977, 0.0185), (0., 0.), z, Some(false))
+                {
+                    out.push(t);
+                }
+                self.mapped("clock", "texto `${clock}` (a hora do console)");
+            }
+            // ES-DE's system status: its pictures (ES-DE's, in the theme's
+            // `_esde/status`), as tall as it says, in its color.
+            "systemstatus" if self.esde => {
+                if self.hidden(el) {
+                    return out;
+                }
+                let h = el.get("size").and_then(pair).map_or(0.035, |(_, h)| h);
+                let g = self.geo(el, (0.977, 0.06), (0.3, h), (1., 0.), None);
+                let (x0, y0) = (g.x - g.ox * g.w, g.y - g.oy * g.h);
+                let mut t = Table::new();
+                t.insert("kind".into(), s("systemstatus"));
+                t.insert("rect".into(), rect(x0, y0, g.w, g.h));
+                t.insert("icons".into(), s(ESDE_STATUS));
+                let align = if g.ox >= 0.75 {
+                    "right"
+                } else if g.ox > 0.25 {
+                    "center"
+                } else {
+                    "left"
+                };
+                t.insert("align".into(), s(align));
+                if let Some((c, _)) = el.get("color").and_then(color) {
+                    t.insert("color".into(), s(c));
+                }
+                if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty()) {
+                    t.insert("font".into(), s(font));
+                    self.file(font, font);
+                }
+                t.insert("z".into(), Value::Integer(STATUS_Z));
+                self.out.esde_assets = true;
+                self.mapped("systemstatus", "systemstatus (os desenhos do ES-DE)");
+                out.push(t);
+            }
             "clock" | "systemstatus" => {
                 if self.hidden(el) {
                     return out;
@@ -2855,10 +3057,7 @@ impl Mapper<'_> {
                 // A clock is as tall as its digits; the pill, a quarter of
                 // the screen wide at most.
                 let tall = el.get("fontSize").and_then(num).map(|f| f * 1.3);
-                let (w, h) = (
-                    g.w.clamp(0.12, 0.25),
-                    tall.unwrap_or(g.h).clamp(0.03, 0.08),
-                );
+                let (w, h) = (g.w.clamp(0.12, 0.25), tall.unwrap_or(g.h).clamp(0.03, 0.08));
                 let (x, y) = (g.x - g.ox * w, g.y - g.oy * h);
                 let mut t = Table::new();
                 t.insert("kind".into(), s("status"));
@@ -2898,7 +3097,10 @@ impl Mapper<'_> {
                     let mut t = Table::new();
                     t.insert("kind".into(), s("frame"));
                     t.insert("image".into(), s(data(&p, false)));
-                    let corner = el.get("cornerSize").and_then(pair).map_or(16., |c| c.0.max(1.));
+                    let corner = el
+                        .get("cornerSize")
+                        .and_then(pair)
+                        .map_or(16., |c| c.0.max(1.));
                     t.insert("slice".into(), Value::Integer(corner.round() as i64));
                     let g = self.geo(el, (0., 0.), (1., 1.), (0., 0.), None);
                     self.place(&mut t, &g);
@@ -2907,7 +3109,7 @@ impl Mapper<'_> {
                     self.mapped("ninepatch", "frame");
                 }
             }
-            "sound" => self.note("sons (`sound`, música de fundo por sistema) não são convertidos; use `sounds/` do tema do launcher"),
+            "sound" => {}
             "helpsystem" => out.extend(self.hints(el)),
             "carousel" | "textlist" | "imagegrid" | "grid" => {}
             kind => {

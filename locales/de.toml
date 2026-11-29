@@ -108,6 +108,7 @@
 "settings.sounds" = "Theme-Klänge"
 "settings.sounds_subtitle" = "Navigation, Öffnen, Zurück und Systemklänge"
 "settings.sounds_volume" = "Klanglautstärke"
+"settings.theme_music" = "Theme-Musik"
 "settings.audio" = "Audioausgabe"
 "settings.gpu" = "GPU-Treiber"
 "settings.reboot_required" = "Wird nach einem Neustart wirksam"

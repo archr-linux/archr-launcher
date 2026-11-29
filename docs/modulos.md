@@ -954,6 +954,9 @@ launcher **desenha**: as telas usam os layouts do tema (`games` e
 `examples/modules/catalogo-demo` (sh + jq, catálogo local, sem rede); teste no
 PC: `sh examples/modules/catalogo-demo.test.sh`.
 
+Enquanto um app está aberto, a música de fundo do tema (`music`, desde o
+launcher 0.6.2) fica parada; ela volta quando o app fecha.
+
 ### 10.1 Manifesto
 
 ```toml

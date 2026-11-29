@@ -554,6 +554,7 @@ const CONFIG_KEYS: &[&str] = &[
     "launcher.scraper.systems",
     "launcher.sounds",
     "launcher.sounds_volume",
+    "launcher.theme_music",
     "launcher.text_size",
     "launcher.toasts",
     "launcher.toasts.duration",

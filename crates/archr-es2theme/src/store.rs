@@ -33,6 +33,8 @@ const READ_BY_NAME: &[&str] = &[
     "original/",
     "parts/",
     "screenshots/",
+    // ES-DE's help and status pictures and font, named by folder.
+    "_esde/",
 ];
 
 /// Every row of `systems` gets a picture in each per-system folder the
@@ -1063,9 +1065,144 @@ pub fn prepare(
             total as f64 / 1_048_576.
         ));
     }
+    flat_svgs(out, &drawn, notes)?;
+    sounds(out, notes)?;
     let left = files(out);
     let bytes = left.iter().map(|(_, p)| size(p)).sum();
     Ok((left.len(), bytes))
+}
+
+/// An SVG the launcher would draw wrong (it reads paths and fills; a clip
+/// path, mask, filter or pattern is lost and its shapes come out black)
+/// becomes a PNG of the size it is drawn at, its name changed in the
+/// TOML files that name it.
+fn flat_svgs(
+    out: &Path,
+    drawn: &[(String, Option<(f32, f32)>)],
+    notes: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    let tomls: Vec<(String, PathBuf)> = files(out)
+        .into_iter()
+        .filter(|(rel, _)| rel.ends_with(".toml"))
+        .collect();
+    let texts: Vec<String> = tomls
+        .iter()
+        .map(|(_, p)| std::fs::read_to_string(p).unwrap_or_default())
+        .collect();
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    for (rel, path) in files(out) {
+        if !rel.to_lowercase().ends_with(".svg") || rel.starts_with("_esde/") {
+            continue;
+        }
+        let quoted = format!("\"{rel}\"");
+        if !texts.iter().any(|t| t.contains(&quoted)) {
+            continue;
+        }
+        let Ok(svg) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        if !["clipPath", "clip-path", "<mask", "<filter", "<pattern"]
+            .iter()
+            .any(|k| svg.contains(k))
+        {
+            continue;
+        }
+        let (w, _) = cap(drawn, &rel);
+        let png = path.with_extension("png");
+        if png.exists() {
+            continue;
+        }
+        let ok = Command::new("rsvg-convert")
+            .args(["-w", &w.clamp(16, 2048).to_string(), "-o"])
+            .arg(&png)
+            .arg(&path)
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            let _ = std::fs::remove_file(&path);
+            renamed.push((rel.clone(), format!("{}png", &rel[..rel.len() - 3])));
+        }
+    }
+    for ((_, path), text) in tomls.iter().zip(texts) {
+        let mut next = text.clone();
+        for (from, to) in &renamed {
+            next = next.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        }
+        if next != text {
+            std::fs::write(path, next).map_err(|e| e.to_string())?;
+        }
+    }
+    if !renamed.is_empty() {
+        notes.insert(format!(
+            "Loja: {} imagens SVG com recorte, máscara ou filtro (que o launcher desenharia errado) viraram PNG",
+            renamed.len()
+        ));
+    }
+    Ok(())
+}
+
+/// The theme's sounds: a WAV that is smaller as OGG Vorbis becomes one
+/// (its name changed in the TOML files); one over the launcher's 1 MiB
+/// goes. The music (`music/`) over 8 MiB goes.
+fn sounds(out: &Path, notes: &mut BTreeSet<String>) -> Result<(), String> {
+    let (mut smaller, mut gone) = (0, 0);
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    for (rel, path) in files(out) {
+        let lower = rel.to_lowercase();
+        if lower.ends_with(".wav") {
+            let ogg = path.with_extension("ogg");
+            let made = !ogg.exists()
+                && Command::new("ffmpeg")
+                    .args(["-v", "error", "-y", "-i"])
+                    .arg(&path)
+                    .args(["-c:a", "libvorbis", "-q:a", "4"])
+                    .arg(&ogg)
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if made && size(&ogg) < size(&path) {
+                let _ = std::fs::remove_file(&path);
+                renamed.push((rel.clone(), format!("{}ogg", &rel[..rel.len() - 3])));
+                smaller += 1;
+                continue;
+            }
+            if made {
+                let _ = std::fs::remove_file(&ogg);
+            }
+        }
+        let limit = if lower.starts_with("music/") {
+            8 << 20
+        } else {
+            1 << 20
+        };
+        if (lower.ends_with(".wav") || lower.ends_with(".ogg")) && size(&path) > limit {
+            let _ = std::fs::remove_file(&path);
+            gone += 1;
+        }
+    }
+    if !renamed.is_empty() {
+        for (rel, path) in files(out) {
+            if !rel.ends_with(".toml") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            let mut next = text.clone();
+            for (from, to) in &renamed {
+                next = next.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+            }
+            if next != text {
+                std::fs::write(&path, next).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    if smaller > 0 {
+        notes.insert(format!("Loja: {smaller} sons em WAV viraram OGG (menores)"));
+    }
+    if gone > 0 {
+        notes.insert(format!(
+            "Loja: {gone} sons acima do limite (1 MB, a música 8 MB) ficaram de fora"
+        ));
+    }
+    Ok(())
 }
 
 fn size(path: &Path) -> u64 {
@@ -1470,8 +1607,17 @@ fn min_launcher(out: &Path, version: &str) -> Result<(), String> {
     let text: String = text
         .lines()
         .map(|l| {
-            if l.starts_with("min_launcher = ") {
-                format!("min_launcher = \"{version}\"")
+            if let Some(now) = l.strip_prefix("min_launcher = ") {
+                // Only up: a theme that already needs a newer one keeps it.
+                let now = now.trim_matches('"');
+                let parse =
+                    |v: &str| -> Vec<u32> { v.split('.').filter_map(|n| n.parse().ok()).collect() };
+                let high = if parse(now) >= parse(version) {
+                    now
+                } else {
+                    version
+                };
+                format!("min_launcher = \"{high}\"")
             } else {
                 l.to_owned()
             }

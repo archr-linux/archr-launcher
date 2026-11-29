@@ -13,9 +13,9 @@ mod scene;
 pub use home::{Grid, Hero, Home, ShelfKind, ShelfStyle, Tab};
 pub(crate) use scene::{safe_path, substitute};
 pub use scene::{
-    Anim, Badge, Collection, Data, Ease, Element, Field, Fields, Fill, Focus, Font, HintStyle,
-    Hints, Image, ImageFit, Item, Kind, ListInk, ListStyle, Piece, Ring, Scene, Shadow, Shape,
-    Slices, Stars, SystemVars, Template, Text, VAlign, Video, Wheel, ANIM_MAX,
+    ActionsLook, Anim, Badge, Collection, Data, Ease, Element, Field, Fields, Fill, Focus, Font,
+    HintStyle, Hints, Image, ImageFit, Item, Kind, ListInk, ListStyle, Piece, Ring, Scene, Shadow,
+    Shape, Slices, Stars, SystemStatus, SystemVars, Template, Text, VAlign, Video, Wheel, ANIM_MAX,
 };
 
 /// Id of the classic list layout, which every theme offers.
@@ -407,7 +407,11 @@ impl View {
     /// `overlay`, the free screens' elements taking each system's own
     /// variables from `vars`.
     pub(crate) fn overlay_with(&mut self, table: &Table, at: &str, vars: &scene::SystemVars) {
-        known(table, at, &["name", "systems", "games", "home", "details"]);
+        known(
+            table,
+            at,
+            &["name", "systems", "games", "home", "details", "music"],
+        );
         if let Some(value) = table.get("home") {
             Home::overlay(&mut self.home, value, &format!("{at}.home"));
         }

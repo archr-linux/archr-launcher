@@ -291,6 +291,8 @@ pub enum Id {
     Audio,
     Sounds,
     SoundsVolume,
+    /// The theme's background music (Appearance).
+    ThemeMusic,
     Idle,
     IdleGame,
     Gpu,
@@ -622,6 +624,7 @@ impl Id {
             Self::Audio => ("audio.device", ""),
             Self::Sounds => ("launcher.sounds", "1"),
             Self::SoundsVolume => ("launcher.sounds_volume", "60"),
+            Self::ThemeMusic => ("launcher.theme_music", "1"),
             Self::Idle => ("idle.timeout", "0"),
             Self::IdleGame => ("idle.timeout.game", "0"),
             Self::Gpu => ("gpu.driver", "libmali"),
