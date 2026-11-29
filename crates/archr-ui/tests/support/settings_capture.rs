@@ -4158,6 +4158,19 @@ fn golden_frames_at_640x480() {
         ui.settle_entrances();
     }
     keep(&mut ui, "settings-dialog-fading");
+    // Remote support stopped and opening (Suporte-parado,
+    // Suporte-conectando); the open session's clock moves, so it is not here.
+    ui.set_motion(crate::motion::Motion::Off);
+    let mut remote = root.clone();
+    remote.remote_supported = true;
+    remote.remote_sync(None, true);
+    remote.open(Page::RemoteSupport);
+    settled(&mut ui, &remote);
+    keep(&mut ui, "settings-remote");
+    let opening = crate::support::Support::parse("state=connecting").unwrap();
+    remote.remote_sync(Some(&opening), true);
+    settled(&mut ui, &remote);
+    keep(&mut ui, "settings-remote-opening");
     let mut changed = Vec::new();
     for (name, pixels) in frames {
         let path = golden.join(format!("{name}.png"));
@@ -4941,6 +4954,131 @@ fn capture_compat() {
                     shot(&mut ui, &app, &data, None, name);
                 }
                 ui.toasts = Default::default();
+            }
+        }
+    }
+}
+
+/// System › Remote support (Suporte-*) in every state the mockups show,
+/// with the chip beside the status pill while a session is open, in the
+/// default theme and Ellegance at 640x480 and 1024x768:
+/// `ARCHR_REMOTE_CAPTURE_DIR` (languages: `ARCHR_SETTINGS_CAPTURE_LANGUAGES`).
+#[test]
+#[ignore = "manual capture, ARCHR_REMOTE_CAPTURE_DIR required"]
+fn capture_remote() {
+    use crate::support::Support;
+    let _sdl = crate::SDL_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let output = std::path::PathBuf::from(
+        std::env::var_os("ARCHR_REMOTE_CAPTURE_DIR").expect("capture directory"),
+    );
+    let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let default = Theme::load(&themes.join("default"));
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let session = |text: &str, left: u64| {
+        Support::parse(&format!("{text}\nexpires={}", unix + left)).unwrap()
+    };
+    let waiting = session("state=ready\ncode=K7M42Q\nguests=0", 59 * 60 + 42);
+    let joined = session("state=ready\ncode=K7M42Q\nguests=1", 41 * 60 + 8);
+    let page = |online: bool, support: Option<&Support>| {
+        let mut state = ready();
+        state.remote_supported = true;
+        state.open(Page::System);
+        state.remote_sync(support, online);
+        state.cursor = state
+            .visible_rows()
+            .iter()
+            .position(|r| r.id == Id::RemoteLink)
+            .unwrap();
+        state
+    };
+    let system = page(true, None);
+    let open = |online: bool, support: Option<&Support>| {
+        let mut state = page(online, support);
+        state.handle(Button::A);
+        state
+    };
+    let idle = open(true, None);
+    let mut allow = idle.clone();
+    allow.handle(Button::A);
+    let mut connecting = allow.clone();
+    connecting.handle(Button::A);
+    let mut offline = open(false, None);
+    offline.handle(Button::A);
+    let mut failed = connecting.clone();
+    failed.remote_sync(
+        Some(&Support::parse("state=error\nreason=relay").unwrap()),
+        true,
+    );
+    let active = open(true, Some(&waiting));
+    let connected = open(true, Some(&joined));
+    let mut end = connected.clone();
+    end.handle(Button::A);
+    let states: [(&str, &Settings, Option<&Support>); 10] = [
+        ("00-sistema", &system, None),
+        ("01-parado", &idle, None),
+        ("02-confirmacao", &allow, None),
+        ("03-conectando", &connecting, None),
+        ("04-ativa-aguardando", &active, Some(&waiting)),
+        ("05-ativa-conectado", &connected, Some(&joined)),
+        ("05b-encerrar", &end, Some(&joined)),
+        ("06-sem-rede", &offline, None),
+        ("06b-erro-servidor", &failed, None),
+        ("08-sistema-com-sessao", &system, Some(&waiting)),
+    ];
+    let ttf = sdl2::ttf::init().unwrap();
+    let languages =
+        std::env::var("ARCHR_SETTINGS_CAPTURE_LANGUAGES").unwrap_or_else(|_| "pt_BR".into());
+    for (w, h) in [(640, 480), (1024, 768)] {
+        for folder in ["default", "ellegance"] {
+            let creator;
+            let mut ui = Ui::new(w, h, true).unwrap();
+            creator = ui.canvas.texture_creator();
+            let theme = Theme::load_over(&themes.join(folder), &default).fitted(w, h);
+            ui.theme_dir = Some(themes.join(folder));
+            ui.default_theme_dir = Some(themes.join("default"));
+            ui.set_motion(crate::motion::Motion::Off);
+            ui.configure(&ttf, &creator, &theme, None).unwrap();
+            for language in languages.split(',') {
+                ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+                for (name, state, support) in states {
+                    let mut status = crate::status::Status::frozen("14:32");
+                    status.battery = Some(crate::status::Battery {
+                        percent: 87,
+                        charging: false,
+                    });
+                    status.wifi = if state.remote.online {
+                        crate::status::Radio::Connected
+                    } else {
+                        crate::status::Radio::On
+                    };
+                    status.set_support(support.cloned(), unix);
+                    ui.status = Some(status);
+                    ui.switches.clear();
+                    for _ in 0..2 {
+                        ui.canvas.set_draw_color(color(theme.background));
+                        ui.canvas.clear();
+                        ui.settings_page(state, &theme).unwrap();
+                        ui.snap_animations();
+                    }
+                    let pixels = ui
+                        .canvas
+                        .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+                        .unwrap();
+                    image::save_buffer(
+                        output.join(format!("{folder}-{name}-{language}-{w}x{h}.png")),
+                        &pixels,
+                        w,
+                        h,
+                        image::ColorType::Rgba8,
+                    )
+                    .unwrap();
+                }
             }
         }
     }

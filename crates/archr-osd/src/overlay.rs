@@ -3,7 +3,7 @@
 use crate::card::{self, Assets, Card};
 use crate::look::{self, Edge, Look};
 use crate::pill::{self, Geometry, Painter, Timeline};
-use crate::proto::{Alert, Icon, Message, Prepare};
+use crate::proto::{Alert, Icon, Message, Prepare, Support};
 use smithay_client_toolkit::reexports::client::{
     globals::GlobalList,
     protocol::{wl_output, wl_shm, wl_surface},
@@ -52,6 +52,18 @@ struct CardShown {
     size: (u32, u32),
 }
 
+/// Remote support's pill: what it shows, drawn once per change.
+struct SupportShown {
+    layer: LayerSurface,
+    configured: bool,
+    text: String,
+    dot: [u8; 3],
+    size: (u32, u32),
+    drawn: bool,
+    /// The last message: the pill goes `support::TIMEOUT` after it.
+    heard: Instant,
+}
+
 pub struct Overlay {
     registry: RegistryState,
     outputs: OutputState,
@@ -66,6 +78,8 @@ pub struct Overlay {
     card: Option<CardShown>,
     look: Look,
     watch: look::Watch,
+    support: Option<SupportShown>,
+    support_pool: Option<SlotPool>,
 }
 
 impl Overlay {
@@ -88,6 +102,8 @@ impl Overlay {
             card: None,
             look: Look::default(),
             watch: look::Watch::new(look::PATH),
+            support: None,
+            support_pool: None,
         })
     }
 
@@ -168,6 +184,96 @@ impl Overlay {
             card::HOLD_LOW
         };
         self.show_content(Content::Card(card), hold, qh);
+    }
+
+    /// Remote support's pill at the top; `Off` takes it away. The same
+    /// message again only keeps it up.
+    pub fn show_support(&mut self, support: Support, qh: &QueueHandle<Self>) {
+        if self.support.is_none() {
+            self.restyle();
+        }
+        let Some((text, dot)) = crate::support::content(support, &self.assets) else {
+            self.support = None;
+            return;
+        };
+        let now = Instant::now();
+        let output = self.output_size();
+        let size = crate::support::size(output, &text, &self.assets);
+        if let Some(shown) = &mut self.support {
+            shown.heard = now;
+            if shown.text != text || shown.dot != dot || shown.size != size {
+                shown.layer.set_size(size.0, size.1);
+                shown.layer.commit();
+                (shown.text, shown.dot, shown.size, shown.drawn) = (text, dot, size, false);
+            }
+            return;
+        }
+        let surface = self.compositor.create_surface(qh);
+        if let Ok(region) = Region::new(&self.compositor) {
+            surface.set_input_region(Some(region.wl_region()));
+        }
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some("archr-osd-support"),
+            None,
+        );
+        layer.set_anchor(Anchor::TOP);
+        layer.set_size(size.0, size.1);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        layer.set_exclusive_zone(-1);
+        layer.commit();
+        self.support = Some(SupportShown {
+            layer,
+            configured: false,
+            text,
+            dot,
+            size,
+            drawn: false,
+            heard: now,
+        });
+    }
+
+    fn support_tick(&mut self) -> Option<Duration> {
+        let output = self.output_size();
+        let shown = self.support.as_mut()?;
+        let since = shown.heard.elapsed();
+        if since >= crate::support::TIMEOUT {
+            self.support = None;
+            return None;
+        }
+        let next = crate::support::TIMEOUT - since;
+        if !shown.configured || shown.drawn {
+            return Some(next);
+        }
+        let frame = crate::support::render(&shown.text, shown.dot, &self.assets, output);
+        let (w, h) = (frame.width(), frame.height());
+        let pool = match &mut self.support_pool {
+            Some(pool) => pool,
+            None => match SlotPool::new(frame.data().len(), &self.shm) {
+                Ok(pool) => self.support_pool.insert(pool),
+                Err(e) => {
+                    eprintln!("archr-osd: shm pool: {e}");
+                    return Some(next);
+                }
+            },
+        };
+        let Ok((buffer, canvas)) =
+            pool.create_buffer(w as i32, h as i32, w as i32 * 4, wl_shm::Format::Argb8888)
+        else {
+            return Some(next);
+        };
+        for (dst, src) in canvas.chunks_exact_mut(4).zip(frame.data().chunks_exact(4)) {
+            dst.copy_from_slice(&[src[2], src[1], src[0], src[3]]);
+        }
+        let surface = shown.layer.wl_surface();
+        surface.damage_buffer(0, 0, w as i32, h as i32);
+        if buffer.attach_to(surface).is_ok() {
+            shown.layer.commit();
+            shown.drawn = true;
+        }
+        Some(next)
     }
 
     /// The screen before a game; `None` takes it away (it fades).
@@ -286,10 +392,8 @@ impl Overlay {
     pub fn tick(&mut self) -> Option<Duration> {
         let card = self.card_tick();
         let pill = self.pill_tick();
-        match (card, pill) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        let support = self.support_tick();
+        [card, pill, support].into_iter().flatten().min()
     }
 
     fn pill_tick(&mut self) -> Option<Duration> {
@@ -354,6 +458,8 @@ impl LayerShellHandler for Overlay {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         if self.card.as_ref().is_some_and(|c| &c.layer == layer) {
             self.card = None;
+        } else if self.support.as_ref().is_some_and(|s| &s.layer == layer) {
+            self.support = None;
         } else {
             self.shown = None;
         }
@@ -372,6 +478,10 @@ impl LayerShellHandler for Overlay {
         }
         if let Some(shown) = self.card.as_mut().filter(|s| &s.layer == layer) {
             shown.configured = true;
+        }
+        if let Some(shown) = self.support.as_mut().filter(|s| &s.layer == layer) {
+            shown.configured = true;
+            shown.drawn = false;
         }
     }
 }

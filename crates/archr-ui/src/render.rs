@@ -456,6 +456,9 @@ pub struct Ui<'font, 'texture> {
     root: Option<PathBuf>,
     geometry: Geometry,
     status: Option<Status>,
+    /// The support chip's text and width, per minutes and language: made
+    /// once a minute, not every frame.
+    chip_label: Option<(u64, String, String, i32)>,
     list: ListMotion,
     menu_pill: Tween,
     settings_scroll: settings_render::Scroll,
@@ -619,6 +622,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             root: None,
             geometry: Geometry::new(),
             status: None,
+            chip_label: None,
             list: ListMotion::new(),
             menu_pill: Tween::new(0., SELECT),
             settings_scroll: settings_render::Scroll::default(),
@@ -758,6 +762,16 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         self.status.as_ref().is_some_and(|s| s.bluetooth.radio())
     }
     /// The radios the console has now (the Start menu's switches).
+    /// The remote support session, as the status worker read it.
+    pub fn support(&self) -> Option<&crate::support::Support> {
+        self.status.as_ref()?.support.as_ref()
+    }
+    /// A Wi-Fi network is joined.
+    pub fn online(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|s| s.wifi == crate::status::Radio::Connected)
+    }
     pub fn radios(&self) -> crate::status::Radios {
         self.status.as_ref().map(|s| s.radios).unwrap_or_default()
     }
@@ -1632,8 +1646,67 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.icon(battery_glyph(b), icon, ink)?;
             }
             right = layout.pill.x() - self.px(20.);
+            if let Some(chip) = self.status.as_ref().and_then(Status::chip) {
+                right = self.support_chip(chip, layout.pill, theme)? - self.px(20.);
+            }
         }
         Ok(right)
+    }
+    /// Remote support's chip left of the status pill (Suporte-ativo): the
+    /// wrench and the minutes left, amber while the team has not joined
+    /// and green once it has. Returns its left edge.
+    fn support_chip(
+        &mut self,
+        chip: crate::support::Chip,
+        pill: Rect,
+        theme: &Theme,
+    ) -> Result<i32, String> {
+        let fresh = self
+            .chip_label
+            .as_ref()
+            .is_some_and(|(minutes, language, ..)| {
+                *minutes == chip.minutes && language == self.catalog.language()
+            });
+        if !fresh {
+            let text = self
+                .catalog
+                .format("support.chip", &[("count", &chip.minutes.to_string())]);
+            let width = self.measure(&text, Face::Mono, 13.)? as i32;
+            let language = self.catalog.language().to_owned();
+            self.chip_label = Some((chip.minutes, language, text, width));
+        }
+        let (minutes, language, text, text_width) = self.chip_label.take().expect("chip label");
+        let (icon, pad, gap) = (self.px(14.), self.px(10.), self.px(6.));
+        let w = pad + icon + gap + text_width + self.px(12.);
+        let h = pill.height();
+        let x = pill.x() - self.px(8.) - w;
+        let rect = Rect::new(x, pill.y(), w.max(1) as u32, h);
+        let mix = crate::appearance::mix;
+        self.rounded(
+            rect,
+            h as f32 / 2.,
+            mix(theme.surface, theme.warning, 0.12),
+            Some(mix(theme.surface, theme.warning, 0.39)),
+        )?;
+        let ink = if chip.connected {
+            theme.success
+        } else {
+            theme.warning
+        };
+        let top = pill.y() + (h as i32 - icon) / 2;
+        self.icon(
+            Glyph::Tools,
+            Rect::new(x + pad, top, icon as u32, icon as u32),
+            ink,
+        )?;
+        let text_x = x + pad + icon + gap;
+        let drawn = self.label(
+            &text,
+            (Face::Mono, 13., theme.text),
+            Rect::new(text_x, pill.y(), text_width.max(1) as u32, h),
+        );
+        self.chip_label = Some((minutes, language, text, text_width));
+        drawn.map(|()| x)
     }
     fn header(
         &mut self,

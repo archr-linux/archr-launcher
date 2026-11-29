@@ -324,6 +324,7 @@ impl Settings {
             Page::Diagnostics => self.diag_input(button),
             Page::Launcher => self.launcher_input(button),
             Page::Compat => self.compat_input(button),
+            Page::RemoteSupport => self.remote_input(button),
             Page::LauncherLog => self.launcher_log_input(button),
             Page::Shortcuts => self.shortcuts_input(button),
             Page::Modules
@@ -676,6 +677,7 @@ impl Settings {
                 return self.compat_activate(id)
             }
             id @ (Id::ReportsLink | Id::ReportsView) => return self.reports_activate(id),
+            id if id.remote() => return self.remote_activate(id),
             id @ (Id::Resync
             | Id::PruneMissing
             | Id::ClearCovers

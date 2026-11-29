@@ -7,12 +7,14 @@
 //!   archr-osd send battery-low 10
 //!   archr-osd send battery 3 LEFT TOTAL game|menu
 //!   archr-osd send report start|done|failed
+//!   archr-osd send support wait MINUTES|ok|off
 mod card;
 mod look;
 mod overlay;
 mod pill;
 mod prepare;
 mod proto;
+mod support;
 
 use smithay_client_toolkit::reexports::client::{
     backend::WaylandError, globals::registry_queue_init, Connection,
@@ -46,7 +48,10 @@ fn main() -> ExitCode {
 }
 
 fn send(text: &str) -> Result<(), String> {
-    if proto::parse_notice(text).is_none() && proto::parse_prepare(text).is_none() {
+    if proto::parse_notice(text).is_none()
+        && proto::parse_prepare(text).is_none()
+        && proto::parse_support(text).is_none()
+    {
         return Err(format!("malformed message {text:?}"));
     }
     let path = socket_path();
@@ -78,11 +83,12 @@ type Drained = (
     Option<proto::Message>,
     Option<proto::Alert>,
     Option<Option<proto::Prepare>>,
+    Option<proto::Support>,
 );
 /// The latest well-formed pill, card and prepare messages on the socket.
 fn drain(socket: &UnixDatagram) -> Drained {
     let mut buf = [0u8; 1024];
-    let (mut pill, mut card, mut prepare) = (None, None, None);
+    let (mut pill, mut card, mut prepare, mut support) = (None, None, None, None);
     while let Ok(n) = socket.recv(&mut buf) {
         let text = std::str::from_utf8(&buf[..n]).unwrap_or("");
         match proto::parse_notice(text) {
@@ -91,11 +97,13 @@ fn drain(socket: &UnixDatagram) -> Drained {
             None => {
                 if let Some(screen) = proto::parse_prepare(text) {
                     prepare = Some(screen);
+                } else if let Some(shown) = proto::parse_support(text) {
+                    support = Some(shown);
                 }
             }
         }
     }
-    (pill, card, prepare)
+    (pill, card, prepare, support)
 }
 
 fn serve() -> Result<(), String> {
@@ -136,7 +144,10 @@ fn serve() -> Result<(), String> {
             .dispatch_pending(&mut overlay)
             .map_err(|e| e.to_string())?;
         if ready > 0 && fds[1].revents != 0 {
-            let (pill, card, prepare) = drain(&socket);
+            let (pill, card, prepare, support) = drain(&socket);
+            if let Some(support) = support {
+                overlay.show_support(support, &qh);
+            }
             if let Some(message) = pill {
                 overlay.show(message, &qh);
             }
@@ -159,7 +170,7 @@ mod tests {
     fn drain_keeps_the_latest_valid_message() {
         let (a, b) = UnixDatagram::pair().unwrap();
         b.set_nonblocking(true).unwrap();
-        assert_eq!(drain(&b), (None, None, None));
+        assert_eq!(drain(&b), (None, None, None, None));
         for text in [
             "volume 10",
             "garbage",
@@ -170,12 +181,12 @@ mod tests {
             a.send(text.as_bytes()).unwrap();
         }
         a.send(&[0xff, 0xfe]).unwrap();
-        assert_eq!(drain(&b), (proto::parse("brightness 40"), None, None));
-        assert_eq!(drain(&b), (None, None, None));
+        assert_eq!(drain(&b), (proto::parse("brightness 40"), None, None, None));
+        assert_eq!(drain(&b), (None, None, None, None));
         a.send(b"battery 3 2 8 game").unwrap();
         assert!(matches!(
             drain(&b),
-            (None, Some(proto::Alert::Battery(c)), None) if c.level == 3
+            (None, Some(proto::Alert::Battery(c)), None, None) if c.level == 3
         ));
         // A prepare screen is longer than the other messages.
         let long = format!(
@@ -183,8 +194,14 @@ mod tests {
             "A long game name ".repeat(4)
         );
         a.send(long.as_bytes()).unwrap();
-        assert!(matches!(drain(&b), (None, None, Some(Some(p))) if p.current == 1));
+        assert!(matches!(drain(&b), (None, None, Some(Some(p)), None) if p.current == 1));
         a.send(b"prepare end").unwrap();
-        assert_eq!(drain(&b), (None, None, Some(None)));
+        assert_eq!(drain(&b), (None, None, Some(None), None));
+        a.send(b"support wait 54").unwrap();
+        a.send(b"support ok").unwrap();
+        assert_eq!(
+            drain(&b),
+            (None, None, None, Some(proto::Support::Connected))
+        );
     }
 }

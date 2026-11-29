@@ -4,6 +4,8 @@ mod cheevos;
 mod compat;
 pub use cheevos::{TOKEN as CHEEVOS_TOKEN, USER as CHEEVOS_USER};
 pub use compat::{supported as compat_supported, STATE as COMPAT_STATE};
+mod remote;
+pub use remote::supported as remote_supported;
 mod controls;
 mod diag;
 mod games;
@@ -218,6 +220,7 @@ impl Backend {
         self.load_controls(&cfg, &mut state);
         self.load_hardware(&mut state);
         self.load_compat(&cfg, &mut state);
+        state.remote_supported = remote::supported(&self.paths);
         state.values.insert(
             Id::DebugMode,
             diag::debug_value(cfg.get_setting("system.loglevel", None, None)),
@@ -523,6 +526,8 @@ pub(super) enum Work {
     SaveSync(archr_ui::settings::savesync::Action),
     /// System › Port compatibility: its lane is the slow one.
     Compat(archr_ui::settings::compat::Action),
+    /// System › Remote support: start or stop, on the slow lane.
+    Remote(archr_ui::settings::remote::Action),
     /// The controller tester's lane (`joypad::lane`).
     Joypad(archr_ui::settings::joypad::Command),
 }
@@ -590,6 +595,8 @@ enum Reply {
         Result<Option<&'static str>, &'static str>,
         Box<archr_ui::settings::compat::Facts>,
     ),
+    /// How a remote support start or stop went ("offline", "failed").
+    Remote(archr_ui::settings::remote::Action, Result<(), &'static str>),
     /// The driver's axes; None without calibration.
     JoypadOpened(Option<Box<archr_ui::settings::joypad::Axes>>),
     JoypadRead(Box<archr_ui::settings::joypad::Axes>, std::time::Instant),
@@ -807,6 +814,7 @@ impl Worker {
                         | Work::BiosInstall(_)
                         | Work::SaveSync(_)
                         | Work::Compat(_)
+                        | Work::Remote(_)
                         | Work::Joypad(_) => {
                             unreachable!("these have their own lanes")
                         }
@@ -935,6 +943,7 @@ impl Worker {
             Work::BiosInstall(ref free) => Some(diag::Slow::BiosInstall(free.clone())),
             Work::SaveSync(ref action) => Some(diag::Slow::SaveSync(action.clone())),
             Work::Compat(action) => Some(diag::Slow::Compat(action)),
+            Work::Remote(action) => Some(diag::Slow::Remote(action)),
             _ => None,
         };
         if let Some(slow) = slow {
@@ -1075,6 +1084,7 @@ impl Worker {
                     state.rumble_supported = loaded.rumble_supported;
                     state.leds_supported = loaded.leds_supported;
                     state.compat_supported = loaded.compat_supported;
+                    state.remote_supported = loaded.remote_supported;
                     state.games.replace(loaded.games.systems);
                     state.sync_games();
                     state.values_loaded();
@@ -1227,6 +1237,7 @@ impl Worker {
                     state.savesync_done(&action, result);
                 }
                 Reply::Compat(said, facts) => state.compat_done(said, *facts),
+                Reply::Remote(action, result) => state.remote_done(action, result),
                 Reply::CompatProgress(progress) => state.compat_progress(progress),
                 Reply::JoypadOpened(axes) => state.joypad_opened(axes.map(|a| *a)),
                 Reply::JoypadRead(axes, at) => state.joypad_read(*axes, at),

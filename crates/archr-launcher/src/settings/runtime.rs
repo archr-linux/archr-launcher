@@ -48,6 +48,8 @@ pub struct Runtime {
     themes: Option<std::sync::mpsc::Receiver<archr_ui::settings::store::Reply>>,
     /// Ports-panfrost's GPU driver switch is being applied.
     gpu_switch: bool,
+    /// The second Remote support's countdown shows, redrawn as it changes.
+    remote_second: u64,
 }
 impl Runtime {
     pub fn new(paths: Paths) -> Self {
@@ -74,6 +76,7 @@ impl Runtime {
             convert: Vec::new(),
             themes: None,
             gpu_switch: false,
+            remote_second: 0,
         }
     }
     fn send(&mut self, work: Work) {
@@ -425,6 +428,7 @@ impl Runtime {
             Effect::BiosInstall(free) => self.send(Work::BiosInstall(free)),
             Effect::SaveSync(action) => self.send(Work::SaveSync(action)),
             Effect::Compat(action) => self.send(Work::Compat(action)),
+            Effect::Remote(action) => self.send(Work::Remote(action)),
             Effect::Module(request) => return Outcome::Module(request),
             Effect::Reboot => return Outcome::Action(SessionAction::Reboot),
             Effect::Launcher(action) => return Outcome::Launcher(action),
@@ -513,6 +517,19 @@ impl Runtime {
             dirty = true;
         }
         self.poll_convert();
+        // Remote support's countdown moves once a second, and only on its page.
+        if self.active
+            && self.state.page() == archr_ui::settings::Page::RemoteSupport
+            && self.state.remote_face() == archr_ui::settings::remote::Face::Open
+        {
+            let second = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            if second != self.remote_second {
+                self.remote_second = second;
+                dirty = true;
+            }
+        }
         // A restore may come from a page already left: always sent.
         for command in self.state.joypad_commands() {
             self.send(Work::Joypad(command));

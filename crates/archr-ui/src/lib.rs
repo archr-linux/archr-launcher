@@ -41,6 +41,7 @@ pub mod motion;
 mod primitives;
 pub mod startup;
 pub mod status;
+pub mod support;
 mod text;
 
 pub mod apps;

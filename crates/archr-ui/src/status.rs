@@ -233,6 +233,8 @@ struct Snapshot {
     roms: Option<&'static str>,
     /// The USB advice's sequence: it changed when this does.
     usb: u64,
+    /// The remote support session (archr-remote-support's state file).
+    support: Option<crate::support::Support>,
     /// Read by the worker at least once: changes from here on are news.
     ready: bool,
 }
@@ -287,6 +289,9 @@ impl Worker {
                     *usb_published.lock().expect("usb advice") = (None, chips, acked);
                 }
                 let mut usb_stamp = None;
+                // The session's state, read again only when the file changed.
+                let support_path = path.join(crate::support::STATE.trim_start_matches('/'));
+                let mut support_stamp = None;
                 let mut source = BatterySource::new(path.clone(), Instant::now());
                 let mux = wifi_mux(&path);
                 let mut radio = false;
@@ -311,6 +316,15 @@ impl Worker {
                             let parsed = crate::usb::Advice::parse(&read(crate::usb::ADVICE));
                             next.usb = parsed.seq;
                             usb_published.lock().expect("usb advice").0 = Some(parsed);
+                        }
+                        let stamp = fs::metadata(&support_path)
+                            .and_then(|m| Ok((m.modified()?, m.len())))
+                            .ok();
+                        if stamp != support_stamp {
+                            support_stamp = stamp;
+                            next.support = stamp.and_then(|_| {
+                                crate::support::Support::parse(&read(crate::support::STATE))
+                            });
                         }
                     }
                     let radio_tick = now >= next_wifi;
@@ -404,6 +418,12 @@ pub struct Status {
     pub clock: String,
     /// What archr-usb-advisor says is plugged, and the chips that work here.
     pub usb: Option<crate::usb::Advice>,
+    /// The remote support session, as its state file says.
+    pub support: Option<crate::support::Support>,
+    /// The chip beside the pill while a session is open, and when its
+    /// minutes change next (Unix seconds).
+    chip: Option<crate::support::Chip>,
+    chip_next: u64,
     pub usb_chips: Vec<crate::usb::Chip>,
     usb_seq: u64,
     usb_acked: u64,
@@ -429,6 +449,9 @@ impl Status {
             roms: None,
             clock: String::new(),
             usb: None,
+            support: None,
+            chip: None,
+            chip_next: 0,
             usb_chips: Vec::new(),
             usb_seq: 0,
             usb_acked: 0,
@@ -481,6 +504,37 @@ impl Status {
     /// Bumped by every new USB advice.
     pub fn usb_seq(&self) -> u64 {
         self.usb_seq
+    }
+    /// The remote support chip, while a session is open.
+    pub fn chip(&self) -> Option<crate::support::Chip> {
+        self.chip
+    }
+    /// A session as a capture shows it (a `frozen` status reads no file).
+    pub fn set_support(&mut self, support: Option<crate::support::Support>, unix: u64) {
+        self.support = support;
+        self.chip_next = 0;
+        self.refresh_chip(unix);
+    }
+    /// The chip's minutes when they change (once a minute, not per frame).
+    fn refresh_chip(&mut self, unix: u64) -> bool {
+        if unix < self.chip_next {
+            return false;
+        }
+        let chip = self
+            .support
+            .as_ref()
+            .filter(|s| s.ready())
+            .map(|s| crate::support::Chip {
+                minutes: s.minutes(unix),
+                connected: s.guests > 0,
+            });
+        self.chip_next = match &self.support {
+            Some(s) if s.ready() => s.next_minute(unix),
+            _ => u64::MAX,
+        };
+        let changed = self.chip != chip;
+        self.chip = chip;
+        changed
     }
     /// The clock reads 12-hour (AM/PM).
     pub fn clock_12(&self) -> bool {
@@ -548,6 +602,7 @@ impl Status {
             network,
             roms,
             usb,
+            support,
             ready,
         }) = snapshot
         {
@@ -580,7 +635,13 @@ impl Status {
             self.radios = radios;
             self.network = network;
             self.roms = roms;
+            if self.support != support {
+                self.support = support;
+                self.chip_next = 0;
+                changed = true;
+            }
         }
+        changed |= self.refresh_chip(unix);
         if unix / 60 != self.minute {
             self.minute = unix / 60;
             let clock = local_clock(unix, self.clock_12);

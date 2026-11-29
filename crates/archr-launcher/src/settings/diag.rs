@@ -26,6 +26,7 @@ pub(super) enum Slow {
     Bios,
     BiosInstall(String),
     SaveSync(archr_ui::settings::savesync::Action),
+    Remote(archr_ui::settings::remote::Action),
 }
 
 impl Backend {
@@ -51,6 +52,7 @@ impl Backend {
                 },
                 cancel,
             ),
+            Slow::Remote(action) => self.remote(action),
             Slow::Diag => Reply::Diag(Box::new(self.diag_facts())),
             Slow::Report => Reply::Report(self.report()),
             Slow::Send(name) => Reply::ReportSent(self.send_report(&name)),

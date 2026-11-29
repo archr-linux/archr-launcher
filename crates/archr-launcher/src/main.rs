@@ -457,6 +457,8 @@ fn run(
         }
         let previous_setting = settings.state.pending;
         let (settings_dirty, language) = settings.poll();
+        // Remote support: the session and the network as the status bar reads them.
+        dirty |= settings.state.remote_sync(ui.support(), ui.online());
         if settings_dirty
             && previous_setting == Some(archr_ui::settings::Id::Timezone)
             && settings.state.pending.is_none()

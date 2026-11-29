@@ -32,6 +32,7 @@ pub use pages::MEDIA;
 pub(crate) mod ingame;
 pub mod modules;
 pub mod raimport;
+pub mod remote;
 pub mod reports;
 pub(crate) mod resume;
 pub mod roms;
@@ -133,6 +134,8 @@ pub enum Page {
     LauncherLog,
     /// System › Port compatibility (Compat-ports).
     Compat,
+    /// System › Remote support (Suporte-*).
+    RemoteSupport,
     Soon(&'static str),
 }
 impl Page {
@@ -193,6 +196,7 @@ impl Page {
             Self::Launcher => "launcher.title",
             Self::LauncherLog => "launcher.log_title",
             Self::Compat => "compat.title",
+            Self::RemoteSupport => "remote.title",
             Self::Soon(key) => key,
         }
     }
@@ -215,6 +219,7 @@ impl Page {
             | Self::RaImport
             | Self::Diagnostics
             | Self::Compat
+            | Self::RemoteSupport
             | Self::ErrorReports => &["settings.system"],
             Self::PadTest | Self::Rumble | Self::StickLeds => &["settings.controls"],
             Self::ReportText => &["settings.system", "reports.title"],
@@ -600,6 +605,13 @@ pub enum Id {
     CompatReset,
     CompatNone,
     CompatPort(u8),
+    /// System link to remote support, and the page's rows: start, the
+    /// network, cancel while it opens, end.
+    RemoteLink,
+    RemoteStart,
+    RemoteNetwork,
+    RemoteCancel,
+    RemoteEnd,
 }
 impl Id {
     fn metadata(self) -> (&'static str, &'static str) {
@@ -874,6 +886,11 @@ impl Id {
             | Self::CompatReset
             | Self::CompatNone
             | Self::CompatPort(_) => ("", ""),
+            Self::RemoteLink
+            | Self::RemoteStart
+            | Self::RemoteNetwork
+            | Self::RemoteCancel
+            | Self::RemoteEnd => ("", ""),
             Self::PadTestLink
             | Self::DiagLink
             | Self::Crashes
@@ -899,6 +916,17 @@ impl Id {
                 | Self::CompatReset
                 | Self::CompatNone
                 | Self::CompatPort(_)
+        )
+    }
+    /// A row of the remote support page, or the System link to it.
+    pub fn remote(self) -> bool {
+        matches!(
+            self,
+            Self::RemoteLink
+                | Self::RemoteStart
+                | Self::RemoteNetwork
+                | Self::RemoteCancel
+                | Self::RemoteEnd
         )
     }
     /// A row of ROMs on the PC, or the Storage link to it.
@@ -1160,6 +1188,7 @@ const SYSTEM: &[Row] = &[
     described(Id::CompatLink, "compat.title", "compat.link_detail").kind(Kind::Action),
     row(Id::DiagLink, "diag.title", Kind::Action),
     row(Id::ReportsLink, "reports.title", Kind::Action),
+    described(Id::RemoteLink, "remote.title", "remote.link_detail").kind(Kind::Action),
 ];
 const REGION: &[Row] = &[
     row(Id::Language, "settings.language", Kind::Value),
@@ -1266,6 +1295,8 @@ pub enum Effect {
     Launcher(launcher::Action),
     /// System › Port compatibility: the host reads or acts.
     Compat(compat::Action),
+    /// System › Remote support: open or end the session.
+    Remote(remote::Action),
 }
 /// A level slider held on L/R: a press starts the hold (up?), its repeats
 /// renew it, and the host releases it when the button comes up.
@@ -1318,6 +1349,7 @@ impl std::fmt::Debug for Effect {
             Self::BiosInstall(free) => write!(f, "BiosInstall({free:?})"),
             Self::Launcher(action) => write!(f, "Launcher({action:?})"),
             Self::Compat(action) => write!(f, "Compat({action:?})"),
+            Self::Remote(action) => write!(f, "Remote({action:?})"),
         }
     }
 }
@@ -1431,6 +1463,8 @@ pub struct Settings {
     /// archr-compat-debian is installed: the port compatibility page and
     /// the ports' switch in the game menu show.
     pub compat_supported: bool,
+    /// archr-remote-support is installed: System › Remote support shows.
+    pub remote_supported: bool,
     /// Layout and items when the items page opened, to save or restore.
     pub mangohud_saved: (String, String),
     /// The clock being set on the Date and time page.
@@ -1455,6 +1489,7 @@ pub struct Settings {
     pub diag: diag::Diag,
     pub launcher: launcher::LauncherPage,
     pub compat: compat::CompatPage,
+    pub remote: remote::Remote,
     pub reports: reports::Reports,
     pub bios: bios::Bios,
     pub shortcuts: shortcuts::Shortcuts,
@@ -1520,6 +1555,7 @@ impl Default for Settings {
             leds_supported: false,
             npu_systems: Vec::new(),
             compat_supported: false,
+            remote_supported: false,
             mangohud_saved: Default::default(),
             clock_draft: None,
             capture: None,
@@ -1537,6 +1573,7 @@ impl Default for Settings {
             diag: diag::Diag::default(),
             launcher: launcher::LauncherPage::default(),
             compat: compat::CompatPage::default(),
+            remote: remote::Remote::default(),
             reports: reports::Reports::default(),
             bios: bios::Bios::default(),
             shortcuts: shortcuts::Shortcuts::default(),
@@ -1556,6 +1593,16 @@ impl Settings {
         }
         if id.roms() {
             return information::value(catalog, &self.roms_value(id));
+        }
+        if id.remote() {
+            return match id {
+                Id::RemoteLink | Id::RemoteStart => "›".into(),
+                Id::RemoteNetwork => {
+                    let value = information::value(catalog, &self.remote_value(id));
+                    format!("{value} ›")
+                }
+                _ => String::new(),
+            };
         }
         if launcher::IDS.contains(&id) && id != Id::ShowEmpty && id != Id::OpenAt {
             let value = information::value(catalog, &self.launcher_value(id));
@@ -1958,6 +2005,9 @@ impl Settings {
         if self.page() == Page::Compat {
             return self.compat_rows();
         }
+        if self.page() == Page::RemoteSupport {
+            return self.remote_rows().to_vec();
+        }
         self.page()
             .rows()
             .iter()
@@ -1993,6 +2043,7 @@ impl Settings {
                 Id::RumbleLink => self.rumble_supported,
                 Id::LedsLink => self.leds_supported,
                 Id::CompatLink => self.compat_supported,
+                Id::RemoteLink => self.remote_supported,
                 _ => true,
             })
             .copied()
@@ -2107,6 +2158,9 @@ impl Settings {
         }
         if self.compat.confirm {
             return compat::CONFIRM_HINTS;
+        }
+        if self.page() == Page::RemoteSupport {
+            return self.remote_hints();
         }
         if self.page() == Page::Compat
             && self.compat_downloading()
@@ -2281,6 +2335,10 @@ impl Settings {
             _ => match self.visible_rows().get(self.cursor) {
                 Some(row) if self.disabled(row.id) || self.fixed(row.id) => BACK,
                 Some(row) => match row.kind {
+                    // System's rows open pages (Suporte-sistema).
+                    Kind::Action if self.page() == Page::System => {
+                        &[(Key('A'), "hint.open"), (Key('B'), "hint.back")]
+                    }
                     Kind::Action => &[(Key('A'), "hint.choose"), (Key('B'), "hint.back")],
                     Kind::Toggle => &[
                         (Pair('L', 'R'), "settings.change"),

@@ -133,6 +133,29 @@ fn volume_icon(level: u8, muted: bool) -> Icon {
     }
 }
 
+/// Remote support's pill over a game (archr-remote-support): `support wait
+/// MINUTES` while the team has not joined, `support ok` once it has,
+/// `support off` to take it away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Support {
+    Wait(u8),
+    Connected,
+    Off,
+}
+pub fn parse_support(text: &str) -> Option<Support> {
+    let words: Vec<&str> = text.split_ascii_whitespace().collect();
+    match words[..] {
+        ["support", "off"] => Some(Support::Off),
+        ["support", "ok"] => Some(Support::Connected),
+        ["support", "wait", minutes] => minutes
+            .parse::<u8>()
+            .ok()
+            .filter(|m| *m <= 99)
+            .map(Support::Wait),
+        _ => None,
+    }
+}
+
 /// The screen before a game while it fetches or unpacks what it needs the
 /// first time (archr-prepare): `prepare TITLE STEPS CURRENT DONE TOTAL
 /// SPEED CANCEL`, tab separated, sent whole every half second. STEPS are
@@ -232,6 +255,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn support_messages_say_the_minutes_the_team_or_off() {
+        assert_eq!(parse_support("support wait 54"), Some(Support::Wait(54)));
+        assert_eq!(parse_support("support ok"), Some(Support::Connected));
+        assert_eq!(parse_support("support off"), Some(Support::Off));
+        for bad in [
+            "support",
+            "support wait",
+            "support wait 100",
+            "support wait -1",
+            "support on",
+            "volume 10",
+        ] {
+            assert_eq!(parse_support(bad), None, "{bad}");
+        }
+        // Not a level or a card.
+        assert_eq!(parse_notice("support ok"), None);
+    }
 
     fn msg(icon: Icon, level: u8) -> Option<Message> {
         Some(Message { icon, level })

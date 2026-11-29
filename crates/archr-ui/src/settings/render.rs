@@ -39,6 +39,8 @@ mod picture;
 mod progress;
 #[path = "render/raimport.rs"]
 mod raimport;
+#[path = "render/remote.rs"]
+mod remote;
 #[path = "render/reports.rs"]
 mod reports;
 #[path = "render/roms.rs"]
@@ -188,7 +190,7 @@ fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
                 Page::Resume | Page::Power | Page::InGame | Page::Performance | Page::Launcher => {
                     38.
                 }
-                Page::Image => 44.,
+                Page::Image | Page::RemoteSupport => 44.,
                 Page::Games if row.subtitle.is_some() => 40.,
                 Page::Netplay | Page::Games => 34.,
                 Page::Services => 38.,
@@ -1151,6 +1153,8 @@ impl View<'_, '_, '_> {
             Some(self.tr("image.hint"))
         } else if let Some(note) = state.savesync_note() {
             Some(self.tr(&note))
+        } else if let Some(note) = state.remote_note() {
+            Some(self.tr(&note))
         } else if state.capturing() && state.page() == Page::LauncherControls {
             Some(self.tr(&format!(
                 "controls.press_hint|button={}",
@@ -1280,6 +1284,8 @@ impl View<'_, '_, '_> {
                     Some(self.tr(detail)),
                     Some(crate::settings::launcher::CONFIRM_HINTS),
                 ))
+            } else if let Some((question, detail, hints)) = state.remote_question() {
+                Some((self.tr(question), Some(self.tr(detail)), Some(hints)))
             } else if let Some((question, detail)) = state.compat_question() {
                 Some((
                     crate::settings::information::value(&self.ui.catalog, &question),
@@ -1454,6 +1460,7 @@ impl View<'_, '_, '_> {
             Page::UsbAdapters => self.usb_page(state)?,
             Page::Diagnostics => self.diag_page(state, rows)?,
             Page::ErrorReports => self.reports_page(state, rows)?,
+            Page::RemoteSupport => self.remote_page(state, rows)?,
             Page::ReportText => self.report_text(state)?,
             Page::LauncherLog => {
                 let launcher = &state.launcher;
