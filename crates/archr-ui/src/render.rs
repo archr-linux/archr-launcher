@@ -1914,6 +1914,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.framed("row", Rect::new(margin, y, list_width, rh))?;
             }
         }
+        // A band only as wide as the selected row's text (drawn with it).
+        let text_band = self.list_look.as_ref().is_some_and(|l| l.text_band);
         // A lifted row sits slightly right of the list, in an outline.
         let lift = if lifted { self.px(6.) } else { 0 };
         let radius = self.frame.size(l.radius);
@@ -1936,7 +1938,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.rounded(pill, radius, fill, None)?;
             self.geometry
                 .dashed(&mut self.canvas, pill, radius, theme.highlight_bg)?;
-        } else if len > 0 && pill {
+        } else if len > 0 && pill && !text_band {
             let pill = Rect::new(margin, mark_y, list_width, selected.max(1.) as u32);
             let own = self.list_look.as_ref().and_then(|l| l.frame.clone());
             if let Some((path, slices)) = own {
@@ -1946,7 +1948,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             } else if !self.framed("selected", pill)? {
                 self.rounded(pill, radius, theme.highlight_bg, None)?;
             }
-        } else if len > 0 {
+        } else if len > 0 && !text_band {
             let h = (selected * 0.55).round().max(1.) as u32;
             let bar = Rect::new(
                 margin,
@@ -2058,7 +2060,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     x += self.px(26.);
                 } else {
                     let app = data.apps().iter().find(|a| a.key == *name);
-                    let count = if name == crate::moonlight::SYSTEM {
+                    let count = if name == crate::moonlight::SYSTEM || !l.counts {
                         String::new()
                     } else if let Some(app) = app {
                         app.summary.clone()
@@ -2124,6 +2126,24 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 vec![name.to_owned()]
             };
             let step = rh as i32 / lines.len() as i32;
+            if selected && text_band && !lifted && pill {
+                let widest = lines
+                    .iter()
+                    .map(|line| self.measure(line, face, size))
+                    .collect::<Result<Vec<u32>, String>>()?
+                    .into_iter()
+                    .max()
+                    .unwrap_or(0)
+                    .min(width);
+                let pad = self.px(4.);
+                let left = match align {
+                    Some(Align::Right) => x + width as i32 - widest as i32,
+                    Some(Align::Center) => x + (width as i32 - widest as i32) / 2,
+                    _ => x,
+                };
+                let band = Rect::new(left - pad, y, widest + 2 * pad as u32, rh);
+                self.rounded(band, radius, theme.highlight_bg, None)?;
+            }
             for (n, line) in lines.iter().enumerate() {
                 let at = Rect::new(x, y + step * n as i32, width, step.max(1) as u32);
                 match align {

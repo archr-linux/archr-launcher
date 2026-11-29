@@ -255,7 +255,13 @@ pub enum Shape {
         wheel: Option<Wheel>,
     },
     /// `columns` by `rows` cells; the rows scroll to keep the focus in view.
-    Grid { columns: usize, rows: usize },
+    /// `rows` whole rows in the box, and `part` of one more (ES-DE's
+    /// fractional rows: the next row shows cut at the box's edge).
+    Grid {
+        columns: usize,
+        rows: usize,
+        part: f32,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wheel {
@@ -271,14 +277,17 @@ pub struct Item {
     pub image: Vec<Template>,
     pub logo: Vec<Template>,
     pub text: Text,
-    /// A carousel item's box, fractions of the screen; None: from the box
-    /// and the spacing. A grid's items fill their cells.
+    /// An item's box, fractions of the screen; None: a carousel's from
+    /// the box and the spacing, a grid's its cell (else centered in it).
     pub w: Option<f32>,
     pub h: Option<f32>,
     pub fit: ImageFit,
     pub radius: f32,
     /// A box behind every item.
     pub fill: Option<Rgba>,
+    /// Every item's picture in this color (white logos drawn dark on a
+    /// light screen); the focused one turns to `selected.tint`.
+    pub tint: Option<Rgba>,
 }
 /// How the focused item stands out: larger, brighter, tinted, framed.
 #[derive(Clone, Debug, PartialEq)]
@@ -290,6 +299,9 @@ pub struct Focus {
     /// it as the focus comes, like the tint.
     pub color: Option<Rgba>,
     pub frame: Option<Ring>,
+    /// A block of color behind the focused item, as large as its whole
+    /// cell (ES-DE's selector), grown with it.
+    pub fill: Option<Rgba>,
 }
 /// A frame around the focused picture: a colored line, or a theme picture
 /// in nine slices.
@@ -321,6 +333,9 @@ pub struct ListStyle {
     pub font: Option<Font>,
     pub align: Option<Align>,
     pub frame: Option<Slices>,
+    /// The selected row's band only as wide as its text
+    /// (`selected.width = "text"`), not the whole row.
+    pub text_band: bool,
 }
 
 /// Five stars: the theme's pictures (`star`, and `star_half`,
@@ -1432,9 +1447,19 @@ impl Scene {
                 wheel,
             }
         } else {
+            // A fraction of a row past the whole ones (2.4: two rows and
+            // the top of a third) shows cut; under a tenth counts as none.
+            let rows = r.number("rows", 3., 1., 8.);
+            let whole = (rows + 0.001).floor();
+            let part = if rows - whole >= 0.1 {
+                rows - whole
+            } else {
+                0.
+            };
             Shape::Grid {
                 columns: r.number("columns", 3., 1., 8.).round() as usize,
-                rows: r.number("rows", 3., 1., 8.).round() as usize,
+                rows: (whole as usize).max(1),
+                part,
             }
         };
         let games = screen == "games";
@@ -1452,7 +1477,7 @@ impl Scene {
             table: &selected,
             at: &at,
         };
-        s.known(&["scale", "opacity", "tint", "color", "frame"]);
+        s.known(&["scale", "opacity", "tint", "color", "frame", "fill"]);
         let frame = match s.table.get("frame") {
             None => None,
             Some(Value::Table(f)) if f.contains_key("image") => {
@@ -1523,6 +1548,7 @@ impl Scene {
                 tint: s.color("tint"),
                 color: s.color("color"),
                 frame,
+                fill: s.color("fill"),
             },
             spacing: r.number_opt_in("spacing", 0., 1.),
             wrap: r.flag("loop", false),
@@ -1551,6 +1577,7 @@ impl Scene {
         let i = Reader { table, at: &at };
         i.known(&[
             "image", "logo", "text", "font", "size", "color", "w", "h", "fit", "radius", "fill",
+            "tint",
         ]);
         let sources = |key: &str| match i.table.get(key) {
             None => None,
@@ -1603,6 +1630,7 @@ impl Scene {
             ),
             radius: i.number("radius", 0., 0., 0.5),
             fill: i.color("fill"),
+            tint: i.color("tint"),
         })
     }
 }
@@ -1766,6 +1794,7 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         "align",
         "loop",
         "whole_rows",
+        "counts",
     ]);
     let k = place.tall / 480.;
     let mut t = Table::new();
@@ -1804,7 +1833,16 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         Some(Value::Table(s)) => {
             let at = format!("{}.selected", r.at);
             let s = Reader { table: s, at: &at };
-            s.known(&["height", "fill", "color", "frame"]);
+            s.known(&["height", "fill", "color", "frame", "width"]);
+            ink.style.text_band = match s.table.get("width") {
+                None => false,
+                Some(Value::String(w)) if w == "text" => true,
+                Some(Value::String(w)) if w == "row" => false,
+                Some(_) => {
+                    log::warn!("Theme {at}.width must be \"text\" or \"row\"; the row");
+                    false
+                }
+            };
             ink.style.frame = s
                 .table
                 .get("frame")
@@ -1835,7 +1873,15 @@ fn list_element(r: &Reader, rect: Rect01, place: &Place<'_>, list: &mut List) ->
         let font = *font + 1. / 480.;
         t.insert("selected_font".into(), Value::Float(font));
     }
-    for key in ["axis", "mark", "scroll", "cursor", "columns", "whole_rows"] {
+    for key in [
+        "axis",
+        "mark",
+        "scroll",
+        "cursor",
+        "columns",
+        "whole_rows",
+        "counts",
+    ] {
         if let Some(value) = r.table.get(key) {
             t.insert(key.into(), value.clone());
         }

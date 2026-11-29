@@ -1657,9 +1657,13 @@ impl Mapper<'_> {
         let ls = el.get("lineSpacing").and_then(num).unwrap_or(1.5);
         t.insert("size".into(), f(size));
         // ES's line is the font's tallest glyph times lineSpacing: about
-        // 1.75 times the size (measured on Albedo's captures).
-        let row = (size * ls * 1.75).clamp(0.02, 0.3);
+        // 1.75 times the size (measured on Albedo's captures); ES-DE's is
+        // the size times lineSpacing (measured against ES-DE 3.4).
+        let tall = if self.esde { 1. } else { 1.75 };
+        let row = (size * ls * tall).clamp(0.02, 0.3);
         t.insert("row".into(), f(row));
+        // ES's rows touch: no room between them.
+        t.insert("gap".into(), f(0.));
         if let Some(font) = el.get("fontPath").filter(|f| !f.is_empty()) {
             t.insert("font".into(), s(font));
             self.file(font, font);
@@ -1702,6 +1706,8 @@ impl Mapper<'_> {
         if let Some((c, a)) = el.get("selectedBackgroundColor").and_then(color) {
             if clear && a > 0 {
                 sel.insert("fill".into(), s(c));
+                // ES-DE's band is as wide as the row's text.
+                sel.insert("width".into(), s("text"));
             }
         }
         if let Some((c, _)) = el.get("selectedColor").and_then(color) {
@@ -1721,8 +1727,10 @@ impl Mapper<'_> {
             t.insert("selected".into(), Value::Table(sel));
         }
         t.insert("scroll".into(), s("center"));
-        // ES shows the rows its box holds whole, none cut at an edge.
+        // ES shows the rows its box holds whole, none cut at an edge, and
+        // no number of games beside a system's name.
         t.insert("whole_rows".into(), Value::Boolean(true));
+        t.insert("counts".into(), Value::Boolean(false));
         // ES's selector bar has square corners.
         t.insert("radius".into(), f(0.));
         self.common(&mut t, el, if self.esde { 50. } else { 20. });
@@ -1830,7 +1838,20 @@ impl Mapper<'_> {
             _ => (w.max(0.), h.max(0.)),
         };
         let (iw, ih) = square(el.get("itemSize").and_then(pair).unwrap_or((0.15, 0.25)));
-        let (gx, gy) = square(el.get("itemSpacing").and_then(pair).unwrap_or((0.02, 0.03)));
+        let scale = el
+            .get("itemScale")
+            .and_then(num)
+            .unwrap_or(1.05)
+            .clamp(0.25, 4.);
+        // ES-DE without `itemSpacing`: room for the focused item to grow,
+        // half the growth on each side (none at scale 1).
+        let (gx, gy) = match el.get("itemSpacing").and_then(pair) {
+            Some(gap) => square(gap),
+            None => (
+                (iw * scale - iw).max(0.) / 2.,
+                (ih * scale - ih).max(0.) / 2.,
+            ),
+        };
         let fit = |room: f32, item: f32, gap: f32| {
             // A hair over: 0.85 / 0.28333 is three rows, not two.
             (((room + gap) / (item + gap).max(0.01) + 1e-3).floor() as i64).clamp(1, 8)
@@ -1842,9 +1863,26 @@ impl Mapper<'_> {
         // large as ES-DE's items and gaps, from its top left corner.
         let used = |n: i64, item: f32, gap: f32| n as f32 * item + (n - 1) as f32 * gap;
         let (w, h) = (used(columns, iw, gx).min(g.w), used(rows, ih, gy).min(g.h));
+        // ES-DE keeps half of the focused item's growth free at the
+        // grid's top and left edges: the items start there.
+        let (mx, my) = (
+            (iw * scale - iw).max(0.) / 2.,
+            (ih * scale - ih).max(0.) / 2.,
+        );
+        let (w, mut h) = ((w + mx).min(g.w) - mx, (h + my).min(g.h) - my);
+        // ES-DE's `fractionalRows`: the row past the whole ones shows,
+        // cut at the grid's bottom.
+        if flag(el.get("fractionalRows")) == Some(true) {
+            let room = g.h - my;
+            let part = ((room + gy) / (ih + gy).max(0.01)).min(8.);
+            if part - (rows as f32) >= 0.1 {
+                t.insert("rows".into(), f(map_round(part)));
+                h = room;
+            }
+        }
         let g = Geo {
-            x: g.x - g.ox * g.w + g.ox * w,
-            y: g.y - g.oy * g.h + g.oy * h,
+            x: g.x - g.ox * g.w + g.ox * w + mx,
+            y: g.y - g.oy * g.h + g.oy * h + my,
             w,
             h,
             ..g
@@ -1858,6 +1896,16 @@ impl Mapper<'_> {
             Value::Array(images.into_iter().map(s).collect()),
         );
         item.insert("text".into(), s("${item.name}"));
+        // The picture's share of the item (ES-DE's `imageRelativeScale`).
+        let rel = el
+            .get("imageRelativeScale")
+            .and_then(num)
+            .unwrap_or(1.)
+            .clamp(0.2, 1.);
+        if rel < 1. {
+            item.insert("w".into(), f(iw * rel));
+            item.insert("h".into(), f(ih * rel));
+        }
         if let Some(fit) = match el.get("imageFit").map(str::trim) {
             Some("cover") => Some("cover"),
             Some("fill") => Some("stretch"),
@@ -1884,13 +1932,23 @@ impl Mapper<'_> {
         if let Some((c, _)) = el.get("textColor").and_then(color) {
             item.insert("color".into(), s(c));
         }
+        // The name of an item without a picture, at ES-DE's size.
+        if let Some(size) = el.get("fontSize").and_then(num) {
+            item.insert("size".into(), f(size.clamp(0.01, 0.2)));
+            item.insert(
+                "size".into(),
+                f((size * rel.clamp(0.2, 1.)).clamp(0.01, 0.2)),
+            );
+        }
+        // ES-DE's color for every item's picture (white logos drawn dark
+        // on a light scheme).
+        if let Some((c, _)) = el.get("imageColor").and_then(color) {
+            if !c.starts_with("#FFFFFF") {
+                item.insert("tint".into(), s(c));
+            }
+        }
         t.insert("item".into(), Value::Table(item));
         let mut sel = Table::new();
-        let scale = el
-            .get("itemScale")
-            .and_then(num)
-            .unwrap_or(1.05)
-            .clamp(0.25, 4.);
         sel.insert("scale".into(), f(scale));
         // ES-DE's color for the focused item's picture (a white logo on a
         // white selector turns black).
@@ -1898,15 +1956,11 @@ impl Mapper<'_> {
             sel.insert("tint".into(), s(c));
         }
         sel.insert("opacity".into(), f(1.));
-        // ES-DE draws its selector picture behind the item, larger: the
-        // launcher's frame goes around it, so the color's ring instead.
+        // ES-DE's selector: a block of its color as large as the item
+        // (the picture is `imageRelativeScale` of it), behind the picture.
         if let Some((c, a)) = el.get("selectorColor").and_then(color) {
             if a > 0 {
-                let mut ring = Table::new();
-                ring.insert("color".into(), s(c));
-                ring.insert("width".into(), f(0.006));
-                ring.insert("radius".into(), f(0.012));
-                sel.insert("frame".into(), Value::Table(ring));
+                sel.insert("fill".into(), s(format!("{}{:02X}", &c[..7], a)));
             }
         }
         t.insert("selected".into(), Value::Table(sel));
@@ -2331,11 +2385,30 @@ impl Mapper<'_> {
                 Value::Array(clips.into_iter().map(s).collect())
             },
         );
-        let snapshot = match el.get("snapshotSource").map(str::trim) {
+        // ES-DE's `imageType` (the picture before and without a video), in
+        // its order; else the snapshot of ES's.
+        let types: Vec<&str> = el
+            .get("imageType")
+            .map(|t| {
+                t.split(',')
+                    .filter_map(|k| match k.trim() {
+                        "cover" | "backcover" | "3dbox" | "physicalmedia" => Some("game.cover"),
+                        "marquee" => Some("game.logo"),
+                        "screenshot" | "titlescreen" | "miximage" | "fanart" => {
+                            Some("game.screenshot")
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut snapshot = match el.get("snapshotSource").map(str::trim) {
+            _ if !types.is_empty() => types,
             Some("thumbnail") => vec!["game.cover", "game.screenshot"],
             Some("marquee") => vec!["game.logo"],
             _ => vec!["game.screenshot", "game.cover"],
         };
+        snapshot.dedup();
         let mut fallback: Vec<String> = Vec::new();
         if flag(el.get("showSnapshotNoVideo")) != Some(false) && src.contains(&"game.video") {
             fallback.extend(snapshot.into_iter().map(str::to_owned));
@@ -2678,7 +2751,14 @@ impl Mapper<'_> {
                         "players" => "${game.players}".into(),
                         "releasedate" => "${game.year}".into(),
                         "lastplayed" => "${game.last_played}".into(),
-                        _ => return out,
+                        // ES-DE's names for the system's.
+                        "systemName" => "${system.name}".into(),
+                        "systemFullname" => "${system.fullName}".into(),
+                        // Another field: the element's own text, if any.
+                        _ => match el.get("text").filter(|t| !t.trim().is_empty()) {
+                            Some(t) => t.to_owned(),
+                            None => return out,
+                        },
                     }
                 } else if let Some(sd) = el.get("systemdata") {
                     // ES's own names: `data` makes them the launcher's.
@@ -2969,4 +3049,9 @@ mod tests {
         assert_eq!(data("a/${system.theme}.png", false), "a/${system}.png");
         assert_eq!(data("${system.fullName}", true), "${item.name}");
     }
+}
+
+/// Two decimals: a row count kept readable in the TOML.
+fn map_round(v: f32) -> f32 {
+    (v * 100.).floor() / 100.
 }

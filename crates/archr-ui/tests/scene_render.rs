@@ -862,7 +862,9 @@ fn collections_read_and_take_the_dpad_by_one_rule() {
             assert!(systems.wrap);
             let games = view.games.scene.as_ref().unwrap().collection().unwrap();
             match (id, games.shape) {
-                ("carrossel", Shape::Grid { columns, rows }) => assert_eq!((columns, rows), (3, 3)),
+                ("carrossel", Shape::Grid { columns, rows, .. }) => {
+                    assert_eq!((columns, rows), (3, 3))
+                }
                 ("roda", Shape::Carousel { axis, visible, .. }) => {
                     assert_eq!((axis, visible), (Axis::Horizontal, 5));
                     assert!(games.reflection > 0.);
@@ -979,7 +981,8 @@ kind = "list"
         grid.shape,
         archr_ui::layout::Shape::Grid {
             columns: 8,
-            rows: 3
+            rows: 3,
+            part: 0.
         }
     ));
     assert_eq!(grid.item.image.len(), 1, "the unsafe path is left out");

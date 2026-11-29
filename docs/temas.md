@@ -568,6 +568,8 @@ Valores de `list`:
   onde a grade foi aberta.
 - `scroll`: `"edge"` (rola ao chegar na borda) ou `"center"` (mantém a escolha no meio).
 - `whole_rows = true` (desde o launcher 0.6.2): só as linhas que cabem inteiras na caixa aparecem; nenhum nome cortado na borda de cima ou de baixo. Um launcher mais antigo ignora a chave e desenha como antes.
+- `counts = false` (desde o 0.6.2): a lista de sistemas sem o número de jogos ao lado do nome.
+- `selected.width = "text"` (desde o 0.6.2): a faixa da linha escolhida só da largura do texto, não da linha toda.
 - `cursor`: texto curto (até 4 caracteres, na fonte da lista) desenhado antes
   do item escolhido, piscando meio segundo aceso e meio apagado, por exemplo
   `cursor = "▶"` (a fonte precisa ter o caractere). Com Animações desligadas
@@ -1368,9 +1370,9 @@ favorite = { corner = "top-right", size = 0.2 }
 | `spacing` | 0 a 1 | o retângulo dividido por `visible` | carrossel: a distância entre os meios de dois itens (fração da altura numa coluna, da largura numa fila); grade: o espaço entre células (fração da altura), `0.02` |
 | `align` | `left`, `center`, `right` | `center` | carrossel em coluna: o lado do retângulo em que os itens ficam |
 | `wheel` | `{ angle, pivot }` | nenhuma | roda: todos os itens no meio, cada posição girada `angle` graus (no sentido do relógio) em torno de `pivot`, em tamanhos de item a partir do canto de cima à esquerda do item (`[-3, 0.5]`) |
-| `columns`, `rows` | 1 a 8 | `3`, `3` | grade: colunas e linhas à vista; as linhas rolam uma a uma |
+| `columns`, `rows` | 1 a 8 | `3`, `3` | grade: colunas e linhas à vista; as linhas rolam uma a uma. `rows` com fração (desde o 0.6.2): `2.4` mostra duas linhas inteiras e o começo da terceira, cortada na borda |
 | `opacity` | 0 a 1 | `1` | a dos itens fora de foco |
-| `selected` | `{ scale, opacity, tint, color, frame }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`) e moldura |
+| `selected` | `{ scale, opacity, tint, color, frame, fill }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`), moldura e (desde o 0.6.2) `fill`: um bloco de cor do tamanho da célula inteira, por trás da imagem |
 | `selected.frame` | `{ color, width, radius }` ou `{ image, slice, scale, tile }` | nenhuma | uma linha em volta da imagem (por trás dela) ou uma imagem do tema em 9-slice por cima |
 | `loop` | `true`/`false` | `false` | do último item, um passo adiante volta ao primeiro |
 | `reflection` | 0 a 1 | `0` | carrossel: a metade de baixo da imagem de novo, de cabeça para baixo, sumindo |
@@ -1384,9 +1386,10 @@ favorite = { corner = "top-right", size = 0.2 }
 | `logo` | outra imagem por cima da primeira, menor e no meio (o logo do jogo sobre a capa) | nenhuma |
 | `text` | o texto no lugar da imagem que não existe | `${item.name}` |
 | `font`, `size`, `color` | a letra desse texto | como em `text` |
-| `w`, `h` | o tamanho do item parado no carrossel, frações da tela | o passo ao longo e o retângulo dividido pelo `scale` do foco através |
+| `w`, `h` | o tamanho do item parado, frações da tela (largura e altura); na grade (desde o 0.6.2) a imagem fica desse tamanho no meio da célula | carrossel: o passo ao longo e o retângulo dividido pelo `scale` do foco através; grade: a célula |
 | `fit`, `radius` | como numa imagem | `contain`, `0` |
 | `fill` | uma caixa de cor por trás de cada item | nenhuma |
+| `tint` | (desde o 0.6.2) a cor que multiplica a imagem de todos os itens (logos brancos escuros num esquema claro); o do foco passa para `selected.tint` | nenhuma |
 
 Dentro do modelo, `${item}` é o id do item (o sistema, ou o nome do arquivo
 do jogo), `${item.name}` o nome dele, e os dados `system.*` e `game.*` são os
@@ -2802,7 +2805,7 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.6.2` | `whole_rows` na lista (só linhas inteiras); temas antigos desenham igual |
+| `0.6.2` | `whole_rows`, `counts` e `selected.width` na lista; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
 

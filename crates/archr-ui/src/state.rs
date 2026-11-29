@@ -510,7 +510,7 @@ impl Nav {
         if let Some(c) = scene.and_then(crate::layout::Scene::collection) {
             let (axis, page, columns) = match c.shape {
                 crate::layout::Shape::Carousel { axis, visible, .. } => (axis, visible, 1),
-                crate::layout::Shape::Grid { columns, rows } => {
+                crate::layout::Shape::Grid { columns, rows, .. } => {
                     (Axis::Vertical, columns * rows, columns)
                 }
             };

@@ -540,10 +540,8 @@ fn esde_grids_carousels_z_and_scopes() {
         Some("system.logo"),
         "{grid:?}"
     );
-    assert_eq!(
-        grid["selected"]["frame"]["color"].as_str(),
-        Some("#FF8800FF")
-    );
+    // ES-DE's selector: a block of its color behind the focused item.
+    assert_eq!(grid["selected"]["fill"].as_str(), Some("#FF8800FF"));
     assert!(t["view"][view]["systems"]["el"]
         .as_array()
         .unwrap()

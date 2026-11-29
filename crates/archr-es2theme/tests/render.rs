@@ -137,30 +137,30 @@ fn library(pictures: &Path) -> Data {
             (300, 420),
             (320, 224),
             &[
-                "Aladdin",
-                "Castlevania: Bloodlines",
-                "Comix Zone",
-                "Ecco the Dolphin",
-                "Gunstar Heroes",
-                "Phantasy Star IV: The End of the Millennium",
-                "Sonic The Hedgehog",
                 "Shinobi III: Return of the Ninja Master",
-                "Streets of Rage 2",
-                "Sonic The Hedgehog 2",
-                "Vectorman",
-                "Golden Axe",
+                "Comix Zone",
+                "Aladdin",
                 "Altered Beast",
-                "Earthworm Jim",
-                "Ristar",
-                "ToeJam & Earl",
-                "Thunder Force IV",
-                "Rocket Knight Adventures",
+                "Castlevania: Bloodlines",
                 "Contra: Hard Corps",
                 "Dynamite Headdy",
-                "Landstalker",
+                "Earthworm Jim",
+                "Ecco the Dolphin",
+                "Golden Axe",
+                "Gunstar Heroes",
                 "Kid Chameleon",
+                "Landstalker",
                 "Mega Turrican",
+                "Phantasy Star IV: The End of the Millennium",
+                "Ristar",
+                "Rocket Knight Adventures",
+                "Sonic The Hedgehog",
+                "Sonic The Hedgehog 2",
+                "Streets of Rage 2",
                 "Strider",
+                "Thunder Force IV",
+                "ToeJam & Earl",
+                "Vectorman",
             ],
         ),
         ("gb", "Game Boy", (300, 300), (160, 144), &["Tetris"]),
@@ -257,7 +257,7 @@ fn library(pictures: &Path) -> Data {
                     name: (*g).into(),
                     image: Some(boxart),
                     video: None,
-                    favorite: k == 1,
+                    favorite: *g == "Castlevania: Bloodlines",
                     last_played: Some(1_794_916_800 - 2 * 86_400),
                     year: Some(1989 + (k % 8) as u16),
                     players: Some(if k % 2 == 0 { "1-2" } else { "1" }.into()),
@@ -268,7 +268,7 @@ fn library(pictures: &Path) -> Data {
                             );
                             // The game the details are taken on: a long
                             // text, longer than any box holds.
-                            if k == 7 {
+                            if k == 0 && n == 0 {
                                 d.push_str(" Cada uma das sete fases tem um caminho escondido, e quem acha todos ganha o final verdadeiro. A trilha sonora foi composta por um time pequeno que usou o chip de som até o limite, e até hoje é tocada em concertos. O modo difícil muda os inimigos de lugar e tira as vidas extras, então vale treinar no normal antes. Os controles respondem na hora, o que torna os chefes justos mesmo quando enchem a tela de golpes.");
                             }
                             d
@@ -285,13 +285,57 @@ fn library(pictures: &Path) -> Data {
             .collect();
         data.games.push(((*name).into(), list));
     }
+    // Tools as on the R36S (.14): its real entries and SVG pictures, from
+    // `ARCHR_ES2THEME_TOOLS` (a folder with `gamelist.xml` and `images/`).
+    if let Some(dir) = std::env::var_os("ARCHR_ES2THEME_TOOLS").map(PathBuf::from) {
+        let xml = std::fs::read_to_string(dir.join("gamelist.xml")).unwrap_or_default();
+        let tag = |g: &str, t: &str| {
+            let open = format!("<{t}>");
+            let a = g.find(&open)? + open.len();
+            let b = a + g[a..].find(&format!("</{t}>"))?;
+            Some(g[a..b].to_owned())
+        };
+        let tools: Vec<Game> = xml
+            .split("<game>")
+            .skip(1)
+            .filter_map(|g| {
+                let path = tag(g, "path")?;
+                Some(Game {
+                    path: path.trim_start_matches("./").into(),
+                    name: tag(g, "name")?,
+                    image: tag(g, "image").map(|i| dir.join(i.trim_start_matches("./"))),
+                    video: None,
+                    favorite: false,
+                    last_played: None,
+                    year: Some(2022),
+                    players: Some("1".into()),
+                    details: archr_index::Details {
+                        description: tag(g, "desc").unwrap_or_default(),
+                        genre: "Tool".into(),
+                        developer: tag(g, "developer").unwrap_or_default(),
+                        publisher: "ArchR".into(),
+                        rating: Some(100),
+                        screenshot: None,
+                        logo: None,
+                    },
+                })
+            })
+            .collect();
+        if let Some((_, games)) = data.games.iter_mut().find(|(s, _)| s == "tools") {
+            *games = tools;
+        }
+        let count = data.games("tools").len() as u32;
+        if let Some(sys) = data.systems.iter_mut().find(|s| s.name == "tools") {
+            sys.game_count = count;
+        }
+    }
     // The collections: favorites and the recently played.
     let some: Vec<Game> = data.games[0].1.iter().take(3).cloned().collect();
     data.games.push(("@favorites".into(), some.clone()));
     data.games.push(("@recent".into(), some));
     // Games the scraper found nothing for: no cover, screenshot or logo
     // (PICO-8's only game, one of the Mega Drive's).
-    for (system, at) in [("megadrive", 2), ("pico-8", 0)] {
+    for (system, at) in [("megadrive", 1), ("pico-8", 0)] {
         if let Some((_, games)) = data.games.iter_mut().find(|(s, _)| s == system) {
             let bare = &mut games[at];
             bare.image = None;
@@ -371,18 +415,25 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                 archr_ui::covers::CoverCache::new(&creator, root.path().join("covers"), 320, 240);
             // The covers of the system drawn (all of them would not fit the
             // cache and never settle).
-            let all: Vec<PathBuf> = data
-                .games
-                .iter()
-                .filter(|(s, _)| s == "megadrive")
-                .flat_map(|(_, g)| g.iter().filter_map(|g| g.image.clone()))
-                .take(8)
-                .collect();
+            let covers_of = |system: &str| -> Vec<PathBuf> {
+                data.games(system)
+                    .iter()
+                    .filter_map(|g| g.image.clone())
+                    .take(8)
+                    .collect()
+            };
+
             let mut app = App::new(10);
             app.set_view(&view);
             let mut frame = |ui: &mut Ui, app: &mut App, name: &str| {
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
                 let mut round = 0;
+                let all = match &app.screen {
+                    Screen::Games { system, .. } | Screen::Details { system, .. } => {
+                        covers_of(system)
+                    }
+                    _ => covers_of("megadrive"),
+                };
                 loop {
                     for chunk in all.chunks(5) {
                         covers.request(chunk);
@@ -449,14 +500,14 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             app.handle(Button::A, &data);
             assert!(matches!(app.screen, Screen::Games { .. }));
             // The game without pictures first, then the one with them.
-            app.cursor = 2;
+            app.cursor = 1;
             frame(&mut ui, &mut app, "semcapa");
             // Shinobi III: cover, logo, screenshot, a long title and text.
-            app.cursor = 7;
+            app.cursor = 0;
             frame(&mut ui, &mut app, "jogos");
             app.screen = Screen::Details {
                 system: "megadrive".into(),
-                game: 7,
+                game: 0,
             };
             frame(&mut ui, &mut app, "detalhes");
             // Systems the original theme has no art for: ScummVM, and
@@ -473,9 +524,57 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             for (name, shot) in [
                 ("scummvm", "sistemas-scummvm"),
                 ("pico-8", "sistemas-pico8"),
+                ("tools", "sistemas-tools"),
             ] {
                 app.cursor = at(name);
                 frame(&mut ui, &mut app, shot);
+            }
+            app.handle(Button::A, &data);
+            app.cursor = 0;
+            frame(&mut ui, &mut app, "jogos-tools");
+            drop(frame);
+            // `ARCHR_ES2THEME_FRAMES=<n>`: n frames of Tools' games screen in
+            // a row, 50 ms apart, as the launcher's loop draws them (no
+            // animation snapped): they must all be the same picture.
+            let frames: usize = std::env::var("ARCHR_ES2THEME_FRAMES")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            let mut first: Option<Vec<u8>> = None;
+            let mut differ = Vec::new();
+            for n in 0..frames {
+                covers.poll();
+                ui.tick();
+                let art = archr_ui::render::Art {
+                    covers: Some(&covers),
+                    ..Default::default()
+                };
+                ui.draw_with_settings(&app, &data, &theme, art, None)
+                    .unwrap();
+                let pixels = ui
+                    .canvas
+                    .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+                    .unwrap();
+                if let Some(shots) = shots {
+                    let file = shots.join(format!(
+                        "{prefix}-{view_id}-quadro-tools-{n:02}-{}x{}.png",
+                        size.0, size.1
+                    ));
+                    image::save_buffer(file, &pixels, size.0, size.1, image::ColorType::Rgba8)
+                        .unwrap();
+                }
+                match &first {
+                    None => first = Some(pixels),
+                    Some(f) if *f != pixels => differ.push(n),
+                    _ => {}
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            if frames > 0 {
+                eprintln!(
+                    "frames of tools: {prefix} {view_id} {size:?}: {} of {frames} differ from the first {differ:?}",
+                    differ.len()
+                );
             }
         }
     }
@@ -522,3 +621,115 @@ const SMALL: &str = r#"<theme>
     <helpsystem name="help"><pos>0.02 0.94</pos><textColor>FFFFFF</textColor></helpsystem>
   </view>
 </theme>"#;
+
+/// The library the captures draw, written as ES-DE reads it, for the
+/// reference captures of the original themes in ES-DE itself:
+/// `ARCHR_ES2THEME_EXPORT=<dir>` writes `<dir>/roms/<system>/`,
+/// `<dir>/ES-DE/gamelists/`, `<dir>/ES-DE/downloaded_media/` and
+/// `<dir>/ES-DE/custom_systems/es_systems.xml` (every system with `.rom`
+/// files, in the order the launcher shows them). The rows ES-DE has no
+/// such thing for (apps, Modules) are left out.
+#[test]
+fn library_for_esde() {
+    let Some(dir) = std::env::var_os("ARCHR_ES2THEME_EXPORT").map(PathBuf::from) else {
+        return;
+    };
+    let pictures = dir.join("pictures");
+    std::fs::create_dir_all(&pictures).unwrap();
+    let data = library(&pictures);
+    let esc = |t: &str| {
+        t.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let es_name = |s: &str| s.trim_start_matches('@').replace('-', "");
+    let mut systems = String::from("<?xml version=\"1.0\"?>\n<systemList>\n");
+    for (order, sys) in data.systems.iter().enumerate() {
+        let name = es_name(&sys.name);
+        if name == "modules" {
+            continue;
+        }
+        let roms = dir.join("roms").join(&name);
+        let lists = dir.join("ES-DE/gamelists").join(&name);
+        let media = dir.join("ES-DE/downloaded_media").join(&name);
+        std::fs::create_dir_all(&roms).unwrap();
+        std::fs::create_dir_all(&lists).unwrap();
+        systems.push_str(&format!(
+            "  <system>\n    <name>{name}</name>\n    <fullname>{}</fullname>\n    <systemsortname>{order:02}</systemsortname>\n    <path>%ROMPATH%/{name}</path>\n    <extension>.rom .sh</extension>\n    <command>true %ROM%</command>\n    <platform>{name}</platform>\n    <theme>{name}</theme>\n  </system>\n",
+            esc(&sys.fullname)
+        ));
+        let recent: Vec<String> = data
+            .games("@recent")
+            .iter()
+            .map(|g| g.name.clone())
+            .collect();
+        let mut xml = String::from("<?xml version=\"1.0\"?>\n<gameList>\n");
+        for (k, g) in data.games(&sys.name).iter().enumerate() {
+            let stem = g.path.file_stem().unwrap().to_string_lossy().into_owned();
+            std::fs::write(roms.join(&g.path), b"").unwrap();
+            let put = |kinds: &[&str], from: &Option<PathBuf>| {
+                if let Some(from) = from {
+                    for kind in kinds {
+                        let to = media.join(kind);
+                        std::fs::create_dir_all(&to).unwrap();
+                        // ES-DE reads no SVG media: drawn to PNG, as the
+                        // launcher draws it.
+                        let svg = from
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+                        let out = to.join(format!("{stem}.png"));
+                        if svg {
+                            let ok = std::process::Command::new("rsvg-convert")
+                                .args(["-w", "512", "-o"])
+                                .arg(&out)
+                                .arg(from)
+                                .status()
+                                .is_ok_and(|s| s.success());
+                            assert!(ok, "rsvg-convert {}", from.display());
+                        } else {
+                            std::fs::copy(from, &out).unwrap();
+                        }
+                    }
+                }
+            };
+            put(
+                &["covers", "3dboxes", "physicalmedia", "backcovers"],
+                &g.image,
+            );
+            put(
+                &["screenshots", "titlescreens", "miximages", "fanart"],
+                &g.details.screenshot,
+            );
+            put(&["marquees"], &g.details.logo);
+            xml.push_str(&format!(
+                "  <game>\n    <path>./{}</path>\n    <name>{}</name>\n    <sortname>{k:03} {}</sortname>\n    <desc>{}</desc>\n    <rating>{}</rating>\n    <releasedate>{}0101T000000</releasedate>\n    <developer>{}</developer>\n    <publisher>{}</publisher>\n    <genre>{}</genre>\n    <players>{}</players>\n",
+                esc(&g.path.to_string_lossy()),
+                esc(&g.name),
+                esc(&g.name),
+                esc(&g.details.description),
+                f32::from(g.details.rating.unwrap_or(0)) / 100.,
+                g.year.unwrap_or(1990),
+                esc(&g.details.developer),
+                esc(&g.details.publisher),
+                esc(&g.details.genre),
+                esc(g.players.as_deref().unwrap_or("1")),
+            ));
+            if g.favorite {
+                xml.push_str("    <favorite>true</favorite>\n");
+            }
+            if sys.name == "megadrive" && recent.contains(&g.name) {
+                xml.push_str(&format!(
+                    "    <lastplayed>2026112{}T120000</lastplayed>\n    <playcount>1</playcount>\n",
+                    7 - k.min(5)
+                ));
+            }
+            xml.push_str("  </game>\n");
+        }
+        xml.push_str("</gameList>\n");
+        std::fs::write(lists.join("gamelist.xml"), xml).unwrap();
+    }
+    systems.push_str("</systemList>\n");
+    let custom = dir.join("ES-DE/custom_systems");
+    std::fs::create_dir_all(&custom).unwrap();
+    std::fs::write(custom.join("es_systems.xml"), systems).unwrap();
+}

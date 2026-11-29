@@ -14,6 +14,8 @@ pub(super) struct Spot {
     y: f32,
     w: f32,
     h: f32,
+    /// The whole cell the item sits in (its box when it fills it).
+    cell: (f32, f32),
     /// How far from the focus (0 on it), how much in focus (0 to 1), its
     /// size against the box at rest, opacity and turn.
     away: f32,
@@ -78,9 +80,11 @@ impl<'t> Ui<'_, 't> {
                     screen,
                 )
             }
-            Shape::Grid { columns, rows } => {
-                self.grid(c, (columns, rows), (area, opacity), &key, cursor, len)
-            }
+            Shape::Grid {
+                columns,
+                rows,
+                part,
+            } => self.grid(c, (columns, rows, part), (area, opacity), &key, cursor, len),
         };
         spots.sort_by(|a, b| b.away.total_cmp(&a.away));
         spots
@@ -129,7 +133,7 @@ impl<'t> Ui<'_, 't> {
     fn grid(
         &mut self,
         c: &Collection,
-        (columns, shown): (usize, usize),
+        (columns, shown, part): (usize, usize, f32),
         (area, opacity): (Rect, f32),
         key: &str,
         cursor: usize,
@@ -140,7 +144,9 @@ impl<'t> Ui<'_, 't> {
         let gap = c.spacing.unwrap_or(0.02) * tall;
         let (columns, shown) = (columns.max(1), shown.max(1));
         let cw = ((area.width() as f32 - gap * (columns - 1) as f32) / columns as f32).max(1.);
-        let ch = ((area.height() as f32 - gap * (shown - 1) as f32) / shown as f32).max(1.);
+        // The rows in the box, a cut one's part counted.
+        let room = shown as f32 + part;
+        let ch = ((area.height() as f32 - gap * (room - 1.)) / room).max(1.);
         let row = cursor / columns;
         let total = len.div_ceil(columns);
         let fresh = self.list.key != key;
@@ -174,11 +180,13 @@ impl<'t> Ui<'_, 't> {
         };
         let mut spots = Vec::new();
         let first = offset.floor().max(0.) as usize;
-        let last = ((offset + shown as f32).ceil() as usize).min(total);
+        let extra = usize::from(part > 0.);
+        let last = ((offset + (shown + extra) as f32).ceil() as usize).min(total);
         for r in first..last {
             let place = r as f32 - offset;
             // A row sliding out of the box fades as it goes.
-            let fade = (1. - (-place).max(place - (shown - 1) as f32).max(0.)).clamp(0., 1.);
+            let fade =
+                (1. - (-place).max(place - (shown + extra - 1) as f32).max(0.)).clamp(0., 1.);
             for col in 0..columns {
                 let index = r * columns + col;
                 if index >= len {
@@ -189,8 +197,13 @@ impl<'t> Ui<'_, 't> {
                     index,
                     x: area.x() as f32 + col as f32 * (cw + gap) + cw / 2.,
                     y: area.y() as f32 + place * (ch + gap) + ch / 2.,
-                    w: cw,
-                    h: ch,
+                    // The item's own size (`item.w`, `item.h`), centered
+                    // in its cell; the cell's otherwise.
+                    w: c.item
+                        .w
+                        .map_or(cw, |f| (f * self.frame.width as f32).min(cw)),
+                    h: c.item.h.map_or(ch, |f| (f * tall).min(ch)),
+                    cell: (cw, ch),
                     away: f32::from(index != cursor),
                     focus,
                     scale: mix(1., c.selected.scale, focus),
@@ -212,8 +225,8 @@ impl<'t> Ui<'_, 't> {
         area: Rect,
         theme: &Theme,
     ) -> Result<(), String> {
-        if let Shape::Grid { rows, .. } = c.shape {
-            let cell = area.height() as f32 / rows.max(1) as f32;
+        if let Shape::Grid { rows, part, .. } = c.shape {
+            let cell = area.height() as f32 / (rows.max(1) as f32 + part);
             let ring = match &c.selected.frame {
                 Some(Ring::Line { width, .. }) => width * self.frame.height as f32,
                 _ => 0.,
@@ -249,6 +262,18 @@ impl<'t> Ui<'_, 't> {
             h.round().max(1.) as u32,
         );
         let tall = self.frame.height as f32;
+        // The focus's block of color, the whole cell grown with it.
+        if let Some(fill) = c.selected.fill.filter(|_| spot.focus > 0.) {
+            let (cw, ch) = (spot.cell.0 * spot.scale, spot.cell.1 * spot.scale);
+            let block = Rect::new(
+                (spot.x - cw / 2.).round() as i32,
+                (spot.y - ch / 2.).round() as i32,
+                cw.round().max(1.) as u32,
+                ch.round().max(1.) as u32,
+            );
+            let a = (f32::from(fill.a) * spot.focus * spot.alpha).round() as u8;
+            self.rounded(block, 0., Rgba { a, ..fill }, None)?;
+        }
         let fade = |c: Rgba, k: f32| Rgba {
             a: (f32::from(c.a) * k).round() as u8,
             ..c
@@ -360,11 +385,27 @@ impl<'t> Ui<'_, 't> {
             self.rounded(around, (round * tall).max(radius + k as f32), ink, None)?;
         }
         let alpha = (spot.alpha * 255.).round() as u8;
-        let tint = c.selected.tint.map(|t| {
-            let k = spot.focus;
-            let channel = |v: u8| mix(255., f32::from(v), k).round() as u8;
-            (channel(t.r), channel(t.g), channel(t.b))
-        });
+        // From the items' tint (or none) to the focus's as it comes.
+        let white = Rgba {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        };
+        let tint = match (c.item.tint, c.selected.tint) {
+            (None, None) => None,
+            (from, to) => {
+                let from = from.unwrap_or(white);
+                let to = to.unwrap_or(from);
+                let k = spot.focus;
+                let channel = |a: u8, b: u8| mix(f32::from(a), f32::from(b), k).round() as u8;
+                Some((
+                    channel(from.r, to.r),
+                    channel(from.g, to.g),
+                    channel(from.b, to.b),
+                ))
+            }
+        };
         let (pictures, canvas, geometry) = match &mut self.scene_cache.pictures {
             Some((_, _, cache)) => (cache, &mut self.canvas, &mut self.geometry),
             None => return Ok(None),
@@ -625,6 +666,7 @@ fn carousel(
             y,
             w,
             h,
+            cell: (w, h),
             away,
             focus,
             scale,

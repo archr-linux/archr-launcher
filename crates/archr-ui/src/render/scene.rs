@@ -1500,6 +1500,7 @@ impl<'t> Ui<'_, 't> {
             face: style.font.map(face),
             align: style.align,
             frame,
+            text_band: style.text_band,
         });
         let drawn = match backdrop {
             Screen::Games { system, folder } if layout.list.mark == Mark::Grid => {
@@ -1548,6 +1549,8 @@ pub(super) struct ListLook {
     pub face: Option<Face>,
     pub align: Option<Align>,
     pub frame: Option<(PathBuf, Slices)>,
+    /// The selected row's band as wide as its text.
+    pub text_band: bool,
 }
 
 fn face(font: Font) -> Face {

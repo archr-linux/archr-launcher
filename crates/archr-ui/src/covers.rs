@@ -26,12 +26,16 @@ pub const THEME_BUDGET: u64 = 32 << 20;
 const SVG_SIDE: u32 = 1024;
 
 /// How many of the oldest entries (`bytes` each, oldest first) to drop so at
-/// most `capacity` stay within `budget` bytes; the newest always stays.
-fn overflow(bytes: &[u64], capacity: usize, budget: u64) -> usize {
+/// most `capacity` stay within `budget` bytes; the newest always stays, and
+/// so do the newest `shown` (what the screen asks for now): a screen whose
+/// pictures alone pass the budget would otherwise push its own out and ask
+/// for them again, frame after frame (they blink).
+fn overflow(bytes: &[u64], capacity: usize, budget: u64, shown: usize) -> usize {
     let mut total: u64 = bytes.iter().sum();
     let mut drop = bytes.len().saturating_sub(capacity);
     total -= bytes[..drop].iter().sum::<u64>();
-    while total > budget && drop + 1 < bytes.len() {
+    let keep = shown.max(1).min(bytes.len());
+    while total > budget && drop + keep < bytes.len() {
         total -= bytes[drop];
         drop += 1;
     }
@@ -221,6 +225,8 @@ pub struct CoverCache<'a> {
     pixel: bool,
     capacity: usize,
     budget: u64,
+    /// How many pictures the last ask held (what the screen shows now).
+    shown: usize,
 }
 
 impl Drop for CoverCache<'_> {
@@ -320,6 +326,7 @@ impl<'a> CoverCache<'a> {
             } else {
                 u64::MAX
             },
+            shown: 0,
         }
     }
 
@@ -356,6 +363,7 @@ impl<'a> CoverCache<'a> {
             }
         }
         self.capacity = self.capacity.max(asked);
+        self.shown = asked;
         if missing.is_empty() {
             return;
         }
@@ -447,7 +455,7 @@ impl<'a> CoverCache<'a> {
                 })
                 .collect();
             self.textures
-                .drain(..overflow(&bytes, self.capacity, self.budget));
+                .drain(..overflow(&bytes, self.capacity, self.budget, self.shown));
             changed = true;
         }
         changed
@@ -669,9 +677,16 @@ mod tests {
         image::RgbaImage::new(64, 32).save(&fine).unwrap();
         let kept = thumbnail(dir.path(), &fine, (0, 0), (true, true)).unwrap();
         assert_eq!((kept.width, kept.height), (64, 32), "drawn as it is");
-        assert_eq!(overflow(&[10, 10, 10], 64, 100), 0);
-        assert_eq!(overflow(&[10, 10, 10], 2, 100), 1, "capacity");
-        assert_eq!(overflow(&[40, 30, 30], 64, 50), 2, "the oldest go first");
-        assert_eq!(overflow(&[500], 64, 64), 0, "the newest always stays");
+        assert_eq!(overflow(&[10, 10, 10], 64, 100, 1), 0);
+        assert_eq!(overflow(&[10, 10, 10], 2, 100, 1), 1, "capacity");
+        assert_eq!(overflow(&[40, 30, 30], 64, 50, 1), 2, "the oldest go first");
+        assert_eq!(overflow(&[500], 64, 64, 1), 0, "the newest always stays");
+        // A screen whose pictures pass the budget keeps them all; only
+        // what it no longer shows goes.
+        assert_eq!(
+            overflow(&[40, 30, 30, 30], 64, 50, 3),
+            1,
+            "what is shown stays"
+        );
     }
 }

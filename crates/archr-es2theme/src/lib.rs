@@ -353,6 +353,19 @@ fn min_launcher(b: &Built) -> &'static str {
                 && e.t.get("radius").is_some_and(|r| r.as_float() != Some(0.))
         })
     });
+    // ES-DE's selector block (`selected.fill`) and a grid item's own size:
+    // an older launcher draws no selection and stretches the pictures.
+    let selector = b.views.iter().any(|v| {
+        v.systems.iter().chain(&v.games).any(|e| {
+            e.t.get("selected").and_then(|s| s.get("fill")).is_some()
+                || e.t.get("item").and_then(|i| i.get("tint")).is_some()
+                || (e.t.get("kind").and_then(Value::as_str) == Some("grid")
+                    && e.t.get("item").and_then(|i| i.get("w")).is_some())
+        })
+    });
+    if selector {
+        return "0.6.2";
+    }
     if rounded_tint {
         return "0.6.1";
     }
