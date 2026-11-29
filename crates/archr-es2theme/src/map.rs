@@ -434,10 +434,19 @@ pub(crate) fn data(text: &str, item: bool) -> String {
     } else {
         "${system.name}"
     };
+    // Also with a default after `|` (`${system.fullName|Collections}`).
+    let (id_or, name_or) = (
+        format!("{}|", &id[..id.len() - 1]),
+        format!("{}|", &name[..name.len() - 1]),
+    );
     text.replace("${system.theme}", id)
+        .replace("${system.theme|", &id_or)
         .replace("${system.name}", id)
+        .replace("${system.name|", &id_or)
         .replace("${system.fullName}", name)
+        .replace("${system.fullName|", &name_or)
         .replace("${system.fullname}", name)
+        .replace("${system.fullname|", &name_or)
 }
 /// ES-DE's names shown only for some systems: `.noCollections` on the
 /// systems, `.autoCollections` on the automatic collections (the
