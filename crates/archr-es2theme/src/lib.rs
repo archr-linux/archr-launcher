@@ -479,9 +479,10 @@ fn min_launcher(b: &Built) -> &'static str {
         })
     });
     // ES-DE themes draw their help, clock, status, sounds and music with
-    // the 0.6.2 keys.
+    // the 0.6.2 keys, and their containers, narrow selectors, glows under
+    // the picture and empty ratings with 0.7.1's.
     if selector || b.top.contains_key("collections") {
-        return "0.6.2";
+        return "0.7.1";
     }
     if rounded_tint {
         return "0.6.1";

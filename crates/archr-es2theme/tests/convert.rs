@@ -282,7 +282,7 @@ fn esde_system_files_become_system_vars() {
     let c = convert_pt(dir.path());
     assert!(c.warnings.is_empty(), "{:#?}", c.warnings);
     let t = read(dir.path());
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.7.1"));
     let view = "lista-gamelist";
     let var = |e: &Table, key: &str| e[key].as_str().unwrap().trim_start_matches('$').to_owned();
     let text = element(&t, view, "systems", "descricao");
@@ -345,7 +345,7 @@ fn esde_collection_names_show_by_when_collection() {
     assert_eq!(auto["when"]["collection"].as_bool(), Some(true));
     let els = t["view"][view]["systems"]["el"].as_array().unwrap();
     assert!(!els.iter().any(|e| e["id"].as_str() == Some("propria")));
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.7.1"));
 }
 
 /// ES-DE's font sizes are a theme option, "medium" first; a screen keeps
@@ -385,7 +385,7 @@ fn esde_font_sizes_clips_status_and_gifs() {
     let c = convert(dir.path());
     assert!(c.warnings.is_empty(), "{:#?}", c.warnings);
     let t = read(dir.path());
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.7.1"));
     let option = &t["options"]["fontsize"];
     assert_eq!(option["default"].as_str(), Some("medium"));
     let view = "lista-gamelist";
@@ -647,7 +647,7 @@ fn esde_round_two_layout() {
         .iter()
         .any(|e| e.get("kind").and_then(Value::as_str) == Some("actions")));
     assert!(t["view"][view]["details"].get("remove").is_none());
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.7.1"));
 }
 
 /// A picture of one solid color, tinted and rounded (ES-DE's 1-pixel
@@ -680,5 +680,5 @@ fn a_solid_picture_is_a_box_of_its_color() {
     assert_eq!(card["kind"].as_str(), Some("rect"));
     assert_eq!(card["fill"].as_str(), Some("#181716FF"));
     assert_eq!(card["radius"].as_float(), Some(0.01));
-    assert_eq!(t["min_launcher"].as_str(), Some("0.6.2"));
+    assert_eq!(t["min_launcher"].as_str(), Some("0.7.1"));
 }
