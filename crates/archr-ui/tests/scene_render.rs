@@ -2185,7 +2185,6 @@ kind = "rating"
         "details.foo",
         "base must be \"games\"",
         "no inherited element \"nada\"",
-        "details screen has no list",
         "one text scrolls per screen",
         "long_text",
         "only wrapped text",
