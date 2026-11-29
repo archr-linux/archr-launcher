@@ -494,11 +494,11 @@ pub struct Ui<'font, 'texture> {
     /// starts on a row of its own, when the theme groups them.
     pub shots_split: Option<usize>,
     /// The active view and the theme it was resolved from.
-    view: Option<(Theme, View)>,
+    view: Option<(Theme, std::rc::Rc<View>)>,
     /// The theme's `no_media` rule for its view in use, and the views it
     /// leads to, made once.
     no_media: Option<(Theme, Option<(Vec<String>, String)>)>,
-    no_media_views: std::collections::HashMap<String, View>,
+    no_media_views: std::collections::HashMap<String, std::rc::Rc<View>>,
     /// A theme that reshapes Settings, and itself as Settings draw it
     /// (`settings_render::lit`): the focus lit, the text on it kept.
     settings_look: Option<(Theme, Theme)>,
@@ -927,9 +927,12 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             || (now.saturating_duration_since(self.born).as_millis() / 500).is_multiple_of(2)
     }
     /// The layout of `theme`'s active view, resolved once per theme change.
-    fn view(&mut self, theme: &Theme) -> View {
+    fn view(&mut self, theme: &Theme) -> std::rc::Rc<View> {
         if self.view.as_ref().is_none_or(|(seen, _)| seen != theme) {
-            self.view = Some((theme.clone(), theme.view(&theme.active_view)));
+            self.view = Some((
+                theme.clone(),
+                std::rc::Rc::new(theme.view(&theme.active_view)),
+            ));
             self.scene_cache.list = None;
             self.scene_cache.systems.clear();
         }
@@ -938,7 +941,12 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     /// The view the games screen of `backdrop`'s system is drawn with: the
     /// theme's other view when that system has none of the pictures its
     /// view needs (`no_media`), else the one in use.
-    fn view_on(&mut self, theme: &Theme, backdrop: &Screen, data: &dyn DataSource) -> View {
+    fn view_on(
+        &mut self,
+        theme: &Theme,
+        backdrop: &Screen,
+        data: &dyn DataSource,
+    ) -> std::rc::Rc<View> {
         let system = match backdrop {
             Screen::Games { system, .. } | Screen::Details { system, .. } => system.clone(),
             _ => return self.view(theme),
@@ -971,7 +979,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         if let Some(found) = self.no_media_views.get(&view) {
             return found.clone();
         }
-        let found = theme.view(&view);
+        let found = std::rc::Rc::new(theme.view(&view));
         self.no_media_views.insert(view, found.clone());
         found
     }

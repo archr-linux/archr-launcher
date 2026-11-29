@@ -50,7 +50,7 @@ impl<'t> Ui<'_, 't> {
         look.on = on;
         look.due = None;
         look.outlining = false;
-        if look.frames != theme.frames {
+        if look.frames != *theme.frames {
             look.frames.clone_from(&theme.frames);
         }
         if look.background != theme.background_image {

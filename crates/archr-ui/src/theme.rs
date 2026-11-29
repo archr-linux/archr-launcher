@@ -305,10 +305,10 @@ pub struct Theme {
     pub text_outline: Option<Outline>,
     /// Pictures of the browsing screens: the background and the frames.
     pub background_image: Option<PathBuf>,
-    pub frames: Vec<(String, Frame9)>,
+    pub frames: Shared<Vec<(String, Frame9)>>,
     /// Decoration images named in the views, resolved inside the theme
     /// folder when it loads; an image that escapes it is left out.
-    decor_files: Vec<(String, PathBuf)>,
+    decor_files: Shared<Vec<(String, PathBuf)>>,
     /// Shown in Appearance; the folder name when the theme gives none.
     pub name: Names,
     /// Id of the view the screens are drawn with (an Appearance choice).
@@ -325,7 +325,7 @@ pub struct Theme {
     /// change it, a view may have its own: `[view.<id>] music`); "" none.
     music: String,
     /// `[sounds]`, its options' choices applied.
-    pub sounds: toml::Table,
+    pub sounds: Shared<toml::Table>,
     /// `[view.<id>]` tables in the order they apply: the builtin's, then the
     /// theme's own. "lista" always comes first.
     views: Shared<Vec<(String, Vec<toml::Table>)>>,
@@ -421,7 +421,7 @@ struct Sources(Vec<(toml::Table, Option<PathBuf>)>);
 /// A theme's large tables, shared by its copies: a copy costs a count, and
 /// two copies of one theme are found equal without walking the tables.
 #[derive(Debug, Default)]
-struct Shared<T>(std::sync::Arc<T>);
+pub struct Shared<T>(std::sync::Arc<T>);
 impl<T> Clone for Shared<T> {
     fn clone(&self) -> Self {
         Self(std::sync::Arc::clone(&self.0))
@@ -761,10 +761,10 @@ impl Theme {
                 Some(path) => dir.and_then(|dir| resolve_file(dir, &path)),
                 None => defaults.and_then(|d| d.background_image.clone()),
             },
-            decor_files: decor_files(table, dir, defaults),
+            decor_files: decor_files(table, dir, defaults).into(),
             frames: match table.get("frames") {
-                Some(value) => frames(value, dir),
-                None => defaults.map_or_else(Vec::new, |d| d.frames.clone()),
+                Some(value) => frames(value, dir).into(),
+                None => defaults.map_or_else(|| Vec::new().into(), |d| d.frames.clone()),
             },
             font: font_regular,
             font_semibold,
@@ -784,8 +784,8 @@ impl Theme {
                 None => String::new(),
             },
             sounds: match table.get("sounds") {
-                Some(toml::Value::Table(t)) => t.clone(),
-                _ => toml::Table::new(),
+                Some(toml::Value::Table(t)) => t.clone().into(),
+                _ => toml::Table::new().into(),
             },
             collections_last: match table.get("collections") {
                 Some(toml::Value::String(c)) if c == "last" => true,
@@ -1550,8 +1550,10 @@ fn view_tables(table: &toml::Table, defaults: Option<&Theme>) -> Vec<(String, Ve
     for key in table.keys().filter(|k| !KNOWN_KEYS.contains(&k.as_str())) {
         log::warn!("Unknown theme key {key}; ignored");
     }
-    let mut views =
-        defaults.map_or_else(|| vec![(LISTA.to_owned(), Vec::new())], |d| (*d.views).clone());
+    let mut views = defaults.map_or_else(
+        || vec![(LISTA.to_owned(), Vec::new())],
+        |d| (*d.views).clone(),
+    );
     let declared = match table.get("view") {
         None => return views,
         Some(toml::Value::Table(declared)) => declared,
@@ -1864,7 +1866,7 @@ fn decor_files(
     dir: Option<&Path>,
     defaults: Option<&Theme>,
 ) -> Vec<(String, PathBuf)> {
-    let mut found = defaults.map_or_else(Vec::new, |d| d.decor_files.clone());
+    let mut found = defaults.map_or_else(Vec::new, |d| (*d.decor_files).clone());
     let Some(dir) = dir else { return found };
     let views = table.get("view").and_then(toml::Value::as_table);
     let images = views

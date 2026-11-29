@@ -166,6 +166,9 @@ struct FontFace<'font> {
     synthesize_bold: bool,
 }
 
+/// Widths kept before the measurements start over (some 100 KiB).
+const MEASURED: usize = 4096;
+
 struct Fonts<'font> {
     startup: StartupTrace,
     ttf: &'font Sdl2TtfContext,
@@ -174,7 +177,11 @@ struct Fonts<'font> {
     extra: Vec<PathBuf>,
     fonts: Vec<FontFace<'font>>,
     resolved: HashMap<Face, usize>,
-    measurements: VecDeque<(String, Face, u16, i16, u32)>,
+    /// Widths already measured, per face, size and tracking, then text: a
+    /// lookup takes no allocation. Wrapping a long text measures many
+    /// prefixes, so it holds up to `MEASURED` of them, then starts over.
+    measurements: HashMap<(Face, u16, i16), HashMap<String, u32>>,
+    measured: usize,
     /// The theme's `font_hinting`; mono unless it says (see force_autohint).
     hinting: Hinting,
     cjk: Option<(u16, Font<'font, 'static>)>,
@@ -191,7 +198,8 @@ impl<'font> Fonts<'font> {
             extra: Vec::new(),
             fonts: Vec::new(),
             resolved: HashMap::new(),
-            measurements: VecDeque::new(),
+            measurements: HashMap::new(),
+            measured: 0,
             hinting: Hinting::Mono,
             cjk: None,
             icons: None,
@@ -208,13 +216,14 @@ impl<'font> Fonts<'font> {
             font.set_hinting(hinting.sdl());
         }
         self.measurements.clear();
+        self.measured = 0;
     }
     fn measure(&mut self, text: &str, face: Face, size: u16, tracking: i16) -> Result<u32, String> {
         let source = bounded_source(text);
-        if let Some((_, _, _, _, width)) = self
+        if let Some(width) = self
             .measurements
-            .iter()
-            .find(|(s, f, z, t, _)| s == source && *f == face && *z == size && *t == tracking)
+            .get(&(face, size, tracking))
+            .and_then(|known| known.get(source))
         {
             return Ok(*width);
         }
@@ -224,11 +233,15 @@ impl<'font> Fonts<'font> {
             self.startup,
             "text measurement [face={face:?}; size={size}px]"
         );
-        if self.measurements.len() == 256 {
-            self.measurements.pop_front();
+        if self.measured >= MEASURED {
+            self.measurements.clear();
+            self.measured = 0;
         }
+        self.measured += 1;
         self.measurements
-            .push_back((source.to_owned(), face, size, tracking, width));
+            .entry((face, size, tracking))
+            .or_default()
+            .insert(source.to_owned(), width);
         Ok(width)
     }
     /// Kept in the executable so every installed theme has the same fallback;
@@ -692,7 +705,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
                 .retain(|face, _| !matches!(face, Face::File(_)));
             self.fonts
                 .measurements
-                .retain(|(_, face, ..)| !matches!(face, Face::File(_)));
+                .retain(|(face, ..), _| !matches!(face, Face::File(_)));
             self.entries
                 .retain(|e| !matches!(e.style.face, Face::File(_)));
         }
