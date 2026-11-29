@@ -584,6 +584,7 @@ pub struct SystemStatus {
 /// color and the button's, at rest and focused.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ActionsLook {
+    pub right: bool,
     pub font: Option<Font>,
     pub color: Option<Rgba>,
     pub fill: Option<Rgba>,
@@ -1184,8 +1185,16 @@ impl Scene {
             "fields" => Kind::Fields(self.fields(&r)?),
             "video" => Kind::Video(video(&r)?),
             "actions" => {
-                r.known_with(&["font", "color", "fill", "selected_color", "selected_fill"]);
+                r.known_with(&[
+                    "font",
+                    "color",
+                    "fill",
+                    "selected_color",
+                    "selected_fill",
+                    "align",
+                ]);
                 Kind::Actions(ActionsLook {
+                    right: r.align("align", Align::Left) == Align::Right,
                     font: t.contains_key("font").then(|| self.font(&r, "font")),
                     color: r.color("color"),
                     fill: r.color("fill"),

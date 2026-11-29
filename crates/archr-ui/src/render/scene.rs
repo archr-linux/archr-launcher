@@ -551,8 +551,10 @@ impl<'t> Ui<'_, 't> {
                             own.highlight_bg = c;
                         }
                         ui.actions_face = look.font.map(face);
+                        ui.actions_right = look.right;
                         let drawn = ui.details_actions((&buttons, app.details_focus), rect, &own);
                         ui.actions_face = None;
+                        ui.actions_right = false;
                         drawn
                     }
                     None => Ok(()),
@@ -1103,7 +1105,15 @@ impl<'t> Ui<'_, 't> {
         facts: &Facts<'_>,
         theme: &Theme,
     ) -> Result<(), String> {
-        let text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
+        let mut text = t.text.fill(|d| facts.value(d), |k| self.phrase(k));
+        // "Not played" that does not fit even shrunk: the shorter word.
+        if t.shrink && !t.wrap && text == self.catalog.text("game.unplayed") {
+            let face = face(t.font);
+            let least = t.size * self.frame.reference().1 * t.shrink_min;
+            if self.measure(&text, face, least)? > rect.width() {
+                text = self.catalog.text("game.never");
+            }
+        }
         let ink = (t.color.unwrap_or(theme.text), opacity);
         match first {
             Some(first) => self.scene_scroll(&text, t, rect, ink, first),

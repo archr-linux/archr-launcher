@@ -914,7 +914,7 @@ impl Mapper<'_> {
             {
                 t.insert("long_text".into(), s("clip"));
                 t.insert("fit_text".into(), s("shrink"));
-                t.insert("shrink_min".into(), f(0.5));
+                t.insert("shrink_min".into(), f(0.8));
             }
         }
         if wrap {

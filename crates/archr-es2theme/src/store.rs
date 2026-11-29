@@ -205,9 +205,12 @@ fn fill(
             // Douglas's marks in a theme of schemes: on the same neutral card
             // in every folder (the folder's shape and corners, no picture of
             // another system under it, no tint of its own), white.
-            if schemes {
+            // (Logos on transparency keep theirs: the mark and name alone,
+            // as the theme's fallback text; Adroit's.)
+            if schemes && optioned {
                 look.clear = false;
                 look.base = None;
+                // The frame's own outline (its caption cut away), else none.
                 look.mask = None;
                 look.color = "3A3A3A".into();
                 look.light = false;
@@ -432,6 +435,9 @@ struct Look {
     /// Logos on transparency in many colors (Canvas's): no ink of ours
     /// reads on every ground they are drawn on.
     colorful: bool,
+    /// Cards with a caption under them (Canvas's art): a sample and where
+    /// its framed part ends (a fraction of its height).
+    frame: Option<(PathBuf, f32)>,
 }
 impl Look {
     fn of(base: Option<&Path>, samples: &[&Path]) -> Self {
@@ -601,6 +607,7 @@ impl Look {
                 mask: None,
                 ink,
                 colorful,
+                frame: None,
             };
         }
         // The default picture is the ground when it is a picture of its
@@ -678,8 +685,45 @@ impl Look {
                 .map(|p| p.to_path_buf()),
             ink: None,
             colorful: false,
+            frame: samples
+                .first()
+                .and_then(|p| frame_end(p).map(|f| (p.to_path_buf(), f))),
         }
     }
+}
+
+/// Where a card's frame ends when a caption sits under it, apart: the
+/// first clear row (under 2 % covered) in the lower half followed by ink
+/// again. None for a card without one.
+fn frame_end(path: &Path) -> Option<f32> {
+    let o = Command::new("magick")
+        .arg(path)
+        .args(["-alpha", "extract", "-resize", "1x100!", "txt:-"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let rows: Vec<f32> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| {
+            let (_, rest) = l.split_once(": (")?;
+            rest.split(|c| c == ',' || c == ')')
+                .next()?
+                .trim()
+                .parse::<f32>()
+                .ok()
+        })
+        .map(|v| if v > 1. { v / 255. } else { v })
+        .collect();
+    if rows.len() < 100 {
+        return None;
+    }
+    let gap = (50..95).find(|&y| rows[y] < 0.02)?;
+    if !rows[gap..].iter().any(|v| *v > 0.1) {
+        return None;
+    }
+    // The frame's edge: where its cover falls under half, above the gap.
+    let edge = (50..gap).find(|&y| rows[y] < 0.5).unwrap_or(gap);
+    Some(edge as f32 / 100.)
 }
 
 /// A picture at `to` for a row the theme has none for, as the folder
@@ -758,6 +802,101 @@ fn made_in_style(
     };
     let light = look.light;
     let tmp = to.with_extension("made.png");
+    // A card with a caption under it: the frame's outline (its caption cut
+    // away), the mark in it, the name in the caption's place.
+    if let (Some((sample, edge)), false) = (&look.frame, look.clear) {
+        let fh = ((h as f32) * edge).round() as u32;
+        let mark = icon.map(|[_, white]| {
+            let file = to.with_extension("mark.svg");
+            let _ = std::fs::write(&file, white);
+            file
+        });
+        let mut cmd = Command::new("magick");
+        cmd.args(["-size", &format!("{w}x{h}"), "xc:none"]);
+        // The frame: the sample's outline above its edge, in the card's color.
+        cmd.args(["(", "-background", "none"])
+            .arg(sample)
+            .args(["-resize", &format!("{w}x{h}!"), "-alpha", "extract"])
+            .args([
+                "-fill",
+                "black",
+                "-draw",
+                &format!("rectangle 0,{fh} {w},{h}"),
+            ])
+            .args([
+                "(",
+                "-size",
+                &format!("{w}x{h}"),
+                &format!("xc:#{}", look.color),
+                ")",
+            ])
+            .args([
+                "+swap",
+                "-alpha",
+                "off",
+                "-compose",
+                "CopyOpacity",
+                "-composite",
+                ")",
+            ])
+            .args(["-compose", "Over", "-composite"]);
+        if let Some(m) = &mark {
+            let side = (fh as f32 * 0.5) as u32;
+            cmd.args(["(", "-background", "none", "-density", "300"])
+                .arg(m)
+                .args(["-resize", &format!("{side}x{side}"), ")"])
+                .args([
+                    "-gravity",
+                    "north",
+                    "-geometry",
+                    &format!("+0+{}", (fh - side) / 2),
+                ])
+                .args(["-composite"]);
+        }
+        // The name where the theme writes its captions.
+        let caption = ((h as f32) * (1. - edge) * 0.45).round().max(8.) as u32;
+        cmd.args(["(", "-density", "72", "-background", "none", "-fill", "white"]);
+        if let Some(f) = font {
+            cmd.arg("-font").arg(f);
+        }
+        cmd.args([
+            "-size",
+            &format!("{}x{caption}", w * 9 / 10),
+            "-gravity",
+            "center",
+            &format!("label:{}", name.to_uppercase()),
+            ")",
+        ])
+        .args([
+            "-gravity",
+            "north",
+            "-geometry",
+            &format!("+0+{}", fh + (h - fh - caption) / 3),
+        ])
+        .args(["-composite", "-strip"])
+        .arg(&tmp)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        let ok = cmd.status().is_ok_and(|s| s.success());
+        if let Some(m) = &mark {
+            let _ = std::fs::remove_file(m);
+        }
+        if !ok {
+            return false;
+        }
+        let ext = to
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let done = Command::new("magick")
+            .arg(&tmp)
+            .arg(to)
+            .status()
+            .is_ok_and(|s| s.success());
+        let _ = std::fs::remove_file(&tmp);
+        let _ = ext;
+        return done;
+    }
     let mut cmd = Command::new("magick");
     cmd.args(&ground);
     // The outline of the folder's cards.

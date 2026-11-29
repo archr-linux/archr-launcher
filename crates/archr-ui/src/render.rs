@@ -514,6 +514,8 @@ pub struct Ui<'font, 'texture> {
     hint_ink: Option<crate::layout::Hints>,
     /// The details' buttons in a theme's face (both weights).
     actions_face: Option<Face>,
+    /// A theme's buttons end at their box's right side (`align = "right"`).
+    actions_right: bool,
     /// A free screen's list: its face, alignment and selected picture.
     list_look: Option<scene::ListLook>,
     motion: Motion,
@@ -669,6 +671,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             face_letters: ['A', 'B', 'X', 'Y'],
             hint_ink: None,
             actions_face: None,
+            actions_right: false,
             list_look: None,
             motion: Motion::On,
             shadow_style: ShadowStyle::Soft,
@@ -990,6 +993,18 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let wide = self.measure(text, face, size)? as i32;
         if wide <= panel.width() as i32 {
             return self.label_aligned(text, (face, size, color), panel, align);
+        }
+        // At rest, a letter that does not fit whole is left out, as
+        // EmulationStation cuts its rows (no half glyph at the edge).
+        if !marquee {
+            let mut fit = text.len();
+            while fit > 0 {
+                let part = &text[..fit];
+                if self.measure(part, face, size)? as i32 <= panel.width() as i32 {
+                    return self.label_aligned(part, (face, size, color), panel, align);
+                }
+                fit = text[..fit].char_indices().last().map_or(0, |(i, _)| i);
+            }
         }
         let over = wide - panel.width() as i32;
         let offset = if marquee {
@@ -2121,7 +2136,14 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             let accent_ink = selected && on_pill;
             let step_in = selected && !pill && l.padding.is_none();
             let mut x = margin + inset + if step_in { self.px(14.) } else { 0 };
-            let mut right = margin + list_width as i32 - inset;
+            // ES-DE's names end a margin short of the far side twice
+            // over (measured: Canvas cuts "…the Mill" 5 px before the box).
+            let far = if l.padding.is_some() {
+                2 * inset
+            } else {
+                inset
+            };
+            let mut right = margin + list_width as i32 - far;
             let folder_row = level.as_ref().and_then(|l| l.folders.get(i));
             let name = if let Some((name, count)) = folder_row {
                 let face = selection(selected, Face::Mono, Face::MonoMedium);

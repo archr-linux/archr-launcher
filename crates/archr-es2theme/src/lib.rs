@@ -1109,6 +1109,7 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         None
     };
     let mut band = false;
+    let mut right = false;
     if on_art {
         let gone = |out: &mut String| {
             let ids: Vec<Value> = boxes
@@ -1129,9 +1130,41 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
             (bx, by, bw, bh) = place;
             band = true;
             gone(out);
+        } else if let Some((_, _, (hx0, hy0, hx1, hy1))) =
+            boxes.iter().find(|(_, k, _)| *k == "hints")
+        {
+            // No room anywhere: the buttons take the hints' place (they are
+            // the screen's actions now), clear of what shares its band.
+            let (mut x0, mut x1) = (*hx0, *hx1);
+            for (_, kind, (ex0, ey0, ex1, ey1)) in &boxes {
+                // Only what reaches the hints' middle line shares the band.
+                let mid_y = (hy0 + hy1) / 2.;
+                if *kind == "hints" || *ey1 <= mid_y || *ey0 >= *hy1 {
+                    continue;
+                }
+                if matches!(*kind, "text" | "image" | "rect") && (ex1 - ex0) < 0.95 {
+                    let mid = (ex0 + ex1) / 2.;
+                    if mid < (x0 + x1) / 2. {
+                        x0 = x0.max(*ex1 + 0.01);
+                    } else {
+                        x1 = x1.min(*ex0 - 0.01);
+                    }
+                }
+            }
+            // Under what ends inside the band (the title's foot), down to
+            // the screen's edge.
+            let floor = boxes
+                .iter()
+                .filter(|(_, k, (ex0, ey0, ex1, ey1))| {
+                    matches!(*k, "text") && *ey0 < *hy0 && *ey1 > *hy0 && *ex1 > x0 && *ex0 < x1
+                })
+                .map(|(_, _, (_, _, _, ey1))| *ey1)
+                .fold(*hy0, f64::max);
+            let h = (0.995 - floor).clamp(0.02, (hy1 - hy0).max(0.03));
+            (bx, by, bw, bh) = (x0, floor, (x1 - x0).max(0.1), h);
+            right = true;
+            gone(out);
         } else {
-            // No room anywhere: a band of the theme's ground at the foot,
-            // over its hints.
             (bx, by, bw, bh) = (0., 0.94, 1., 0.06);
             band = true;
             gone(out);
@@ -1164,6 +1197,9 @@ fn esde_details(out: &mut String, v: &build::BuiltView, vars: &[(String, Value)]
         "\n[[{at}.el]]\nid = \"botoes\"\nkind = \"actions\"\nrect = {}\nz = 900",
         inline(&Value::Table(rect))
     );
+    if right {
+        let _ = writeln!(out, "align = \"right\"");
+    }
     // The list's (or grid's) own fields as written, variables and all: a
     // color scheme changes them.
     let own = v

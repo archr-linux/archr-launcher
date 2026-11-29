@@ -821,7 +821,12 @@ impl Ui<'_, '_> {
             (pad, gap) = (tighter, self.px(6.));
             widths = share(&widths, area.width() as i32 - gap * between);
         }
-        let mut x = area.x();
+        let used: i32 = widths.iter().sum::<i32>() + gap * between;
+        let mut x = if self.actions_right {
+            area.x() + (area.width() as i32 - used).max(0)
+        } else {
+            area.x()
+        };
         for (n, (label, button)) in labels.iter().zip(buttons).enumerate() {
             let focused = n == focus;
             let rect = Rect::new(x, area.y(), widths[n] as u32, area.height());
