@@ -79,6 +79,8 @@ pub struct Audio {
     music_held: bool,
     /// Playing (streamed by SDL_mixer on its own thread).
     music: Option<Music<'static>>,
+    /// `ARCHR_FRAME_STATS` set: each sound asked for goes to the log.
+    trace: bool,
 }
 
 impl Audio {
@@ -96,6 +98,7 @@ impl Audio {
             music_on: true,
             music_held: false,
             music: None,
+            trace: std::env::var_os("ARCHR_FRAME_STATS").is_some(),
         };
         audio.open();
         audio
@@ -282,6 +285,15 @@ impl Audio {
             (Event::Boot | Event::Error | Event::Notice, Device::Loading(_))
             | (_, Device::Reopening(..)) => self.queued = Some(event),
             (_, Device::Ready(chunks)) => {
+                if self.trace {
+                    log::warn!(
+                        "sound {}: {}",
+                        event.name(),
+                        self.sounds
+                            .event(event)
+                            .map_or("(none)".into(), |f| f.display().to_string())
+                    );
+                }
                 if let Some(chunk) = self.sounds.event(event).and_then(|file| chunks.get(file)) {
                     let channel = match event {
                         Event::Move | Event::Browse | Event::Page => NAVIGATION,
