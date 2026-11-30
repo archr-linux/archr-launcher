@@ -72,6 +72,13 @@ const TICKER_GAP: f32 = 6.;
 const ROLL_SPEED: f32 = 1.07;
 const ROLL_FADE: f32 = 0.3;
 
+/// How long a text at `pos` pixels, moving `speed` pixels a second, takes
+/// to reach its next whole pixel: no frame is drawn for less than a pixel.
+fn next_pixel(pos: f32, speed: f32) -> Duration {
+    let left = 1. - pos.fract();
+    Duration::from_secs_f32((left / speed.max(1.)).clamp(0.004, 1.))
+}
+
 /// A text's key for its motion: the text and the width it moves in.
 fn text_key(text: &str, width: u32) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -1100,7 +1107,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         let left = c.delay - at;
                         self.wake_at(now + Duration::from_secs_f32(left));
                     } else {
-                        self.wake_at(now);
+                        // Drawn again when it has moved a whole pixel.
+                        self.wake_at(now + next_pixel((at - c.delay) * speed, speed));
                     }
                     ticker = Some(wide + gap as i32);
                     shift
@@ -1112,7 +1120,9 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     let t = t % cycle;
                     match t {
                         t if t < 1.5 => self.wake_at(now + Duration::from_secs_f32(1.5 - t)),
-                        t if t < 1.5 + travel => self.wake_at(now),
+                        t if t < 1.5 + travel => {
+                            self.wake_at(now + next_pixel((t - 1.5) * speed, speed))
+                        }
                         t => self.wake_at(now + Duration::from_secs_f32(cycle - t)),
                     }
                     ((t - 1.5).clamp(0., travel) * speed).round() as i32

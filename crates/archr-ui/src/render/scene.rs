@@ -1413,8 +1413,9 @@ impl<'t> Ui<'_, 't> {
                 self.wake_at(if fading { now } else { wait(c.delay - at) });
                 (0., if fading { at / super::ROLL_FADE } else { 1. })
             } else if at < c.delay + travel {
-                self.wake_at(now);
-                ((at - c.delay) * speed, 1.)
+                let pos = (at - c.delay) * speed;
+                self.wake_at(now + super::next_pixel(pos, speed));
+                (pos, 1.)
             } else {
                 self.wake_at(wait(cycle - at));
                 (over, 1.)
