@@ -95,7 +95,14 @@ pub fn allowed(path: &str, size: u64) -> bool {
     // A sound is short (1 MiB); the theme's music (`music/`) up to 8 MiB.
     let audio = lower.ends_with(".ogg") || lower.ends_with(".wav");
     let music = lower.starts_with("music/") && lower.ends_with(".ogg");
-    if audio && size > if music { crate::sounds::MAX_MUSIC_BYTES } else { 1 << 20 } {
+    if audio
+        && size
+            > if music {
+                crate::sounds::MAX_MUSIC_BYTES
+            } else {
+                1 << 20
+            }
+    {
         return false;
     }
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -307,6 +314,28 @@ impl Settings {
         self.open(Page::Store);
         self.list(self.store.tab, false)
     }
+    /// "Use now": the theme chosen, shown and saved at once, then back on
+    /// the Appearance page under the store (a store opened from START
+    /// walked through it). Saving does not wait for B: Settings may close
+    /// another way, and the choice must stay.
+    pub(super) fn use_theme(&mut self, folder: String) -> Effect {
+        let _ = self.choose_theme(folder.clone());
+        if let Some(at) = self
+            .stack
+            .iter()
+            .position(|(page, _)| *page == Page::Appearance)
+        {
+            self.stack.truncate(at + 1);
+            self.cursor = self.stack[at].1;
+            if self.entry.is_some_and(|depth| depth > self.stack.len()) {
+                self.entry = None;
+            }
+        }
+        // What the page opened with is now this: B saves nothing again.
+        self.appearance_saved = self.appearance();
+        self.pending = Some(Id::Theme);
+        Effect::UseTheme(folder)
+    }
     /// The store theme in use: on screen or saved.
     fn active_theme(&self, folder: &str) -> bool {
         self.value(Id::Theme) == folder || self.appearance_saved.theme == folder
@@ -390,12 +419,7 @@ impl Settings {
                 self.store.image = (self.store.image + step) % len;
             }
             Button::A => match self.store.action() {
-                Some("store.use") => {
-                    // As choosing it on the Appearance page: a draft shown at once.
-                    self.back();
-                    self.back();
-                    return self.choose_theme(folder);
-                }
+                Some("store.use") => return self.use_theme(folder),
                 _ if detail.too_new => self.fail(None, "store.too_new".into()),
                 _ => {
                     self.store.working = Some("store.installing");
@@ -680,11 +704,65 @@ mod tests {
         assert_eq!(state.store.action(), Some("store.use"));
         // Installed and used: it comes whole, the last theme's accent gone.
         state.values.insert(Id::Accent, "pink".into());
-        assert_eq!(state.handle(Button::A), Effect::Theme("kaio-neon".into()));
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::UseTheme("kaio-neon".into())
+        );
         assert_eq!(state.page(), Page::Appearance);
         assert_eq!(state.value(Id::Theme), "kaio-neon");
         assert_eq!(state.value(Id::Accent), Id::Accent.default_value());
-        assert_eq!(state.handle(Button::B), Effect::Appearance);
+        // Saved already: leaving saves nothing again.
+        assert_eq!(state.appearance_saved.theme, "kaio-neon");
+        assert_eq!(state.handle(Button::B), Effect::None);
+    }
+
+    /// Douglas's report: the store opened from START, a theme installed,
+    /// "Use now", and the theme did not stay. It is chosen and saved at
+    /// once, whatever closes Settings after.
+    #[test]
+    fn use_now_from_a_start_shortcut_saves_the_theme() {
+        let mut state = Settings {
+            loading: false,
+            ..Settings::default()
+        };
+        state.values.insert(Id::Theme, "default".into());
+        assert_eq!(
+            state.open_page(Page::Store),
+            Effect::Store(Action::List(Tab::Popular, false))
+        );
+        state.store_reply(Reply::Listed {
+            tab: Tab::Popular,
+            cards: vec![card("kaio", "neon")],
+            problem: None,
+            fetched: None,
+        });
+        let Effect::Store(Action::Open(card)) = state.handle(Button::A) else {
+            panic!("no open");
+        };
+        let mut detail = Detail::describe(*card, "name = \"Neon\"\n", &[], "0.1.0").unwrap();
+        detail.tree = "t1".into();
+        state.store_reply(Reply::Detail(
+            "kaio-neon".into(),
+            Ok(Box::new(detail.clone())),
+        ));
+        // Installed (simulated as the host answers an install).
+        let mut installed = BTreeMap::new();
+        installed.insert("kaio-neon".to_owned(), "t1".to_owned());
+        state.store_reply(Reply::Installed(installed, vec![detail.card.clone()]));
+        state.store_reply(Reply::Done(Ok("store.installed_ok")));
+        assert_eq!(state.store.action(), Some("store.use"));
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::UseTheme("kaio-neon".into())
+        );
+        // Shown and saved: the theme in use and the one written are the new one.
+        assert_eq!(state.value(Id::Theme), "kaio-neon");
+        assert_eq!(state.appearance_saved.theme, "kaio-neon");
+        assert_eq!(state.page(), Page::Appearance);
+        // Leaving now (B to the categories, B to close) saves nothing else
+        // and loses nothing.
+        assert_eq!(state.handle(Button::B), Effect::None);
+        assert_eq!(state.value(Id::Theme), "kaio-neon");
     }
 
     #[test]

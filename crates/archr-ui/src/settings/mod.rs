@@ -1272,6 +1272,9 @@ pub enum Effect {
     CancelUpdate,
     /// Preview another theme: load it off the draw thread.
     Theme(String),
+    /// The store's "Use now": this theme loaded and saved at once, with the
+    /// Appearance choices as they stand (it does not wait for B).
+    UseTheme(String),
     /// Leaving Appearance with changes: persist the choices and apply them.
     Appearance,
     Storage(storage::Action),
@@ -1336,6 +1339,7 @@ impl std::fmt::Debug for Effect {
             Self::UpdateFromCard(file) => write!(f, "UpdateFromCard({file:?})"),
             Self::CancelUpdate => write!(f, "CancelUpdate"),
             Self::Theme(name) => write!(f, "Theme({name:?})"),
+            Self::UseTheme(name) => write!(f, "UseTheme({name:?})"),
             Self::Appearance => write!(f, "Appearance"),
             Self::Storage(action) => write!(f, "Storage({action:?})"),
             Self::Store(action) => write!(f, "Store({action:?})"),

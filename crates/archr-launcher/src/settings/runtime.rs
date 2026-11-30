@@ -390,6 +390,11 @@ impl Runtime {
                 }
             }
             Effect::Theme(name) => self.send(Work::Theme(name)),
+            // Loaded, then saved: the worker answers both in this order.
+            Effect::UseTheme(name) => {
+                self.send(Work::Theme(name));
+                let _ = self.apply(Effect::Appearance);
+            }
             Effect::Appearance => {
                 let state = &self.state;
                 let theme = state.value(Id::Theme);
