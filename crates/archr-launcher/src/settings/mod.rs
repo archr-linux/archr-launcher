@@ -233,30 +233,7 @@ impl Backend {
     fn load_with_levels(&self) -> Result<Loaded, String> {
         let cfg = self.cfg()?;
         let mut state = Settings::default();
-        let ids = [
-            Page::Sound,
-            Page::System,
-            Page::Region,
-            Page::Resume,
-            Page::Power,
-            Page::InGame,
-            Page::Performance,
-            Page::Image,
-            Page::Rumble,
-            Page::StickLeds,
-            Page::SaveSync,
-            Page::SaveSyncTarget,
-            Page::Toasts,
-            Page::Launcher,
-        ]
-        .iter()
-        .flat_map(|page| page.rows().iter().map(|row| row.id))
-        .chain([Id::Buttons, Id::ModulesAuto, Id::ErrorReports]);
-        for id in ids {
-            if let Some(value) = cfg.get_setting(id.key(), None, None) {
-                state.values.insert(id, id.normalize(&value));
-            }
-        }
+        seed_values(&cfg, &mut state);
         self.load_pages(&cfg, &mut state);
         self.load_storage(&cfg, &mut state);
         self.load_mangohud(&cfg, &mut state);
@@ -1571,6 +1548,37 @@ fn utc_offset(file: &[u8]) -> Option<String> {
     })
 }
 
+/// The rows system.cfg holds a value for, read into `state`. Settings'
+/// own load starts with it, and so does the launcher at power on: the
+/// first opening shows the saved values, not the defaults, while the
+/// worker still reads the rest (issue 74).
+pub fn seed_values(cfg: &SystemCfg, state: &mut Settings) {
+    let ids = [
+        Page::Sound,
+        Page::System,
+        Page::Region,
+        Page::Resume,
+        Page::Power,
+        Page::InGame,
+        Page::Performance,
+        Page::Image,
+        Page::Rumble,
+        Page::StickLeds,
+        Page::SaveSync,
+        Page::SaveSyncTarget,
+        Page::Toasts,
+        Page::Launcher,
+    ]
+    .iter()
+    .flat_map(|page| page.rows().iter().map(|row| row.id))
+    .chain([Id::Buttons, Id::ModulesAuto, Id::ErrorReports]);
+    for id in ids {
+        if let Some(value) = cfg.get_setting(id.key(), None, None) {
+            state.values.insert(id, id.normalize(&value));
+        }
+    }
+}
+
 #[cfg(test)]
 mod zone_tests {
     #[test]
@@ -1591,6 +1599,25 @@ mod zone_tests {
 mod level_order_tests {
     use super::*;
 
+    #[test]
+    fn seed_values_shows_the_saved_levels_before_the_load() {
+        // Issue 74: the first opening showed 60% until the worker answered.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("system.cfg");
+        fs::write(
+            &path,
+            "audio.volume=20\ndisplay.brightness=20\nlauncher.sounds_volume=20\n",
+        )
+        .unwrap();
+        let cfg = SystemCfg::load(&path).unwrap();
+        let mut state = Settings::default();
+        assert_eq!(state.value(Id::Volume), "60");
+        seed_values(&cfg, &mut state);
+        assert_eq!(state.value(Id::Volume), "20");
+        assert_eq!(state.value(Id::Brightness), "20");
+        assert_eq!(state.value(Id::SoundsVolume), "20");
+        assert_eq!(state.value(Id::Sounds), "1");
+    }
     fn fixture() -> (tempfile::TempDir, Worker, mpsc::Sender<Reply>) {
         let dir = tempfile::tempdir().unwrap();
         let mut worker = Worker::start(Paths::new(Some(dir.path().into()))).unwrap();

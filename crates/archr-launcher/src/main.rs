@@ -322,6 +322,11 @@ fn run(
     let switcher_count = saved_number("launcher.switcher.count", 8) as usize;
     let resume_wait = Duration::from_secs(saved_number("launcher.resume.wait", 3).clamp(1, 60));
     let mut settings = archr_launcher::settings::Runtime::new(paths.clone());
+    // The first opening of Settings shows the saved values, not the
+    // defaults, while its worker reads the rest (issue 74).
+    if let Some(cfg) = startup_config.as_ref() {
+        archr_launcher::settings::seed_values(cfg, &mut settings.state);
+    }
     let saved = |id: Id| {
         startup_config
             .as_ref()
