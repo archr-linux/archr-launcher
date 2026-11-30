@@ -158,6 +158,13 @@ struct Entry<'a> {
     /// When it was last drawn (`Entries::clock`): the oldest goes first.
     used: u64,
 }
+impl Entry<'_> {
+    /// What it holds: its texture's pixels and its text.
+    fn bytes(&self) -> usize {
+        let q = self.texture.query();
+        q.width as usize * q.height as usize * 4 + self.source.len()
+    }
+}
 /// The drawn texts kept, found by a hash of what makes one (its text,
 /// style and width) with no copy of the text: a frame draws a few dozen,
 /// and a linear search with a string compare and a shift of the queue on
@@ -167,9 +174,12 @@ struct Entries<'a> {
     kept: Vec<Entry<'a>>,
     at: HashMap<u64, usize>,
     clock: u64,
+    /// The kept entries' bytes (`Entry::bytes`), held under `TEXTS_BYTES`.
+    bytes: usize,
 }
-/// Texts kept.
+/// Texts kept, and their textures' bytes at most: the oldest go first.
 const TEXTS_KEPT: usize = 128;
+const TEXTS_BYTES: usize = 12 << 20;
 impl<'a> Entries<'a> {
     fn key(source: &str, style: Style, width: u32) -> u64 {
         use std::hash::{Hash, Hasher};
@@ -194,15 +204,18 @@ impl<'a> Entries<'a> {
         entry.used = self.clock;
         let key = Self::key(&entry.source, entry.style, entry.width);
         if let Some(&at) = self.at.get(&key) {
-            self.kept[at] = entry;
-            return &mut self.kept[at];
+            self.remove(at);
         }
-        if self.kept.len() >= TEXTS_KEPT {
+        let size = entry.bytes();
+        while !self.kept.is_empty()
+            && (self.kept.len() >= TEXTS_KEPT || self.bytes + size > TEXTS_BYTES)
+        {
             let oldest = (0..self.kept.len())
                 .min_by_key(|&n| self.kept[n].used)
-                .expect("full");
+                .expect("not empty");
             self.remove(oldest);
         }
+        self.bytes += size;
         self.kept.push(entry);
         let at = self.kept.len() - 1;
         self.at.insert(key, at);
@@ -212,6 +225,7 @@ impl<'a> Entries<'a> {
         let gone = &self.kept[n];
         self.at
             .remove(&Self::key(&gone.source, gone.style, gone.width));
+        self.bytes = self.bytes.saturating_sub(gone.bytes());
         self.kept.swap_remove(n);
         if let Some(moved) = self.kept.get(n) {
             let key = Self::key(&moved.source, moved.style, moved.width);
@@ -225,9 +239,11 @@ impl<'a> Entries<'a> {
     fn clear(&mut self) {
         self.kept.clear();
         self.at.clear();
+        self.bytes = 0;
     }
     fn retain(&mut self, keep: impl Fn(&Entry<'a>) -> bool) {
         self.kept.retain(|e| keep(e));
+        self.bytes = self.kept.iter().map(Entry::bytes).sum();
         self.at.clear();
         for (n, e) in self.kept.iter().enumerate() {
             self.at.insert(Self::key(&e.source, e.style, e.width), n);
@@ -823,6 +839,10 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
     /// Drawn texts kept.
     pub(crate) fn kept(&self) -> usize {
         self.entries.kept.len()
+    }
+    /// Their bytes.
+    pub(crate) fn kept_bytes(&self) -> usize {
+        self.entries.bytes
     }
     fn font(&mut self, face: Face, size: u16) -> Result<&Font<'font, 'static>, String> {
         self.fonts.font(face, size)

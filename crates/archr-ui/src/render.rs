@@ -807,8 +807,9 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     /// The caches' sizes, for a soak test: what may grow as a session goes.
     pub fn cache_stats(&self) -> String {
         format!(
-            "texts {} | motions {} | {}",
+            "texts {} ({} KiB) | motions {} | {}",
             self.text.as_ref().map_or(0, TextCache::kept),
+            self.text.as_ref().map_or(0, TextCache::kept_bytes) >> 10,
             self.motions.len(),
             self.scene_cache.stats()
         )
@@ -4353,6 +4354,14 @@ unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
         ALLOC_BYTES.fetch_add(layout.size() as u64, Relaxed);
         // SAFETY: the caller's contract is passed through.
         unsafe { std::alloc::System.alloc(layout) }
+    }
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        use std::sync::atomic::Ordering::Relaxed;
+        ALLOCS.fetch_add(1, Relaxed);
+        ALLOC_BYTES.fetch_add(layout.size() as u64, Relaxed);
+        // SAFETY: the caller's contract is passed through; the system's
+        // calloc leaves fresh pages untouched (the default would write them).
+        unsafe { std::alloc::System.alloc_zeroed(layout) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
         // SAFETY: the caller's contract is passed through.

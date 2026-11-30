@@ -219,8 +219,14 @@ struct LaidHow {
     rect: (u32, u32),
     frame: [u32; 6],
 }
-/// Laid texts kept.
+/// Laid texts kept, and their text's bytes at most: the oldest go first.
 const LAID_KEPT: usize = 96;
+const LAID_BYTES: usize = 512 << 10;
+impl LaidText {
+    fn bytes(&self) -> usize {
+        self.text.len() + self.lines.iter().map(String::len).sum::<usize>()
+    }
+}
 /// Wrapped texts kept (`SceneCache::wrapped`).
 const WRAPPED_KEPT: usize = 16;
 /// Sizes of drawings kept (`SceneCache::drawings`), and each one's room.
@@ -278,6 +284,8 @@ pub(super) struct SceneCache<'t> {
     /// that did not change.
     laid: HashMap<u64, LaidText>,
     laid_clock: u64,
+    /// The laid texts' bytes (`LaidText::bytes`), under `LAID_BYTES`.
+    laid_bytes: usize,
     /// Tiled pictures made once at their box's size: picture, box, scale
     /// and slices. Drawn tile by tile, a 4x4 pattern over the screen was
     /// 19 200 copies a frame (Albedo's scanlines), most of the frame's time.
@@ -395,8 +403,9 @@ impl<'t> SceneCache<'t> {
     /// Its caches' sizes (a soak test's).
     pub fn stats(&self) -> String {
         format!(
-            "laid {} | wrapped {} | tiles {} | drawings {} | tiled {} | stars {} | systems {}",
+            "laid {} ({} KiB) | wrapped {} | tiles {} | drawings {} | tiled {} | stars {} | systems {}",
             self.laid.len(),
+            self.laid_bytes >> 10,
             self.wrapped.len(),
             self.tiles.len(),
             self.drawings.len(),
@@ -1047,6 +1056,7 @@ impl<'t> Ui<'_, 't> {
         if stale {
             // Other fonts measure otherwise: every text is laid again.
             self.scene_cache.laid.clear();
+            self.scene_cache.laid_bytes = 0;
             let cache = &mut self.scene_cache.fonts;
             cache.2 = scene
                 .fonts
@@ -1445,13 +1455,28 @@ impl<'t> Ui<'_, 't> {
         }
         let how = how();
         let laid = self.lay(text, t, rect)?;
-        let cache = &mut self.scene_cache.laid;
-        if cache.len() >= LAID_KEPT && !cache.contains_key(&key) {
-            if let Some(oldest) = cache.iter().min_by_key(|(_, l)| l.used).map(|(k, _)| *k) {
-                cache.remove(&oldest);
+        let kept = &mut self.scene_cache;
+        if let Some(old) = kept.laid.remove(&key) {
+            kept.laid_bytes = kept.laid_bytes.saturating_sub(old.bytes());
+        }
+        let size = text.len() + laid.0.iter().map(String::len).sum::<usize>();
+        while kept.laid.len() >= LAID_KEPT
+            || (!kept.laid.is_empty() && kept.laid_bytes + size > LAID_BYTES)
+        {
+            let Some(oldest) = kept
+                .laid
+                .iter()
+                .min_by_key(|(_, l)| l.used)
+                .map(|(k, _)| *k)
+            else {
+                break;
+            };
+            if let Some(gone) = kept.laid.remove(&oldest) {
+                kept.laid_bytes = kept.laid_bytes.saturating_sub(gone.bytes());
             }
         }
-        cache.insert(
+        kept.laid_bytes += size;
+        kept.laid.insert(
             key,
             LaidText {
                 text: text.to_owned(),
