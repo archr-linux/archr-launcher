@@ -174,8 +174,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     bt_off.open(Page::Wifi);
     bt_off.open(Page::Bluetooth);
     let mut services = ready();
-    services.open(Page::Wifi);
-    services.open(Page::Services);
+    services.open(Page::Network);
     for (id, value) in [
         (Id::Ssh, "1"),
         (Id::Samba, "1"),
@@ -184,21 +183,21 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     ] {
         services.values.insert(id, value.into());
     }
-    services.cursor = 2;
+    services.cursor = services.row_of(Id::Samba);
     // Config-usb: the console on the PC's internet, Wi-Fi held off.
     let mut usb_internet = services.clone();
     usb_internet.values.insert(Id::UsbMode, "internet".into());
     usb_internet.usb =
         crate::settings::network::Usb::parse("link=online\naddress=192.168.137.42\nwifi=held\n");
-    usb_internet.cursor = 5;
+    usb_internet.cursor = usb_internet.row_of(Id::UsbMode);
     let mut usb_fallback = usb_internet.clone();
     usb_fallback.usb =
         crate::settings::network::Usb::parse("link=fallback\naddress=169.254.170.2\nwifi=held\n");
-    usb_fallback.cursor = 8;
+    usb_fallback.cursor = usb_fallback.row_of(Id::UsbState);
     let mut usb_rndis = services.clone();
     usb_rndis.values.insert(Id::UsbCompat, "1".into());
     usb_rndis.usb = crate::settings::network::Usb::parse("link=local\naddress=169.254.170.2\n");
-    usb_rndis.cursor = 6;
+    usb_rndis.cursor = usb_rndis.row_of(Id::UsbCompat);
     let mut datetime = ready();
     datetime.open(Page::Region);
     datetime.clock_draft = Some(crate::settings::datetime::Draft {
@@ -292,7 +291,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     let mut storage_working = storage.clone();
     storage_working.storage.working = Some("settings.backing_up");
     let mut services_password = services.clone();
-    services_password.cursor = 1;
+    services_password.cursor = services_password.row_of(Id::RootPassword);
     services_password.handle(Button::A);
     for button in [Button::A; 6] {
         services_password.handle(button);
@@ -665,7 +664,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
             ("roms-exfat", roms_exfat),
         ],
     );
-    // Settings › Launcher (Config-launcher, Config-launcher-fim).
+    // Settings › Library (the old Config-launcher's lists).
     let mut launcher = ready();
     launcher.open(Page::Launcher);
     launcher.launcher_facts(crate::settings::launcher::Facts {
@@ -677,24 +676,62 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
         synced: Some(std::time::SystemTime::now() - Duration::from_secs(2 * 3600 + 60)),
         version: "1241a58".into(),
     });
-    launcher.values.insert(Id::OpenAt, "system".into());
-    let mut launcher_end = launcher.clone();
-    launcher_end.cursor = launcher_end
-        .visible_rows()
-        .iter()
-        .position(|row| row.id == Id::RestartLauncher)
-        .unwrap();
     let mut launcher_ask = launcher.clone();
     launcher_ask.cursor = 1;
     launcher_ask.launcher.confirm = Some(Id::PruneMissing);
     let mut launcher_done = launcher.clone();
     launcher_done.cursor = 1;
     launcher_done.note("launcher.pruned|count=4".into());
+    // System, its top and its maintenance (Config-launcher-fim before).
+    let mut system = ready();
+    system.open(Page::System);
+    system.launcher_facts(crate::settings::launcher::Facts {
+        games: 1284,
+        missing: 12,
+        cover_bytes: 142 * 1024 * 1024,
+        hidden: 2,
+        recent: 5,
+        synced: Some(std::time::SystemTime::now() - Duration::from_secs(2 * 3600 + 60)),
+        version: "1241a58".into(),
+    });
+    system.values.insert(Id::Update, "20261130".into());
+    let mut system_end = system.clone();
+    system_end.cursor = system_end.row_of(Id::RestartLauncher);
+    // The root's new pages, in their mockups' state.
+    let mut network = ready();
+    network.open(Page::Network);
+    network.values.insert(Id::WifiSwitch, "1".into());
+    network.values.insert(Id::Samba, "1".into());
+    network.networks = vec![crate::settings::network::Network {
+        ssid: "MinhaCasa".into(),
+        security: "psk".into(),
+        signal: 80,
+        connected: true,
+        known: true,
+    }];
+    network.host = "archr".into();
+    let mut power = ready();
+    power.open(Page::Power);
+    let mut performance = ready();
+    performance.open(Page::Performance);
+    performance.values.insert(Id::Gpu, "panfrost".into());
+    let mut performance_end = performance.clone();
+    performance_end.cursor = performance_end.row_of(Id::InGameLink);
+    let mut games_all = ready();
+    games_all.compat_supported = true;
+    games_all.open(Page::Games);
+    games_all.cursor = games_all.row_of(Id::NetplayLink);
     all.extend([
         ("config-launcher-aviso", launcher_done),
         ("config-launcher", launcher),
-        ("config-launcher-fim", launcher_end),
         ("config-launcher-pergunta", launcher_ask),
+        ("config-sistema", system),
+        ("config-sistema-manutencao", system_end),
+        ("config-rede", network),
+        ("config-energia", power),
+        ("config-desempenho", performance),
+        ("config-desempenho-fim", performance_end),
+        ("config-jogos-todos", games_all),
     ]);
     all.into_iter().chain(lists()).collect()
 }
@@ -4108,10 +4145,16 @@ fn golden_frames_at_640x480() {
     keep(&mut ui, "settings");
     let launcher_pages = pages();
     for (golden_name, sample) in [
-        ("settings-launcher", "config-launcher"),
-        ("settings-launcher-fim", "config-launcher-fim"),
-        ("settings-launcher-pergunta", "config-launcher-pergunta"),
-        ("settings-launcher-aviso", "config-launcher-aviso"),
+        ("settings-biblioteca", "config-launcher"),
+        ("settings-biblioteca-pergunta", "config-launcher-pergunta"),
+        ("settings-biblioteca-aviso", "config-launcher-aviso"),
+        ("settings-sistema", "config-sistema"),
+        ("settings-sistema-manutencao", "config-sistema-manutencao"),
+        ("settings-rede", "config-rede"),
+        ("settings-energia", "config-energia"),
+        ("settings-desempenho", "config-desempenho"),
+        ("settings-desempenho-fim", "config-desempenho-fim"),
+        ("settings-jogos-todos", "config-jogos-todos"),
     ] {
         let state = &launcher_pages.iter().find(|(n, _)| *n == sample).unwrap().1;
         settled(&mut ui, state);
@@ -4381,7 +4424,7 @@ fn sidebar_settings(theme_dir: &str, out: Option<std::path::PathBuf>, golden: Op
         "saves-destino",
         "saves-conflito",
         "config-launcher",
-        "config-launcher-fim",
+        "config-sistema-manutencao",
         "config-launcher-pergunta",
     ];
     // ARCHR_SETTINGS_EVERY: every page, to look them all over.
@@ -4411,7 +4454,7 @@ fn sidebar_settings(theme_dir: &str, out: Option<std::path::PathBuf>, golden: Op
             Info,
             Wifi,
             Bluetooth,
-            Services,
+            Network,
             Games,
             Netplay,
             Scraper,
@@ -4582,7 +4625,7 @@ fn inset_groups_hold_every_visible_row_at_every_scroll() {
         .collect();
     // The note as `services` lays it out: under one row, the row above
     // keeping it in view, the rows below moved down.
-    let mut noted = placements(Page::Services, Page::Services.rows());
+    let mut noted = placements(Page::Network, Page::Network.rows());
     let at = noted.len() / 2;
     noted[at].trail = 90.;
     noted[at - 1].trail = noted[at].end() - noted[at - 1].bottom();
@@ -4647,6 +4690,7 @@ fn ellegance_groups_follow_the_rows_scrolled_under_the_title() {
     let default = Theme::load(&manifest.join("../../themes/default"));
     let base = Theme::load_over(&manifest.join("../../themes/ellegance"), &default);
     assert!(base.screens.settings.inset && base.screens.settings.title_below);
+    // Games: long enough to scroll on every screen, in groups.
     let games = pages()
         .into_iter()
         .find(|(name, _)| *name == "games")
@@ -4705,7 +4749,24 @@ fn ellegance_groups_follow_the_rows_scrolled_under_the_title() {
         let fill = at(px(22.), px(first.top + first.height / 2.));
         let bg = theme.background;
         assert_ne!(fill, [bg.r, bg.g, bg.b], "{w}x{h}: the group's fill");
-        let (offset, at) = shot(&mut ui, &end);
+        // Scrolled down to a row that leaves another cut under the title:
+        // the last one, else the nearest above it (rows may line up exactly).
+        let cut_at = |offset: f32| {
+            positions.iter().any(|place| {
+                let (from, to) = (place.top - offset, place.bottom() - offset);
+                from < VIEW_TOP && to - VIEW_TOP >= 4.
+            })
+        };
+        let mut end = end.clone();
+        let (offset, at) = loop {
+            // Each try scrolls from the top, as on opening the page.
+            ui.settings_scroll = Default::default();
+            let (offset, at) = shot(&mut ui, &end);
+            if cut_at(offset) || end.cursor == 0 {
+                break (offset, at);
+            }
+            end.cursor -= 1;
+        };
         assert!(offset > 0., "{w}x{h}: scrolled");
         let mut cut = false;
         for (n, place) in positions.iter().enumerate() {

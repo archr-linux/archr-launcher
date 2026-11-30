@@ -445,6 +445,8 @@ fn run(
     let mut update_ended = false;
     let mut theme_news = toasts::StoreNews::new(toasts::Shop::Themes);
     let mut module_news = toasts::StoreNews::new(toasts::Shop::Modules);
+    // Settings were reorganized (0.8.0): told once to who knew the old ones.
+    let mut settings_news = toasts::settings_reorganized(&paths);
     let mut scrape_outcome = None;
     // A flag a launcher that died left behind pauses nothing, but goes too.
     let mut hotkeys_paused = false;
@@ -572,8 +574,8 @@ fn run(
             covers.clear();
             dirty = true;
         }
-        // Settings › Launcher: its readings on every visit, and the end of a
-        // resync, once the counts read from the folders arrive.
+        // Settings › Library and System: their readings on every visit, and
+        // the end of a resync, once the counts read from the folders arrive.
         if settings.active && settings.state.launcher_wants_look() {
             let facts = archr_launcher::settings::launcher::facts(&library, &paths);
             settings.state.launcher_facts(facts);
@@ -617,6 +619,17 @@ fn run(
         ui.toasts.prefs = Prefs::read(|id| settings.state.value(id));
         for toast in spool.poll(now) {
             ui.toasts.push(toast, now);
+        }
+        if settings_news && settings.active && !settings.state.loading {
+            settings_news = false;
+            toasts::settings_reorganized_said(&paths);
+            let title = ui.catalog.text("settings.reorganized_title");
+            let detail = ui.catalog.text("settings.reorganized");
+            ui.toasts.push(
+                Toast::new(Kind::Info, Category::Updates, title).detail(detail),
+                now,
+            );
+            dirty = true;
         }
         // The pages that already say this news themselves.
         let page = settings.active.then(|| settings.state.page());

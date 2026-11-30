@@ -353,6 +353,7 @@ impl Backend {
         let valid = match id {
             Id::SoundsVolume => value.parse::<u8>().is_ok_and(|n| n <= 100),
             Id::Sounds
+            | Id::ThemeMusic
             | Id::Mute
             | Id::Turbo
             | Id::Gpu

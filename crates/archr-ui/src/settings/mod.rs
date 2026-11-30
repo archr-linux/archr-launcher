@@ -53,9 +53,12 @@ pub enum Page {
     Region,
     Info,
     InfoDetail(usize),
+    /// Network: the hub (Wi-Fi, Bluetooth, adapters, access from the
+    /// computer and the USB cable).
+    Network,
+    /// Network › Wi-Fi: the switch and the networks.
     Wifi,
     Bluetooth,
-    Services,
     Games,
     Netplay,
     Scraper,
@@ -129,7 +132,8 @@ pub enum Page {
     PadCalibrate,
     /// Region › Date and time: the clock, one field per row.
     DateTime,
-    /// Settings › Launcher (Config-launcher), and its log viewer.
+    /// Settings › Library (the launcher's lists), and the log viewer
+    /// (System › Maintenance).
     Launcher,
     LauncherLog,
     /// System › Port compatibility (Compat-ports).
@@ -149,9 +153,9 @@ impl Page {
             Self::Info | Self::InfoDetail(_) => "settings.info",
             Self::Wifi => "settings.wifi",
             Self::Bluetooth => "settings.bluetooth",
-            Self::Services => "settings.services",
+            Self::Network => "settings.network",
             Self::Games => "settings.games",
-            Self::Netplay => "settings.netplay",
+            Self::Netplay => "settings.netplay_title",
             Self::Scraper => "settings.scraper",
             Self::ScraperMedia => "settings.media",
             Self::Appearance => "settings.appearance",
@@ -177,7 +181,7 @@ impl Page {
             Self::Diagnostics => "diag.title",
             Self::Bios => "bios.title",
             Self::Resume => "settings.resume",
-            Self::Power => "settings.power",
+            Self::Power => "settings.battery_power",
             Self::InGame => "settings.in_game",
             Self::Performance => "settings.performance",
             Self::Image => "settings.image",
@@ -193,7 +197,7 @@ impl Page {
             Self::ReportText => "reports.view_title",
             Self::PadTest => "pad.title",
             Self::PadCalibrate => "pad.calibrate",
-            Self::Launcher => "launcher.title",
+            Self::Launcher => "settings.library",
             Self::LauncherLog => "launcher.log_title",
             Self::Compat => "compat.title",
             Self::RemoteSupport => "remote.title",
@@ -203,11 +207,15 @@ impl Page {
     /// Breadcrumb parents between "Settings" and the page itself.
     pub fn parent(self) -> &'static [&'static str] {
         match self {
-            Self::Wifi | Self::Bluetooth | Self::Services | Self::UsbAdapters => {
-                &["settings.network"]
+            Self::Wifi | Self::Bluetooth | Self::UsbAdapters => &["settings.network"],
+            Self::Netplay | Self::Resume | Self::Bios | Self::Compat | Self::RaImport => {
+                &["settings.games"]
             }
-            Self::Netplay | Self::Scraper | Self::Mangohud | Self::Resume => &["settings.games"],
-            Self::MangohudItems => &["settings.games", "settings.mangohud_page"],
+            Self::RaImportList => &["settings.games", "raimport.title"],
+            Self::Scraper => &["settings.library"],
+            Self::ScraperMedia => &["settings.library", "settings.scraper_short"],
+            Self::Mangohud | Self::InGame => &["settings.performance"],
+            Self::MangohudItems => &["settings.performance", "settings.mangohud_page"],
             Self::AccentColor
             | Self::Store
             | Self::Shortcuts
@@ -216,28 +224,26 @@ impl Page {
             Self::StoreTheme => &["settings.appearance", "settings.theme_store"],
             Self::Modules
             | Self::ModuleStore
-            | Self::RaImport
             | Self::Diagnostics
-            | Self::Compat
             | Self::RemoteSupport
-            | Self::ErrorReports => &["settings.system"],
+            | Self::ErrorReports
+            | Self::Updates
+            | Self::LauncherLog
+            | Self::Info
+            | Self::InfoDetail(_) => &["settings.system"],
             Self::PadTest | Self::Rumble | Self::StickLeds => &["settings.controls"],
             Self::ReportText => &["settings.system", "reports.title"],
-            Self::Bios => &["settings.games"],
-            Self::RaImportList => &["settings.system", "raimport.title"],
-            Self::Roms => &["settings.storage"],
+            Self::Roms | Self::SaveSync => &["settings.storage"],
             Self::RomsList => &["settings.storage", "roms.title"],
+            Self::SaveSyncTarget | Self::SaveSyncConflict => {
+                &["settings.storage", "savesync.title"]
+            }
             Self::ModuleInfo | Self::Module(..) => &["settings.system", "settings.modules"],
             Self::ModuleOffer => &["settings.system", "modules.store"],
             Self::LauncherControls | Self::Hotkeys => &["settings.controls"],
             Self::DateTime => &["settings.region"],
-            Self::ScraperMedia => &["settings.games", "settings.scraper_short"],
-            Self::Updates | Self::Power | Self::InGame | Self::Performance => &["settings.system"],
             Self::Image => &["settings.sound"],
-            Self::SaveSync => &["settings.system"],
-            Self::SaveSyncTarget | Self::SaveSyncConflict => &["settings.system", "savesync.title"],
             Self::UpdatePackages => &["settings.system", "updates.title"],
-            Self::LauncherLog => &["launcher.title"],
             _ => &[],
         }
     }
@@ -249,7 +255,7 @@ impl Page {
             Self::DateTime => datetime::ROWS,
             Self::Wifi => pages::WIFI,
             Self::Bluetooth => pages::BLUETOOTH,
-            Self::Services => pages::SERVICES,
+            Self::Network => pages::NETWORK,
             Self::Games => pages::GAMES,
             Self::Netplay => pages::NETPLAY,
             Self::Scraper => pages::SCRAPER,
@@ -535,6 +541,12 @@ pub enum Id {
     /// System link to During a game, and that page's rows.
     InGameLink,
     PerformanceLink,
+    /// System › About the console: the Information page (also Y on the root).
+    InfoLink,
+    /// The Network hub's links: Wi-Fi, Bluetooth and the USB adapters.
+    WifiLink,
+    BluetoothLink,
+    UsbAdaptersLink,
     GameWifi,
     GameBluetooth,
     GameSharing,
@@ -832,6 +844,10 @@ impl Id {
             | Self::PowerLink
             | Self::InGameLink
             | Self::PerformanceLink
+            | Self::InfoLink
+            | Self::WifiLink
+            | Self::BluetoothLink
+            | Self::UsbAdaptersLink
             | Self::ImageLink
             | Self::ImageRestore
             | Self::SaveSyncLink
@@ -970,6 +986,7 @@ impl Id {
             Self::LedsBrightness => &["1", "2", "3", "4", "5"],
             Self::SaveSyncTarget => &["smb", "cloud"],
             Self::Sounds
+            | Self::ThemeMusic
             | Self::Mute
             | Self::Rumble
             | Self::SaveSync
@@ -1160,13 +1177,14 @@ const fn described(id: Id, label: &'static str, subtitle: &'static str) -> Row {
     }
 }
 const SOUND: &[Row] = &[
-    slider(Id::Volume, "settings.volume", 0),
-    slider(Id::Brightness, "settings.brightness", 5),
+    slider(Id::Volume, "settings.volume", 0).under("settings.section_sound"),
+    row(Id::Mute, "settings.mute", Kind::Toggle),
     row(Id::Audio, "settings.audio", Kind::Value),
     Row {
         subtitle: Some("settings.sounds_subtitle"),
         ..row(Id::Sounds, "settings.sounds", Kind::Toggle)
-    },
+    }
+    .under("settings.section_menu_sounds"),
     row(
         Id::SoundsVolume,
         "settings.sounds_volume",
@@ -1176,22 +1194,51 @@ const SOUND: &[Row] = &[
             step: 10,
         },
     ),
-    row(Id::Mute, "settings.mute", Kind::Toggle),
+    row(Id::ThemeMusic, "settings.theme_music", Kind::Toggle),
+    slider(Id::Brightness, "settings.brightness", 5).under("settings.section_screen"),
     described(Id::ImageLink, "settings.image", "image.link_detail").kind(Kind::Action),
 ];
+/// System: about, updates and modules; help; the launcher's maintenance.
 const SYSTEM: &[Row] = &[
-    described(Id::Gpu, "settings.gpu", "settings.reboot_required"),
-    row(Id::PowerLink, "settings.power", Kind::Action),
-    row(Id::InGameLink, "settings.in_game", Kind::Action),
-    row(Id::PerformanceLink, "settings.performance", Kind::Action),
-    row(Id::Update, "settings.update", Kind::Action),
-    row(Id::ModulesLink, "settings.modules", Kind::Action),
-    row(Id::SaveSyncLink, "savesync.title", Kind::Action),
-    row(Id::RaImportLink, "raimport.title", Kind::Action),
-    described(Id::CompatLink, "compat.title", "compat.link_detail").kind(Kind::Action),
-    row(Id::DiagLink, "diag.title", Kind::Action),
-    row(Id::ReportsLink, "reports.title", Kind::Action),
+    described(Id::InfoLink, "settings.about", "settings.about_detail").kind(Kind::Action),
+    described(Id::Update, "settings.update", "settings.update_detail").kind(Kind::Action),
+    described(
+        Id::ModulesLink,
+        "settings.modules",
+        "settings.modules_detail",
+    )
+    .kind(Kind::Action),
+    described(Id::DiagLink, "diag.title", "diag.link_detail")
+        .kind(Kind::Action)
+        .under("settings.section_help"),
+    described(Id::ReportsLink, "reports.title", "reports.send_detail").kind(Kind::Action),
     described(Id::RemoteLink, "remote.title", "remote.link_detail").kind(Kind::Action),
+    described(
+        Id::RestartLauncher,
+        "launcher.restart",
+        "launcher.restart_detail",
+    )
+    .kind(Kind::Action)
+    .under("launcher.maintenance"),
+    described(Id::LauncherLog, "launcher.log", "launcher.log_detail").kind(Kind::Action),
+    described(
+        Id::LauncherVersion,
+        "launcher.version",
+        "launcher.version_detail",
+    )
+    .kind(Kind::Action),
+    described(
+        Id::RestoreLauncher,
+        "launcher.restore",
+        "launcher.restore_detail",
+    )
+    .kind(Kind::Action),
+    described(
+        Id::FactoryReset,
+        "settings.factory_reset",
+        "settings.factory_detail",
+    )
+    .kind(Kind::Action),
 ];
 const REGION: &[Row] = &[
     row(Id::Language, "settings.language", Kind::Value),
@@ -1217,24 +1264,30 @@ const REGION: &[Row] = &[
 ];
 /// Navigation, detail copy and shared icon identity have one source of truth.
 pub(crate) const CATEGORIES: &[(Page, &str, Glyph)] = &[
-    (Page::Wifi, "settings.network_detail", Glyph::Wifi),
+    (Page::Network, "settings.network_detail", Glyph::Wifi),
     (Page::Sound, "settings.sound_detail", Glyph::Sound),
     (Page::Controls, "settings.controls_detail", Glyph::Controls),
     (Page::Games, "settings.games_detail", Glyph::Play),
-    (Page::Region, "settings.region_detail", Glyph::Globe),
+    (Page::Launcher, "settings.library_detail", Glyph::Grid),
     (
         Page::Appearance,
         "settings.appearance_detail",
         Glyph::Palette,
     ),
-    (Page::Launcher, "launcher.detail", Glyph::Grid),
     (
         Page::Achievements,
         "settings.achievements_detail",
         Glyph::Trophy,
     ),
-    (Page::System, "settings.system_detail", Glyph::Gear),
+    (
+        Page::Power,
+        "settings.battery_power_detail",
+        Glyph::BatteryFull,
+    ),
+    (Page::Performance, "settings.performance_detail", Glyph::Cpu),
     (Page::Storage, "settings.storage_detail", Glyph::Storage),
+    (Page::Region, "settings.region_detail", Glyph::Globe),
+    (Page::System, "settings.system_detail", Glyph::Gear),
 ];
 #[derive(Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -1598,6 +1651,13 @@ impl Settings {
             Id::DateApply => return String::new(),
             _ => {}
         }
+        if let Some(text) = self.network_link(id, catalog) {
+            return if text.is_empty() {
+                "›".into()
+            } else {
+                format!("{text} ›")
+            };
+        }
         if id.roms() {
             return information::value(catalog, &self.roms_value(id));
         }
@@ -1650,6 +1710,28 @@ impl Settings {
             return information::value(catalog, &self.savesync_value(id));
         }
         self.choice_text(id, self.chosen(id), catalog)
+    }
+    /// The Network hub's links: what each page holds now, before its "›".
+    fn network_link(&self, id: Id, catalog: &crate::i18n::I18n) -> Option<String> {
+        Some(match id {
+            Id::WifiLink if self.value(Id::WifiSwitch) != "1" => catalog.text("settings.off"),
+            Id::WifiLink => match self.networks.iter().find(|n| n.connected) {
+                Some(network) => network.ssid.clone(),
+                None if !self.access_ip.is_empty() => catalog.text("settings.connected"),
+                None => catalog.text("settings.disconnected"),
+            },
+            Id::BluetoothLink if self.value(Id::BtSwitch) != "1" => catalog.text("settings.off"),
+            Id::BluetoothLink => match self.bt.iter().filter(|d| d.connected).count() {
+                0 => catalog.text("settings.on"),
+                n => catalog.plural(
+                    "settings.bt_connected_count",
+                    n as f64,
+                    &[("count", &n.to_string())],
+                ),
+            },
+            Id::UsbAdaptersLink | Id::InfoLink => String::new(),
+            _ => return None,
+        })
     }
     /// How `value` reads on `id`'s row, whether it is chosen or not.
     pub fn choice_text(&self, id: Id, value: &str, catalog: &crate::i18n::I18n) -> String {
@@ -2213,7 +2295,9 @@ impl Settings {
                 (Key('B'), "hint.back"),
                 (Key('Y'), "settings.info_short"),
             ],
-            Page::Launcher if self.launcher_verb().is_some() => self.launcher_hints(),
+            Page::Launcher | Page::System if self.launcher_verb().is_some() => {
+                self.launcher_hints()
+            }
             Page::Info => &[(Key('A'), "settings.details"), (Key('B'), "hint.back")],
             Page::MangohudItems => &[(Key('A'), "mangohud.mark"), (Key('B'), "hint.back")],
             Page::Store | Page::StoreTheme => self.store_hints(),
@@ -2342,8 +2426,15 @@ impl Settings {
             _ => match self.visible_rows().get(self.cursor) {
                 Some(row) if self.disabled(row.id) || self.fixed(row.id) => BACK,
                 Some(row) => match row.kind {
-                    // System's rows open pages (Suporte-sistema).
-                    Kind::Action if self.page() == Page::System => {
+                    // System's rows open pages (Suporte-sistema), as the
+                    // Network hub's links do.
+                    Kind::Action
+                        if self.page() == Page::System
+                            || matches!(
+                                row.id,
+                                Id::WifiLink | Id::BluetoothLink | Id::UsbAdaptersLink
+                            ) =>
+                    {
                         &[(Key('A'), "hint.open"), (Key('B'), "hint.back")]
                     }
                     Kind::Action => &[(Key('A'), "hint.choose"), (Key('B'), "hint.back")],
@@ -2368,6 +2459,13 @@ impl Settings {
     }
     pub fn page(&self) -> Page {
         self.stack.last().expect("root page").0
+    }
+    /// Where `id` stands among the open page's rows (0 when it is not there).
+    pub fn row_of(&self, id: Id) -> usize {
+        self.visible_rows()
+            .iter()
+            .position(|r| r.id == id)
+            .unwrap_or(0)
     }
     /// The page below the current one, for breadcrumbs.
     pub fn parent_page(&self) -> Page {
@@ -2395,7 +2493,7 @@ impl Settings {
         self.stack.push((page, 0));
         self.cursor = 0;
         // Every visit looks again.
-        if page == Page::Launcher {
+        if matches!(page, Page::Launcher | Page::System) {
             self.launcher.facts = None;
             self.launcher.busy = None;
         }
@@ -2685,7 +2783,11 @@ impl Settings {
     }
     /// The one write path of a row's new value, stepped or picked from a list.
     fn write(&mut self, row: Row, next: String) -> Effect {
-        if matches!(self.page(), Page::Appearance | Page::ThemeOptions) {
+        // Only the look waits for leaving Appearance: its other rows (the
+        // preview video) are saved at once, like on any page.
+        let look = matches!(row.id, Id::Theme | Id::ThemeOption(_))
+            || appearance::Appearance::IDS.contains(&row.id);
+        if look && matches!(self.page(), Page::Appearance | Page::ThemeOptions) {
             // A draft: shown in the preview now, saved on leaving.
             if row.id == Id::Theme {
                 return self.choose_theme(next);
@@ -2727,16 +2829,18 @@ mod tests {
         let named: Vec<&str> = CATEGORIES
             .iter()
             .map(|(page, ..)| match page {
-                Page::Wifi => "network",
+                Page::Network => "network",
                 Page::Sound => "sound",
                 Page::Controls => "controls",
                 Page::Games => "games",
-                Page::Region => "region",
+                Page::Launcher => "library",
                 Page::Appearance => "appearance",
-                Page::Launcher => "launcher",
                 Page::Achievements => "achievements",
-                Page::System => "system",
+                Page::Power => "power",
+                Page::Performance => "performance",
                 Page::Storage => "storage",
+                Page::Region => "region",
+                Page::System => "system",
                 _ => "",
             })
             .collect();
@@ -2865,7 +2969,7 @@ mod tests {
             ..Default::default()
         };
         state.open(Page::Sound);
-        state.cursor = 1;
+        state.cursor = state.row_of(Id::Brightness);
         // A press starts a hold in archr-levels (the tap and the speed are
         // its own); repeats of the held button only keep it alive.
         assert_eq!(
@@ -2878,7 +2982,7 @@ mod tests {
             Effect::Level(Id::Brightness, Level::Renew)
         );
         state.held = 0;
-        state.cursor = 0;
+        state.cursor = state.row_of(Id::Volume);
         assert_eq!(
             state.handle(Button::L),
             Effect::Level(Id::Volume, Level::Hold(false))
@@ -2886,7 +2990,7 @@ mod tests {
         assert!(state.slides.is_empty());
         // The sounds slider keeps its own coarse step.
         state.values.insert(Id::SoundsVolume, "50".into());
-        state.cursor = 4;
+        state.cursor = state.row_of(Id::SoundsVolume);
         state.held = 20;
         state.handle(Button::R);
         assert_eq!(state.value(Id::SoundsVolume), "60");
@@ -3248,10 +3352,7 @@ mod dismiss_tests {
     }
     #[test]
     fn busy_usb_port_explains_itself_in_the_row_subtitle() {
-        let row = pages::SERVICES
-            .iter()
-            .find(|r| r.id == Id::UsbMode)
-            .unwrap();
+        let row = pages::NETWORK.iter().find(|r| r.id == Id::UsbMode).unwrap();
         let mut state = Settings::default();
         assert_eq!(state.subtitle(row).as_deref(), Some("settings.usb_detail"));
         state.usb_busy = true;
@@ -3260,7 +3361,7 @@ mod dismiss_tests {
     #[test]
     fn usb_network_rows_follow_the_mode_and_the_status() {
         let mut state = Settings::default();
-        state.open(Page::Services);
+        state.open(Page::Network);
         let usb_rows = |state: &Settings| {
             state
                 .visible_rows()
@@ -3285,7 +3386,7 @@ mod dismiss_tests {
             "Wi‑Fi desligado"
         );
         let subtitle = |state: &Settings, id| {
-            let row = pages::SERVICES.iter().find(|r| r.id == id).unwrap();
+            let row = pages::NETWORK.iter().find(|r| r.id == id).unwrap();
             state.subtitle(row).unwrap()
         };
         assert_eq!(subtitle(&state, Id::UsbState), "settings.usb_link_online");

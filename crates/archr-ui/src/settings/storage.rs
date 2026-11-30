@@ -28,19 +28,14 @@ pub const STORAGE: &[Row] = &[
         "settings.merged_detail",
     )
     .kind(Kind::Toggle),
-    described(Id::Backup, "settings.backup", "settings.backup_detail")
+    described(Id::SaveSyncLink, "savesync.title", "savesync.link_detail")
         .kind(Kind::Action)
-        .under("settings.data"),
+        .under("settings.section_saves_backup"),
+    described(Id::Backup, "settings.backup", "settings.backup_detail").kind(Kind::Action),
     described(
         Id::RestoreBackup,
         "settings.restore_backup",
         "settings.restore_none",
-    )
-    .kind(Kind::Action),
-    described(
-        Id::FactoryReset,
-        "settings.factory_reset",
-        "settings.factory_detail",
     )
     .kind(Kind::Action),
 ];
@@ -370,7 +365,13 @@ mod tests {
     }
     #[test]
     fn factory_reset_needs_two_different_confirmations() {
+        // On System › Maintenance since 0.8.0; the dialogs are the same.
         let mut state = storage();
+        assert!(!state
+            .visible_rows()
+            .iter()
+            .any(|r| r.id == Id::FactoryReset));
+        state.open(Page::System);
         at(&mut state, Id::FactoryReset);
         state.handle(Button::A);
         assert_eq!(state.handle(Button::A), Effect::None);

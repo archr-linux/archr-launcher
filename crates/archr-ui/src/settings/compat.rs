@@ -362,7 +362,7 @@ mod tests {
     fn open(facts: Facts) -> Settings {
         let mut state = Settings::default();
         state.compat_supported = true;
-        state.open(Page::System);
+        state.open(Page::Games);
         state.compat_activate(Id::CompatLink);
         state.compat_done(Ok(None), facts);
         state
@@ -387,7 +387,7 @@ mod tests {
     #[test]
     fn the_link_hides_without_the_command() {
         let mut state = Settings::default();
-        state.open(Page::System);
+        state.open(Page::Games);
         assert!(!ids(&state).contains(&Id::CompatLink));
         state.compat_supported = true;
         assert!(ids(&state).contains(&Id::CompatLink));

@@ -27,7 +27,7 @@ impl Settings {
         let category = match page {
             Page::Store => Page::Appearance,
             Page::ModuleStore => Page::System,
-            Page::Bluetooth => Page::Wifi,
+            Page::Bluetooth => Page::Network,
             page => page,
         };
         self.home();
@@ -50,8 +50,7 @@ impl Settings {
                 self.open_store_list(self.modules.tab, false)
             }
             Page::Bluetooth => {
-                // The Bluetooth line sits above the USB adapters, last.
-                self.cursor = self.wifi_rows().saturating_sub(2);
+                self.cursor = link(self, Id::BluetoothLink);
                 self.open(Page::Bluetooth);
                 Effect::None
             }
@@ -306,7 +305,7 @@ mod tests {
         assert_eq!(state.open_page(Page::Bluetooth), Effect::None);
         assert_eq!(
             (state.page(), state.parent_page()),
-            (Page::Bluetooth, Page::Wifi)
+            (Page::Bluetooth, Page::Network)
         );
         state.open_page(Page::Sound);
         assert_eq!(

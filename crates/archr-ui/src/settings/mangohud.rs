@@ -205,7 +205,7 @@ mod tests {
             mangohud_supported: true,
             ..Settings::default()
         };
-        state.open(Page::Games);
+        state.open(Page::Performance);
         state.cursor = state
             .visible_rows()
             .iter()

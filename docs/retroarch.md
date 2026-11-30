@@ -13,7 +13,7 @@
   (PPSSPP, Flycast, DuckStation, Dolphin, melonDS) seguem a escolha. Vulkan
   (PanVK) só existe com o driver Panfrost: com o libmali a linha fica
   desabilitada, "Vulkan requer o driver Panfrost", e um `vulkan` já salvo cai
-  para GL. O driver se troca em Configurações › Sistema › Driver de GPU.
+  para GL. O driver se troca em Configurações › Desempenho › Driver de GPU.
 - **O que você salva no RetroArch dura.** Escala inteira (inclusive a
   inteligente), shaders, overlay, proporção e o viewport personalizado (como o
   deslocamento Y do GBA), latência e FPS ficam como você deixou, ao sair com
@@ -32,7 +32,7 @@
 
 ## Importar do RetroArch
 
-Configurações › Sistema › Importar do RetroArch traz a configuração de outro
+Configurações › Jogos › Importar do RetroArch traz a configuração de outro
 RetroArch (outro aparelho, o PC).
 
 1. Copie para `roms/retroarch-import/` (pela rede, pelo cartão ou por USB):

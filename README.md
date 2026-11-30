@@ -214,7 +214,20 @@ uma medição no PC não substitui a sonda no aparelho.
 
 Entrada temporária: `Y` na lista de sistemas → `Configurações` → `A`.
 `B` volta pela pilha de páginas; na raiz retorna ao launcher. `Y` na raiz
-abre Informações do sistema. O menu Start também abre as configurações.
+abre Informações do sistema (também em Sistema › Sobre o console). O menu
+Start também abre as configurações.
+
+Desde o 0.8.0 a raiz tem 12 páginas, por tarefa: Rede (Wi-Fi, Bluetooth,
+adaptadores USB, acesso pelo computador e cabo USB), Som e tela, Controles,
+Jogos (o emulador de cada sistema e, para todos, Retomar e alternar, Jogo em
+rede, BIOS, Compatibilidade de ports e Importar do RetroArch), Biblioteca
+(listas, coleta de artes, sistemas ocultos), Aparência, Conquistas, Bateria e
+energia, Desempenho (driver de GPU, MangoHud, CPU, memória, Durante o jogo),
+Armazenamento (cartões, ROMs no PC, Sincronizar saves, backup), Região e
+idioma e Sistema (Sobre o console, Atualizações, Módulos, ajuda e
+manutenção do launcher, padrões de fábrica). As chaves do `system.cfg` são
+as mesmas de antes; só o lugar na tela mudou. Quem vem de um launcher mais
+antigo vê um aviso uma vez, na primeira vez que abre as Configurações.
 
 ### Menu Start
 
@@ -237,7 +250,7 @@ os temas e 2 min depois para os módulos; abrir a loja ou os detalhes de um
 tema também atualiza a conta. "Avisar no menu Start" desligado tira os selos,
 como tira o ponto da Atualização.
 
-Configurações › Aparência › **Atalhos do Start** arruma a fileira: `A` mostra
+Configurações › Aparência › **Itens do menu Start** arruma a fileira: `A` mostra
 ou oculta o atalho, `X` levanta o item para mover com ↑↓ (`A` ou `X` confirma,
 `B` desfaz), `Y` adiciona o que ainda não está na lista (Bluetooth, que abre
 Rede › Bluetooth, e Brilho e volume, que abre Som e tela) e `SELECT` volta ao

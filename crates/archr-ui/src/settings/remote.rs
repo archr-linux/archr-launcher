@@ -330,7 +330,9 @@ mod tests {
         state.open(Page::System);
         assert!(!ids(&state).contains(&Id::RemoteLink));
         state.remote_supported = true;
-        assert_eq!(ids(&state).last(), Some(&Id::RemoteLink), "the last row");
+        let ids = ids(&state);
+        let at = ids.iter().position(|id| *id == Id::RemoteLink).unwrap();
+        assert_eq!(ids[at + 1], Id::RestartLauncher, "the last help row");
     }
 
     #[test]

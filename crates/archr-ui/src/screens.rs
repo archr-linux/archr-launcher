@@ -389,18 +389,23 @@ pub struct OsdStyle {
 
 /// The Settings pages in the order of their root, by the ids the theme's
 /// `[settings.icon_colors]` names them with.
-pub const SETTINGS_PAGES: [&str; 10] = [
+pub const SETTINGS_PAGES: [&str; 12] = [
     "network",
     "sound",
     "controls",
     "games",
-    "region",
+    "library",
     "appearance",
-    "launcher",
     "achievements",
-    "system",
+    "power",
+    "performance",
     "storage",
+    "region",
+    "system",
 ];
+/// Names the root's pages had before (0.8.0), still read: the Library was
+/// "launcher".
+const SETTINGS_PAGE_ALIASES: [(&str, &str); 1] = [("launcher", "library")];
 /// The squares behind the root's icons (`icon = "tile"`) when the theme
 /// gives no colour: one hue per page, dark enough for a white icon.
 const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
@@ -411,12 +416,14 @@ const TILE_COLORS: [Rgba; SETTINGS_PAGES.len()] = [
     rgb(0xFF, 0x37, 0x5F),
     rgb(0x30, 0xB0, 0x50),
     rgb(0xFF, 0x7A, 0x00),
-    rgb(0x5E, 0x5C, 0xE6),
-    rgb(0xBF, 0x5A, 0xF2),
     rgb(0x30, 0xB0, 0xC7),
+    rgb(0xBF, 0x5A, 0xF2),
     rgb(0xD9, 0x8E, 0x04),
-    rgb(0x6E, 0x6E, 0x76),
+    rgb(0x2F, 0xB6, 0x7C),
+    rgb(0xFF, 0x45, 0x3A),
     rgb(0x1E, 0x9B, 0xD7),
+    rgb(0x5E, 0x5C, 0xE6),
+    rgb(0x6E, 0x6E, 0x76),
 ];
 /// The root of Settings as a sidebar: where it stands (`x`, `w`, fractions
 /// of the 640-wide page), of glass or plain, and its title's size (of 480).
@@ -951,7 +958,15 @@ fn read_settings(t: &Table, inherited: SettingsStyle) -> SettingsStyle {
         Some(Value::Table(colors)) => {
             let r = Reader("settings", colors);
             for name in colors.keys() {
-                match SETTINGS_PAGES.iter().position(|p| p == name) {
+                let page = SETTINGS_PAGE_ALIASES
+                    .iter()
+                    .find(|(old, _)| old == name)
+                    .map_or(name.as_str(), |(_, new)| *new);
+                // The current name wins over the old one.
+                if page != name && colors.contains_key(page) {
+                    continue;
+                }
+                match SETTINGS_PAGES.iter().position(|p| *p == page) {
                     Some(n) => own.icon_colors[n] = r.color(name).or(own.icon_colors[n]),
                     None => log::warn!("Unknown theme key settings.icon_colors.{name}; ignored"),
                 }

@@ -66,7 +66,7 @@ fn a_note_under_the_selected_row_scrolls_into_view_with_it() {
     let mut scroll = Scroll::default();
     let now = Instant::now();
     scroll.offset(
-        Page::Services,
+        Page::Network,
         row.selected_top(),
         row.end(),
         (700., VIEW_BOTTOM),
@@ -78,12 +78,18 @@ fn a_note_under_the_selected_row_scrolls_into_view_with_it() {
 fn compact_placements_use_real_heights_and_three_pixel_gaps() {
     let rows = Page::Sound.rows();
     let positions = placements(Page::Sound, rows);
-    assert_eq!(positions[0].top, VIEW_TOP);
+    // Sound opens on its "Sound" heading.
+    assert_eq!(positions[0].top, VIEW_TOP + SECTION_HEIGHT);
     for (row, place) in rows.iter().zip(&positions) {
         assert_eq!(place.height, if row.subtitle.is_some() { 46. } else { 40. });
     }
-    for pair in positions.windows(2) {
-        assert_eq!(pair[1].top - pair[0].bottom(), ROW_GAP);
+    for (pair, row) in positions.windows(2).zip(&rows[1..]) {
+        let heading = if row.section.is_some() {
+            SECTION_HEIGHT
+        } else {
+            0.
+        };
+        assert_eq!(pair[1].top - pair[0].bottom(), ROW_GAP + heading);
     }
 }
 #[test]

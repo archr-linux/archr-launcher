@@ -346,12 +346,10 @@ mod tests {
         assert_eq!(
             ids(&state),
             [
-                Id::PreviewVideo,
                 Id::ResumeLink,
                 Id::NetplayLink,
-                Id::ScraperLink,
-                Id::MangohudLink,
-                Id::BiosLink
+                Id::BiosLink,
+                Id::RaImportLink
             ]
         );
     }

@@ -6,19 +6,27 @@ use super::{described, Effect, Id, Kind, Page, Row, Settings};
 use crate::{state::Button, HintButton};
 use std::time::SystemTime;
 
+/// The Library: the game lists, their art and the systems shown. The
+/// launcher's upkeep (restart, log, version, restore) is on System.
 pub const ROWS: &[Row] = &[
     described(Id::Resync, "launcher.resync", "launcher.resync_detail")
         .kind(Kind::Action)
-        .under("launcher.library"),
+        .under("launcher.games_section"),
     described(Id::PruneMissing, "launcher.prune", "launcher.prune_detail").kind(Kind::Action),
+    described(
+        Id::ScraperLink,
+        "settings.scraper_short",
+        "settings.scraper_detail",
+    )
+    .kind(Kind::Action),
+    described(Id::ClearCovers, "launcher.covers", "launcher.covers_detail").kind(Kind::Action),
     described(
         Id::ShowEmpty,
         "launcher.show_empty",
         "launcher.show_empty_detail",
     )
-    .kind(Kind::Toggle),
-    described(Id::ClearCovers, "launcher.covers", "launcher.covers_detail").kind(Kind::Action),
-    described(Id::OpenAt, "launcher.open_at", "launcher.open_at_detail").under("launcher.opening"),
+    .kind(Kind::Toggle)
+    .under("launcher.systems_section"),
     described(
         Id::HiddenSystems,
         "launcher.hidden",
@@ -26,26 +34,6 @@ pub const ROWS: &[Row] = &[
     )
     .kind(Kind::Action),
     described(Id::ClearRecent, "launcher.recent", "launcher.recent_detail").kind(Kind::Action),
-    described(
-        Id::RestartLauncher,
-        "launcher.restart",
-        "launcher.restart_detail",
-    )
-    .kind(Kind::Action)
-    .under("launcher.maintenance"),
-    described(
-        Id::RestoreLauncher,
-        "launcher.restore",
-        "launcher.restore_detail",
-    )
-    .kind(Kind::Action),
-    described(Id::LauncherLog, "launcher.log", "launcher.log_detail").kind(Kind::Action),
-    described(
-        Id::LauncherVersion,
-        "launcher.version",
-        "launcher.version_detail",
-    )
-    .kind(Kind::Action),
 ];
 
 /// Every row of the page.
@@ -145,7 +133,9 @@ pub fn ago(at: SystemTime, now: SystemTime) -> String {
 impl Settings {
     /// Nothing known yet about the open page: the host looks.
     pub fn launcher_wants_look(&self) -> bool {
-        self.page() == Page::Launcher && self.launcher.facts.is_none() && !self.launcher.looking
+        matches!(self.page(), Page::Launcher | Page::System)
+            && self.launcher.facts.is_none()
+            && !self.launcher.looking
     }
     /// The host's readings; an action that was under way has ended.
     pub fn launcher_facts(&mut self, facts: Facts) {

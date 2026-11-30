@@ -13,6 +13,7 @@ pub const SHORTCUTS: [&str; 1] = ["BTN_MODE"];
 pub const RESUME: &[Row] = &[
     described(Id::ResumeBoot, "resume.boot", "resume.boot_detail").under("resume.on_boot"),
     described(Id::ResumeWait, "resume.wait", "resume.wait_detail"),
+    described(Id::OpenAt, "resume.open_at", "resume.open_at_detail"),
     described(Id::SwitcherOn, "resume.switcher", "resume.switcher_detail")
         .kind(Kind::Toggle)
         .under("resume.switcher_section"),
@@ -67,10 +68,13 @@ mod tests {
 
     #[test]
     fn pages_hold_their_rows_and_parents() {
-        assert_eq!(Page::Resume.rows().len(), 6);
+        assert_eq!(Page::Resume.rows().len(), 7);
         assert_eq!(Page::Power.rows().len(), 6);
         assert_eq!(Page::Resume.parent(), &["settings.games"]);
-        assert_eq!(Page::Power.parent(), &["settings.system"]);
+        // Battery and power is a page of the root since 0.8.0.
+        assert!(Page::Power.parent().is_empty());
+        // What opens at power on sits together: the game, else the menu.
+        assert!(Page::Resume.rows().iter().any(|r| r.id == Id::OpenAt));
         // Inactivity and suspension moved here from Sound and System.
         for id in [Id::Idle, Id::IdleGame, Id::Suspend] {
             assert!(Page::Power.rows().iter().any(|r| r.id == id));
@@ -83,7 +87,9 @@ mod tests {
     fn defaults_are_valid_choices() {
         for row in RESUME.iter().chain(POWER) {
             let choices = row.id.choices();
-            if !choices.is_empty() && !matches!(row.id, Id::Idle | Id::IdleGame | Id::Suspend) {
+            if !choices.is_empty()
+                && !matches!(row.id, Id::Idle | Id::IdleGame | Id::Suspend | Id::OpenAt)
+            {
                 assert!(choices.contains(&row.id.default_value()), "{:?}", row.id);
             }
         }

@@ -263,7 +263,7 @@ impl Backend {
         for page in [
             Page::Wifi,
             Page::Bluetooth,
-            Page::Services,
+            Page::Network,
             Page::Netplay,
             Page::Scraper,
             Page::Appearance,

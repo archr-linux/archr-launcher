@@ -37,8 +37,8 @@ fn applying_controls_animate_in_place_and_hold_still_without_motion() {
     };
     let saved = std::env::var_os("ARCHR_BUSY_SHOTS").map(std::path::PathBuf::from);
     for (page, id) in [
-        (Page::Services, Id::Ssh),
-        (Page::Services, Id::UsbMode),
+        (Page::Network, Id::Ssh),
+        (Page::Network, Id::UsbMode),
         (Page::Wifi, Id::WifiSwitch),
         (Page::Bluetooth, Id::BtSwitch),
     ] {

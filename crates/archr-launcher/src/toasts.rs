@@ -123,6 +123,29 @@ pub fn first_this_boot(paths: &Paths, topic: &str, news: &str) -> bool {
     true
 }
 
+/// Settings were reorganized in 0.8.0: whoever used an older launcher is
+/// told once, the first time Settings open. A launcher that never ran here
+/// (no store.toml yet) has nothing to unlearn: it only leaves the mark.
+pub const SETTINGS_SEEN: &str = "settings-0.8.seen";
+pub fn settings_reorganized(paths: &Paths) -> bool {
+    let mark = paths.store.join(SETTINGS_SEEN);
+    if mark.exists() {
+        return false;
+    }
+    let upgraded = paths.store.join("store.toml").exists();
+    if !upgraded {
+        settings_reorganized_said(paths);
+    }
+    upgraded
+}
+/// The notice was shown: never again.
+pub fn settings_reorganized_said(paths: &Paths) {
+    let mark = paths.store.join(SETTINGS_SEEN);
+    if let Err(error) = fs::create_dir_all(&paths.store).and_then(|()| fs::write(&mark, "")) {
+        log::warn!("{}: {error}", mark.display());
+    }
+}
+
 /// A store whose updates the START menu marks: themes or modules.
 #[derive(Clone, Copy)]
 pub enum Shop {
@@ -181,6 +204,27 @@ impl StoreNews {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_reorganized_settings_are_told_once_and_only_to_an_older_launcher() {
+        let fresh = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(fresh.path().to_owned()));
+        assert!(
+            !settings_reorganized(&paths),
+            "a new install: nothing to tell"
+        );
+        fs::create_dir_all(&paths.store).unwrap();
+        fs::write(paths.store.join("store.toml"), "").unwrap();
+        assert!(!settings_reorganized(&paths), "and it stays so");
+        let older = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(older.path().to_owned()));
+        fs::create_dir_all(&paths.store).unwrap();
+        fs::write(paths.store.join("store.toml"), "").unwrap();
+        assert!(settings_reorganized(&paths), "an update: told");
+        assert!(settings_reorganized(&paths), "until it is shown");
+        settings_reorganized_said(&paths);
+        assert!(!settings_reorganized(&paths));
+    }
 
     #[test]
     fn store_updates_are_told_once_per_boot_and_version() {

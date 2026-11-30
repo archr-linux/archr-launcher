@@ -322,7 +322,8 @@ impl Runtime {
         let before = self.state.page();
         let effect = self.state.handle(button);
         let outcome = self.apply(effect);
-        if before != Page::Wifi && self.state.page() == Page::Wifi {
+        let page = self.state.page();
+        if before != page && matches!(page, Page::Wifi | Page::Network) && before != Page::Wifi {
             self.next_scan = Instant::now();
         }
         if before != Page::Bluetooth && self.state.page() == Page::Bluetooth {
@@ -591,8 +592,9 @@ impl Runtime {
             dirty = true;
         }
         let now = Instant::now();
+        // The Network hub shows the network joined, as the list does.
         let wifi = self.active
-            && self.state.page() == Page::Wifi
+            && matches!(self.state.page(), Page::Wifi | Page::Network)
             && self.state.value(archr_ui::settings::Id::WifiSwitch) == "1";
         if wifi && !self.closing && !self.state.scanning && now >= self.next_scan {
             self.next_scan = now + SCAN_INTERVAL;
@@ -632,7 +634,7 @@ impl Runtime {
                 // System too: its Update row shows the version, which an
                 // update (perhaps from a shell) changes under it.
                 Page::Info | Page::InfoDetail(_) | Page::System => self.send(Work::Info),
-                Page::Services if self.state.usb_network() => self.send(Work::Usb),
+                Page::Network if self.state.usb_network() => self.send(Work::Usb),
                 _ => {}
             }
         }

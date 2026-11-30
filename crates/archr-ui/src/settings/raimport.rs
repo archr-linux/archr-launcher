@@ -186,12 +186,8 @@ mod tests {
             loading: false,
             ..Default::default()
         };
-        state.open(Page::System);
-        state.cursor = Page::System
-            .rows()
-            .iter()
-            .position(|r| r.id == Id::RaImportLink)
-            .unwrap();
+        state.open(Page::Games);
+        state.cursor = state.row_of(Id::RaImportLink);
         state.handle(Button::A);
         state.raimport.found = found;
         state
@@ -221,7 +217,7 @@ mod tests {
         }
     }
     #[test]
-    fn opens_from_system_and_asks_the_host_to_look() {
+    fn opens_from_games_and_asks_the_host_to_look() {
         let state = page(None);
         assert_eq!(state.page(), Page::RaImport);
         assert!(state.raimport.wants_scan());

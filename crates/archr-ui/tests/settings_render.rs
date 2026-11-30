@@ -86,7 +86,7 @@ fn all_locales_and_pages_render_and_selected_on_toggle_has_contrast() {
 
             if page == Page::Performance {
                 // Turbo, under the governor.
-                state.cursor = 1;
+                state.cursor = state.row_of(Id::Turbo);
                 state.values.insert(Id::Turbo, "1".into());
             }
             ui.draw_with_settings(
@@ -248,15 +248,12 @@ fn all_locales_and_pages_render_and_selected_on_toggle_has_contrast() {
                     .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
                     .unwrap();
                 let pixel = |x: usize, y: usize| &pixels[(y * 640 + x) * 4..(y * 640 + x) * 4 + 3];
-                assert_eq!(
-                    pixel(580, 130),
-                    &[255, 255, 255],
-                    "white selected switch track"
-                );
-                assert_eq!(
-                    pixel(600, 130),
-                    &[30, 136, 255],
-                    "accent selected switch knob"
+                // The selected Turbo row, wherever its group puts it.
+                let row = (50..428)
+                    .find(|&y| pixel(580, y) == [255, 255, 255] && pixel(600, y) == [30, 136, 255]);
+                assert!(
+                    row.is_some(),
+                    "white selected switch track with an accent knob"
                 );
             }
         }

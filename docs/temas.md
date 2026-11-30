@@ -326,7 +326,7 @@ start_area = { x = 0.0, y = 0.1796875, w = 1.0, h = 0.75 }
 
 A fileira de atalhos tem até 8 círculos de 46 px com 12 px entre eles, sempre
 centrada; quais e em que ordem é escolha do usuário (Configurações › Aparência
-› Atalhos do Start), não do tema. O atalho Atualização ganha um ponto
+› Itens do menu Start), não do tema. O atalho Atualização ganha um ponto
 `accent` quando há atualização do sistema; Loja de temas e Loja de módulos
 ganham um selo `warning` com quantos temas ou módulos instalados têm versão
 nova.
@@ -2408,13 +2408,16 @@ sound = "#FF375F"
   `title` o tamanho do título, fração de 480 (padrão 22 px). Com mais
   páginas do que cabem, as entradas ficam mais juntas.
 - `icon = "tile"`: o ícone de cada entrada da raiz fica branco num quadrado
-  arredondado de 26 px. Cores padrão: Rede `#0A84FF`, Som e tela `#FF375F`,
-  Controles `#30B050`, Jogos `#FF7A00`, Região e idioma `#5E5CE6`, Aparência
-  `#BF5AF2`, Launcher `#30B0C7`, Conquistas `#D98E04`, Sistema `#6E6E76`,
-  Armazenamento `#1E9BD7`. Chaves de `[settings.icon_colors]`: `network`,
-  `sound`, `controls`, `games`, `region`, `appearance`, `launcher`,
-  `achievements`, `system`, `storage`; a página que o tema não cita fica com
-  a cor padrão.
+  arredondado de 26 px. A raiz tem 12 páginas (desde o 0.8.0), nesta ordem
+  e com estas cores padrão: Rede `#0A84FF`, Som e tela `#FF375F`, Controles
+  `#30B050`, Jogos `#FF7A00`, Biblioteca `#30B0C7`, Aparência `#BF5AF2`,
+  Conquistas `#D98E04`, Bateria e energia `#2FB67C`, Desempenho `#FF453A`,
+  Armazenamento `#1E9BD7`, Região e idioma `#5E5CE6`, Sistema `#6E6E76`.
+  Chaves de `[settings.icon_colors]`: `network`, `sound`, `controls`,
+  `games`, `library`, `appearance`, `achievements`, `power`, `performance`,
+  `storage`, `region`, `system`; a página que o tema não cita fica com a cor
+  padrão. `launcher`, o nome da Biblioteca até o 0.7, continua valendo para
+  ela (se o tema der as duas, vale `library`).
 - `groups = "inset"`: em todas as páginas, as linhas seguidas sem título de
   seção entre elas formam um grupo arredondado (raio 14 px) no preenchimento
   do vidro do tema (sem vidro, o texto bem fraco), com uma regra fina entre
@@ -2423,9 +2426,10 @@ sound = "#FF375F"
   branco. A lista de escolhas (painel ao lado da linha e a página de
   escolhas longas) segue o mesmo desenho: cantos de 14 px e regras entre as
   escolhas. Linhas novas de qualquer página entram nos grupos sozinhas.
-  No Wi-Fi, o interruptor e a rede conectada formam um grupo, "REDES" vem
-  em cima das outras (com um indicador girando enquanto a busca roda), e
-  Serviços de rede, Bluetooth e Adaptadores USB ficam num grupo à parte.
+  No Wi-Fi, o interruptor e a rede conectada formam um grupo e "REDES" vem
+  em cima das outras (com um indicador girando enquanto a busca roda), com
+  a rede oculta no fim. Na Rede, Wi-Fi, Bluetooth e Adaptadores USB formam
+  o primeiro grupo.
 - `title = "below"` (só com `layout = "sidebar"`): o título da página fica
   grande (28 px, `font_bold`, com `title_tracking`) numa linha própria
   embaixo da cápsula "‹ <página de cima>", alinhado com o texto das linhas.
@@ -2446,10 +2450,10 @@ títulos usam a fonte `font_bold`.
 
 O tema de teste `prateleiras` usa a barra lateral, os quadrados e os grupos;
 `ARCHR_SETTINGS_THEMED_DIR=<pasta> cargo test -p archr-ui --lib
-the_sidebar_theme` grava a raiz, Wi-Fi, Serviços de rede, Jogos, Som e tela e
+the_sidebar_theme` grava a raiz, Wi-Fi, Rede, Jogos, Som e tela e
 as duas listas de escolhas em 640x480, 720x720 e 480x320.
 O mesmo para o Ellegance: `ARCHR_ELLEGANCE_CAPTURE_DIR=<pasta> cargo test
--p archr-ui --lib ellegance_draws_settings` (a raiz, Jogos, Serviços de rede,
+-p archr-ui --lib ellegance_draws_settings` (a raiz, Jogos, Rede,
 Wi-Fi buscando e vazio, a senha e a lista de núcleos em 640x480 são referências
 em `tests/golden/ellegance-640x480`). Com `ARCHR_SETTINGS_EVERY=1` o mesmo
 teste desenha todas as páginas, para revisar, e cada página longa rolada até a
@@ -2847,7 +2851,7 @@ music = ""                    # uma visualização pode ter a sua (ou silêncio)
   pelo mesmo caminho de áudio dos sons (SDL_mixer), sem processo novo.
 - Para ao abrir um jogo, uma ferramenta ou um app de módulo, e volta ao sair.
 - Segue o volume do sistema (não tem volume próprio).
-- O usuário liga ou desliga em Configurações › Aparência › **Música do tema**
+- O usuário liga ou desliga em Configurações › Som e tela › **Música do tema**
   (ligada por padrão).
 - A Loja instala `music/*.ogg` de até 8 MiB; os sons (`sounds/` ou os que o
   `[sounds]` nomeia) até 1 MiB cada.
@@ -2893,7 +2897,7 @@ license = "CC BY 4.0"        # texto curto; o arquivo LICENSE também é instala
 min_launcher = "0.2.0"       # versão mínima do launcher; abaixo dela não instala
 ```
 
-`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.7.6`),
+`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.8.0`),
 não com a versão do sistema que as Configurações mostram (`v3.1.0 · …`) nem
 com o número da API de temas (3.1). Um valor acima da versão do launcher
 instalado faz a Loja recusar o tema ("Este tema pede uma versão mais nova do
@@ -2908,6 +2912,7 @@ ou deixe a chave de fora.
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
 | `0.6.2` | `${game.playcount}`; `${game.playtime}`; `gradient` na imagem; `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); no carrossel em fila, `valign` e `selected.margins`; carrossel ou grade da tela de jogos por sistema e valor de sistema que nomeia outra variável; até 64 escolhas por opção e 256 KiB por arquivo; `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 | `0.7.1` | `long_text = "roll"` e `container` (texto que rola e desliza como o contêiner do ES-DE); `selected.bar` na lista e `selected_bar` nos botões dos detalhes; `under` na moldura do foco; `hide_zero` nas estrelas; `item.text_w`; `entries` no `systemstatus`; desenhos SVG do tema no tamanho da caixa; uma visualização salva que o tema não tem abre a `default_view` dele. O `archr-es2theme` grava 0.7.1 em todo tema do ES-DE |
+| `0.8.0` | Configurações em 12 páginas na raiz: `[settings.icon_colors]` com `library`, `power` e `performance` (`launcher` continua valendo para a Biblioteca). Nada muda no desenho dos temas |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, `0.6.0` quando o tema convertido usa algo dessa linha, e `0.7.1` em todo tema do ES-DE.
 

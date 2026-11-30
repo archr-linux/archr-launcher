@@ -61,7 +61,6 @@ const FOOTER: f32 = 432.;
 const ROW_GAP: f32 = 3.;
 const SECTION_HEIGHT: f32 = 21.;
 /// Space between two groups of rows that follow without a heading.
-const GROUP_GAP: f32 = 12.;
 /// A placeholder row standing in for a network the search has not found yet.
 const SKELETON: f32 = 34.;
 /// Usage bar and percentage under the games card row (Config-armazenamento).
@@ -167,7 +166,7 @@ fn group_boxes(positions: &[Placement], offset: f32, (top, bottom): (f32, f32)) 
         })
         .collect()
 }
-/// Mockup row heights: dense Netplay and Services lists, 40/46 elsewhere.
+/// Mockup row heights: dense Netplay and Network lists, 40/46 elsewhere.
 fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
     let mut top = if page == Page::Updates {
         updates::ROWS_TOP
@@ -187,13 +186,17 @@ fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
                 top += SECTION_HEIGHT;
             }
             let height = match page {
-                Page::Resume | Page::Power | Page::InGame | Page::Performance | Page::Launcher => {
-                    38.
-                }
+                Page::Resume
+                | Page::Power
+                | Page::InGame
+                | Page::Performance
+                | Page::Launcher
+                | Page::System => 38.,
                 Page::Image | Page::RemoteSupport => 44.,
                 Page::Games if row.subtitle.is_some() => 40.,
+                Page::Netplay if row.subtitle.is_some() => 40.,
                 Page::Netplay | Page::Games => 34.,
-                Page::Services => 38.,
+                Page::Network => 38.,
                 Page::Storage | Page::ScraperMedia | Page::Roms | Page::Diagnostics => 40.,
                 Page::Mangohud if row.subtitle.is_some() => 44.,
                 Page::LauncherControls if row.id == Id::ButtonsRestore => 36.,
@@ -1448,7 +1451,7 @@ impl View<'_, '_, '_> {
             Page::Mangohud => self.mangohud_page(state, rows)?,
             Page::MangohudItems => self.mangohud_items(state)?,
             Page::Wifi => self.wifi(state)?,
-            Page::Services => self.services(state, rows)?,
+            Page::Network => self.services(state, rows)?,
             Page::Bluetooth => self.bluetooth(state)?,
             Page::Keyboard => self.keyboard(state)?,
             Page::Updates => self.updates_page(state, rows)?,
@@ -2393,30 +2396,29 @@ impl View<'_, '_, '_> {
             return self.sidebar_root(state);
         }
         // The rows end above the footer: 39 apart while they fit, closer
-        // when they do not (ten categories took the last one past it).
+        // and shorter when they do not (twelve categories in 480 lines).
         let room = self.view_bottom() - 50. - 36.;
         let pitch = (room / (CATEGORIES.len().max(2) - 1) as f32).min(39.);
+        let height = 36_f32.min(pitch - 2.);
         for (n, (page, _, glyph)) in CATEGORIES.iter().enumerate() {
-            let key = page.title();
-            let key = if *page == Page::Wifi {
-                "settings.network"
-            } else {
-                key
-            };
+            let key = root_title(*page);
             let y = 50. + n as f32 * pitch;
             let selected = n == state.cursor;
             let ink = self.ink(selected);
-            self.row_panel((16., y, 358., 36.), selected)?;
-            self.ui
-                .icon(*glyph, self.rect((28., y + 9., 18., 18.)), ink)?;
-            self.text((58., y, 300., 36.), &self.tr(key), (15., ink, Align::Left))?;
+            self.row_panel((16., y, 358., height), selected)?;
+            self.ui.icon(
+                *glyph,
+                self.rect((28., y + (height - 18.) / 2., 18., 18.)),
+                ink,
+            )?;
+            self.text(
+                (58., y, 300., height),
+                &self.tr(key),
+                (15., ink, Align::Left),
+            )?;
         }
         let (page, detail, _) = CATEGORIES[state.cursor.min(CATEGORIES.len() - 1)];
-        let key = if page == Page::Wifi {
-            "settings.network"
-        } else {
-            page.title()
-        };
+        let key = root_title(page);
         self.panel((386., 66., 230., 240.), false)?;
         self.label((402., 82., 198., 64.), &self.tr(key), 18.)?;
         self.note((402., 146., 198., 112.), &self.tr(detail), 15.)?;
@@ -2428,13 +2430,9 @@ impl View<'_, '_, '_> {
     }
 }
 
-/// A root entry's title: the Wi-Fi page stands for the whole network.
+/// A root entry's title.
 fn root_title(page: Page) -> &'static str {
-    if page == Page::Wifi {
-        "settings.network"
-    } else {
-        page.title()
-    }
+    page.title()
 }
 
 #[cfg(test)]

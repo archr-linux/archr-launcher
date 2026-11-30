@@ -1,4 +1,4 @@
-//! Wi-Fi list (Config-wifi), network services (Config-usb), text entry
+//! Wi-Fi list (Config-wifi), the Network hub (Config-usb), text entry
 //! (Wifi-senha) and the scraper panel.
 use super::*;
 use crate::keyboard::Mode;
@@ -12,10 +12,10 @@ const NOTE_SIZE: f32 = 12.5;
 const NOTE_LINE: f32 = 18.;
 
 impl View<'_, '_, '_> {
-    /// Services: in "Internet pelo PC", how to turn sharing on in the PC
+    /// Network: in "Internet pelo PC", how to turn sharing on in the PC
     /// sits under the USB state, and the rows below make room for it.
     pub(super) fn services(&mut self, state: &Settings, rows: &[Row]) -> Result<(), String> {
-        let mut positions = placements(Page::Services, rows);
+        let mut positions = placements(Page::Network, rows);
         let at = rows
             .iter()
             .position(|row| row.id == Id::UsbState)
@@ -82,7 +82,7 @@ impl View<'_, '_, '_> {
     pub(super) fn wifi(&mut self, state: &Settings) -> Result<(), String> {
         // In groups (`groups = "inset"`): the switch and the network joined
         // in one, "Networks" over the others (a spinner beside it while
-        // the search runs), and the pages the list opens in a group apart.
+        // the search runs), the hidden network with them.
         let inset = self.look().inset;
         let mut positions = vec![Placement {
             top: VIEW_TOP,
@@ -96,7 +96,6 @@ impl View<'_, '_, '_> {
         // The connected network stays on top; the search heading follows it.
         let others = state.networks.iter().filter(|w| !w.connected).count();
         let heading = state.networks.len() - others + 1;
-        let services = state.wifi_rows() - 3;
         for n in 1..state.wifi_rows() {
             let connected = state.networks.get(n - 1).is_some_and(|w| w.connected);
             let height = match state.networks.get(n - 1) {
@@ -120,9 +119,6 @@ impl View<'_, '_, '_> {
                 (searching.map(|_| "settings.scan_wifi"), searching)
             };
             top += section.map_or(0., |_| SECTION_HEIGHT + searching.unwrap_or(0.));
-            if inset && n == services {
-                top += GROUP_GAP;
-            }
             positions.push(Placement {
                 top,
                 height,
@@ -178,28 +174,13 @@ impl View<'_, '_, '_> {
             return self.switch(state, Id::WifiSwitch, "settings.wifi", (y, h), selected);
         }
         let Some(network) = state.networks.get(n - 1) else {
-            let last = state.wifi_rows() - 1;
-            let key = match last - n {
-                0 => "usb.title",
-                1 => "settings.bluetooth",
-                2 => "settings.services",
-                _ => "settings.hidden",
-            };
             let ink = selection(selected, self.theme.muted, self.theme.highlight_text);
-            self.text_face(
+            return self.text_face(
                 (28., y, 540., h),
-                &self.tr(key),
+                &self.tr("settings.hidden"),
                 (15., ink, Align::Left),
                 face,
-            )?;
-            if n + 3 > last {
-                self.ui.icon(
-                    Glyph::ChevronRight,
-                    self.rect((596., y + (h - 14.) / 2., 14., 14.)),
-                    ink,
-                )?;
-            }
-            return Ok(());
+            );
         };
         let title = if network.connected { h - 18. } else { h };
         self.ui.label_aligned(

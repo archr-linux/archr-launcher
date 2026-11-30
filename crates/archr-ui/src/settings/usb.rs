@@ -1,5 +1,5 @@
 //! Network › USB adapters (Rede-adaptadores): plugged now, seen before.
-use super::{Effect, Page, Settings};
+use super::{Effect, Id, Page, Settings};
 use crate::{state::Button, usb::Adapter, HintButton};
 
 impl Settings {
@@ -18,9 +18,12 @@ impl Settings {
     /// adapters, so B walks back through Network.
     pub fn open_usb(&mut self) -> Effect {
         self.home();
-        self.cursor = 0;
-        self.open(Page::Wifi);
-        self.cursor = self.wifi_rows() - 1;
+        self.cursor = super::CATEGORIES
+            .iter()
+            .position(|c| c.0 == Page::Network)
+            .unwrap_or(0);
+        self.open(Page::Network);
+        self.cursor = self.row_of(Id::UsbAdaptersLink);
         self.open_usb_page()
     }
     pub(super) fn usb_input(&mut self, button: Button) -> Option<Effect> {
@@ -73,7 +76,7 @@ mod tests {
         };
         assert_eq!(state.open_usb(), Effect::Adapters(None));
         assert_eq!(state.page(), Page::UsbAdapters);
-        assert_eq!(state.parent_page(), Page::Wifi);
+        assert_eq!(state.parent_page(), Page::Network);
         state.adapters = Some(Adapters::new(NOW, SEEN, ""));
         assert_eq!(state.usb_hints()[1].1, "usb.forget");
         state.handle(Button::A);
@@ -86,7 +89,7 @@ mod tests {
             Effect::Adapters(Some("2604:0013".into()))
         );
         state.handle(Button::B);
-        assert_eq!(state.page(), Page::Wifi);
-        assert_eq!(state.cursor, state.wifi_rows() - 1);
+        assert_eq!(state.page(), Page::Network);
+        assert_eq!(state.cursor, state.row_of(Id::UsbAdaptersLink));
     }
 }

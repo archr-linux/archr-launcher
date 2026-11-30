@@ -57,7 +57,9 @@ fn system_info_shortcut_and_gpu_reboot_confirmation() {
     s.handle(Button::Y);
     assert_eq!(s.page(), Page::Info);
     s.handle(Button::B);
-    s.open(Page::System);
+    // The GPU driver heads Performance since 0.8.0.
+    s.open(Page::Performance);
+    s.cursor = s.row_of(Id::Gpu);
     assert_eq!(s.handle(Button::R), Effect::Set(Id::Gpu, "panfrost".into()));
     s.complete(Id::Gpu, Ok("panfrost".into()));
     assert_eq!(s.reboot_prompt, Some("settings.reboot_question"));
@@ -80,7 +82,7 @@ fn malformed_negative_and_extreme_slider_values_are_normalized_before_stepping()
         let mut s = Settings::default();
         s.loading = false;
         s.open(Page::Sound);
-        s.cursor = 4;
+        s.cursor = s.row_of(Id::SoundsVolume);
         s.values.insert(Id::SoundsVolume, stored.into());
         assert_eq!(
             s.handle(Button::R),
@@ -120,9 +122,9 @@ fn localized_values_and_footer_affordances_match_actions() {
         s.hints().iter().map(|h| h.0).collect::<Vec<_>>(),
         [Key('A'), Key('B')]
     );
-    // A switch: L/R and A (Turbo, in System › Performance).
+    // A switch: L/R and A (Turbo, in Performance).
     s.open(Page::Performance);
-    s.cursor = 1;
+    s.cursor = s.row_of(Id::Turbo);
     assert_eq!(
         s.hints().iter().map(|h| h.0).collect::<Vec<_>>(),
         [Pair('L', 'R'), Key('A'), Key('B')]

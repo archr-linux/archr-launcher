@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 4
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.7.6), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.8.0), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -109,7 +109,7 @@ O bloco mostra um valor ao vivo embaixo do título quando o módulo manda
 `ui.update` para `tile:<id>`.
 
 **Atalho no Start** (`[[start.shortcuts]]`, mesmos campos; 1 por módulo, 2 no
-total), na lista de Configurações › Aparência › **Atalhos do Start**, logo
+total), na lista de Configurações › Aparência › **Itens do menu Start**, logo
 depois do Wi-Fi. A fileira mostra no máximo 8 atalhos e os 8 do launcher já a
 enchem: o atalho do módulo entra oculto na lista e aparece quando o usuário o
 liga ali (ocultando outro). Quem já arrumou a fileira e tem lugar sobrando vê
@@ -310,7 +310,7 @@ Para ver a saída de erro no aparelho: `journalctl -u 'archr-mod-<id>*'`.
 Contam como falha: tempo esgotado, JSON inválido, saída com erro ≠ 0, morrer
 antes de responder, parar de ler o stdin. **3 falhas em 10 min desligam o
 módulo** com o aviso "O módulo X foi desligado porque parou de responder"; o
-usuário religa em Configurações › Módulos. Daemon que cai é reiniciado depois
+usuário religa em Configurações › Sistema › Módulos. Daemon que cai é reiniciado depois
 de 1 s, 5 s e 30 s. Se a versão que falha acabou de ser atualizada pela Loja, a
 versão anterior volta sozinha.
 

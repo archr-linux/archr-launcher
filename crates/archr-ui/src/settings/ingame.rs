@@ -1,8 +1,8 @@
-//! System › During a game (Config-durante-jogo): what stops while a game
-//! runs (archr-game-services reads it when a game starts). And System ›
-//! Performance (Config-desempenho): the CPU, and the memory a heavy game
-//! gets (archr-memory-manager reads it at boot, archr-memory-guard at each
-//! game).
+//! Performance › During a game (Config-durante-jogo): what stops while a
+//! game runs (archr-game-services reads it when a game starts). And
+//! Performance (Config-desempenho): the GPU driver, MangoHud, the CPU, and
+//! the memory a heavy game gets (archr-memory-manager reads it at boot,
+//! archr-memory-guard at each game).
 use super::{described, Id, Kind, Row};
 use crate::i18n::I18n;
 
@@ -18,11 +18,25 @@ pub const IN_GAME: &[Row] = &[
 ];
 
 pub const PERFORMANCE: &[Row] = &[
+    described(Id::Gpu, "settings.gpu", "settings.reboot_required").under("perf.graphics"),
+    described(
+        Id::MangohudLink,
+        "settings.mangohud_link",
+        "settings.mangohud_link_detail",
+    )
+    .kind(Kind::Action),
     described(Id::Governor, "settings.governor", "perf.governor_detail").under("perf.cpu"),
     described(Id::Turbo, "settings.turbo", "perf.turbo_detail").kind(Kind::Toggle),
     described(Id::MemoryZram, "perf.zram", "perf.zram_detail").under("perf.memory"),
     described(Id::MemoryRamPlus, "perf.ramplus", "perf.ramplus_detail"),
     described(Id::MemoryGuard, "perf.guard", "perf.guard_detail").kind(Kind::Toggle),
+    described(
+        Id::InGameLink,
+        "settings.in_game",
+        "settings.in_game_detail",
+    )
+    .kind(Kind::Action)
+    .under("perf.game_launch"),
 ];
 
 /// The shown value of a During a game or Performance row: sizes in MB below 1 GB, in GB
@@ -63,24 +77,31 @@ mod tests {
     use crate::settings::{Page, Settings};
 
     #[test]
-    fn the_pages_sit_in_system_with_their_rows() {
+    fn performance_is_a_root_page_with_the_gpu_and_during_a_game() {
         assert_eq!(Page::InGame.rows().len(), 4);
-        assert_eq!(Page::Performance.rows().len(), 5);
-        assert_eq!(Page::InGame.parent(), &["settings.system"]);
-        assert_eq!(Page::Performance.parent(), &["settings.system"]);
-        let system = Page::System.rows();
-        assert!(system.iter().any(|r| r.id == Id::InGameLink));
-        assert!(system.iter().any(|r| r.id == Id::PerformanceLink));
-        // The CPU moved from System to Performance.
-        for id in [Id::Governor, Id::Turbo] {
-            assert!(!system.iter().any(|r| r.id == id));
-            assert!(Page::Performance.rows().iter().any(|r| r.id == id));
+        assert_eq!(Page::Performance.rows().len(), 8);
+        assert_eq!(Page::InGame.parent(), &["settings.performance"]);
+        assert!(Page::Performance.parent().is_empty());
+        let performance = Page::Performance.rows();
+        for id in [
+            Id::Gpu,
+            Id::MangohudLink,
+            Id::Governor,
+            Id::Turbo,
+            Id::InGameLink,
+        ] {
+            assert!(performance.iter().any(|r| r.id == id), "{id:?}");
+            assert!(!Page::System.rows().iter().any(|r| r.id == id), "{id:?}");
         }
     }
 
     #[test]
     fn defaults_are_valid_choices() {
-        for row in IN_GAME.iter().chain(PERFORMANCE) {
+        for row in IN_GAME
+            .iter()
+            .chain(PERFORMANCE)
+            .filter(|r| r.kind != super::Kind::Action)
+        {
             assert!(
                 row.id.choices().contains(&row.id.default_value()),
                 "{:?}",

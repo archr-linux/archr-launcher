@@ -10,25 +10,24 @@ use crate::{
 
 pub const WIFI: &[Row] = &[row(Id::WifiSwitch, "settings.wifi", Kind::Toggle)];
 pub const BLUETOOTH: &[Row] = &[row(Id::BtSwitch, "settings.bluetooth", Kind::Toggle)];
-pub const SERVICES: &[Row] = &[
-    described(Id::Ssh, "settings.ssh", "settings.ssh_detail")
+/// Network: the pages first, then access from the computer and the cable.
+pub const NETWORK: &[Row] = &[
+    row(Id::WifiLink, "settings.wifi", Kind::Action),
+    row(Id::BluetoothLink, "settings.bluetooth", Kind::Action),
+    row(Id::UsbAdaptersLink, "usb.title", Kind::Action),
+    described(Id::Samba, "settings.samba", "settings.samba_detail")
         .kind(Kind::Toggle)
-        .under("settings.access"),
+        .under("settings.section_access"),
+    described(Id::Http, "settings.http", "settings.http_detail").kind(Kind::Toggle),
+    described(Id::Ssh, "settings.ssh", "settings.ssh_detail").kind(Kind::Toggle),
     described(
         Id::RootPassword,
         "settings.root_password",
         "settings.root_shown",
     )
     .kind(Kind::Action),
-    described(Id::Samba, "settings.samba", "settings.samba_detail").kind(Kind::Toggle),
-    described(Id::Http, "settings.http", "settings.http_detail").kind(Kind::Toggle),
-    described(
-        Id::NetplayEnabled,
-        "settings.netplay",
-        "settings.netplay_detail",
-    )
-    .under("settings.online_play"),
-    described(Id::UsbMode, "settings.usb_mode", "settings.usb_detail").under("settings.usb"),
+    described(Id::UsbMode, "settings.usb_mode", "settings.usb_detail")
+        .under("settings.section_usb_cable"),
     described(
         Id::UsbCompat,
         "settings.usb_compat",
@@ -45,9 +44,6 @@ pub const SERVICES: &[Row] = &[
         "settings.usb_state",
         "settings.usb_link_waiting",
     ),
-    described(Id::Adhoc, "settings.adhoc", "settings.adhoc_detail").under("settings.local_play"),
-    described(Id::Player, "settings.player", "settings.player_detail"),
-    described(Id::Channel, "settings.channel", "settings.channel_detail"),
 ];
 pub const GAMES: &[Row] = &[
     // The system decides every row below it, so it comes first.
@@ -70,21 +66,21 @@ pub const GAMES: &[Row] = &[
         "settings.npu_upscale",
         "settings.npu_upscale_detail",
     ),
+    described(Id::ResumeLink, "settings.resume", "settings.resume_detail")
+        .kind(Kind::Action)
+        .under("settings.section_all_systems"),
     described(
-        Id::PreviewVideo,
-        "settings.preview_video",
-        "settings.preview_video_detail",
+        Id::NetplayLink,
+        "settings.netplay_link",
+        "settings.netplay_link_detail",
     )
-    .kind(Kind::Toggle)
-    .under("settings.other"),
-    row(Id::ResumeLink, "settings.resume", Kind::Action),
-    row(Id::NetplayLink, "settings.netplay", Kind::Action),
-    row(Id::ScraperLink, "settings.scraper", Kind::Action),
-    row(Id::MangohudLink, "settings.mangohud_link", Kind::Action),
-    row(Id::BiosLink, "bios.title", Kind::Action),
+    .kind(Kind::Action),
+    described(Id::BiosLink, "bios.title", "bios.link_detail").kind(Kind::Action),
+    described(Id::CompatLink, "compat.title", "compat.link_detail").kind(Kind::Action),
+    described(Id::RaImportLink, "raimport.title", "raimport.link_detail").kind(Kind::Action),
 ];
 pub const APPEARANCE: &[Row] = &[
-    row(Id::Theme, "settings.theme", Kind::Value),
+    row(Id::Theme, "settings.theme", Kind::Value).under("settings.section_theme"),
     row(Id::ThemeStore, "settings.theme_store", Kind::Action),
     row(Id::View, "settings.view", Kind::Value),
     // The theme's own options: up to OPTION_ROWS here, else on their page.
@@ -92,7 +88,7 @@ pub const APPEARANCE: &[Row] = &[
     row(Id::ThemeOption(1), "", Kind::Value),
     row(Id::ThemeOption(2), "", Kind::Value),
     row(Id::ThemeOptionsLink, "settings.theme_options", Kind::Action),
-    row(Id::Accent, "settings.accent", Kind::Value),
+    row(Id::Accent, "settings.accent", Kind::Value).under("settings.section_colors_text"),
     row(Id::Background, "settings.background", Kind::Value),
     row(Id::TextColor, "settings.text_color", Kind::Value),
     row(
@@ -105,11 +101,6 @@ pub const APPEARANCE: &[Row] = &[
     row(Id::FontWeight, "settings.font_weight", Kind::Value),
     row(Id::TextSize, "settings.text_size", Kind::Value),
     row(Id::Animations, "settings.animations", Kind::Value),
-    row(Id::ThemeMusic, "settings.theme_music", Kind::Toggle),
-    row(Id::BatteryPercent, "settings.battery_percent", Kind::Toggle),
-    row(Id::TextHints, "settings.text_hints", Kind::Toggle),
-    row(Id::ShortcutsLink, "shortcuts.title", Kind::Action),
-    row(Id::ToastsLink, "settings.toasts", Kind::Action),
     row(Id::GameArt, "settings.game_art", Kind::Toggle).under("settings.games_screen"),
     row(Id::ArtWidth, "settings.art_width", Kind::Value),
     row(Id::ArtRadius, "settings.art_radius", Kind::Value),
@@ -123,7 +114,18 @@ pub const APPEARANCE: &[Row] = &[
         "settings.switcher_curtain",
         Kind::Value,
     ),
-    row(Id::Restore, "settings.restore", Kind::Action),
+    // Saved at once like any other setting, not with the look on leaving.
+    described(
+        Id::PreviewVideo,
+        "settings.preview_video",
+        "settings.preview_video_short",
+    )
+    .kind(Kind::Toggle),
+    row(Id::ShortcutsLink, "shortcuts.title", Kind::Action).under("settings.section_menu_bar"),
+    row(Id::ToastsLink, "settings.toasts", Kind::Action),
+    row(Id::BatteryPercent, "settings.battery_percent", Kind::Toggle),
+    row(Id::TextHints, "settings.text_hints", Kind::Toggle),
+    row(Id::Restore, "settings.restore_appearance", Kind::Action).under("settings.section_default"),
 ];
 /// Theme options shown on the Appearance page itself; more get a page.
 pub const OPTION_ROWS: usize = 3;
@@ -160,6 +162,11 @@ pub const NETPLAY: &[Row] = &[
     row(Id::CustomServer, "settings.custom_server", Kind::Value),
     row(Id::OnlyRelay, "settings.only_relay", Kind::Toggle).under("settings.rooms"),
     row(Id::MissingGames, "settings.missing_games", Kind::Toggle),
+    described(Id::Adhoc, "settings.adhoc", "settings.adhoc_detail")
+        .kind(Kind::Toggle)
+        .under("settings.local_play"),
+    described(Id::Player, "settings.player", "settings.player_detail"),
+    described(Id::Channel, "settings.channel", "settings.channel_detail"),
 ];
 pub const SCRAPER: &[Row] = &[
     row(Id::ScraperSource, "settings.source", Kind::Value),
@@ -272,10 +279,9 @@ impl Settings {
             .flatten()
             .and_then(|n| self.networks.get(n))
     }
-    /// Rows after the networks: hidden network, network services,
-    /// Bluetooth and USB adapters.
+    /// The switch, the networks and the hidden network after them.
     pub fn wifi_rows(&self) -> usize {
-        self.networks.len() + 5
+        self.networks.len() + 2
     }
     pub(super) fn page_input(&mut self, button: Button) -> Option<Effect> {
         if self.connecting.is_some() {
@@ -323,7 +329,7 @@ impl Settings {
             Page::SaveSyncTarget => self.savesync_target_input(button),
             Page::SaveSyncConflict => self.savesync_conflict_input(button),
             Page::Diagnostics => self.diag_input(button),
-            Page::Launcher => self.launcher_input(button),
+            Page::Launcher | Page::System => self.launcher_input(button),
             Page::Compat => self.compat_input(button),
             Page::RemoteSupport => self.remote_input(button),
             Page::LauncherLog => self.launcher_log_input(button),
@@ -403,7 +409,7 @@ impl Settings {
     }
     fn wifi_input(&mut self, button: Button) -> Option<Effect> {
         let last = self.wifi_rows() - 1;
-        let (usb, bluetooth, services, hidden) = (last, last - 1, last - 2, last - 3);
+        let hidden = last;
         match button {
             Button::Up => self.cursor = self.cursor.saturating_sub(1),
             Button::Down => self.cursor = (self.cursor + 1).min(last),
@@ -415,9 +421,6 @@ impl Settings {
                 }
             }
             Button::Y if self.value(Id::WifiSwitch) == "1" => return Some(Effect::Scan),
-            Button::A if self.cursor == usb => return Some(self.open_usb_page()),
-            Button::A if self.cursor == bluetooth => self.open(Page::Bluetooth),
-            Button::A if self.cursor == services => self.open(Page::Services),
             Button::A if self.cursor == hidden => {
                 self.wifi_hidden = true;
                 self.open_keyboard(Id::Hidden, Mode::Text, String::new());
@@ -561,6 +564,10 @@ impl Settings {
             id if Self::is_colour(id) => self.open_custom(id),
             Id::ThemeStore => return Some(self.open_store()),
             Id::ModulesLink => self.open(Page::Modules),
+            Id::InfoLink => self.open(Page::Info),
+            Id::WifiLink => self.open(Page::Wifi),
+            Id::BluetoothLink => self.open(Page::Bluetooth),
+            Id::UsbAdaptersLink => return Some(self.open_usb_page()),
             Id::ShortcutsLink => self.open(Page::Shortcuts),
             Id::ToastsLink => self.open(Page::Toasts),
             Id::ThemeOptionsLink => self.open(Page::ThemeOptions),
@@ -722,13 +729,14 @@ mod tests {
             loading: false,
             ..Default::default()
         };
-        state.open(Page::Services);
+        state.open(Page::Network);
         state.cursor = state
             .visible_rows()
             .iter()
             .position(|r| r.id == Id::RootPassword)
             .unwrap();
-        assert_eq!(state.cursor, 1, "right below SSH");
+        let ssh = state.row_of(Id::Ssh);
+        assert_eq!(state.cursor, ssh + 1, "right below SSH");
         state.handle(Button::A);
         assert_eq!(state.page(), Page::Keyboard);
         assert_eq!(state.keyboard.as_ref().unwrap().mode, Mode::Secret);
@@ -740,7 +748,7 @@ mod tests {
             state.handle(Button::A);
         }
         assert_eq!(state.handle(Button::Start), Effect::None);
-        assert_eq!(state.page(), Page::Services);
+        assert_eq!(state.page(), Page::Network);
         let effect = state.handle(Button::A);
         assert_eq!(effect, Effect::Storage(Action::RootPassword("qqqq".into())));
         assert!(!format!("{effect:?}").contains("qqqq"));
@@ -808,7 +816,7 @@ mod tests {
     #[test]
     fn open_hidden_network_confirms_an_empty_password_with_start() {
         let mut state = wifi();
-        state.cursor = state.wifi_rows() - 4;
+        state.cursor = state.wifi_rows() - 1;
         state.handle(Button::A);
         state.handle(Button::A);
         assert_eq!(state.handle(Button::Start), Effect::None);
@@ -834,20 +842,56 @@ mod tests {
         );
     }
     #[test]
-    fn wifi_routes_to_services_and_bluetooth_and_back() {
-        let mut state = wifi();
-        for (offset, page) in [
-            (3, Page::Services),
-            (2, Page::Bluetooth),
-            (1, Page::UsbAdapters),
+    fn the_network_hub_opens_wifi_bluetooth_and_adapters_and_back() {
+        let mut state = Settings {
+            loading: false,
+            ..Default::default()
+        };
+        state.open(Page::Network);
+        for (id, page) in [
+            (Id::WifiLink, Page::Wifi),
+            (Id::BluetoothLink, Page::Bluetooth),
+            (Id::UsbAdaptersLink, Page::UsbAdapters),
         ] {
-            state.cursor = state.wifi_rows() - offset;
+            state.cursor = state.row_of(id);
             state.handle(Button::A);
             assert_eq!(state.page(), page);
-            assert_eq!(state.parent_page(), Page::Wifi);
+            assert_eq!(state.parent_page(), Page::Network);
             state.handle(Button::B);
-            assert_eq!(state.page(), Page::Wifi);
+            assert_eq!(state.page(), Page::Network);
+            assert_eq!(state.cursor, state.row_of(id), "back on its link");
         }
+        // The Wi-Fi list ends on the hidden network: nothing else below.
+        state.cursor = state.row_of(Id::WifiLink);
+        state.handle(Button::A);
+        assert_eq!(state.wifi_rows(), 2);
+    }
+    #[test]
+    fn the_hub_says_what_each_page_holds() {
+        let catalog =
+            crate::i18n::I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+        let mut state = Settings::default();
+        assert_eq!(state.display_value(Id::WifiLink, &catalog), "Desligado ›");
+        state.values.insert(Id::WifiSwitch, "1".into());
+        state.networks.push(Network {
+            connected: true,
+            ..network("Casa", "psk", true)
+        });
+        assert_eq!(state.display_value(Id::WifiLink, &catalog), "Casa ›");
+        state.values.insert(Id::BtSwitch, "1".into());
+        assert_eq!(state.display_value(Id::BluetoothLink, &catalog), "Ligado ›");
+        state.bt.push(crate::settings::bluetooth::Device {
+            addr: "00:11".into(),
+            name: "Pad".into(),
+            kind: crate::settings::bluetooth::DeviceKind::Controller,
+            paired: true,
+            connected: true,
+        });
+        assert_eq!(
+            state.display_value(Id::BluetoothLink, &catalog),
+            "1 conectado ›"
+        );
+        assert_eq!(state.display_value(Id::UsbAdaptersLink, &catalog), "›");
     }
     #[test]
     fn netplay_fields_open_the_right_keyboard_mode() {
