@@ -196,6 +196,31 @@ impl Facts<'_> {
 /// A text wrapped: the text, the width, the size and the font (a scene's
 /// file by its path: `Font::File(n)` is another file in another scene).
 type Wrapping = (String, u32, u16, Font, Option<PathBuf>);
+/// A text as `laid` left it: what it was laid for (to tell a hash's two
+/// texts apart), its lines, size, room and line height, and when it was
+/// last asked for.
+struct LaidText {
+    text: String,
+    how: LaidHow,
+    lines: std::rc::Rc<[String]>,
+    size: f32,
+    room: usize,
+    line: i32,
+    used: u64,
+}
+/// What lays a text out besides itself: the element's text style, the box,
+/// the screen and the font files of the scene.
+#[derive(Clone, PartialEq)]
+struct LaidHow {
+    style: [u32; 6],
+    /// A scene's font file by its place (`Font::File(n)`): the laid texts
+    /// go whenever the scene's files change.
+    font: Font,
+    rect: (u32, u32),
+    frame: [u32; 6],
+}
+/// Laid texts kept.
+const LAID_KEPT: usize = 96;
 /// Wrapped texts kept (`SceneCache::wrapped`).
 const WRAPPED_KEPT: usize = 16;
 /// Sizes of drawings kept (`SceneCache::drawings`), and each one's room.
@@ -248,6 +273,11 @@ pub(super) struct SceneCache<'t> {
     /// were wrapped for: the last few, newest last (a screen has a handful;
     /// wrapping a description each frame took a tenth of it).
     wrapped: Vec<(Wrapping, std::rc::Rc<[String]>)>,
+    /// Every text as laid last (`laid`): found by a hash of the text and
+    /// what lays it, so a frame lays out and allocates nothing for a text
+    /// that did not change.
+    laid: HashMap<u64, LaidText>,
+    laid_clock: u64,
     /// Tiled pictures made once at their box's size: picture, box, scale
     /// and slices. Drawn tile by tile, a 4x4 pattern over the screen was
     /// 19 200 copies a frame (Albedo's scanlines), most of the frame's time.
@@ -412,7 +442,35 @@ impl<'t> Ui<'_, 't> {
         layout: &Layout,
         scene: &Scene,
     ) -> Result<(), String> {
+        let began = Instant::now();
+        let drawn = self.scene_inner(
+            app,
+            backdrop,
+            (rows, cursor),
+            data,
+            theme,
+            art,
+            layout,
+            scene,
+        );
+        super::span("scene", began);
+        drawn
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn scene_inner(
+        &mut self,
+        app: &App,
+        backdrop: &Screen,
+        (rows, cursor): (&[String], usize),
+        data: &dyn DataSource,
+        theme: &Theme,
+        art: Art<'_, '_>,
+        layout: &Layout,
+        scene: &Scene,
+    ) -> Result<(), String> {
+        let began = Instant::now();
         let facts = self.facts(backdrop, (rows, cursor), data, theme);
+        super::span("scene facts", began);
         self.scene_fonts(scene);
         let shown: Vec<&Element> = scene
             .elements
@@ -540,6 +598,7 @@ impl<'t> Ui<'_, 't> {
             // What is on screen stays the newest, the last to make room.
             pictures.request_candidates(&wanted);
         }
+        super::span("scene layout and requests", began);
         for (element, at) in shown.into_iter().zip(placed) {
             let Placed {
                 rect,
@@ -968,8 +1027,14 @@ impl<'t> Ui<'_, 't> {
 
     /// The font files the scene names, found once in the theme folder.
     fn scene_fonts(&mut self, scene: &Scene) {
-        let cache = &mut self.scene_cache.fonts;
-        if cache.0 != scene.fonts || cache.1 != self.theme_dir {
+        let stale = {
+            let cache = &self.scene_cache.fonts;
+            cache.0 != scene.fonts || cache.1 != self.theme_dir
+        };
+        if stale {
+            // Other fonts measure otherwise: every text is laid again.
+            self.scene_cache.laid.clear();
+            let cache = &mut self.scene_cache.fonts;
             cache.2 = scene
                 .fonts
                 .iter()
@@ -1320,6 +1385,80 @@ impl<'t> Ui<'_, 't> {
         t: &Text,
         rect: Rect,
     ) -> Result<(std::rc::Rc<[String]>, f32, usize, i32), String> {
+        let file = match t.font {
+            Font::File(n) => self.scene_cache.fonts.2.get(usize::from(n)),
+            _ => None,
+        };
+        let how = || LaidHow {
+            style: [
+                t.size.to_bits(),
+                t.line.to_bits(),
+                t.shrink_min.to_bits(),
+                u32::from(t.upper) | u32::from(t.wrap) << 1 | u32::from(t.shrink) << 2,
+                0,
+                0,
+            ],
+            font: t.font,
+            rect: (rect.width(), rect.height()),
+            frame: [
+                self.frame.width,
+                self.frame.height,
+                self.frame.text.to_bits(),
+                self.frame.font.to_bits(),
+                self.frame.min.to_bits(),
+                self.frame.grid.to_bits(),
+            ],
+        };
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            text.hash(&mut h);
+            t.size.to_bits().hash(&mut h);
+            t.line.to_bits().hash(&mut h);
+            (t.upper, t.wrap, t.shrink, t.shrink_min.to_bits()).hash(&mut h);
+            rect.width().hash(&mut h);
+            rect.height().hash(&mut h);
+            file.hash(&mut h);
+            h.finish()
+        };
+        self.scene_cache.laid_clock += 1;
+        let clock = self.scene_cache.laid_clock;
+        if let Some(found) = self.scene_cache.laid.get_mut(&key) {
+            let same = found.text == text && { found.how == how() };
+            if same {
+                found.used = clock;
+                return Ok((found.lines.clone(), found.size, found.room, found.line));
+            }
+        }
+        let how = how();
+        let laid = self.lay(text, t, rect)?;
+        let cache = &mut self.scene_cache.laid;
+        if cache.len() >= LAID_KEPT && !cache.contains_key(&key) {
+            if let Some(oldest) = cache.iter().min_by_key(|(_, l)| l.used).map(|(k, _)| *k) {
+                cache.remove(&oldest);
+            }
+        }
+        cache.insert(
+            key,
+            LaidText {
+                text: text.to_owned(),
+                how,
+                lines: laid.0.clone(),
+                size: laid.1,
+                room: laid.2,
+                line: laid.3,
+                used: clock,
+            },
+        );
+        Ok(laid)
+    }
+    /// `laid`, done: shrunk, measured and wrapped.
+    fn lay(
+        &mut self,
+        text: &str,
+        t: &Text,
+        rect: Rect,
+    ) -> Result<(std::rc::Rc<[String]>, f32, usize, i32), String> {
         let text = if t.upper {
             text.to_uppercase()
         } else {
@@ -1506,11 +1645,15 @@ impl<'t> Ui<'_, 't> {
     ) -> Result<(), String> {
         let face = face(t.font);
         let px = self.frame.font_size(size);
-        let tall = self.line_px(
-            &lines.concat(),
-            face,
-            (px, self.frame.font_size_exact(size)),
-        )?;
+        let joined;
+        let all: &str = match lines {
+            [one] => one,
+            _ => {
+                joined = lines.concat();
+                &joined
+            }
+        };
+        let tall = self.line_px(all, face, (px, self.frame.font_size_exact(size)))?;
         let line = (tall * t.line).round().max(1.) as i32;
         let block = line * lines.len() as i32;
         let top = match t.valign {

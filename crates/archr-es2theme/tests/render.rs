@@ -414,6 +414,77 @@ fn library(pictures: &Path) -> Data {
     data
 }
 
+/// `ARCHR_ALLOC_TRACE=1`: once a screen has settled, ten more frames are
+/// drawn with every allocation's first launcher function counted, and the
+/// counts printed (what the frame loop allocates, and where).
+mod trace {
+    use std::{
+        alloc::{GlobalAlloc, Layout, System},
+        cell::Cell,
+        collections::HashMap,
+        sync::{
+            atomic::{AtomicBool, Ordering::Relaxed},
+            Mutex,
+        },
+    };
+    pub static ON: AtomicBool = AtomicBool::new(false);
+    pub static SEEN: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+    thread_local! {
+        static INSIDE: Cell<bool> = const { Cell::new(false) };
+    }
+    pub struct Tracing;
+    // SAFETY: the system allocator, with a count on the side.
+    unsafe impl GlobalAlloc for Tracing {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            note();
+            // SAFETY: passed through.
+            unsafe { System.alloc(layout) }
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            // SAFETY: passed through.
+            unsafe { System.dealloc(ptr, layout) }
+        }
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            note();
+            // SAFETY: passed through.
+            unsafe { System.realloc(ptr, layout, size) }
+        }
+    }
+    fn note() {
+        if !ON.load(Relaxed) || INSIDE.with(Cell::get) {
+            return;
+        }
+        INSIDE.with(|i| i.set(true));
+        let trace = std::backtrace::Backtrace::force_capture().to_string();
+        // The first two lines of the launcher's own code (file:line).
+        let parts: Vec<String> = trace
+            .lines()
+            .filter_map(|l| l.trim_start().strip_prefix("at "))
+            .filter(|l| l.contains("archr-ui/src") && !l.contains("tests/render"))
+            .map(|l| {
+                l.rsplit_once("archr-ui/src/")
+                    .map_or(l, |(_, f)| f)
+                    .to_owned()
+            })
+            .take(2)
+            .collect();
+        let key = if parts.is_empty() {
+            "(outside archr_ui)".into()
+        } else {
+            parts.join(" <- ")
+        };
+        if let Ok(mut seen) = SEEN.lock() {
+            *seen
+                .get_or_insert_with(HashMap::new)
+                .entry(key)
+                .or_default() += 1;
+        }
+        INSIDE.with(|i| i.set(false));
+    }
+}
+#[global_allocator]
+static TRACING: trace::Tracing = trace::Tracing;
+
 /// Every view of the theme in `dir`, its three screens at every size,
 /// saved in `shots` (when given) as `<prefix>-<view>-<screen>-<w>x<h>.png`.
 fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
@@ -531,6 +602,31 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                     }
                     round += 1;
                     std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                if std::env::var_os("ARCHR_ALLOC_TRACE").is_some() {
+                    let art = archr_ui::render::Art {
+                        covers: Some(&covers),
+                        ..Default::default()
+                    };
+                    *trace::SEEN.lock().unwrap() = None;
+                    trace::ON.store(true, std::sync::atomic::Ordering::Relaxed);
+                    for _ in 0..10 {
+                        ui.tick();
+                        ui.draw_with_settings(app, &data, &theme, art, None)
+                            .unwrap();
+                    }
+                    trace::ON.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let seen = trace::SEEN.lock().unwrap().take().unwrap_or_default();
+                    let mut seen: Vec<_> = seen.into_iter().collect();
+                    seen.sort_by(|a, b| b.1.cmp(&a.1));
+                    let total: u64 = seen.iter().map(|s| s.1).sum();
+                    eprintln!(
+                        "ALLOC {prefix} {view_id} {name} {size:?}: {} per frame",
+                        total / 10
+                    );
+                    for (at, n) in seen.iter().take(25) {
+                        eprintln!("ALLOC   {:6} {at}", n / 10);
+                    }
                 }
                 let pixels = ui
                     .canvas
