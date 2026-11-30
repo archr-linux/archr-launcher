@@ -677,7 +677,14 @@ impl View<'_, '_, '_> {
                 .catalog
                 .format("updates.nothing_installed", &[("version", version)])
         };
-        let body = format!("{}\n{after}", self.tr(&format!("updates.why_{reason}")));
+        // A refused delta names its base and this console's update.
+        let why = state
+            .updates
+            .card
+            .as_ref()
+            .and_then(|card| card.base_reason(reason))
+            .unwrap_or_else(|| format!("updates.why_{reason}"));
+        let body = format!("{}\n{after}", self.tr(&why));
         self.update_result(
             (Glyph::Close, self.theme.danger),
             &self.tr(&format!("updates.failed_{reason}")),

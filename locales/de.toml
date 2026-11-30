@@ -1020,6 +1020,12 @@
 "updates.why_offline_old" = "Die Datei auf der Karte ist nicht neuer als dieses System."
 "updates.failed_offline_incomplete" = "Neues Image schreiben"
 "updates.why_offline_incomplete" = "System zu alt für diese Datei. Schreibe das neue Image von arch-r.io auf die Karte."
+"updates.card_wrong_base" = "Nur für Version {base} · lade die vollständige Datei"
+"updates.failed_offline_base" = "Datei für eine andere Version"
+"updates.why_offline_base" = "Diese Datei ist nur für Konsolen mit Version {base}. Deine Konsole hat Version {current}: Lade die vollständige Datei herunter."
+"updates.why_offline_base_none" = "Diese Datei ist nur für Konsolen mit Version {base}. Deine Konsole hat noch kein Update erhalten: Lade die vollständige Datei herunter."
+"updates.failed_offline_mismatch" = "Datei für eine andere Version"
+"updates.why_offline_mismatch" = "Diese Konsole hat ältere Pakete als Version {base}: Lade die vollständige Datei herunter."
 
 "settings.modules" = "Module"
 "modules.listed" = { one = "{count} Modul", other = "{count} Module" }

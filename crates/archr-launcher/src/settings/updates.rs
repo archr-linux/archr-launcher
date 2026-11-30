@@ -63,6 +63,8 @@ pub(super) fn card(json: &str) -> Option<Card> {
         file: text(&value, "file"),
         id: text(&value, "id"),
         newer: value["newer"].as_bool()?,
+        base: text(&value, "base"),
+        current: text(&value, "current"),
         changelog: value["changelog"]
             .as_array()
             .map(|lines| {
@@ -635,8 +637,17 @@ while [ "${1#-}" != "$1" ]; do shift; done
         assert_eq!(card.changelog.len(), 2);
         let old = CARD.replace(r#""newer":true"#, r#""newer":false"#);
         assert_eq!(super::card(&old).map(|c| c.newer), Some(false));
+        assert_eq!(
+            (card.base.as_str(), card.current.as_str()),
+            ("", "20261112")
+        );
+        // A delta for another update (archr-update says newer false).
+        let delta = CARD.replace(r#""newer":true"#, r#""newer":false,"base":"20261111.3""#);
+        let delta = super::card(&delta).unwrap();
+        assert!(!delta.newer && delta.wrong_base() && delta.base == "20261111.3");
         let bare = r#"{"found":true,"file":"/a.tar","id":"1","newer":true}"#;
         assert_eq!(super::card(bare).unwrap().changelog, Vec::<String>::new());
+        assert!(!super::card(bare).unwrap().wrong_base());
         for json in [
             r#"{"found":false}"#,
             "",

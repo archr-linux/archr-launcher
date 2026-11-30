@@ -1019,6 +1019,12 @@
 "updates.why_offline_old" = "Файл на карте не новее этой системы."
 "updates.failed_offline_incomplete" = "Запишите новый образ"
 "updates.why_offline_incomplete" = "Эта консоль слишком старая для этого файла. Запишите новый образ с arch-r.io."
+"updates.card_wrong_base" = "Только для версии {base} · скачайте полный файл"
+"updates.failed_offline_base" = "Файл для другой версии"
+"updates.why_offline_base" = "Этот файл только для консолей с версией {base}. На вашей консоли версия {current}: скачайте полный файл."
+"updates.why_offline_base_none" = "Этот файл только для консолей с версией {base}. Ваша консоль ещё не получала обновлений: скачайте полный файл."
+"updates.failed_offline_mismatch" = "Файл для другой версии"
+"updates.why_offline_mismatch" = "На этой консоли есть пакеты старее, чем в версии {base}: скачайте полный файл."
 
 "settings.modules" = "Модули"
 "modules.listed" = { one = "{count} модуль", few = "{count} модуля", many = "{count} модулей", other = "{count} модуля" }

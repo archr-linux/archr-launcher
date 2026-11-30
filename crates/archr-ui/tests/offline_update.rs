@@ -55,6 +55,7 @@ fn page(newer: bool) -> Settings {
         ]
         .map(String::from)
         .to_vec(),
+        ..Default::default()
     }));
     state.cursor = state
         .visible_rows()

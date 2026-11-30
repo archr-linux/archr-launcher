@@ -1019,6 +1019,12 @@
 "updates.why_offline_old" = "The file on the card is not newer than this system."
 "updates.failed_offline_incomplete" = "Flash the new image"
 "updates.why_offline_incomplete" = "This console is too old for this file. Flash the new image from arch-r.io."
+"updates.card_wrong_base" = "Only for version {base} · get the full file"
+"updates.failed_offline_base" = "File for another version"
+"updates.why_offline_base" = "This file is only for consoles on version {base}. Your console is on {current}: download the full file."
+"updates.why_offline_base_none" = "This file is only for consoles on version {base}. Your console has not received any update yet: download the full file."
+"updates.failed_offline_mismatch" = "File for another version"
+"updates.why_offline_mismatch" = "This console has packages older than those of version {base}: download the full file."
 
 "settings.modules" = "Modules"
 "modules.listed" = { one = "{count} module", other = "{count} modules" }

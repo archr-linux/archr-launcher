@@ -65,6 +65,9 @@ pub fn failure(reason: &str) -> &'static str {
         "offline-invalid" => "offline_invalid",
         "offline-old" => "offline_old",
         "offline-incomplete" => "offline_incomplete",
+        // A delta for another update than this console's.
+        "offline-base" => "offline_base",
+        "offline-mismatch" => "offline_mismatch",
         // The ArchR key could not be loaded: a clock before the key's date,
         // or the keyring itself.
         "clock" => "clock",
@@ -105,9 +108,35 @@ pub struct Report {
 pub struct Card {
     pub file: String,
     pub id: String,
-    /// Newer than the installed system: only then it installs.
+    /// Installs here: newer than the installed system and, for a delta,
+    /// made for this very update.
     pub newer: bool,
+    /// A delta's one update it installs on; empty for a full file.
+    pub base: String,
+    /// The installed update id; empty for a console never updated.
+    pub current: String,
     pub changelog: Vec<String>,
+}
+impl Card {
+    /// A delta made for another update than this console's.
+    pub fn wrong_base(&self) -> bool {
+        !self.base.is_empty() && self.base != self.current
+    }
+    /// Why a refused delta was refused, with its versions: the key of
+    /// `updates.why_*` and its parameters.
+    pub fn base_reason(&self, reason: &str) -> Option<String> {
+        match reason {
+            "offline_base" if self.current.is_empty() => {
+                Some(format!("updates.why_offline_base_none|base={}", self.base))
+            }
+            "offline_base" => Some(format!(
+                "updates.why_offline_base|base={}|current={}",
+                self.base, self.current
+            )),
+            "offline_mismatch" => Some(format!("updates.why_offline_mismatch|base={}", self.base)),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stage {
@@ -260,12 +289,14 @@ impl Settings {
         }
     }
     /// Subtitle of the card's row: where it comes from, or why it waits.
-    pub(super) fn card_subtitle(&self) -> Option<&'static str> {
+    pub(super) fn card_subtitle(&self) -> Option<String> {
         let card = self.updates.card.as_ref()?;
-        Some(if card.newer {
-            "updates.from_card_detail"
+        Some(if card.wrong_base() {
+            format!("updates.card_wrong_base|base={}", card.base)
+        } else if card.newer {
+            "updates.from_card_detail".into()
         } else {
-            "updates.card_old"
+            "updates.card_old".into()
         })
     }
     /// The run screens take every press; the list falls through to the rows.
@@ -472,7 +503,9 @@ mod tests {
             file: "/storage/roms/update/archr-update-20261113.1.tar".into(),
             id: "20261113.1".into(),
             newer,
+            current: "20261112.6".into(),
             changelog: vec!["- [system] fix the clock".into()],
+            ..Default::default()
         }
     }
     /// The page with this card found, the cursor on its row.
@@ -522,6 +555,53 @@ mod tests {
         assert_eq!(row(&state).as_deref(), Some("updates.card_old"));
         assert_eq!(state.handle(Button::A), Effect::None);
         assert!(!state.updates.confirm_card && state.updates.run.is_none());
+        // A delta for this console's update installs; one for another
+        // update says which and does not.
+        let delta = |base: &str, newer: bool| Card {
+            base: base.into(),
+            ..card(newer)
+        };
+        state = on_card(Some(delta("20261112.6", true)));
+        assert!(!state.disabled(Id::UpdateCard));
+        assert_eq!(row(&state).as_deref(), Some("updates.from_card_detail"));
+        state = on_card(Some(delta("20261112.5", false)));
+        assert!(state.disabled(Id::UpdateCard));
+        assert_eq!(
+            row(&state).as_deref(),
+            Some("updates.card_wrong_base|base=20261112.5")
+        );
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert!(!state.updates.confirm_card && state.updates.run.is_none());
+    }
+    #[test]
+    fn a_refused_delta_names_its_base_and_the_installed_update() {
+        let delta = Card {
+            base: "20261130.2".into(),
+            ..card(false)
+        };
+        assert_eq!(
+            delta.base_reason("offline_base").as_deref(),
+            Some("updates.why_offline_base|base=20261130.2|current=20261112.6")
+        );
+        let never = Card {
+            current: String::new(),
+            ..delta.clone()
+        };
+        assert_eq!(
+            never.base_reason("offline_base").as_deref(),
+            Some("updates.why_offline_base_none|base=20261130.2")
+        );
+        assert_eq!(
+            delta.base_reason("offline_mismatch").as_deref(),
+            Some("updates.why_offline_mismatch|base=20261130.2")
+        );
+        assert_eq!(delta.base_reason("offline_old"), None);
+        let catalog =
+            crate::i18n::I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+        assert_eq!(
+            crate::settings::information::value(&catalog, &delta.base_reason("offline_base").unwrap()),
+            "Este arquivo é só para quem está na versão 20261130.2. Seu console está na 20261112.6: baixe o arquivo completo."
+        );
     }
     #[test]
     fn the_card_asks_before_it_runs_and_runs_its_own_file() {
@@ -604,6 +684,8 @@ mod tests {
             ("offline-invalid", "offline_invalid"),
             ("offline-old", "offline_old"),
             ("offline-incomplete", "offline_incomplete"),
+            ("offline-base", "offline_base"),
+            ("offline-mismatch", "offline_mismatch"),
             ("battery", "battery"),
             ("cancelled", "unknown"),
             ("something-new", "unknown"),
@@ -613,7 +695,13 @@ mod tests {
         for language in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
             let catalog =
                 crate::i18n::I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
-            for key in ["offline_invalid", "offline_old", "offline_incomplete"] {
+            for key in [
+                "offline_invalid",
+                "offline_old",
+                "offline_incomplete",
+                "offline_base",
+                "offline_mismatch",
+            ] {
                 for kind in ["failed", "why"] {
                     let key = format!("updates.{kind}_{key}");
                     assert_ne!(catalog.text(&key), key, "{language}");
@@ -621,6 +709,24 @@ mod tests {
             }
             let why = catalog.text("updates.why_offline_incomplete");
             assert!(why.contains("arch-r.io"), "{language}: {why}");
+            for (key, params) in [
+                (
+                    "updates.why_offline_base",
+                    &[("base", "B1"), ("current", "C1")][..],
+                ),
+                ("updates.why_offline_base_none", &[("base", "B1")][..]),
+                ("updates.why_offline_mismatch", &[("base", "B1")][..]),
+                ("updates.card_wrong_base", &[("base", "B1")][..]),
+            ] {
+                let text = catalog.format(key, params);
+                assert!(
+                    text.contains("B1") && !text.contains('{'),
+                    "{language} {key}: {text}"
+                );
+                if params.len() == 2 {
+                    assert!(text.contains("C1"), "{language} {key}: {text}");
+                }
+            }
         }
     }
 }

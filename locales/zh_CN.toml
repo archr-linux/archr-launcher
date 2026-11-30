@@ -1019,6 +1019,12 @@
 "updates.why_offline_old" = "存储卡中的文件不比当前系统新。"
 "updates.failed_offline_incomplete" = "请写入新镜像"
 "updates.why_offline_incomplete" = "此设备的系统太旧，无法使用此文件。请写入 arch-r.io 上的新镜像。"
+"updates.card_wrong_base" = "仅适用于版本 {base} · 请下载完整文件"
+"updates.failed_offline_base" = "其他版本的文件"
+"updates.why_offline_base" = "此文件仅适用于版本 {base} 的设备。你的设备是 {current}：请下载完整文件。"
+"updates.why_offline_base_none" = "此文件仅适用于版本 {base} 的设备。你的设备还没有安装过任何更新：请下载完整文件。"
+"updates.failed_offline_mismatch" = "其他版本的文件"
+"updates.why_offline_mismatch" = "此设备的部分软件包比版本 {base} 的旧：请下载完整文件。"
 
 # 模块与应用
 "settings.modules" = "模块"

@@ -1019,6 +1019,12 @@
 "updates.why_offline_old" = "O arquivo do cartão não é mais novo que este sistema."
 "updates.failed_offline_incomplete" = "Grave a imagem nova"
 "updates.why_offline_incomplete" = "Este console é antigo demais para este arquivo. Grave a imagem nova pelo site arch-r.io."
+"updates.card_wrong_base" = "Só para a versão {base} · baixe o completo"
+"updates.failed_offline_base" = "Arquivo de outra versão"
+"updates.why_offline_base" = "Este arquivo é só para quem está na versão {base}. Seu console está na {current}: baixe o arquivo completo."
+"updates.why_offline_base_none" = "Este arquivo é só para quem está na versão {base}. Seu console ainda não recebeu nenhuma atualização: baixe o arquivo completo."
+"updates.failed_offline_mismatch" = "Arquivo de outra versão"
+"updates.why_offline_mismatch" = "Este console tem pacotes mais antigos que os da versão {base}: baixe o arquivo completo."
 
 "settings.modules" = "Módulos"
 "modules.listed" = { one = "{count} módulo", other = "{count} módulos" }
