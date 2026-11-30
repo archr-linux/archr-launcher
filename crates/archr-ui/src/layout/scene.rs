@@ -2427,6 +2427,10 @@ fn source(text: &str, at: &str) -> Template {
     if let Some(data) = Data::parse(text).filter(|d| d.picture()) {
         return Template(vec![Piece::Data(data)]);
     }
+    // A variable a choice sets to nothing: no picture there.
+    if text.is_empty() {
+        return Template::default();
+    }
     if !safe_path(text) {
         log::warn!("Theme {at}.src {text:?} must be a path inside the theme; ignored");
         return Template::default();
