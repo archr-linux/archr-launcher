@@ -41,22 +41,24 @@ impl SystemVars {
             keep: None,
             quiet: true,
         };
-        let fill = |vars: &Table| {
+        let fill = |vars: Vars<'_>| {
             let mut t = table.clone();
             for (key, value) in t.iter_mut() {
-                substitute_value(value, vars, key, &quiet, false);
+                substitute_in(value, vars, key, &quiet, false);
             }
             t
         };
-        let base = fill(&self.vars);
+        let base = fill(Vars::of(&self.vars));
         let mut own: Vec<(String, Table)> = self
             .systems
             .iter()
             .filter(|(_, vars)| named.iter().any(|n| vars.contains_key(n)))
             .map(|(system, vars)| {
-                let mut all = self.vars.clone();
-                all.extend(vars.iter().map(|(k, v)| (k.clone(), v.clone())));
-                (system.clone(), fill(&all))
+                let layered = Vars {
+                    own: Some(vars),
+                    base: &self.vars,
+                };
+                (system.clone(), fill(layered))
             })
             .collect();
         // A system with its own variables but not these keeps the theme's
@@ -2612,11 +2614,31 @@ pub(crate) fn substitute(table: &mut Table, vars: &Table, keep: &BTreeSet<String
 /// How variables are written in: `keep` (the system variables) stays for
 /// the elements (`el`) to fill in per system; `quiet` says nothing of a
 /// name it does not know.
+/// Variables looked up in a system's own first, then the theme's: no
+/// merged copy per system (Atelier: 200 systems times every element).
+#[derive(Clone, Copy)]
+struct Vars<'a> {
+    own: Option<&'a Table>,
+    base: &'a Table,
+}
+impl<'a> Vars<'a> {
+    fn of(base: &'a Table) -> Self {
+        Self { own: None, base }
+    }
+    fn get(&self, name: &str) -> Option<&'a Value> {
+        self.own
+            .and_then(|o| o.get(name))
+            .or_else(|| self.base.get(name))
+    }
+}
 struct Subst<'a> {
     keep: Option<&'a BTreeSet<String>>,
     quiet: bool,
 }
 fn substitute_value(value: &mut Value, vars: &Table, at: &str, how: &Subst<'_>, el: bool) {
+    substitute_in(value, Vars::of(vars), at, how, el);
+}
+fn substitute_in(value: &mut Value, vars: Vars<'_>, at: &str, how: &Subst<'_>, el: bool) {
     let kept = |name: &str| el && how.keep.is_some_and(|k| k.contains(name));
     match value {
         Value::String(text) => {
@@ -2637,19 +2659,25 @@ fn substitute_value(value: &mut Value, vars: &Table, at: &str, how: &Subst<'_>, 
         }
         Value::Array(items) => {
             for item in items {
-                substitute_value(item, vars, at, how, el);
+                substitute_in(item, vars, at, how, el);
             }
         }
         Value::Table(table) => {
             for (key, item) in table.iter_mut() {
                 let el = el || key == "el";
-                substitute_value(item, vars, &format!("{at}.{key}"), how, el);
+                // The path is only for a warning: built only when one may come.
+                let sub = if how.quiet {
+                    String::new()
+                } else {
+                    format!("{at}.{key}")
+                };
+                substitute_in(item, vars, &sub, how, el);
             }
         }
         _ => {}
     }
 }
-fn fill_vars(text: &str, vars: &Table, kept: &dyn Fn(&str) -> bool) -> String {
+fn fill_vars(text: &str, vars: Vars<'_>, kept: &dyn Fn(&str) -> bool) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("${") {
