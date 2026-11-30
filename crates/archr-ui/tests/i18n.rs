@@ -588,6 +588,7 @@ const CONFIG_KEYS: &[&str] = &[
     "system.language",
     "system.merged.storage",
     "system.suspendmode",
+    "system.suspend.experimental",
     "system.timezone",
     "updates.branch",
     "updates.check_on_boot",
