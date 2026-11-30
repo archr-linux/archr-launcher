@@ -41,6 +41,8 @@ pub mod shortcuts;
 pub mod storage;
 pub mod store;
 pub mod updates;
+#[cfg(test)]
+mod tree;
 mod usb;
 pub use information::{InfoCard, InfoDetail, InfoMeter, Information};
 use network::Network;

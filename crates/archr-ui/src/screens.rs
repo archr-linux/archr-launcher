@@ -1137,6 +1137,26 @@ mod tests {
         );
     }
     #[test]
+    fn the_library_keeps_its_old_name_and_the_new_one_wins() {
+        let library = SETTINGS_PAGES.iter().position(|p| *p == "library").unwrap();
+        let old = read("[settings]\nicon = 'tile'\n[settings.icon_colors]\nlauncher = '#010203'")
+            .settings;
+        assert_eq!(old.tile(library), rgb(1, 2, 3));
+        let both = read(
+            "[settings]\nicon = 'tile'\n[settings.icon_colors]\n\
+             launcher = '#010203'\nlibrary = '#040506'\npower = '#070809'",
+        )
+        .settings;
+        assert_eq!(both.tile(library), rgb(4, 5, 6));
+        let power = SETTINGS_PAGES.iter().position(|p| *p == "power").unwrap();
+        assert_eq!(both.tile(power), rgb(7, 8, 9));
+        let performance = SETTINGS_PAGES
+            .iter()
+            .position(|p| *p == "performance")
+            .unwrap();
+        assert_eq!(both.tile(performance), rgb(0xFF, 0x45, 0x3A));
+    }
+    #[test]
     fn the_header_table_reads_its_style() {
         assert!(!read("").header.capsule);
         assert!(read("[header]\nstyle = 'capsule'").header.capsule);
