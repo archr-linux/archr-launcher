@@ -116,6 +116,40 @@ fn kernel_sleep_states_are_left_out_where_the_quirk_says_they_hang() {
 }
 
 #[test]
+fn the_experimental_real_sleep_is_saved_and_the_quirk_decides_the_modes() {
+    let (dir, backend) = fixture();
+    let profile = dir.path().join("storage/.config/profile.d");
+    fs::create_dir_all(&profile).unwrap();
+    let quirk = |kernel: &str| {
+        fs::write(
+            profile.join("030-suspend-kernel"),
+            format!("DEVICE_SUSPEND_KERNEL=\"{kernel}\"\n"),
+        )
+        .unwrap()
+    };
+    quirk("false");
+    assert_eq!(backend.load().unwrap().value(Id::SuspendKernel), "0");
+    assert!(backend.apply(Id::SuspendKernel, "2").is_err());
+    assert_eq!(backend.apply(Id::SuspendKernel, "1").unwrap(), "1");
+    let cfg = fs::read_to_string(dir.path().join("storage/.config/system/configs/system.cfg"));
+    assert!(cfg.unwrap().contains("system.suspend.experimental=1"));
+    // The quirk, on, writes "true": the kernel's states are offered.
+    quirk("true");
+    let state = backend.load().unwrap();
+    assert_eq!(state.value(Id::SuspendKernel), "1");
+    assert_eq!(
+        state.options[&Id::Suspend],
+        ["default", "freeze", "mem", "off"].map(String::from)
+    );
+    assert_eq!(backend.apply(Id::SuspendKernel, "0").unwrap(), "0");
+    quirk("false");
+    assert_eq!(
+        backend.load().unwrap().options[&Id::Suspend],
+        ["default", "off"].map(String::from)
+    );
+}
+
+#[test]
 fn inactivity_keys_store_minutes_and_default_to_never() {
     let (_dir, backend) = fixture();
     let state = backend.load().unwrap();
@@ -353,7 +387,13 @@ fn information_collects_detail_rows_and_core_deltas_without_commands() {
     assert!(second.cards[0].lines[0].contains("Rockchip RK3326"));
     // The compressed memory and RAM Plus, each on its own line.
     let memory = &second.cards[2].detail;
-    let label = |key: &str| memory.meters.iter().find(|m| m.label == key).map(|m| m.percent);
+    let label = |key: &str| {
+        memory
+            .meters
+            .iter()
+            .find(|m| m.label == key)
+            .map(|m| m.percent)
+    };
     assert_eq!(label("settings.zram"), Some(Some(25)));
     assert_eq!(label("settings.ramplus"), Some(Some(0)));
     assert_eq!(label("settings.swap"), None);

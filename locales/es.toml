@@ -2128,3 +2128,8 @@
 "settings.reorganized" = "Batería y energía, Rendimiento y Biblioteca están ahora en la lista principal."
 "settings.bt_connected_count" = { one = "{count} conectado", other = "{count} conectados" }
 "settings.reorganized_title" = "Ajustes reorganizados"
+"power.kernel" = "Suspensión real (experimental)"
+"power.kernel_detail" = "Ofrece los modos de suspensión del kernel"
+"power.kernel_question" = "¿Activar la suspensión real?"
+"power.kernel_explain" = "Puede colgar algunas consolas; si se cuelga, mantén pulsado el botón de encendido para apagarla y desactiva esta opción."
+"power.kernel_enable" = "Activar"

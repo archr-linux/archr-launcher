@@ -2135,3 +2135,8 @@
 "settings.reorganized" = "电池与电源、性能和游戏库现在位于主列表中。"
 "settings.bt_connected_count" = { one = "已连接 {count} 个", other = "已连接 {count} 个" }
 "settings.reorganized_title" = "设置已重新整理"
+"power.kernel" = "真实休眠（实验性）"
+"power.kernel_detail" = "提供内核的休眠模式"
+"power.kernel_question" = "开启真实休眠？"
+"power.kernel_explain" = "部分设备可能会卡死；如果卡死，请长按电源键关机，然后关闭此选项。"
+"power.kernel_enable" = "开启"

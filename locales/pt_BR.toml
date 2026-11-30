@@ -2128,3 +2128,8 @@
 "settings.reorganized" = "Bateria e energia, Desempenho e Biblioteca agora ficam na lista principal."
 "settings.bt_connected_count" = { one = "{count} conectado", other = "{count} conectados" }
 "settings.reorganized_title" = "Configurações reorganizadas"
+"power.kernel" = "Suspensão real (experimental)"
+"power.kernel_detail" = "Libera os modos de suspensão do kernel"
+"power.kernel_question" = "Ligar a suspensão real?"
+"power.kernel_explain" = "Pode travar em alguns aparelhos; se travar, segure o botão de ligar para desligar e desative esta opção."
+"power.kernel_enable" = "Ligar"

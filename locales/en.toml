@@ -2128,3 +2128,8 @@
 "settings.reorganized" = "Battery and power, Performance and Library are now on the main list."
 "settings.bt_connected_count" = { one = "{count} connected", other = "{count} connected" }
 "settings.reorganized_title" = "Settings reorganized"
+"power.kernel" = "Real sleep (experimental)"
+"power.kernel_detail" = "Offers the kernel's sleep modes"
+"power.kernel_question" = "Turn real sleep on?"
+"power.kernel_explain" = "It can freeze some consoles; if it does, hold the power button to turn it off and switch this option off."
+"power.kernel_enable" = "Turn on"

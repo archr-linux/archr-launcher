@@ -2128,3 +2128,8 @@
 "settings.reorganized" = "Батарея и питание, Производительность и Библиотека теперь в главном списке."
 "settings.bt_connected_count" = { one = "Подключено: {count}", few = "Подключено: {count}", many = "Подключено: {count}", other = "Подключено: {count}" }
 "settings.reorganized_title" = "Настройки перестроены"
+"power.kernel" = "Настоящий сон (эксперимент)"
+"power.kernel_detail" = "Открывает режимы сна ядра"
+"power.kernel_question" = "Включить настоящий сон?"
+"power.kernel_explain" = "Некоторые консоли могут зависнуть; тогда удерживайте кнопку питания, чтобы выключить, и отключите этот параметр."
+"power.kernel_enable" = "Включить"

@@ -305,6 +305,9 @@ pub enum Id {
     IdleGame,
     Gpu,
     Suspend,
+    /// The kernel's own sleep, experimental (`system.suspend.experimental`):
+    /// the platform quirk stops forcing the alternative sleep.
+    SuspendKernel,
     Governor,
     Turbo,
     Update,
@@ -643,6 +646,7 @@ impl Id {
             Self::IdleGame => ("idle.timeout.game", "0"),
             Self::Gpu => ("gpu.driver", "libmali"),
             Self::Suspend => ("system.suspendmode", "off"),
+            Self::SuspendKernel => ("system.suspend.experimental", "0"),
             Self::Governor => ("system.cpugovernor", "ondemand"),
             Self::Turbo => ("enable.turbo-mode", "0"),
             Self::Language => ("system.language", "en_US"),
@@ -988,6 +992,7 @@ impl Id {
             Self::LedsBrightness => &["1", "2", "3", "4", "5"],
             Self::SaveSyncTarget => &["smb", "cloud"],
             Self::Sounds
+            | Self::SuspendKernel
             | Self::ThemeMusic
             | Self::Mute
             | Self::Rumble

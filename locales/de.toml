@@ -2128,3 +2128,8 @@
 "settings.reorganized" = "Akku und Energie, Leistung und Bibliothek sind jetzt in der Hauptliste."
 "settings.bt_connected_count" = { one = "{count} verbunden", other = "{count} verbunden" }
 "settings.reorganized_title" = "Einstellungen neu geordnet"
+"power.kernel" = "Echter Ruhezustand (experimentell)"
+"power.kernel_detail" = "Bietet die Ruhemodi des Kernels an"
+"power.kernel_question" = "Echten Ruhezustand einschalten?"
+"power.kernel_explain" = "Manche Konsolen können einfrieren; dann den Einschaltknopf gedrückt halten, um auszuschalten, und diese Option ausschalten."
+"power.kernel_enable" = "Einschalten"

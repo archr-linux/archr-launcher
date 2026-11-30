@@ -132,6 +132,8 @@ pub enum Confirm {
     RomsMove {
         files: u64,
     },
+    /// Turning the experimental real sleep on (Battery and power).
+    KernelSleep,
 }
 impl std::fmt::Debug for Confirm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -145,6 +147,7 @@ impl std::fmt::Debug for Confirm {
             Self::Reset => write!(f, "Reset"),
             Self::ResetFinal => write!(f, "ResetFinal"),
             Self::RomsMove { files } => write!(f, "RomsMove {{ files: {files} }}"),
+            Self::KernelSleep => write!(f, "KernelSleep"),
         }
     }
 }
@@ -209,6 +212,11 @@ impl Confirm {
                 "roms.move_explain",
                 &[(Key('A'), "roms.move_short"), CANCEL],
             ),
+            Self::KernelSleep => (
+                "power.kernel_question",
+                "power.kernel_explain",
+                &[(Key('A'), "power.kernel_enable"), CANCEL],
+            ),
         }
     }
     /// The answer to a button; None leaves the question up.
@@ -228,6 +236,7 @@ impl Confirm {
             (Self::Reset, Button::A) => Answer::Ask(Self::ResetFinal),
             (Self::ResetFinal, Button::X) => Answer::Run(Action::FactoryReset),
             (Self::RomsMove { files }, Button::A) => Answer::Run(Action::RomsStart { files }),
+            (Self::KernelSleep, Button::A) => Answer::Set(Id::SuspendKernel, "1"),
             _ => return None,
         })
     }
@@ -275,11 +284,15 @@ impl Settings {
         })
     }
     /// Turning unified storage off asks first; turning it on does not.
+    /// The experimental real sleep asks before it goes on, never off.
     pub(super) fn storage_switch(&mut self, id: Id) -> Option<Effect> {
-        (id == Id::MergedStorage && self.value(id) == "1").then(|| {
-            self.storage.confirm = Some(Confirm::Separate);
-            Effect::None
-        })
+        let confirm = match id {
+            Id::MergedStorage if self.value(id) == "1" => Confirm::Separate,
+            Id::SuspendKernel if self.value(id) != "1" => Confirm::KernelSleep,
+            _ => return None,
+        };
+        self.storage.confirm = Some(confirm);
+        Some(Effect::None)
     }
     /// A on a storage row: every action asks before it runs.
     pub(super) fn storage_activate(&mut self, id: Id) -> Option<Effect> {

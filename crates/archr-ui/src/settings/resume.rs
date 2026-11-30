@@ -38,7 +38,10 @@ pub const POWER: &[Row] = &[
     described(Id::Idle, "power.idle", "power.idle_detail").under("power.unused"),
     described(Id::IdleGame, "power.idle_game", "power.idle_game_detail"),
     described(Id::ShutdownDelay, "power.shutdown", "power.shutdown_detail"),
-    described(Id::Suspend, "power.mode", "power.mode_detail").under("power.suspend"),
+    described(Id::SuspendKernel, "power.kernel", "power.kernel_detail")
+        .kind(Kind::Toggle)
+        .under("power.suspend"),
+    described(Id::Suspend, "power.mode", "power.mode_detail"),
 ];
 
 /// The shown value of a Resume or Power row.
@@ -69,7 +72,7 @@ mod tests {
     #[test]
     fn pages_hold_their_rows_and_parents() {
         assert_eq!(Page::Resume.rows().len(), 7);
-        assert_eq!(Page::Power.rows().len(), 6);
+        assert_eq!(Page::Power.rows().len(), 7);
         assert_eq!(Page::Resume.parent(), &["settings.games"]);
         // Battery and power is a page of the root since 0.8.0.
         assert!(Page::Power.parent().is_empty());
@@ -117,5 +120,33 @@ mod tests {
         assert_eq!(shown(Id::BatteryLow, "10"), "10%");
         assert_eq!(shown(Id::ShutdownDelay, "900"), "15 min");
         assert_eq!(shown(Id::BatteryCritical, "0"), "Desligado");
+    }
+
+    #[test]
+    fn real_sleep_asks_before_it_goes_on_and_never_before_off() {
+        use crate::{settings::Effect, state::Button};
+        let mut state = crate::settings::Settings {
+            loading: false,
+            ..Default::default()
+        };
+        state.open(Page::Power);
+        state.cursor = state.row_of(Id::SuspendKernel);
+        assert_eq!(state.value(Id::SuspendKernel), "0", "off by default");
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert!(state.storage.confirm.is_some(), "the warning first");
+        // B keeps it off.
+        assert_eq!(state.handle(Button::B), Effect::None);
+        assert!(state.storage.confirm.is_none());
+        state.handle(Button::R);
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::SuspendKernel, "1".into())
+        );
+        state.complete(Id::SuspendKernel, Ok("1".into()));
+        assert_eq!(
+            state.handle(Button::L),
+            Effect::Set(Id::SuspendKernel, "0".into())
+        );
+        assert!(state.storage.confirm.is_none(), "off without a question");
     }
 }

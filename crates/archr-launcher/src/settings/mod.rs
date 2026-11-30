@@ -183,6 +183,50 @@ impl Backend {
         }
         Ok(Box::new(adapters))
     }
+    /// The sleep modes to offer. The kernel's own sleep states, unless the
+    /// platform quirk found they never wake (the RK3326 and the RK3562 hang
+    /// in all of them) and the experimental real sleep is off: then only
+    /// the system's alternative sleep, and a kernel state left from before
+    /// is not listed (the quirk turns it off).
+    pub(super) fn suspend_modes(&self, current: &str) -> Vec<String> {
+        let kernel_sleep = !self
+            .read(SUSPEND_SUPPORT)
+            .lines()
+            .any(|line| line.trim() == "DEVICE_SUSPEND_KERNEL=\"false\"");
+        let mut modes: Vec<String> = if kernel_sleep {
+            self.read("/sys/power/state")
+                .split_whitespace()
+                .filter(|v| *v != "disk")
+                .map(str::to_owned)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        modes.extend(["default".into(), "off".into()]);
+        if kernel_sleep || matches!(current, "default" | "off") {
+            modes.push(current.to_owned());
+        }
+        modes.sort();
+        modes.dedup();
+        modes
+    }
+    /// The experimental real sleep: saved, then the platform's suspend
+    /// quirk runs again, which offers the kernel's states (on) or takes the
+    /// sleep mode back to "off" (off). Returns the sleep mode it leaves.
+    fn apply_suspend_kernel(&self, value: &str) -> Result<String, String> {
+        if !matches!(value, "0" | "1") {
+            return Err("Invalid setting value".into());
+        }
+        self.save(Id::SuspendKernel, value)?;
+        let quirk = ". /etc/profile; \
+            q=/usr/lib/autostart/quirks/devices/$QUIRK_DEVICE/030-suspend_mode; \
+            [ -e \"$q\" ] || q=/usr/lib/autostart/quirks/platforms/$HW_DEVICE/030-suspend_mode; \
+            [ ! -e \"$q\" ] || \"$q\"";
+        if self.paths.root.is_none() {
+            self.command("sh", &["-c", quirk])?;
+        }
+        Ok(value.into())
+    }
     pub fn load(&self) -> Result<Settings, String> {
         self.load_with_levels().map(|(state, _)| state)
     }
@@ -290,30 +334,9 @@ impl Backend {
             None => state.values.remove(&Id::Audio),
         };
         let current = state.value(Id::Suspend).to_owned();
-        // The kernel's own sleep states, unless the platform quirk found
-        // they never wake (the RK3326 hangs in all of them): then only
-        // the system's alternative sleep is offered, and a kernel state
-        // left from before is not listed (the quirk turns it off).
-        let kernel_sleep = !self
-            .read(SUSPEND_SUPPORT)
-            .lines()
-            .any(|line| line.trim() == "DEVICE_SUSPEND_KERNEL=\"false\"");
-        let mut modes: Vec<String> = if kernel_sleep {
-            self.read("/sys/power/state")
-                .split_whitespace()
-                .filter(|v| *v != "disk")
-                .map(str::to_owned)
-                .collect()
-        } else {
-            Vec::new()
-        };
-        modes.extend(["default".into(), "off".into()]);
-        if kernel_sleep || matches!(current.as_str(), "default" | "off") {
-            modes.push(current);
-        }
-        modes.sort();
-        modes.dedup();
-        state.options.insert(Id::Suspend, modes);
+        state
+            .options
+            .insert(Id::Suspend, self.suspend_modes(&current));
         let available =
             self.read("/sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors");
         let governors = Id::Governor
@@ -339,6 +362,9 @@ impl Backend {
         }
         if id == Id::DebugMode {
             return self.apply_debug(value);
+        }
+        if id == Id::SuspendKernel {
+            return self.apply_suspend_kernel(value);
         }
         if let Some(result) = self
             .apply_page(id, value)
@@ -544,6 +570,9 @@ type Loaded = (Settings, BTreeMap<Id, levels::Reading>);
 enum Reply {
     Loaded(Result<Box<Loaded>, String>),
     Set(Id, Result<String, String>),
+    /// The sleep modes after the experimental real sleep changed, and the
+    /// mode the quirk left.
+    Modes(Vec<String>, String),
     SetLevel(Id, Result<levels::Reading, String>),
     Level(Id, Result<levels::Reading, String>),
     LiveLevel(Id, levels::Reading),
@@ -779,7 +808,15 @@ impl Worker {
                         }
                         Work::Set(id, value) => {
                             let reply = Reply::Set(id, backend.apply(id, &value));
-                            if id == Id::MergedStorage {
+                            if id == Id::SuspendKernel {
+                                let _ = results.send(reply);
+                                let mode = backend
+                                    .cfg()
+                                    .ok()
+                                    .and_then(|cfg| cfg.get_setting(Id::Suspend.key(), None, None))
+                                    .unwrap_or_else(|| "off".into());
+                                Reply::Modes(backend.suspend_modes(&mode), mode)
+                            } else if id == Id::MergedStorage {
                                 let _ = results.send(reply);
                                 Reply::Facts(Box::new(backend.storage()))
                             } else {
@@ -1119,6 +1156,10 @@ impl Worker {
                     log::warn!("Loading settings failed: {error}");
                     state.fail(None, error);
                     state.loading = false;
+                }
+                Reply::Modes(modes, mode) => {
+                    state.options.insert(Id::Suspend, modes);
+                    state.values.insert(Id::Suspend, mode);
                 }
                 Reply::Set(id, result) => {
                     if id == Id::WifiSwitch {
