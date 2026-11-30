@@ -101,7 +101,19 @@ fn thumbnail(
 ) -> io::Result<Thumbnail> {
     if (width, height) == (0, 0) {
         // Theme images: drawn at their own size, never resized nor cached.
-        let image = decode(source, THEME_SIDE, THEME_SIDE)?.to_rgba8();
+        // A drawing (SVG) has no pixels of its own: at its own size, at
+        // least 256 and at most 1024 across (drawn at 1024, a 64 px help
+        // icon took 200 ms on the RK3326 and 4 MiB).
+        let side = if source
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+        {
+            let svg = fs::read(source)?;
+            svg_width(&svg).map_or(512, |w| w.round().clamp(256., 1024.) as u32)
+        } else {
+            THEME_SIDE
+        };
+        let image = decode(source, side, side)?.to_rgba8();
         return Ok(Thumbnail {
             width: image.width(),
             height: image.height(),
@@ -183,6 +195,27 @@ fn shrink_clear(mut image: image::RgbaImage, width: u32, height: u32) -> image::
         }
     }
     image::DynamicImage::ImageRgba8(small)
+}
+
+/// An SVG's own width: its `width` (plain or pixels), else its viewBox's.
+fn svg_width(svg: &[u8]) -> Option<f32> {
+    let text = std::str::from_utf8(&svg[..svg.len().min(4096)]).ok()?;
+    let open = text.find("<svg")?;
+    let head = &text[open..open + text[open..].find('>')?];
+    let attr = |name: &str| {
+        let at = head.find(&format!("{name}=\""))? + name.len() + 2;
+        Some(&head[at..at + head[at..].find('"')?])
+    };
+    attr(" width")
+        .and_then(|w| w.trim().trim_end_matches("px").parse::<f32>().ok())
+        .or_else(|| {
+            let n: Vec<f32> = attr("viewBox")?
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .filter_map(|p| p.parse().ok())
+                .collect();
+            n.get(2).copied()
+        })
+        .filter(|w| *w > 0.)
 }
 
 fn decode(path: &Path, width: u32, height: u32) -> io::Result<image::DynamicImage> {

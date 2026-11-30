@@ -608,6 +608,7 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                 ("scummvm", "sistemas-scummvm"),
                 ("pico-8", "sistemas-pico8"),
                 ("tools", "sistemas-tools"),
+                ("gbc", "sistemas-gbc"),
             ] {
                 app.cursor = at(name);
                 ui.forget_scroll();

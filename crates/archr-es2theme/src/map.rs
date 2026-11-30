@@ -846,8 +846,28 @@ impl Mapper<'_> {
         let auto_w = el.get("size").and_then(pair).is_none_or(|(w, _)| w <= 0.)
             && el.get("maxSize").is_none();
         let line = font_size * 1.5;
+        // ES-DE's text as wide as given and no height grows down in lines
+        // that fit that width (Colorful's "Game Boy / Color"): three lines'
+        // room, the first where the single line stood.
+        let grows = self.esde
+            && wrap != Some(false)
+            && flag(el.get("container")) != Some(true)
+            && el
+                .get("size")
+                .and_then(pair)
+                .is_some_and(|(w, h)| w > 0. && h <= 0.);
+        let grown_line = el
+            .get("lineSpacing")
+            .and_then(num)
+            .unwrap_or(1.5)
+            .clamp(0.8, 3.);
         if el.get("size").and_then(pair).is_none_or(|(_, h)| h <= 0.) {
             g.h = line;
+        }
+        if grows && g.oy < 0.25 {
+            let first = font_size * grown_line;
+            g.y += (line - first) / 2.;
+            g.h = first * 3.;
         }
         if auto_w {
             g.w = if g.ox >= 0.75 {
@@ -893,16 +913,18 @@ impl Mapper<'_> {
         let sideways = container && el.get("containerType").map(str::trim) == Some("horizontal");
         let wrap = if sideways {
             false
+        } else if grows && g.oy < 0.25 {
+            true
         } else {
             wrap.unwrap_or(g.h >= font_size * 2.4)
         };
-        let valign = if container && !sideways {
+        let valign = if (container && !sideways) || (grows && g.oy < 0.25) {
             Some("top")
         } else {
             el.get("verticalAlignment").map(str::trim)
         };
         match valign {
-            Some("top") if !wrap => {
+            Some("top") if !wrap || grows => {
                 t.insert("valign".into(), s("top"));
             }
             Some("bottom") => {
@@ -970,6 +992,9 @@ impl Mapper<'_> {
         }
         if wrap {
             t.insert("wrap".into(), Value::Boolean(true));
+            if grows && el.get("lineSpacing").is_none() {
+                t.insert("line".into(), f(grown_line));
+            }
             if let Some(ls) = el.get("lineSpacing").and_then(num) {
                 // ES-DE's lineSpacing is the line's height in font sizes,
                 // as the launcher's `line`; the older ES's runs a little
