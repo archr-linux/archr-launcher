@@ -506,6 +506,9 @@ pub(super) enum Work {
     Theme(String),
     /// The Appearance choices as system.cfg entries, the theme's options too.
     Appearance(Vec<(String, String)>),
+    /// The store's "Use now": the theme read, then the choices saved with
+    /// its own default view.
+    UseTheme(String, Vec<(String, String)>),
     Storage(archr_ui::settings::storage::Action),
     Store(archr_ui::settings::store::Action),
     /// Import from RetroArch: look at the folder, or import (backup first?).
@@ -824,6 +827,19 @@ impl Worker {
                             &name,
                         ))),
                         Work::Appearance(choices) => {
+                            Reply::Appearance(backend.save_appearance(&choices))
+                        }
+                        Work::UseTheme(name, mut choices) => {
+                            let loaded = crate::appearance::load_theme(&backend.paths, &name);
+                            let view = loaded.0.default_view.clone();
+                            if let Some(entry) =
+                                choices.iter_mut().find(|(key, _)| key == Id::View.key())
+                            {
+                                entry.1 = view;
+                            }
+                            if results.send(Reply::Theme(Box::new(loaded))).is_err() {
+                                break;
+                            }
                             Reply::Appearance(backend.save_appearance(&choices))
                         }
                         Work::Storage(action) => {

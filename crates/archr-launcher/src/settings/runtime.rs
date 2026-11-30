@@ -336,6 +336,25 @@ impl Runtime {
         }
         outcome
     }
+    /// The Appearance choices as they stand, as system.cfg keys.
+    fn appearance_entries(&self) -> Vec<(String, String)> {
+        let state = &self.state;
+        let theme = state.value(Id::Theme);
+        let mut entries: Vec<(String, String)> = archr_ui::appearance::Appearance::IDS
+            .into_iter()
+            .map(|id| (id.key().to_owned(), id.normalize(state.value(id))))
+            .collect();
+        entries.extend(
+            state
+                .appearance()
+                .options
+                .into_iter()
+                .filter_map(|(option, choice)| {
+                    Some((archr_ui::appearance::option_key(theme, &option)?, choice))
+                }),
+        );
+        entries
+    }
     fn apply(&mut self, effect: Effect) -> Outcome {
         match effect {
             Effect::Close => self.active = false,
@@ -392,21 +411,11 @@ impl Runtime {
             Effect::Theme(name) => self.send(Work::Theme(name)),
             // Loaded, then saved: the worker answers both in this order.
             Effect::UseTheme(name) => {
-                self.send(Work::Theme(name));
-                let _ = self.apply(Effect::Appearance);
+                let entries = self.appearance_entries();
+                self.send(Work::UseTheme(name, entries));
             }
             Effect::Appearance => {
-                let state = &self.state;
-                let theme = state.value(Id::Theme);
-                let mut entries: Vec<(String, String)> = archr_ui::appearance::Appearance::IDS
-                    .into_iter()
-                    .map(|id| (id.key().to_owned(), id.normalize(state.value(id))))
-                    .collect();
-                entries.extend(state.appearance().options.into_iter().filter_map(
-                    |(option, choice)| {
-                        Some((archr_ui::appearance::option_key(theme, &option)?, choice))
-                    },
-                ));
+                let entries = self.appearance_entries();
                 self.send(Work::Appearance(entries))
             }
             Effect::Storage(action) => self.send(Work::Storage(action)),
