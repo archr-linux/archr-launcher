@@ -148,6 +148,15 @@ pequeno fica mais nítido, um pouco mais largo e espaçado que o desenho da
 fonte. `"light"` prende só a altura: larguras e espaçamento da própria fonte,
 como num navegador, com hastes um pouco mais macias. `"none"` não prende nada.
 
+Com `"light"` (desde o 0.6.2) o launcher também **mede o texto como o
+ES-DE**: a largura é o avanço de cada letra no tamanho sem arredondar
+(tamanho × altura da tela), arredondado ao pixel e somado, sem kerning; a
+altura da linha é a da letra mais alta quando ela passa do tamanho (acentos,
+descendentes), vezes o espaçamento; uma caixa só mostra as linhas que cabem
+inteiras. Assim as linhas quebram e terminam em "…" onde as do ES-DE terminam.
+Os temas convertidos do ES-DE usam `"light"`, e a fonte padrão deles é a do
+ES-DE, Akrobat SemiBold (`_esde/Akrobat-SemiBold.ttf`).
+
 `font_grid` serve a fontes desenhadas numa grade (Press Start 2P fica nítida
 em múltiplos de 8 px). Vale também nas Configurações. Padrões: `1.0`, `0`, `true` e `8`.
 
@@ -576,7 +585,9 @@ Valores de `list`:
 - `exact = true` (desde o 0.6.2): as linhas na altura exata, com fração de pixel, como o EmulationStation; sem ela, cada linha tem pixels inteiros.
 - `icons = false` (desde o 0.6.2): as linhas de coleções e apps sem ícone, só o nome.
 - `favorite = "before"` (desde o 0.6.2): a estrela do jogo favorito antes do nome (como no EmulationStation), não na ponta direita da linha.
+- `padding` (desde o 0.6.2): o espaço antes dos nomes, fração da largura da tela (o `horizontalMargin` do ES-DE); sem ela, o da lista do launcher.
 - `selected.width = "text"` (desde o 0.6.2): a faixa da linha escolhida só da largura do texto, não da linha toda.
+- `selected.bar = { w, h, y }` (desde o 0.7.1): no lugar da faixa, um traço na borda esquerda da linha escolhida, na cor `selected.fill`: `w` é a largura (fração da largura da tela), `h` a altura e `y` o quanto abaixo do topo da linha ele começa (frações da altura da tela). É o seletor estreito do ES-DE (`selectorWidth`, `selectorHeight`, `selectorVerticalOffset`).
 - `cut = true` e `marquee = true` (desde o 0.6.2): o nome que não cabe é cortado na borda, sem "…", e o da linha escolhida desliza até o fim.
 - `cursor`: texto curto (até 4 caracteres, na fonte da lista) desenhado antes
   do item escolhido, piscando meio segundo aceso e meio apagado, por exemplo
@@ -903,7 +914,8 @@ wrap = true                               # quebra linha; a última que cabe ter
 | `wrap` | `true`/`false` | `false`: uma linha, com "…" se não couber |
 | `fit_text` | `ellipsis`, `shrink` | `ellipsis`; `shrink`: a linha que não cabe diminui até 60 % do `size` antes do "…" (até `shrink_min` vezes o `size`, de 0,5 a 1, desde o 0.6.2) |
 | `line` | 0,8 a 3 | `1.25`: altura da linha, vezes o tamanho da letra |
-| `long_text` | `ellipsis`, `scroll`, `clip`, `marquee` | `ellipsis`: o texto que não cabe termina em "…"; `scroll`: rola com ↑/↓ (só na tela de detalhes, com `wrap = true`); `clip` (desde o 0.6.2): cortado seco na borda, como o EmulationStation; `marquee` (0.6.2): cortado e deslizando até o fim, volta e recomeça |
+| `long_text` | `ellipsis`, `scroll`, `clip`, `marquee`, `roll` | `ellipsis`: o texto que não cabe termina em "…"; `scroll`: rola com ↑/↓ (só na tela de detalhes, com `wrap = true`); `clip` (desde o 0.6.2): cortado seco na borda, como o EmulationStation; `marquee` (0.6.2): cortado e deslizando até o fim, volta e recomeça; `roll` (desde o 0.7.1, com `wrap = true`): o texto que não cabe rola sozinho para cima, espera no fim e volta ao começo, como o contêiner vertical do ES-DE |
+| `container` | `{ delay, speed, reset }` | `delay = 4.5`, `speed = 1`, `reset = 7` | (desde o 0.7.1) como `marquee` e `roll` se movem, igual ao contêiner do ES-DE: `delay` são os segundos parado antes de andar, `speed` a velocidade (1 a usual; o `marquee` com `container` dá a volta inteira, com uma cópia do texto depois de um espaço) e `reset` os segundos parado no fim antes de voltar. O texto só é desenhado de novo quando anda um pixel inteiro, e parado não gasta quadros |
 
 Um texto vazio (um jogo sem descrição) não desenha nada. Até 16 arquivos de
 fonte por tela; um arquivo que não existe usa a fonte regular do tema.
@@ -934,6 +946,7 @@ vale.
 | `${game.date}`, `${game.date.month}` | (desde o 0.6.2) a data de lançamento como o EmulationStation escreve: "1989-01-15" e "1989-01" (só o que a gamelist tem) |
 | `${game.playcount}` | (desde o 0.6.2) quantas vezes o jogo foi aberto; o launcher grava `playcount` e `lastplayed` na gamelist a cada abertura, como o EmulationStation |
 | `${game.playtime}` | (desde o 0.6.2) o tempo jogado, da `playtime` da gamelist (`1h 5m`, `12m`); sem tempo, "Não jogado" na língua do console, mesmo que o jogo já tenha sido aberto (como o `playtime` do ES-DE); `${game.playtime.time}` é só o tempo, vazio sem ele |
+| `${game.playtime.time}` | (desde o 0.6.2) só o tempo jogado; vazio quando não há tempo (o tema que escreve outra coisa no lugar do "Não jogado") |
 | `${game.last_played.never}` | (desde o 0.6.2) como `${game.last_played}`, mas "Nunca" (na língua do console) num jogo nunca aberto, como o `defaultValue` do ES-DE |
 | `${game.last_played}` | quando foi jogado ("há 2 dias") |
 | `${list.index}`, `${list.total}` | a posição do item em foco, a partir de 1, e quantos há |
@@ -976,6 +989,7 @@ dizê-lo), arredondadas a meia estrela. Sem nota, nada aparece.
 | `color` | cor que multiplica a estrela cheia | o `text` do tema na estrela do launcher; nenhuma numa imagem do tema |
 | `empty` | cor da estrela vazia feita da cheia | `color` |
 | `empty_opacity` | 0 a 1 | `0.35`; `1` quando há `empty` ou `star_empty` |
+| `hide_zero` | `true`, `false` | `false`; `true` (desde o 0.7.1): jogo sem nota não mostra estrela nenhuma, em vez de cinco vazias (o `hideIfZero` do ES-DE) |
 | `size` | o lado de uma estrela, fração da altura da tela | a altura do retângulo |
 | `spacing` | o espaço entre duas, fração da altura da tela (até 0,2) | um quinto da estrela |
 | `align` | `left`, `center`, `right` | `left` |
@@ -1400,8 +1414,9 @@ favorite = { corner = "top-right", size = 0.2 }
 | `columns`, `rows` | 1 a 8 | `3`, `3` | grade: colunas e linhas à vista; as linhas rolam uma a uma. `rows` com fração (desde o 0.6.2): `2.4` mostra duas linhas inteiras e o começo da terceira, cortada na borda |
 | `opacity` | 0 a 1 | `1` | a dos itens fora de foco |
 | `selected` | `{ scale, opacity, tint, color, frame, fill, margins }` | `scale = 1`, `opacity = 1` | o item em foco: tamanho (0,25 a 4 vezes), opacidade, cor que multiplica a imagem, cor do nome do item sem imagem (`color`, senão `tint`), moldura e (desde o 0.6.2) `fill`: um bloco de cor do tamanho da célula inteira, por trás da imagem; `margins = [antes, depois]` (carrossel, desde o 0.6.2): o espaço a mais antes e depois do item em foco, frações da tela ao longo do carrossel (o `selectedItemMargins` do ES-DE) |
-| `selected.frame` | `{ color, width, radius }` ou `{ image, slice, scale, tile, box }` | nenhuma | uma linha em volta da imagem (por trás dela) ou uma imagem do tema em 9-slice por cima; `box` (desde o 0.6.2): o tamanho da moldura em vezes a imagem, a partir do meio (o seletor do ES-DE fica por dentro da borda da imagem); também no item sem imagem |
+| `selected.frame` | `{ color, width, radius }` ou `{ image, slice, scale, tile, box }` | nenhuma | uma linha em volta da imagem (por trás dela) ou uma imagem do tema em 9-slice por cima; `box` (desde o 0.6.2): o tamanho da moldura em vezes a imagem, a partir do meio (o seletor do ES-DE fica por dentro da borda da imagem); também no item sem imagem; `under = true` (desde o 0.7.1): a imagem fica por trás da imagem do item, em volta dela (o `selectorLayer` "bottom" do ES-DE, um brilho); o alfa de `tint` vale |
 | `loop` | `true`/`false` | `false` | do último item, um passo adiante volta ao primeiro |
+| `repeat` | `true`/`false` | `false` | (desde o 0.6.2, carrossel) com poucos itens, eles se repetem até encher todos os lugares visíveis, como o carrossel do ES-DE (um item sozinho continua um só) |
 | `reflection` | 0 a 1 | `0` | carrossel: a metade de baixo da imagem de novo, de cabeça para baixo, sumindo |
 | `favorite` | `true`, `false` ou `{ image, corner, size, tint }` | a estrela do launcher no canto de cima à direita, nos jogos | o selo do jogo favorito: imagem do tema, canto (`top-left`, `top-right`, `bottom-left`, `bottom-right`), lado em fração da altura da imagem |
 
@@ -1419,6 +1434,7 @@ favorite = { corner = "top-right", size = 0.2 }
 | `tint` | (desde o 0.6.2) a cor que multiplica a imagem de todos os itens (logos brancos escuros num esquema claro); o do foco passa para `selected.tint` | nenhuma |
 | `upper`, `text_fill` | (desde o 0.6.2) o nome do item sem imagem em caixa alta, e uma caixa de cor por trás dele | `false`, nenhuma |
 | `wrap` | (desde o 0.6.2) `true`: o nome do item sem imagem quebra em linhas que cabem no item, centradas, em vez de diminuir para caber numa só | `false` |
+| `text_w` | (desde o 0.7.1) a fração da largura do item em que esse nome quebra (o `textRelativeScale` do ES-DE): `0.82` quebra "Flight of the Amazon Queen" em três linhas | `1` |
 
 Dentro do modelo, `${item}` é o id do item (o sistema, ou o nome do arquivo
 do jogo), `${item.name}` o nome dele, e os dados `system.*` e `game.*` são os
@@ -1500,6 +1516,7 @@ loop = false                              # toca uma vez e volta à imagem
 | `delay` | segundos, 0 a 10 | `1` | quanto tempo parado no item antes de tocar; o mesmo segundo dos detalhes |
 | `loop` | `true`, `false` | `true` | recomeça no fim; com `false`, toca uma vez e volta ao `fallback` |
 | `mute` | `true` | `true` | o vídeo é sempre sem som, como nos detalhes; `false` gera aviso e fica mudo |
+| `brightness` | -1 a 1 | `0` | (desde o 0.6.2) escurece (negativo) ou clareia (positivo) o vídeo e o `fallback`, como o `brightness` do ES-DE; vale também na imagem |
 
 - Um vídeo por tela, na tela de sistemas, de jogos ou de detalhes; um segundo `video`
   gera aviso e fica de fora. Não contam um vídeo de outro formato de tela
@@ -1901,14 +1918,35 @@ ARCHR_STORE_CHECK=saida cargo test -p archr-launcher --test store_check -- --noc
   música de fundo) fica de fora, porque o launcher é mudo.
 - **GIF** (`animation`, ou imagem `.gif`): o primeiro quadro, em
   `<nome>-still.png` (também com o `ffmpeg`). Animação Lottie fica de fora.
-- `clock` e `systemstatus` viram um `status` (relógio, bateria e rádios),
-  no lugar do `systemstatus`; `gamelistinfo` vira o texto
-  `${list.index} / ${list.total}`; `horizontalAlignment` e `letterCase`
-  valem nos textos; `selectorImagePath` da lista vira o `selected.frame`,
-  com os cantos da metade da altura da faixa.
+- `clock` vira o texto `${clock}` no estilo do tema; `systemstatus` vira um
+  elemento `systemstatus` (desde o 0.6.2) com os desenhos do ES-DE para
+  Bluetooth, Wi-Fi e bateria (`icons = "_esde/status"`), `color`, `font`,
+  `align`, `gap`, `percent` e (desde o 0.7.1) `entries`, a lista dos que ele
+  mostra (`["wifi"]`), como dois elementos do ES-DE com `entries` diferentes;
+  `gamelistinfo` vira o texto `${list.index} / ${list.total}`;
+  `horizontalAlignment` e `letterCase` valem nos textos;
+  `selectorImagePath` da lista vira o `selected.frame`, com os cantos da
+  metade da altura da faixa.
+- **Dicas**: o `helpsystem` vira `hints` no estilo do ES-DE (desde o
+  0.6.2): os desenhos dos botões do ES-DE (`icons = "_esde/help"`), `font`,
+  `size`, `upper`, `gap` e `icon_gap`, com as quatro dicas do console
+  (Jogar, Voltar, Favorito, Menu).
+- **Botões dos detalhes** (`actions`, desde o 0.6.2 com `font`, `color`,
+  `fill`, `selected_color`, `selected_fill` e `align = "right"`): ficam onde
+  há espaço livre de verdade; senão no lugar das dicas (que saem dali);
+  senão numa faixa do tema; nunca sobre a lista, a arte (vídeo, capa, o
+  fundo do sistema) ou um carrossel. Com um tema de seletor estreito, o foco
+  é o traço dele (`selected_bar = { w, h }`, desde o 0.7.1), sem bloco.
+- **Textos do ES-DE**: o `defaultValue` vira `${dado|@frase}` (desde o
+  0.6.2): `Unknown`, `Never` e `Unplayed` viram as frases do console
+  ("Desconhecido", "Nunca", "Não jogado"), que encolhem até 20 % e, se ainda
+  não couberem, viram a forma curta ("N/D", "Nunca"); outras palavras ficam
+  como o tema escreve. A última partida é `${game.last_played.never}`. Um
+  `container` vertical vira `long_text = "roll"` e um horizontal `marquee`,
+  os dois com `container` (desde o 0.7.1).
 - `min_launcher`: `0.5.0`, ou `0.6.0` quando o tema usa variáveis por
   sistema, `when.collection` ou esconde um elemento com `opacity` 0 numa
-  escolha, formato ou sistema.
+  escolha, formato ou sistema; todo tema do ES-DE pede `0.7.1`.
 
 ## Uma tabela por tela
 
@@ -2859,9 +2897,10 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
+| `0.7.1` | `long_text = "roll"` e `container` (texto que rola e desliza como o contêiner do ES-DE); `selected.bar` na lista e `selected_bar` nos botões dos detalhes; `under` na moldura do foco; `hide_zero` nas estrelas; `item.text_w`; `entries` no `systemstatus`; desenhos SVG do tema no tamanho da caixa; uma visualização salva que o tema não tem abre a `default_view` dele. O `archr-es2theme` grava 0.7.1 em todo tema do ES-DE |
 | `0.6.2` | `${game.playcount}`; `${game.playtime}`; `gradient` na imagem; `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); no carrossel em fila, `valign` e `selected.margins`; carrossel ou grade da tela de jogos por sistema e valor de sistema que nomeia outra variável; até 64 escolhas por opção e 256 KiB por arquivo; `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
 
-Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, ou `0.6.0` quando o tema convertido usa algo dessa linha.
+Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, `0.6.0` quando o tema convertido usa algo dessa linha, e `0.7.1` em todo tema do ES-DE.
 
 `description` aceita texto ou tabela por idioma, como `name`, até 200
 caracteres. "Inclui" nos detalhes é calculado pelos arquivos: cores sempre;
