@@ -3685,6 +3685,19 @@ impl Mapper<'_> {
                     t.insert("font".into(), s(font));
                     self.file(font, font);
                 }
+                // Only some indicators (ES-DE's `entries`: Atelier's Wi-Fi
+                // after the battery, each in an element of its own).
+                if let Some(list) = el.get("entries") {
+                    let entries: Vec<Value> = list
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|e| matches!(*e, "bluetooth" | "wifi" | "battery"))
+                        .map(s)
+                        .collect();
+                    if !list.trim().eq_ignore_ascii_case("all") {
+                        t.insert("entries".into(), Value::Array(entries));
+                    }
+                }
                 t.insert("z".into(), Value::Integer(STATUS_Z));
                 self.out.esde_assets = true;
                 self.mapped("systemstatus", "systemstatus (os desenhos do ES-DE)");

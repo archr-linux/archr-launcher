@@ -2049,11 +2049,13 @@ impl Ui<'_, '_> {
             return Ok(());
         };
         let (battery, wifi, bluetooth) = (status.battery, status.wifi, status.bluetooth);
+        let shows = |e: &str| s.entries.as_ref().is_none_or(|l| l.iter().any(|x| x == e));
+        let battery = battery.filter(|_| shows("battery"));
         let mut pictures: Vec<&str> = Vec::new();
-        if bluetooth.radio() {
+        if bluetooth.radio() && shows("bluetooth") {
             pictures.push("bluetooth");
         }
-        if wifi == crate::status::Radio::Connected {
+        if wifi == crate::status::Radio::Connected && shows("wifi") {
             pictures.push("wifi");
         }
         let percent = battery

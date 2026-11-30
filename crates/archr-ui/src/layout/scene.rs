@@ -629,6 +629,9 @@ pub struct SystemStatus {
     /// Between two entries (fraction of the screen's width).
     pub gap: f32,
     pub percent: bool,
+    /// Which indicators it shows (`entries`: "bluetooth", "wifi",
+    /// "battery"); None: all of them.
+    pub entries: Option<Vec<String>>,
 }
 
 /// The details' buttons as a theme draws them: the words' face, their
@@ -1233,7 +1236,15 @@ impl Scene {
                 Kind::Status(r.color("color"))
             }
             "systemstatus" => {
-                r.known_with(&["icons", "color", "font", "align", "gap", "percent"]);
+                r.known_with(&[
+                    "icons", "color", "font", "align", "gap", "percent", "entries",
+                ]);
+                let entries = r.table.get("entries").and_then(Value::as_array).map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                });
                 Kind::SystemStatus(SystemStatus {
                     icons: r
                         .table
@@ -1246,6 +1257,7 @@ impl Scene {
                     align: r.align("align", Align::Right),
                     gap: r.number("gap", 0.005, 0., 0.2),
                     percent: r.flag("percent", true),
+                    entries,
                 })
             }
             "rating" => {
