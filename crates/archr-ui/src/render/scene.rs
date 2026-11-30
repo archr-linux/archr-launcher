@@ -392,6 +392,19 @@ impl<'t> SceneCache<'t> {
             .fold(false, |any, (_, c)| c.poll() | any);
         self.pictures.as_mut().is_some_and(|(_, _, c)| c.poll()) | tiles | drawings
     }
+    /// Its caches' sizes (a soak test's).
+    pub fn stats(&self) -> String {
+        format!(
+            "laid {} | wrapped {} | tiles {} | drawings {} | tiled {} | stars {} | systems {}",
+            self.laid.len(),
+            self.wrapped.len(),
+            self.tiles.len(),
+            self.drawings.len(),
+            self.tiled.len(),
+            self.stars.len(),
+            self.systems.len()
+        )
+    }
     pub fn idle(&self) -> bool {
         self.pictures.as_ref().is_none_or(|(_, _, c)| c.idle())
             && self.tiles.iter().all(|(_, c)| c.idle())

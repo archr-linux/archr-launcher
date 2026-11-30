@@ -804,6 +804,15 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     pub fn pin_clock(&mut self, now: Instant, unix: u64) {
         self.pinned = Some((now, unix));
     }
+    /// The caches' sizes, for a soak test: what may grow as a session goes.
+    pub fn cache_stats(&self) -> String {
+        format!(
+            "texts {} | motions {} | {}",
+            self.text.as_ref().map_or(0, TextCache::kept),
+            self.motions.len(),
+            self.scene_cache.stats()
+        )
+    }
     /// The console pictures the screens asked for have all loaded: a
     /// capture taken now shows them. For captures and tests.
     pub fn pictures_idle(&self) -> bool {

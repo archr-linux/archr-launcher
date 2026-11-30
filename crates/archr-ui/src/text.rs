@@ -820,6 +820,10 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
         self.fonts.startup = trace;
         self.first_rasterization = trace;
     }
+    /// Drawn texts kept.
+    pub(crate) fn kept(&self) -> usize {
+        self.entries.kept.len()
+    }
     fn font(&mut self, face: Face, size: u16) -> Result<&Font<'font, 'static>, String> {
         self.fonts.font(face, size)
     }

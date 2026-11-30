@@ -767,6 +767,69 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
                     differ.len()
                 );
             }
+            // `ARCHR_SOAK_FRAMES=<n>`: n frames as a session goes, the clock
+            // running (16 ms a frame, the minute changing), texts sliding and
+            // rolling, a step every 2 s and another screen every 30 s; the
+            // RSS and the caches every 3000 frames.
+            let soak: u64 = std::env::var("ARCHR_SOAK_FRAMES")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            if soak > 0 {
+                let rss = || {
+                    std::fs::read_to_string("/proc/self/statm")
+                        .ok()
+                        .and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok())
+                        .map_or(0, |pages| pages * 4096 / (1 << 20))
+                };
+                let start = std::time::Instant::now();
+                let screens = [
+                    ("megadrive", true),
+                    ("megadrive", false),
+                    ("scummvm", true),
+                    ("gbc", true),
+                ];
+                for n in 0..soak {
+                    let now = start + std::time::Duration::from_millis(16 * n);
+                    ui.pin_clock(now, 1_794_916_800 + n * 16 / 1000);
+                    if n % 1800 == 0 {
+                        let (system, games) = screens[(n / 1800) as usize % screens.len()];
+                        if games {
+                            app.screen = Screen::Games {
+                                system: system.into(),
+                                folder: String::new(),
+                            };
+                            app.cursor = 0;
+                        } else {
+                            app.screen = Screen::Systems;
+                            app.cursor = at(system);
+                        }
+                    }
+                    if n % 120 == 60 {
+                        let len = match &app.screen {
+                            Screen::Games { system, .. } => data.games(system).len(),
+                            _ => rows.len(),
+                        };
+                        app.cursor = (app.cursor + 1) % len.max(1);
+                    }
+                    covers.poll();
+                    ui.tick();
+                    let art = archr_ui::render::Art {
+                        covers: Some(&covers),
+                        ..Default::default()
+                    };
+                    ui.draw_with_settings(&app, &data, &theme, art, None)
+                        .unwrap();
+                    if n % 3000 == 0 || n + 1 == soak {
+                        eprintln!(
+                            "SOAK {prefix} {view_id} {size:?} frame {n} ({} min simulados): rss {} MB | {}",
+                            n * 16 / 60_000,
+                            rss(),
+                            ui.cache_stats()
+                        );
+                    }
+                }
+            }
         }
     }
 }
