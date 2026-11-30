@@ -1690,8 +1690,8 @@ rect = { x = 0.03, y = 0.175, w = 0.373, h = 0.43 }
   Um elemento herdado com `base = "<id>"` continua apontando para a tela de
   jogos. A visualização que herda outra (`base` no topo) herda também a
   tela de detalhes dela.
-- A tela de detalhes não tem lista, carrossel nem grade (geram aviso e
-  ficam de fora). Os botões continuam os de sempre: A faz a ação em foco
+- A tela de detalhes não tem lista, carrossel nem grade próprios; desde o
+  0.6.2 a da tela de jogos aparece nela, com o jogo em foco. Os botões continuam os de sempre: A faz a ação em foco
   (Jogar, Favorito ou Coletar de novo), L1/R1 trocam o foco, ↑/↓ rolam a
   descrição, Y abre as opções do jogo e B volta. As `hints` mostram esses
   botões, com ↕ só quando há texto para rolar.
@@ -1718,8 +1718,8 @@ elemento não dá a sua cor.
 
 As telas livres chegam por partes. Ainda não há: vídeo com som, vídeo
 aleatório de um jogo do sistema na tela de sistemas, `include` dentro de uma
-escolha de opção e texto que rola sozinho (`long_text` só rola com ↑/↓, na
-tela de detalhes). Chaves dessas partes geram
+escolha de opção. (Texto que rola ou desliza sozinho existe desde o 0.6.2 e o
+0.7.1: `long_text = "marquee"` e `"roll"`.) Chaves dessas partes geram
 aviso e ficam de fora.
 
 ### Testar
@@ -2897,8 +2897,8 @@ ou deixe a chave de fora.
 | `0.2.0` | update 20261126.6: `tint` em `frame`, `default_view`, ladrilhado em uma cópia, `${system}` de app pelo id do módulo |
 | `0.6.0` | variáveis por sistema (`[system.<id>.vars]`), `when.collection`; um vídeo de outro formato ou com `opacity = 0` não conta como o segundo da tela; um elemento com `opacity = 0` não é desenhado (antes um texto aparecia inteiro); `${game.players.count}` |
 | `0.6.1` | a Loja instala os vídeos do tema (`.mp4` até 8 MB cada); uma imagem com `tint` e `radius` sai na cor do `tint` (antes saía na cor da própria imagem) |
-| `0.7.1` | `long_text = "roll"` e `container` (texto que rola e desliza como o contêiner do ES-DE); `selected.bar` na lista e `selected_bar` nos botões dos detalhes; `under` na moldura do foco; `hide_zero` nas estrelas; `item.text_w`; `entries` no `systemstatus`; desenhos SVG do tema no tamanho da caixa; uma visualização salva que o tema não tem abre a `default_view` dele. O `archr-es2theme` grava 0.7.1 em todo tema do ES-DE |
 | `0.6.2` | `${game.playcount}`; `${game.playtime}`; `gradient` na imagem; `no_media` na visualização; `${game.date}`; `long_text = "clip"/"marquee"`; `music` (música do tema) e `[sounds]` com variáveis; `hints` no estilo do ES-DE (`icons`, `font`, `size`, `upper`, `gap`, `icon_gap`); `systemstatus`; `${clock}`; `actions` com `font` e cores; lista ou carrossel da tela de jogos também na de detalhes; `${game.rating.short}` (a nota como o EmulationStation escreve: de 0 a 5, de meio em meio, sem ",0"); no carrossel em fila, `valign` e `selected.margins`; carrossel ou grade da tela de jogos por sistema e valor de sistema que nomeia outra variável; até 64 escolhas por opção e 256 KiB por arquivo; `whole_rows`, `counts`, `icons`, `favorite` e `selected.width` na lista; `collections = "last"` no tema; na grade/carrossel, `selected.fill` (bloco de seleção), `item.tint`, `item.w`/`h` na grade e `rows` com fração. Temas antigos desenham igual; um tema que usa `selected.fill`, `item.tint` ou `item.w` numa grade declara 0.6.2 |
+| `0.7.1` | `long_text = "roll"` e `container` (texto que rola e desliza como o contêiner do ES-DE); `selected.bar` na lista e `selected_bar` nos botões dos detalhes; `under` na moldura do foco; `hide_zero` nas estrelas; `item.text_w`; `entries` no `systemstatus`; desenhos SVG do tema no tamanho da caixa; uma visualização salva que o tema não tem abre a `default_view` dele. O `archr-es2theme` grava 0.7.1 em todo tema do ES-DE |
 
 Um tema que usa algo da tabela precisa declarar a versão da linha: um launcher mais antigo o desenharia quebrado, e com o `min_launcher` ele recusa a instalação. O `archr-es2theme` grava `0.5.0`, `0.6.0` quando o tema convertido usa algo dessa linha, e `0.7.1` em todo tema do ES-DE.
 
