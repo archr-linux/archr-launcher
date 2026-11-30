@@ -1894,6 +1894,8 @@ impl View<'_, '_, '_> {
                     as f32
                     / self.ui.frame.scale
                     + 36.
+                    // A long list's mark after the arrows ("Nunca" stays whole).
+                    + if state.listable(row.id, row.kind) { 22. } else { 0. }
             }
             _ if reading(row.id) => {
                 self.ui.measure(

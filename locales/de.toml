@@ -2125,6 +2125,6 @@
 "launcher.systems_section" = "Systeme"
 "settings.scraper_detail" = "Cover, Bilder und Videos von ScreenScraper"
 "settings.preview_video_short" = "Läuft stumm in den Spieldetails"
-"settings.reorganized" = "Die Einstellungen wurden neu geordnet: Akku und Energie, Leistung und Bibliothek sind jetzt in der Hauptliste."
+"settings.reorganized" = "Akku und Energie, Leistung und Bibliothek sind jetzt in der Hauptliste."
 "settings.bt_connected_count" = { one = "{count} verbunden", other = "{count} verbunden" }
 "settings.reorganized_title" = "Einstellungen neu geordnet"

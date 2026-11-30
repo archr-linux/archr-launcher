@@ -2125,6 +2125,6 @@
 "launcher.systems_section" = "Systems"
 "settings.scraper_detail" = "Covers, screens and videos from ScreenScraper"
 "settings.preview_video_short" = "Plays muted in the game details"
-"settings.reorganized" = "Settings were reorganized: Battery and power, Performance and Library are now on the main list."
+"settings.reorganized" = "Battery and power, Performance and Library are now on the main list."
 "settings.bt_connected_count" = { one = "{count} connected", other = "{count} connected" }
 "settings.reorganized_title" = "Settings reorganized"

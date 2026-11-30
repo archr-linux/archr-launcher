@@ -2132,6 +2132,6 @@
 "launcher.systems_section" = "系统"
 "settings.scraper_detail" = "来自 ScreenScraper 的封面、截图与视频"
 "settings.preview_video_short" = "在游戏详情中静音播放"
-"settings.reorganized" = "设置已重新整理：电池与电源、性能和游戏库现在位于主列表中。"
+"settings.reorganized" = "电池与电源、性能和游戏库现在位于主列表中。"
 "settings.bt_connected_count" = { one = "已连接 {count} 个", other = "已连接 {count} 个" }
 "settings.reorganized_title" = "设置已重新整理"

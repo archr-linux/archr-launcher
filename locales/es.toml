@@ -2125,6 +2125,6 @@
 "launcher.systems_section" = "Sistemas"
 "settings.scraper_detail" = "Portadas, capturas y vídeos de ScreenScraper"
 "settings.preview_video_short" = "Se reproduce sin sonido en los detalles"
-"settings.reorganized" = "Los ajustes se reorganizaron: Batería y energía, Rendimiento y Biblioteca están ahora en la lista principal."
+"settings.reorganized" = "Batería y energía, Rendimiento y Biblioteca están ahora en la lista principal."
 "settings.bt_connected_count" = { one = "{count} conectado", other = "{count} conectados" }
 "settings.reorganized_title" = "Ajustes reorganizados"

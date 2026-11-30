@@ -2125,6 +2125,6 @@
 "launcher.systems_section" = "Системы"
 "settings.scraper_detail" = "Обложки, скриншоты и видео из ScreenScraper"
 "settings.preview_video_short" = "Без звука в описании игры"
-"settings.reorganized" = "Настройки перестроены: Батарея и питание, Производительность и Библиотека теперь в главном списке."
+"settings.reorganized" = "Батарея и питание, Производительность и Библиотека теперь в главном списке."
 "settings.bt_connected_count" = { one = "Подключено: {count}", few = "Подключено: {count}", many = "Подключено: {count}", other = "Подключено: {count}" }
 "settings.reorganized_title" = "Настройки перестроены"

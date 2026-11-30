@@ -40,9 +40,9 @@ pub mod savesync;
 pub mod shortcuts;
 pub mod storage;
 pub mod store;
-pub mod updates;
 #[cfg(test)]
 mod tree;
+pub mod updates;
 mod usb;
 pub use information::{InfoCard, InfoDetail, InfoMeter, Information};
 use network::Network;
@@ -1672,6 +1672,13 @@ impl Settings {
                 }
                 _ => String::new(),
             };
+        }
+        // The theme by the name it gives itself ("Grafite"), not its folder.
+        if id == Id::LauncherVersion && self.launcher.busy != Some(id) {
+            if let Some(facts) = &self.launcher.facts {
+                let theme = self.choice_text(Id::Theme, self.value(Id::Theme), catalog);
+                return format!("{} · {theme}", facts.version);
+            }
         }
         if launcher::IDS.contains(&id) && id != Id::ShowEmpty && id != Id::OpenAt {
             let value = information::value(catalog, &self.launcher_value(id));

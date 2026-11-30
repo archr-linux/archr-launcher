@@ -2125,6 +2125,6 @@
 "launcher.systems_section" = "Sistemas"
 "settings.scraper_detail" = "Capas, telas e vídeos pelo ScreenScraper"
 "settings.preview_video_short" = "Toca sem som nos detalhes do jogo"
-"settings.reorganized" = "As Configurações foram reorganizadas: Bateria e energia, Desempenho e Biblioteca agora ficam na lista principal."
+"settings.reorganized" = "Bateria e energia, Desempenho e Biblioteca agora ficam na lista principal."
 "settings.bt_connected_count" = { one = "{count} conectado", other = "{count} conectados" }
 "settings.reorganized_title" = "Configurações reorganizadas"
