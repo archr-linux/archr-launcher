@@ -275,7 +275,12 @@ fn play(
 /// What the details screen shows of the preview, kept across frames.
 pub struct Preview<'t> {
     creator: &'t TextureCreator<WindowContext>,
-    texture: Option<Texture<'t>>,
+    /// Two textures, drawn in turn: a frame is written into the one the
+    /// GPU drew two frames ago, never the one it may still be reading
+    /// (the Mali driver then keeps a copy of it, and some copies stay).
+    textures: [Option<Texture<'t>>; 2],
+    /// The texture holding the newest frame.
+    front: usize,
     want: Option<Want>,
     since: Instant,
     player: Option<Player>,
@@ -290,7 +295,8 @@ impl<'t> Preview<'t> {
     pub fn new(creator: &'t TextureCreator<WindowContext>) -> Self {
         Self {
             creator,
-            texture: None,
+            textures: [None, None],
+            front: 0,
             want: None,
             since: Instant::now(),
             player: None,
@@ -343,28 +349,30 @@ impl<'t> Preview<'t> {
         } else {
             PixelFormatEnum::RGB24
         };
-        let fits = self.texture.as_ref().is_some_and(|t| {
+        let back = 1 - self.front;
+        let fits = self.textures[back].as_ref().is_some_and(|t| {
             let q = t.query();
             (q.width, q.height, q.format) == (*w, *h, format)
         });
         if !fits {
-            self.texture = self
+            self.textures[back] = self
                 .creator
                 .create_texture_streaming(format, *w, *h)
                 .map_err(|e| log::warn!("Preview texture: {e}"))
                 .ok();
-            if let Some(texture) = &mut self.texture {
+            if let Some(texture) = &mut self.textures[back] {
                 // Clear bars, and a theme's opacity.
                 texture.set_blend_mode(sdl2::render::BlendMode::Blend);
             }
         }
-        let Some(texture) = self.texture.as_mut() else {
+        let Some(texture) = self.textures[back].as_mut() else {
             return changed;
         };
         if let Err(error) = texture.update(None, &slot.frame, *w as usize * want.depth()) {
             log::warn!("Preview frame: {error}");
             return changed;
         }
+        self.front = back;
         self.seen = slot.seq;
         self.progress = slot.progress;
         true
@@ -376,7 +384,7 @@ impl<'t> Preview<'t> {
     /// The newest frame and the clip's progress, once one arrived.
     pub fn frame(&self) -> Option<(&Texture<'t>, f32)> {
         (self.seen > 0)
-            .then_some(self.texture.as_ref())
+            .then_some(self.textures[self.front].as_ref())
             .flatten()
             .map(|t| (t, self.progress))
     }

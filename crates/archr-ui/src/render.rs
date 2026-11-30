@@ -4339,9 +4339,10 @@ pub fn span(name: &str, began: Instant) {
     }
 }
 
-/// The allocator the launcher runs on (its `#[global_allocator]`): the
-/// system's, counting the allocations and their bytes for the frame
-/// stats (two relaxed atomic adds each).
+/// The system allocator, counting the allocations and their bytes for the
+/// frame stats (two relaxed atomic adds each): a test or a probe build may
+/// make it its `#[global_allocator]`; the launcher does not, so nothing in
+/// it stands between the launcher and glibc.
 pub struct CountingAlloc;
 pub static ALLOCS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static ALLOC_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -4437,12 +4438,21 @@ mod frame_stats {
                     )
                 };
                 let frames = s.work.len().max(1) as u64;
+                // Allocations are counted only under `CountingAlloc` (the
+                // render tests'); the launcher runs on the plain system one.
+                let allocs = if s.allocs.0 > 0 {
+                    format!(
+                        " | allocs/frame {} ({} KiB)",
+                        s.allocs.0 / frames,
+                        s.allocs.1 / frames / 1024
+                    )
+                } else {
+                    String::new()
+                };
                 log::warn!(
-                    "frame stats: work {} | gaps {} | allocs/frame {} ({} KiB)",
+                    "frame stats: work {} | gaps {}{allocs}",
                     line(&mut s.work),
-                    line(&mut s.gaps),
-                    s.allocs.0 / frames,
-                    s.allocs.1 / frames / 1024
+                    line(&mut s.gaps)
                 );
                 s.allocs = (0, 0);
                 s.work.clear();
