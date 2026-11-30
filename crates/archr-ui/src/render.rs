@@ -1711,9 +1711,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         self.animating |= self.effects.active(now) || self.lift.1.active(now);
         self.capture()?;
         startup_phase!(self.startup, "first frame draw");
-        let presenting = Instant::now();
         self.canvas.present();
-        span("present", presenting);
         frame_stats::frame(began);
         self.has_presented = true;
         if self.startup.began().is_some() {
@@ -4316,51 +4314,8 @@ mod tests {
     }
 }
 
-/// With `ARCHR_FRAME_STATS` set, a piece of work that took 5 ms or more is
-/// logged by name (`theme view`, a frame's parts): what a slow frame spent.
-pub fn span(name: &str, began: Instant) {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("ARCHR_FRAME_STATS").is_some()) {
-        return;
-    }
-    let ms = began.elapsed().as_secs_f32() * 1000.;
-    if ms >= 5. {
-        log::warn!("span {name}: {ms:.1} ms");
-    }
-}
-
-/// The allocator the launcher runs on (its `#[global_allocator]`): the
-/// system's, counting the allocations and their bytes for the frame
-/// stats (two relaxed atomic adds each).
-pub struct CountingAlloc;
-pub static ALLOCS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-pub static ALLOC_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-// SAFETY: every call goes to the system allocator unchanged; only counters
-// are added.
-unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
-    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-        use std::sync::atomic::Ordering::Relaxed;
-        ALLOCS.fetch_add(1, Relaxed);
-        ALLOC_BYTES.fetch_add(layout.size() as u64, Relaxed);
-        // SAFETY: the caller's contract is passed through.
-        unsafe { std::alloc::System.alloc(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
-        // SAFETY: the caller's contract is passed through.
-        unsafe { std::alloc::System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, size: usize) -> *mut u8 {
-        use std::sync::atomic::Ordering::Relaxed;
-        ALLOCS.fetch_add(1, Relaxed);
-        ALLOC_BYTES.fetch_add(size as u64, Relaxed);
-        // SAFETY: the caller's contract is passed through.
-        unsafe { std::alloc::System.realloc(ptr, layout, size) }
-    }
-}
-
 /// With `ARCHR_FRAME_STATS` set, every two seconds of drawing logs how long
-/// the frames took (work up to the present), how far apart they came and
-/// how many allocations each made (from the end of the one before).
+/// the frames took (work up to the present) and how far apart they came.
 mod frame_stats {
     use std::{cell::RefCell, time::Instant};
 
@@ -4370,8 +4325,6 @@ mod frame_stats {
         last: Option<Instant>,
         work: Vec<f32>,
         gaps: Vec<f32>,
-        allocs: (u64, u64),
-        last_allocs: (u64, u64),
     }
 
     thread_local! {
@@ -4390,16 +4343,6 @@ mod frame_stats {
                 s.gaps.push((now - last).as_secs_f32() * 1000.);
             }
             s.last = Some(now);
-            use std::sync::atomic::Ordering::Relaxed;
-            let counted = (
-                super::ALLOCS.load(Relaxed),
-                super::ALLOC_BYTES.load(Relaxed),
-            );
-            if s.last_allocs != (0, 0) {
-                s.allocs.0 += counted.0 - s.last_allocs.0;
-                s.allocs.1 += counted.1 - s.last_allocs.1;
-            }
-            s.last_allocs = counted;
             let since = *s.since.get_or_insert(now);
             if (now - since).as_secs_f32() >= 2. {
                 let line = |v: &mut Vec<f32>| {
@@ -4418,15 +4361,11 @@ mod frame_stats {
                         at(1.)
                     )
                 };
-                let frames = s.work.len().max(1) as u64;
                 log::warn!(
-                    "frame stats: work {} | gaps {} | allocs/frame {} ({} KiB)",
+                    "frame stats: work {} | gaps {}",
                     line(&mut s.work),
-                    line(&mut s.gaps),
-                    s.allocs.0 / frames,
-                    s.allocs.1 / frames / 1024
+                    line(&mut s.gaps)
                 );
-                s.allocs = (0, 0);
                 s.work.clear();
                 s.gaps.clear();
                 s.since = Some(now);

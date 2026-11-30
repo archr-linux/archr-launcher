@@ -130,7 +130,7 @@ impl Face {
 }
 /// One list of font files per `Face`, in its order.
 pub(crate) type FacePaths = [Vec<PathBuf>; 6];
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Style {
     pub face: Face,
     pub size: u16,
@@ -155,84 +155,6 @@ struct Entry<'a> {
     width: u32,
     style: Style,
     texture: Texture<'a>,
-    /// When it was last drawn (`Entries::clock`): the oldest goes first.
-    used: u64,
-}
-/// The drawn texts kept, found by a hash of what makes one (its text,
-/// style and width) with no copy of the text: a frame draws a few dozen,
-/// and a linear search with a string compare and a shift of the queue on
-/// every hit was a twentieth of the frame.
-#[derive(Default)]
-struct Entries<'a> {
-    kept: Vec<Entry<'a>>,
-    at: HashMap<u64, usize>,
-    clock: u64,
-}
-/// Texts kept.
-const TEXTS_KEPT: usize = 128;
-impl<'a> Entries<'a> {
-    fn key(source: &str, style: Style, width: u32) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        source.hash(&mut h);
-        style.hash(&mut h);
-        width.hash(&mut h);
-        h.finish()
-    }
-    fn find(&mut self, source: &str, style: Style, width: u32) -> Option<&mut Entry<'a>> {
-        let at = *self.at.get(&Self::key(source, style, width))?;
-        self.clock += 1;
-        let entry = &mut self.kept[at];
-        if entry.source != source || entry.style != style || entry.width != width {
-            return None;
-        }
-        entry.used = self.clock;
-        Some(entry)
-    }
-    fn insert(&mut self, mut entry: Entry<'a>) -> &mut Entry<'a> {
-        self.clock += 1;
-        entry.used = self.clock;
-        let key = Self::key(&entry.source, entry.style, entry.width);
-        if let Some(&at) = self.at.get(&key) {
-            self.kept[at] = entry;
-            return &mut self.kept[at];
-        }
-        if self.kept.len() >= TEXTS_KEPT {
-            let oldest = (0..self.kept.len())
-                .min_by_key(|&n| self.kept[n].used)
-                .expect("full");
-            self.remove(oldest);
-        }
-        self.kept.push(entry);
-        let at = self.kept.len() - 1;
-        self.at.insert(key, at);
-        &mut self.kept[at]
-    }
-    fn remove(&mut self, n: usize) {
-        let gone = &self.kept[n];
-        self.at
-            .remove(&Self::key(&gone.source, gone.style, gone.width));
-        self.kept.swap_remove(n);
-        if let Some(moved) = self.kept.get(n) {
-            let key = Self::key(&moved.source, moved.style, moved.width);
-            self.at.insert(key, n);
-        }
-    }
-    #[cfg(test)]
-    fn len(&self) -> usize {
-        self.kept.len()
-    }
-    fn clear(&mut self) {
-        self.kept.clear();
-        self.at.clear();
-    }
-    fn retain(&mut self, keep: impl Fn(&Entry<'a>) -> bool) {
-        self.kept.retain(|e| keep(e));
-        self.at.clear();
-        for (n, e) in self.kept.iter().enumerate() {
-            self.at.insert(Self::key(&e.source, e.style, e.width), n);
-        }
-    }
 }
 struct FontFace<'font> {
     path: PathBuf,
@@ -762,10 +684,7 @@ pub(crate) struct TextCache<'font, 'texture> {
     first_rasterization: StartupTrace,
     fonts: Fonts<'font>,
     creator: &'texture TextureCreator<WindowContext>,
-    entries: Entries<'texture>,
-    /// The renderer's widest texture, asked once (SDL builds a list of
-    /// formats each time it is asked).
-    max_texture: Option<u32>,
+    entries: VecDeque<Entry<'texture>>,
     badges: VecDeque<(BadgeKey, Texture<'texture>)>,
     icons: HashMap<(Glyph, u32), Texture<'texture>>,
     /// Modules' own icons, by source hash and size.
@@ -784,8 +703,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
             first_rasterization: prepared.first_rasterization,
             fonts: prepared.fonts,
             creator,
-            entries: Entries::default(),
-            max_texture: None,
+            entries: VecDeque::new(),
             badges: VecDeque::with_capacity(16),
             icons: HashMap::new(),
             svgs: HashMap::new(),
@@ -796,12 +714,11 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
             let texture = creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
-            cache.entries.insert(Entry {
+            cache.entries.push_back(Entry {
                 source,
                 style,
                 width,
                 texture,
-                used: 0,
             });
         }
         for (key, surface) in prepared.icons {
@@ -1048,9 +965,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
     ) -> Result<(), String> {
         // SDL's software renderer reports zero for an unspecified maximum,
         // not a one-pixel texture limit.
-        let maximum = *self
-            .max_texture
-            .get_or_insert_with(|| canvas.info().max_texture_width);
+        let maximum = canvas.info().max_texture_width;
         let limit = if maximum == 0 {
             panel.width()
         } else {
@@ -1059,8 +974,12 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
         // Only the first 512 codepoints can reach layout. Keep a bounded raw
         // prefix as the lookup key: no sanitizing, measuring or fitting on hits.
         let source = bounded_source(text);
-        let entry = if let Some(entry) = self.entries.find(source, style, limit) {
-            entry
+        let index = self
+            .entries
+            .iter()
+            .position(|e| e.source == source && e.style == style && e.width == limit);
+        let entry = if let Some(index) = index {
+            self.entries.remove(index).expect("located text")
         } else {
             let smooth = self.smooth;
             let text = self.fonts.fitted(&sanitize(source), style, limit)?;
@@ -1080,13 +999,12 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
                 .creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
-            self.entries.insert(Entry {
+            Entry {
                 source: source.to_owned(),
                 width: limit,
                 style,
                 texture,
-                used: 0,
-            })
+            }
         };
         let query = entry.texture.query();
         let (w, h) = (query.width, query.height);
@@ -1097,6 +1015,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
         };
         let dy = (panel.height() as i32 - h as i32) / 2;
         let at = Rect::new(panel.x() + dx, panel.y() + dy, w, h);
+        let mut entry = entry;
         let faded = opacity < 1.;
         if faded {
             entry
@@ -1121,6 +1040,10 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
         }
         if faded {
             entry.texture.set_alpha_mod(255);
+        }
+        self.entries.push_back(entry);
+        while self.entries.len() > 128 {
+            self.entries.pop_front();
         }
         Ok(())
     }

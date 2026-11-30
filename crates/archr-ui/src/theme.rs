@@ -343,10 +343,6 @@ pub struct Theme {
     /// `[options.<id>]`: what the user may choose in Appearance, the
     /// inherited ones first.
     options: Shared<Vec<ThemeOption>>,
-    /// Views already resolved for this very theme (`Theme::view`): a big
-    /// theme's view takes tens of ms to resolve (Atelier: 75 ms on the
-    /// RK3326, asked for six times as the launcher opens).
-    view_memo: ViewMemo,
     /// The user's choices that are not the option's default, already
     /// written into `vars`.
     chosen: Vec<(String, String)>,
@@ -355,45 +351,6 @@ pub struct Theme {
     /// Each theme.toml this one is built from, builtin first, with its
     /// folder: `fitted` lays them out again for another screen.
     sources: Shared<Sources>,
-}
-
-/// The views a theme resolved, each with the theme it was resolved for
-/// (with no memo of its own): a theme changed in any way (a choice, the
-/// user's look) is another theme and resolves again. Shared by the clones
-/// of one theme; never part of its equality.
-#[derive(Clone, Default)]
-struct ViewMemo(std::sync::Arc<std::sync::Mutex<Vec<(String, Theme, std::sync::Arc<View>)>>>);
-/// Views kept per theme: a screen's few (active, no-media, the details').
-const VIEWS_KEPT: usize = 4;
-impl ViewMemo {
-    fn find(&self, id: &str, theme: &Theme) -> Option<std::sync::Arc<View>> {
-        let kept = self.0.lock().ok()?;
-        kept.iter()
-            .find(|(view, seen, _)| view == id && seen == theme)
-            .map(|(_, _, found)| found.clone())
-    }
-    fn keep(&self, id: &str, theme: &Theme, view: &View) {
-        let Ok(mut kept) = self.0.lock() else { return };
-        let seen = Theme {
-            view_memo: Self::default(),
-            ..theme.clone()
-        };
-        kept.retain(|(v, t, _)| !(v == id && *t == seen));
-        if kept.len() >= VIEWS_KEPT {
-            kept.remove(0);
-        }
-        kept.push((id.to_owned(), seen, std::sync::Arc::new(view.clone())));
-    }
-}
-impl PartialEq for ViewMemo {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-impl std::fmt::Debug for ViewMemo {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("ViewMemo")
-    }
 }
 
 /// `[options.<id>]`: one choice of the theme's, made in Appearance.
@@ -845,24 +802,12 @@ impl Theme {
             app: app_tables(table, defaults).into(),
             shape,
             options: options.into(),
-            view_memo: ViewMemo::default(),
             chosen: chosen.to_vec(),
             sources: sources.into(),
         }
     }
     /// The layout `id` describes, or the classic one when the theme has no such view.
     pub fn view(&self, id: &str) -> View {
-        let found = self.view_memo.find(id, self);
-        if let Some(view) = found {
-            return (*view).clone();
-        }
-        let began = std::time::Instant::now();
-        let view = self.view_uncounted(id);
-        crate::render::span("theme view", began);
-        self.view_memo.keep(id, self, &view);
-        view
-    }
-    fn view_uncounted(&self, id: &str) -> View {
         // An unknown id opens the theme's own default view.
         let (id, _) = self
             .views

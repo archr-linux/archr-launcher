@@ -52,10 +52,6 @@ const UPDATE_CHECK_DELAY: Duration = Duration::from_secs(20);
 /// runemu.sh's record of the running game (ROM path, then its PID).
 const CURRENT_GAME: &str = "/run/archr/current-game";
 
-/// The system allocator, counted for the frame stats (`ARCHR_FRAME_STATS`).
-#[global_allocator]
-static ALLOCATOR: archr_ui::render::CountingAlloc = archr_ui::render::CountingAlloc;
-
 fn main() {
     let began = Instant::now();
     // SDL reads this once at video init; set it while still single-threaded.
