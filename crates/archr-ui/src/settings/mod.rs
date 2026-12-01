@@ -1311,6 +1311,8 @@ pub enum Effect {
     /// Gamma, saturation and colour temperature together (undo, restore).
     Picture(String, String, String),
     Connect(String, String),
+    /// A network iwd already knows: joined with the passphrase it saved.
+    ConnectSaved(String),
     Forget(String),
     Bluetooth(Action, String),
     Login(String, String),
@@ -1385,6 +1387,7 @@ impl std::fmt::Debug for Effect {
             Self::SaveSync(action) => write!(f, "SaveSync({action:?})"),
             Self::Scan => write!(f, "Scan"),
             Self::Connect(ssid, _) => write!(f, "Connect({ssid:?}, <hidden>)"),
+            Self::ConnectSaved(ssid) => write!(f, "ConnectSaved({ssid:?})"),
             Self::Forget(ssid) => write!(f, "Forget({ssid:?})"),
             Self::Bluetooth(action, addr) => write!(f, "Bluetooth({action:?}, {addr:?})"),
             Self::Login(user, _) => write!(f, "Login({user:?}, <hidden>)"),
@@ -1497,6 +1500,9 @@ pub struct Settings {
     pub host: String,
     /// The single USB port hosts a device, so gadget mode is refused.
     pub usb_busy: bool,
+    /// That device is a hub soldered to the board with the Wi-Fi adapter on
+    /// it (R45H): the port can never leave host mode on this console.
+    pub usb_internal: bool,
     pub usb: network::Usb,
     pub scrape: Scrape,
     pub cheevos: cheevos::Cheevos,
@@ -1603,6 +1609,7 @@ impl Default for Settings {
             access_ip: String::new(),
             host: String::new(),
             usb_busy: false,
+            usb_internal: false,
             usb: network::Usb::default(),
             scrape: Scrape::default(),
             cheevos: cheevos::Cheevos::default(),
@@ -2014,6 +2021,7 @@ impl Settings {
             Id::Http if !ip.is_empty() => format!("settings.http_at|ip={ip}"),
             // Each console has its own name: the share is \\<host>, never \\archr.
             Id::Samba if !self.host.is_empty() => format!("settings.samba_at|host={}", self.host),
+            Id::UsbMode if self.usb_internal => "settings.usb_internal_wifi".into(),
             Id::UsbMode if self.usb_busy => "settings.usb_in_use".into(),
             // A lease from the PC, or the console's own fixed address.
             Id::UsbAddress

@@ -396,6 +396,7 @@ impl Runtime {
             }
             Effect::Bluetooth(action, addr) => self.send(Work::Bt(action, addr)),
             Effect::Connect(ssid, password) => self.send(Work::Connect(ssid, password)),
+            Effect::ConnectSaved(ssid) => self.send(Work::ConnectSaved(ssid)),
             Effect::Forget(ssid) => self.send(Work::Forget(ssid)),
             Effect::Login(user, password) => self.send(Work::Login(user, password)),
             Effect::CheevosLogin(user, password) => self.send(Work::CheevosLogin(user, password)),

@@ -143,6 +143,18 @@ impl Backend {
         )
         .map_err(|e| e.to_string())
     }
+    /// Joins a network iwd already knows with the passphrase iwd saved for
+    /// it, so switching back to it never asks again; none saved is
+    /// SAVED_KEY_MISSING, and the page asks for it.
+    pub(super) fn connect_saved(&self, ssid: &str) -> Result<(), String> {
+        let key = self
+            .command("wifictl", &["saved-key", ssid])
+            .ok()
+            .map(|out| out.trim_end_matches(['\n', '\r']).to_string())
+            .filter(|key| wpa_valid(key))
+            .ok_or_else(|| SAVED_KEY_MISSING.to_string())?;
+        self.connect(ssid, &key)
+    }
     /// The station finished joining `ssid`: Station.State is "connected".
     /// Network.Connected (the scan list) is already true while connecting,
     /// before the handshake, so it cannot tell a wrong password apart.
@@ -235,6 +247,31 @@ impl Backend {
             &self.command("usbgadget", &["status"]).unwrap_or_default(),
         )
     }
+    /// The device on the OTG port is a hub carrying the console's own Wi-Fi
+    /// adapter (R45H: the only USB controller wires a hub with the adapter
+    /// on it): the port stays in host mode for good, nothing to unplug.
+    fn usb_internal_wifi(&self) -> bool {
+        let Some(udc) = fs::read_dir(self.paths.at("/sys/class/udc"))
+            .ok()
+            .and_then(|dir| dir.filter_map(Result::ok).map(|e| e.file_name()).min())
+        else {
+            return false;
+        };
+        let hub = format!("/sys/class/udc/{}/device/usb1/1-1", udc.to_string_lossy());
+        if self.read(&format!("{hub}/bDeviceClass")).trim() != "09" {
+            return false;
+        }
+        let Ok(hub) = fs::canonicalize(self.paths.at(&hub)) else {
+            return false;
+        };
+        fs::read_dir(self.paths.at("/sys/class/net"))
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("wl"))
+            .filter_map(|entry| fs::canonicalize(entry.path().join("device")).ok())
+            .any(|device| device.starts_with(&hub))
+    }
     /// The OTG port already serves a downstream device: the same sysfs state
     /// usbgadget checks before it refuses to leave host mode.
     fn usb_busy(&self) -> bool {
@@ -289,6 +326,7 @@ impl Backend {
         let compat = if state.usb.compat { "1" } else { "0" };
         state.values.insert(Id::UsbCompat, compat.into());
         state.usb_busy = self.usb_busy();
+        state.usb_internal = state.usb_busy && self.usb_internal_wifi();
         state.access_ip = self.address();
         state.host = fs::read_to_string(self.paths.at("/proc/sys/kernel/hostname"))
             .map(|h| h.trim().to_owned())
@@ -655,6 +693,51 @@ mod tests {
     }
     fn calls(root: &tempfile::TempDir) -> String {
         fs::read_to_string(root.path().join("calls")).unwrap_or_default()
+    }
+    #[test]
+    fn a_hub_with_the_wifi_adapter_on_the_otg_port_is_the_internal_wifi() {
+        let (root, paths) = fixture("");
+        let r = root.path();
+        // R45H: the only USB controller, a hub on its port, the adapter on it.
+        let hub = r.join("sys/devices/platform/ff300000.usb/usb1/1-1");
+        fs::create_dir_all(hub.join("1-1.3/net-dev")).unwrap();
+        fs::create_dir_all(r.join("sys/devices/platform/ff300000.usb/usb1/1-0:1.0/usb1-port1"))
+            .unwrap();
+        fs::write(
+            r.join("sys/devices/platform/ff300000.usb/usb1/1-0:1.0/usb1-port1/state"),
+            "configured\n",
+        )
+        .unwrap();
+        fs::write(hub.join("bDeviceClass"), "09\n").unwrap();
+        fs::create_dir_all(r.join("sys/class/udc/ff300000.usb")).unwrap();
+        std::os::unix::fs::symlink(
+            r.join("sys/devices/platform/ff300000.usb"),
+            r.join("sys/class/udc/ff300000.usb/device"),
+        )
+        .unwrap();
+        fs::create_dir_all(r.join("sys/class/net/wlan0")).unwrap();
+        std::os::unix::fs::symlink(
+            hub.join("1-1.3/net-dev"),
+            r.join("sys/class/net/wlan0/device"),
+        )
+        .unwrap();
+        let backend = Backend::new(paths.clone());
+        assert!(backend.usb_busy());
+        assert!(backend.usb_internal_wifi());
+        // A gamepad plugged in (no hub, no adapter on it): just busy.
+        fs::write(hub.join("bDeviceClass"), "00\n").unwrap();
+        assert!(backend.usb_busy());
+        assert!(!backend.usb_internal_wifi());
+        // A hub the user plugged, the adapter elsewhere: not the internal one.
+        fs::write(hub.join("bDeviceClass"), "09\n").unwrap();
+        fs::remove_file(r.join("sys/class/net/wlan0/device")).unwrap();
+        fs::create_dir_all(r.join("sys/devices/platform/other/net-dev")).unwrap();
+        std::os::unix::fs::symlink(
+            r.join("sys/devices/platform/other/net-dev"),
+            r.join("sys/class/net/wlan0/device"),
+        )
+        .unwrap();
+        assert!(!backend.usb_internal_wifi());
     }
     #[test]
     fn launcher_page_settings_are_saved_and_read_back() {

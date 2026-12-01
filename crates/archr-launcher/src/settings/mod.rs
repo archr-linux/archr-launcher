@@ -493,6 +493,8 @@ pub(super) enum Work {
     BtScan,
     Bt(archr_ui::settings::bluetooth::Action, String),
     Connect(String, String),
+    /// A network iwd knows, with the passphrase it saved (wifictl saved-key).
+    ConnectSaved(String),
     /// The saved network after the Wi-Fi switch went on, for that switch
     /// generation, on the Wi-Fi lane: the network is read when its turn
     /// comes, and the flag cancels it (skipped, or wifictl killed).
@@ -615,6 +617,8 @@ enum Reply {
 /// A radio scan takes ~20 s on the R36S: it runs on its own lane so it never
 /// delays the Wi-Fi switch or any other action.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(45);
+/// connect_saved found no passphrase for a network iwd knows.
+pub(super) const SAVED_KEY_MISSING: &str = "settings.wifi_saved_missing";
 /// Written at boot by the platform quirk (030-suspend_mode).
 const SUSPEND_SUPPORT: &str = "/storage/.config/profile.d/030-suspend-kernel";
 pub struct Worker {
@@ -690,6 +694,7 @@ impl Worker {
                         Work::Connect(ssid, password) => {
                             Reply::Connect(backend.connect(&ssid, &password))
                         }
+                        Work::ConnectSaved(ssid) => Reply::Connect(backend.connect_saved(&ssid)),
                         Work::Rejoin(generation, cancel) => {
                             // Read now, after earlier joins and forgets: a
                             // forgotten network is not rejoined.
@@ -808,7 +813,10 @@ impl Worker {
                         Work::Usb => Reply::Usb(backend.usb()),
                         Work::Scan | Work::BtScan => unreachable!("scans have their own lane"),
                         Work::Bt(action, addr) => Reply::Bt(backend.bt_act(action, &addr)),
-                        Work::Connect(..) | Work::Rejoin(..) | Work::Forget(_) => {
+                        Work::Connect(..)
+                        | Work::ConnectSaved(_)
+                        | Work::Rejoin(..)
+                        | Work::Forget(_) => {
                             unreachable!("joins have the Wi-Fi lane")
                         }
                         Work::Variants(layout) => {
@@ -984,7 +992,10 @@ impl Worker {
             self.rejoin = Some(cancel.clone());
             return self.wifi.send(work).map_err(|e| e.to_string());
         }
-        if matches!(work, Work::Connect(..) | Work::Forget(_)) {
+        if matches!(
+            work,
+            Work::Connect(..) | Work::ConnectSaved(_) | Work::Forget(_)
+        ) {
             self.wifi.send(work).map_err(|e| e.to_string())?;
             self.pending += 1;
             return Ok(());
@@ -1016,6 +1027,8 @@ impl Worker {
                 ));
                 let _ = self.send(Work::Scan);
             }
+            // iwd knew the network but kept no passphrase: ask for it.
+            Err(error) if error == SAVED_KEY_MISSING => state.ask_wifi_password(ssid),
             Err(error) => state.fail(None, error),
         }
     }
@@ -1106,6 +1119,7 @@ impl Worker {
                     state.access_ip = loaded.access_ip;
                     state.host = loaded.host;
                     state.usb_busy = loaded.usb_busy;
+                    state.usb_internal = loaded.usb_internal;
                     state.usb = loaded.usb;
                     state.info = loaded.info;
                     state.error = loaded.error;
@@ -1145,8 +1159,22 @@ impl Worker {
                     if let Err(error) = &result {
                         log::warn!("Setting {id:?} failed: {error}");
                     }
+                    // Busy for good: the console's own Wi-Fi sits on the port.
+                    let result = match result {
+                        Err(e)
+                            if id == Id::UsbMode
+                                && state.usb_internal
+                                && e == "settings.usb_busy" =>
+                        {
+                            Err("settings.usb_internal_wifi".to_string())
+                        }
+                        other => other,
+                    };
                     if id == Id::UsbMode {
-                        state.usb_busy = matches!(&result, Err(e) if e == "settings.usb_busy");
+                        state.usb_busy = matches!(
+                            &result,
+                            Err(e) if e == "settings.usb_busy" || e == "settings.usb_internal_wifi"
+                        );
                     }
                     if matches!(&result, Err(e) if e == "settings.usb_rebuild_failed") {
                         state.values.insert(Id::UsbMode, "disabled".into());

@@ -253,6 +253,12 @@ impl Settings {
                 | Id::SaveSyncUser
         )
     }
+    /// The saved passphrase of `ssid` was not there after all: ask for it.
+    pub fn ask_wifi_password(&mut self, ssid: &str) {
+        self.wifi_ssid = ssid.to_string();
+        self.wifi_hidden = false;
+        self.open_keyboard(Id::WifiSwitch, Mode::Secret, String::new());
+    }
     pub(super) fn open_keyboard(&mut self, id: Id, mode: Mode, value: String) {
         let mut keyboard = Keyboard::new(mode, value);
         keyboard.max = match id {
@@ -440,6 +446,12 @@ impl Settings {
                     // EAP and WEP need credentials this screen cannot collect.
                     "8021x" | "wep" => {
                         self.fail(None, "settings.wifi_unsupported".into());
+                    }
+                    // A network iwd already knows (switching back to it):
+                    // its saved passphrase, not the keyboard again.
+                    _ if network.known => {
+                        self.connecting = Some(network.ssid.clone());
+                        return Some(Effect::ConnectSaved(network.ssid));
                     }
                     _ => self.open_keyboard(Id::WifiSwitch, Mode::Secret, String::new()),
                 }
@@ -775,6 +787,19 @@ mod tests {
         assert_eq!(state.connecting.as_deref(), Some("Casa"));
         assert_eq!(state.handle(Button::B), Effect::None);
         assert_eq!(state.page(), Page::Wifi);
+    }
+    #[test]
+    fn a_known_network_joins_with_its_saved_passphrase() {
+        let mut state = wifi();
+        state.networks.push(network("Casa", "psk", true));
+        state.cursor = 1;
+        assert_eq!(state.handle(Button::A), Effect::ConnectSaved("Casa".into()));
+        assert_eq!(state.page(), Page::Wifi, "no keyboard for a saved network");
+        assert_eq!(state.connecting.as_deref(), Some("Casa"));
+        // None saved after all: the keyboard opens for that network.
+        state.connecting = None;
+        state.ask_wifi_password("Casa");
+        assert_eq!(state.page(), Page::Keyboard);
     }
     #[test]
     fn the_switch_on_rejoin_waits_but_b_switches_wifi_off_again() {
