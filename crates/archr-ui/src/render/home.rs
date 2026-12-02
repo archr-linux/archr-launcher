@@ -43,6 +43,32 @@ fn shelf_title(kind: ShelfKind) -> &'static str {
     }
 }
 
+/// The system and app pictures a shelves screen asks for: on the focused
+/// shelf, a window that follows the focus (the first twelve only, and a
+/// launcher with more systems never showed the rest: NES, NGP and PC Engine
+/// past the twelfth stayed text cards); on the others, their first items.
+/// The Library tab's grid shows more at once and gets a wider window.
+fn art_names(shelves: &[Shelf], tab: Tab, shelf: usize, item: usize) -> Vec<&str> {
+    let window = if tab == Tab::Library { 32 } else { 12 };
+    shelves
+        .iter()
+        .enumerate()
+        .flat_map(|(index, s)| {
+            let start = if index == shelf {
+                item.saturating_sub(window / 2)
+                    .min(s.items.len().saturating_sub(window))
+            } else {
+                0
+            };
+            s.items.iter().skip(start).take(window)
+        })
+        .filter_map(|i| match i {
+            Item::System(name) | Item::App(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 impl<'t> Ui<'_, 't> {
     /// The shelves screen: `tab`, with `shelf` and `item` focused.
     pub(super) fn home(
@@ -61,15 +87,7 @@ impl<'t> Ui<'_, 't> {
             .map_or(0, |s| item.min(s.items.len().saturating_sub(1)));
         let focused = shelves.get(shelf).and_then(|s| s.items.get(item));
         if let Some(art) = &mut self.art {
-            let names: Vec<&str> = shelves
-                .iter()
-                .flat_map(|s| s.items.iter().take(12))
-                .filter_map(|i| match i {
-                    Item::System(name) | Item::App(name) => Some(name.as_str()),
-                    _ => None,
-                })
-                .collect();
-            art.want(&names);
+            art.want(&art_names(&shelves, tab, shelf, item));
         }
         if tab == Tab::Home {
             if let Some(focused) = focused {
@@ -1249,5 +1267,39 @@ pub(super) fn home_at(screen: &Screen) -> Option<(Tab, usize, usize)> {
     match *screen {
         Screen::Home { tab, shelf, item } => Some((tab, shelf, item)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod art_tests {
+    use super::*;
+
+    fn systems(n: usize) -> Shelf {
+        Shelf {
+            kind: ShelfKind::Systems,
+            system: None,
+            items: (0..n).map(|i| Item::System(format!("s{i}"))).collect(),
+        }
+    }
+
+    #[test]
+    fn pictures_follow_the_focus_past_the_first_twelve() {
+        let shelves = [systems(30), systems(30)];
+        let at_start = art_names(&shelves, Tab::Home, 0, 0);
+        assert!(at_start.contains(&"s0") && !at_start.contains(&"s20"));
+        let far = art_names(&shelves, Tab::Home, 0, 20);
+        assert!(far.contains(&"s20") && far.contains(&"s15") && far.contains(&"s25"));
+        let end = art_names(&shelves, Tab::Home, 0, 29);
+        assert!(end.contains(&"s29") && end.contains(&"s18"));
+        // The other shelf keeps its first items.
+        let other = art_names(&shelves, Tab::Home, 1, 0);
+        assert!(other.contains(&"s0"));
+    }
+
+    #[test]
+    fn the_library_grid_asks_for_a_wider_window() {
+        let shelves = [systems(60)];
+        let names = art_names(&shelves, Tab::Library, 0, 40);
+        assert!(names.contains(&"s24") && names.contains(&"s55"));
     }
 }
