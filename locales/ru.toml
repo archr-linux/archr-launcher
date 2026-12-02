@@ -654,10 +654,10 @@
 "settings.mangohud_link" = "MangoHud"
 "settings.mangohud_page" = "MangoHud"
 "settings.mangohud_panfrost" = "Активен драйвер Panfrost"
-"settings.mangohud_unsupported" = "Нужен драйвер Panfrost"
+"settings.mangohud_unsupported" = "Нужен Mesa Panfrost"
 "settings.renderer" = "Рендерер"
 "settings.renderer_default" = "По умолчанию (GLES)"
-"settings.renderer_unsupported" = "Для Vulkan нужен драйвер Panfrost"
+"settings.renderer_unsupported" = "Для Vulkan нужен Mesa Panfrost"
 "settings.npu_upscale" = "ИИ-апскейлинг (NPU)"
 "settings.npu_upscale_detail" = "Увеличивает игру на NPU, а не на GPU"
 "settings.npu_auto" = "Автоматически"
@@ -711,7 +711,7 @@
 "mangohud.sum_battery" = "батарея"
 "mangohud.sum_time" = "часы"
 "mangohud.sum_game" = "название игры"
-"mangohud.unsupported_note" = "С драйвером Mali MangoHud не работает. Выберите Panfrost в разделе Производительность › Драйвер GPU."
+"mangohud.unsupported_note" = "С драйвером Mali MangoHud не работает. Выберите Mesa Panfrost в разделе Производительность › Драйвер GPU."
 
 # Scraper media kinds
 "media.box" = "Обложка (2D-коробка)"

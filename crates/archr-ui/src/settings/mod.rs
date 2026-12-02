@@ -1526,8 +1526,11 @@ pub struct Settings {
     pub custom: Custom,
     /// The GPU driver in use can run the overlay (075-mangohud-supported).
     pub mangohud_supported: bool,
-    /// The GPU driver in use is panfrost, the only one with Vulkan (PanVK).
+    /// The GPU driver in use has Vulkan: PanVK on panfrost, or libmali-next.
     pub vulkan_supported: bool,
+    /// The libmali installed is libmali-next (it has a Vulkan driver): the
+    /// GPU driver row names it "LibMali Next", an older one "LibMali".
+    pub libmali_next: bool,
     /// `archr-rumble supported` and `archr-stick-leds supported` succeeded.
     pub rumble_supported: bool,
     pub leds_supported: bool,
@@ -1625,6 +1628,7 @@ impl Default for Settings {
             custom: Custom::default(),
             mangohud_supported: false,
             vulkan_supported: false,
+            libmali_next: false,
             rumble_supported: false,
             leds_supported: false,
             npu_systems: Vec::new(),
@@ -1781,6 +1785,10 @@ impl Settings {
                     .unwrap_or_default();
             }
             (Id::UpdateChannel, _) => "updates.stable",
+            // Product names, the same in every language.
+            (Id::Gpu, "libmali") if self.libmali_next => return "LibMali Next".into(),
+            (Id::Gpu, "libmali") => return "LibMali".into(),
+            (Id::Gpu, "panfrost") => return "Mesa Panfrost".into(),
             (Id::Language, "en_US") => "settings.lang_en",
             (Id::Language, "pt_BR") => "settings.lang_pt",
             (Id::Language, "es_ES") => "settings.lang_es",
@@ -3290,6 +3298,21 @@ mod appearance_tests {
     fn restore_row(state: &Settings) -> usize {
         let rows = state.visible_rows();
         rows.iter().position(|r| r.id == Id::Restore).unwrap()
+    }
+    #[test]
+    fn the_gpu_driver_row_names_the_drivers() {
+        let mut state = page();
+        let catalog = crate::i18n::I18n::default();
+        assert_eq!(
+            state.choice_text(Id::Gpu, "panfrost", &catalog),
+            "Mesa Panfrost"
+        );
+        assert_eq!(state.choice_text(Id::Gpu, "libmali", &catalog), "LibMali");
+        state.libmali_next = true;
+        assert_eq!(
+            state.choice_text(Id::Gpu, "libmali", &catalog),
+            "LibMali Next"
+        );
     }
     #[test]
     fn the_view_row_offers_the_previewed_theme_views_by_name() {

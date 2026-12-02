@@ -654,10 +654,10 @@
 "settings.mangohud_link" = "MangoHud"
 "settings.mangohud_page" = "MangoHud"
 "settings.mangohud_panfrost" = "Panfrost-Treiber aktiv"
-"settings.mangohud_unsupported" = "Benötigt den Panfrost-Treiber"
+"settings.mangohud_unsupported" = "Benötigt Mesa Panfrost"
 "settings.renderer" = "Renderer"
 "settings.renderer_default" = "Standard (GLES)"
-"settings.renderer_unsupported" = "Vulkan benötigt den Panfrost-Treiber"
+"settings.renderer_unsupported" = "Vulkan benötigt Mesa Panfrost"
 "settings.npu_upscale" = "KI-Upscaling (NPU)"
 "settings.npu_upscale_detail" = "Vergrößert das Spiel per NPU statt GPU"
 "settings.npu_auto" = "Automatisch"
@@ -711,7 +711,7 @@
 "mangohud.sum_battery" = "Akku"
 "mangohud.sum_time" = "Uhrzeit"
 "mangohud.sum_game" = "Spielname"
-"mangohud.unsupported_note" = "MangoHud funktioniert nicht mit dem Mali-Treiber. Wechsle unter Leistung › GPU-Treiber zu Panfrost."
+"mangohud.unsupported_note" = "MangoHud funktioniert nicht mit dem Mali-Treiber. Wechsle unter Leistung › GPU-Treiber zu Mesa Panfrost."
 
 # Medienarten beim Scraping
 "media.box" = "Cover (2D)"

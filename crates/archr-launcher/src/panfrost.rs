@@ -1,7 +1,7 @@
 //! Ports-panfrost: PortMaster ports that need desktop OpenGL run only on
 //! panfrost (Mesa); libmali has OpenGL ES alone. Read at a port's launch,
-//! never during the library scan. Panfrost is also the only driver with
-//! Vulkan (PanVK), which the Games page's renderer row asks for.
+//! never during the library scan. Vulkan, which the Games page's renderer
+//! row asks for, comes from PanVK on panfrost or from libmali-next.
 use std::{fs, io::Read, path::Path};
 
 /// Where the kernel lists the devices bound to panfrost (`ff400000.gpu`).
@@ -15,6 +15,24 @@ pub fn active(bound: &Path) -> bool {
             .flatten()
             .any(|entry| entry.file_name().to_string_lossy().ends_with(".gpu"))
     })
+}
+
+/// Where the kernel keeps mali_kbase while it is loaded.
+pub const MALI_MODULE: &str = "/sys/module/mali_kbase";
+/// The libmali-next Vulkan driver and the WSI layer that gives it Wayland
+/// surfaces; an older libmali has neither.
+pub const MALI_ICD: &str = "/usr/share/vulkan/icd.d/mali.json";
+pub const MALI_WSI: &str =
+    "/usr/share/vulkan/implicit_layer.d/VkLayer_window_system_integration.json";
+
+/// libmali-next's Vulkan driver: present whichever GPU driver runs now.
+pub const MALI_VULKAN: &str = "/usr/lib/mali/libMaliVulkan.so.1";
+
+/// Whether the GPU driver in use has Vulkan: PanVK with panfrost bound, or
+/// libmali-next with mali_kbase loaded. `at` maps a system path (tests).
+pub fn vulkan(at: impl Fn(&str) -> std::path::PathBuf) -> bool {
+    let present = |p: &str| fs::metadata(at(p)).is_ok_and(|m| m.len() > 0);
+    active(&at(BOUND)) || (at(MALI_MODULE).is_dir() && present(MALI_ICD) && present(MALI_WSI))
 }
 
 /// Arch R's PortMaster packages that need panfrost, one per line.

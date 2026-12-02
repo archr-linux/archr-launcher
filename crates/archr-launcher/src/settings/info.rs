@@ -545,7 +545,14 @@ impl Backend {
             gpu_model.clone(),
             active
                 .as_deref()
-                .map(|v| if v == "panfrost" { "Panfrost" } else { v })
+                .map(|v| match v {
+                    "panfrost" => "Mesa Panfrost",
+                    "libmali" if self.paths.at(crate::panfrost::MALI_VULKAN).exists() => {
+                        "LibMali Next"
+                    }
+                    "libmali" => "LibMali",
+                    v => v,
+                })
                 .unwrap_or_default()
                 .into(),
         ]

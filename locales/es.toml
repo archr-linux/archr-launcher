@@ -654,10 +654,10 @@
 "settings.mangohud_link" = "MangoHud"
 "settings.mangohud_page" = "MangoHud"
 "settings.mangohud_panfrost" = "Driver Panfrost activo"
-"settings.mangohud_unsupported" = "Requiere el driver Panfrost"
+"settings.mangohud_unsupported" = "Requiere Mesa Panfrost"
 "settings.renderer" = "Renderizador"
 "settings.renderer_default" = "Por defecto (GLES)"
-"settings.renderer_unsupported" = "Vulkan requiere el driver Panfrost"
+"settings.renderer_unsupported" = "Vulkan requiere Mesa Panfrost"
 "settings.npu_upscale" = "Escalado por IA (NPU)"
 "settings.npu_upscale_detail" = "Amplía el juego en la NPU, sin usar la GPU"
 "settings.npu_auto" = "Automático"
@@ -711,7 +711,7 @@
 "mangohud.sum_battery" = "batería"
 "mangohud.sum_time" = "reloj"
 "mangohud.sum_game" = "nombre del juego"
-"mangohud.unsupported_note" = "MangoHud no funciona con el driver Mali. Cambia a Panfrost en Rendimiento › Controlador GPU."
+"mangohud.unsupported_note" = "MangoHud no funciona con el driver Mali. Cambia a Mesa Panfrost en Rendimiento › Controlador GPU."
 
 # Scraper media kinds
 "media.box" = "Carátula (caja 2D)"

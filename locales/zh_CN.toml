@@ -653,10 +653,10 @@
 "settings.mangohud_link" = "MangoHud"
 "settings.mangohud_page" = "MangoHud"
 "settings.mangohud_panfrost" = "正在使用 Panfrost 驱动"
-"settings.mangohud_unsupported" = "需要 Panfrost 驱动"
+"settings.mangohud_unsupported" = "需要 Mesa Panfrost"
 "settings.renderer" = "渲染器"
 "settings.renderer_default" = "默认（GLES）"
-"settings.renderer_unsupported" = "Vulkan 需要 Panfrost 驱动"
+"settings.renderer_unsupported" = "Vulkan 需要 Mesa Panfrost"
 "settings.npu_upscale" = "AI 超分辨率（NPU）"
 "settings.npu_upscale_detail" = "在 NPU 上放大游戏画面，不占用 GPU"
 "settings.npu_auto" = "自动"
@@ -710,7 +710,7 @@
 "mangohud.sum_battery" = "电池"
 "mangohud.sum_time" = "时钟"
 "mangohud.sum_game" = "游戏名称"
-"mangohud.unsupported_note" = "MangoHud 不支持 Mali 驱动。请在性能 › GPU 驱动中切换到 Panfrost。"
+"mangohud.unsupported_note" = "MangoHud 不支持 Mali 驱动。请在性能 › GPU 驱动中切换到 Mesa Panfrost。"
 
 # 刮削媒体类型
 "media.box" = "封面（2D 包装盒）"

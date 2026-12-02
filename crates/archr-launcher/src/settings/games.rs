@@ -355,4 +355,21 @@ mod tests {
         .unwrap();
         assert!(backend.load().unwrap().vulkan_supported);
     }
+    #[test]
+    fn vulkan_is_offered_on_libmali_next() {
+        let (root, backend) = fixture("", None);
+        let at = |p: &str| root.path().join(p.trim_start_matches('/'));
+        fs::create_dir_all(at(crate::panfrost::MALI_MODULE)).unwrap();
+        assert!(
+            !backend.load().unwrap().vulkan_supported,
+            "old libmali: no ICD"
+        );
+        for file in [crate::panfrost::MALI_ICD, crate::panfrost::MALI_WSI] {
+            fs::create_dir_all(at(file).parent().unwrap()).unwrap();
+            fs::write(at(file), "{}").unwrap();
+        }
+        assert!(backend.load().unwrap().vulkan_supported);
+        fs::write(at(crate::panfrost::MALI_WSI), "").unwrap();
+        assert!(!backend.load().unwrap().vulkan_supported, "masked layer");
+    }
 }
