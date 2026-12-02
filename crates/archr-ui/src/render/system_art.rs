@@ -21,6 +21,8 @@ const EXTENSIONS: [&str; 3] = ["png", "jpg", "webp"];
 const IMAGE_ALIASES: &[(&str, &str)] = &[
     ("arcade", "mame"),
     ("atomiswave", "dreamcast"),
+    ("c128", "c64"),
+    ("c16", "c64"),
     ("coleco", "colecovision"),
     ("cps1", "mame"),
     ("cps2", "mame"),
@@ -39,6 +41,7 @@ const IMAGE_ALIASES: &[(&str, &str)] = &[
     // EmulationStation themes call the music player mplayer.
     ("music", "mplayer"),
     ("naomi", "dreamcast"),
+    ("ndsiware", "nds"),
     ("neocd", "neogeo"),
     ("nesh", "nes"),
     ("pcenginecd", "pcengine"),
@@ -49,8 +52,10 @@ const IMAGE_ALIASES: &[(&str, &str)] = &[
     ("sgfx", "supergrafx"),
     ("snesh", "snes"),
     ("snesmsu1", "snes"),
+    ("st-v", "saturn"),
     ("sufami", "snes"),
     ("tg16cd", "tg16"),
+    ("videopac", "odyssey2"),
 ];
 
 /// Watermark text where the uppercased system name would be long or unclear.
