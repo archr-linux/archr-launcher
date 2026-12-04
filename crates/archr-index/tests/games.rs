@@ -477,3 +477,95 @@ fn oversized_gamelist_discards_all_metadata() {
     assert_eq!(games[0].name, "Game");
     assert!(!games[0].favorite);
 }
+
+fn discs(path: &Path) -> SystemDef {
+    SystemDef {
+        name: "psx".into(),
+        fullname: "PlayStation".into(),
+        path: path.to_owned(),
+        extensions: [
+            ".bin", ".cue", ".img", ".ccd", ".gdi", ".raw", ".chd", ".m3u",
+        ]
+        .map(String::from)
+        .to_vec(),
+        emulators: Vec::new(),
+        ..Default::default()
+    }
+}
+
+fn write(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn listed(root: &Path) -> Vec<String> {
+    let mut names: Vec<String> = scan_system(&discs(root))
+        .iter()
+        .map(|g| {
+            g.path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn tracks_a_disc_sheet_names_are_not_games() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    // A multi-track PS1 game in its folder: only the sheet is a game.
+    write(
+        root,
+        "Hot Wheels (USA)/Hot Wheels (USA).cue",
+        "FILE \"Hot Wheels (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\nFILE \"Hot Wheels (USA) (Track 02).BIN\" BINARY\r\n  TRACK 02 AUDIO\r\n",
+    );
+    touch(root, "Hot Wheels (USA)/Hot Wheels (USA) (Track 01).bin");
+    touch(root, "Hot Wheels (USA)/Hot Wheels (USA) (Track 02).bin");
+    // At the top, an unquoted FILE; a .bin with no sheet stays a game.
+    write(root, "Crash.cue", "FILE Crash.bin BINARY\n");
+    touch(root, "Crash.bin");
+    touch(root, "Spyro.bin");
+    // CloneCD: the image and its subchannel go with the .ccd.
+    touch(root, "Ape Escape.ccd");
+    touch(root, "Ape Escape.img");
+    touch(root, "Ape Escape.sub");
+    // Dreamcast GDI: track lines name the files.
+    write(
+        root,
+        "Shenmue/disc.gdi",
+        "3\n1 0 4 2352 track01.bin 0\n2 756 0 2352 \"track02.raw\" 0\n3 45000 4 2352 track03.bin 0\n",
+    );
+    touch(root, "Shenmue/track01.bin");
+    touch(root, "Shenmue/track02.raw");
+    touch(root, "Shenmue/track03.bin");
+    // A sheet in another folder does not hide a file of the same name here.
+    touch(root, "Other/Crash.bin");
+    assert_eq!(
+        listed(root),
+        [
+            "Ape Escape.ccd",
+            "Crash.cue",
+            "Hot Wheels (USA)/Hot Wheels (USA).cue",
+            "Other/Crash.bin",
+            "Shenmue/disc.gdi",
+            "Spyro.bin",
+        ]
+    );
+}
+
+#[test]
+fn an_unreadable_or_huge_sheet_hides_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    // Named only inside the sheet (no name rule), and the sheet is too big.
+    write(root, "Big.cue", &"FILE \"Data.bin\" BINARY\n".repeat(4000));
+    touch(root, "Data.bin");
+    // Without a sheet of that name, a "Track" file stays too.
+    touch(root, "Lone (Track 01).bin");
+    assert_eq!(listed(root), ["Big.cue", "Data.bin", "Lone (Track 01).bin"]);
+}

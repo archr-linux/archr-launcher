@@ -210,6 +210,9 @@ fn scan_directory(
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
+    // This folder's games start here: the tracks a disc sheet names are
+    // taken out of them below.
+    let first = games.len();
     for entry in entries.flatten() {
         let name = entry.file_name();
         if name.to_string_lossy().starts_with('.') {
@@ -267,6 +270,125 @@ fn scan_directory(
             }
         }
     }
+    drop_sheet_tracks(directory, games, first);
+}
+
+/// Disc sheets and the files they name: a `.cue`'s `FILE` lines, a `.gdi`'s
+/// track lines, a `.ccd`'s `.img` and `.sub` of the same name. A track (a
+/// PS1 "Track 02.bin", a Dreamcast `.raw`) is never a game of its own: opened
+/// alone, the core refuses it ("unsupported/invalid CD image"). The sheet
+/// stays the game; a track no sheet in its folder names stays listed. The
+/// names decide first (Redump's "Game (USA) (Track 02).bin" beside "Game
+/// (USA).cue"); a sheet is only opened when a track is left unexplained, so a
+/// usual library costs no extra reads.
+fn drop_sheet_tracks(directory: &Path, games: &mut Vec<PathBuf>, first: usize) {
+    let lower = |part: Option<&OsStr>| part.map(|p| p.to_string_lossy().to_lowercase());
+    let mut stems: Vec<String> = Vec::new();
+    let mut sheets: Vec<(PathBuf, String)> = Vec::new();
+    let mut named: HashSet<String> = HashSet::new();
+    for path in &games[first..] {
+        let (Some(extension), Some(stem)) = (lower(path.extension()), lower(path.file_stem()))
+        else {
+            continue;
+        };
+        match extension.as_str() {
+            "cue" | "gdi" => {
+                stems.push(stem);
+                sheets.push((path.clone(), extension));
+            }
+            "ccd" => named.extend(["img", "sub"].map(|e| format!("{stem}.{e}"))),
+            _ => {}
+        }
+    }
+    if stems.is_empty() && named.is_empty() {
+        return;
+    }
+    // A track named after its sheet ("Game (USA) (Track 02).bin" beside
+    // "Game (USA).cue", or "Game (USA).bin") goes without reading the sheet.
+    let track = |path: &Path| -> bool {
+        let Some(extension) = lower(path.extension()) else {
+            return false;
+        };
+        if !matches!(extension.as_str(), "bin" | "img" | "raw" | "iso" | "wav") {
+            return false;
+        }
+        let Some(stem) = lower(path.file_stem()) else {
+            return false;
+        };
+        stems.iter().any(|sheet| {
+            stem.strip_prefix(sheet.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.trim_start().starts_with("(track"))
+        })
+    };
+    let in_folder = |path: &Path| path.parent() == Some(directory);
+    let file_name = |path: &Path| lower(path.file_name()).unwrap_or_default();
+    // Only a candidate track left unexplained makes the sheets worth opening.
+    let unexplained = games[first..].iter().any(|path| {
+        in_folder(path)
+            && !track(path)
+            && !named.contains(&file_name(path))
+            && lower(path.extension())
+                .is_some_and(|e| matches!(e.as_str(), "bin" | "img" | "raw" | "iso" | "wav"))
+    });
+    if unexplained {
+        for (sheet, extension) in &sheets {
+            named.extend(sheet_files(sheet, extension));
+        }
+    }
+    let mut index = 0;
+    games.retain(|path| {
+        let keep =
+            index < first || !in_folder(path) || !(track(path) || named.contains(&file_name(path)));
+        index += 1;
+        keep
+    });
+}
+
+/// The file names a `.cue` or `.gdi` lists, lower case, without folders.
+/// A sheet is a few hundred bytes; anything past 64 KiB is not one.
+fn sheet_files(path: &Path, extension: &str) -> Vec<String> {
+    let Ok(bytes) = fs::read(path) else {
+        return Vec::new();
+    };
+    if bytes.len() > 64 * 1024 {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let name = |raw: &str| {
+        let raw = raw.trim().trim_matches('"');
+        let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+        (!base.is_empty()).then(|| base.to_lowercase())
+    };
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if extension == "cue" {
+                // FILE "Game (Track 01).bin" BINARY
+                let rest = line
+                    .strip_prefix("FILE ")
+                    .or_else(|| line.strip_prefix("file "))?;
+                let rest = rest.trim_start();
+                if let Some(quoted) = rest.strip_prefix('"') {
+                    return name(quoted.split('"').next()?);
+                }
+                name(rest.split_whitespace().next()?)
+            } else {
+                // 1 0 4 2352 "track01.raw" 0  (or the name unquoted)
+                let mut fields = line.splitn(5, char::is_whitespace);
+                let _ = (
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                );
+                let rest = fields.next()?.trim_start();
+                if let Some(quoted) = rest.strip_prefix('"') {
+                    return name(quoted.split('"').next()?);
+                }
+                name(rest.split_whitespace().next()?)
+            }
+        })
+        .collect()
 }
 
 struct MediaLookup {
