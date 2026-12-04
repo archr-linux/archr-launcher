@@ -432,6 +432,11 @@ pub enum Id {
     /// AI upscaling on the NPU, per system on the Games page and per game
     /// in its menu; only for the systems `npu-upscale systems` lists.
     NpuUpscale,
+    /// The output scale for a game, per system on the Games page and per
+    /// game in its menu: "full", or "half" (the display plane enlarges a
+    /// frame drawn at half the size). Only where `archr-output-scale
+    /// systems` answers.
+    OutputScale,
     Mangohud,
     MangohudShow,
     MangohudLayout,
@@ -720,6 +725,9 @@ impl Id {
             Self::GraphicsBackend => ("graphics_backend", ""),
             // `<system>.npu_upscale`, read by npu-upscale at launch.
             Self::NpuUpscale => ("npu_upscale", "auto"),
+            // `<system>.output_scale`, read by archr-output-scale at launch;
+            // unsaved, the systems it lists start at half.
+            Self::OutputScale => ("output_scale", "full"),
             Self::Mangohud => ("archr.mangohud.enabled", "0"),
             Self::MangohudShow => ("archr.mangohud.state", "0"),
             Self::MangohudLayout => ("archr.mangohud.layout", "compact"),
@@ -1050,6 +1058,7 @@ impl Id {
             Self::MangohudGame => &["", "1", "0"],
             Self::GraphicsBackend => &["", "opengl", "vulkan"],
             Self::NpuUpscale => &NPU_UPSCALE,
+            Self::OutputScale => &OUTPUT_SCALE,
             Self::Filter | Self::StateSlot => &["", "0", "1"],
             Self::MangohudLayout => &mangohud::LAYOUTS,
             Self::MangohudPosition => &mangohud::POSITIONS,
@@ -1144,6 +1153,16 @@ impl Row {
     }
     const fn kind(self, kind: Kind) -> Self {
         Self { kind, ..self }
+    }
+}
+/// The output scale choices, in the order L/R steps them.
+pub const OUTPUT_SCALE: [&str; 2] = ["full", "half"];
+/// The catalog key naming an output scale value.
+pub fn output_scale_label(value: &str) -> &'static str {
+    if value == "half" {
+        "settings.output_half"
+    } else {
+        "settings.output_full"
     }
 }
 /// The NPU upscaling choices, in the order L/R steps them.
@@ -1536,6 +1555,9 @@ pub struct Settings {
     pub leds_supported: bool,
     /// Systems `npu-upscale systems` lists, asked once; empty without the NPU.
     pub npu_systems: Vec<String>,
+    /// `archr-output-scale systems`, asked once: None where the screen has
+    /// no output scale; else the systems that start at half.
+    pub output_scale: Option<Vec<String>>,
     /// archr-compat-debian is installed: the port compatibility page and
     /// the ports' switch in the game menu show.
     pub compat_supported: bool,
@@ -1632,6 +1654,7 @@ impl Default for Settings {
             rumble_supported: false,
             leds_supported: false,
             npu_systems: Vec::new(),
+            output_scale: None,
             compat_supported: false,
             remote_supported: false,
             mangohud_saved: Default::default(),
@@ -1963,6 +1986,7 @@ impl Settings {
             (Id::GraphicsBackend, "vulkan") => return "Vulkan".into(),
             (Id::GraphicsBackend, _) => "settings.renderer_default",
             (Id::NpuUpscale, v) => npu_label(v),
+            (Id::OutputScale, v) => output_scale_label(v),
             (
                 Id::MangohudLayout
                 | Id::MangohudItems

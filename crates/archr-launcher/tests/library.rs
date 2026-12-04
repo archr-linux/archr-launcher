@@ -191,6 +191,53 @@ fn npu_upscaling_per_game_is_saved_under_the_rom_over_the_systems_choice() {
 }
 
 #[test]
+fn output_scale_per_game_is_saved_under_the_rom_over_the_systems_choice() {
+    let (_dir, paths) = fixture();
+    let mut library = ready(&paths, Some("nes"));
+    // Unsaved anywhere: full, or half for a system archr-output-scale lists.
+    assert_eq!(
+        library.output_scale("nes", 0),
+        (String::new(), "full".into())
+    );
+    library.output_half = vec!["nes".into()];
+    assert_eq!(
+        library.output_scale("nes", 0),
+        (String::new(), "half".into())
+    );
+    fs::write(&paths.config, "nes.output_scale=full\n").unwrap();
+    let mut library = ready(&paths, Some("nes"));
+    library.output_half = vec!["nes".into()];
+    assert_eq!(
+        library.output_scale("nes", 0),
+        (String::new(), "full".into())
+    );
+    for (value, line) in [
+        ("half", Some("nes[\"A.nes\"].output_scale=half")),
+        ("", None),
+    ] {
+        library
+            .handle(
+                Outcome::SetOutputScale {
+                    system: "nes".into(),
+                    game: 0,
+                    value: value.into(),
+                },
+                "",
+            )
+            .unwrap();
+        assert_eq!(library.output_scale("nes", 0).0, value);
+        wait(&mut library, |library| library.pending_writes == 0);
+        assert!(!library.write_failed);
+        let saved = fs::read_to_string(&paths.config).unwrap();
+        assert_eq!(saved.contains("nes[\"A.nes\"]"), line.is_some(), "{saved}");
+        if let Some(line) = line {
+            assert!(saved.contains(line), "{saved}");
+        }
+        assert!(saved.contains("nes.output_scale=full"), "{saved}");
+    }
+}
+
+#[test]
 fn compat_is_saved_under_the_script_and_the_marks_are_read() {
     let (_dir, paths) = fixture();
     let mut library = ready(&paths, Some("nes"));

@@ -297,6 +297,10 @@ while :; do
     printf '%s\n' archr-launcher >"$kill_file"
     # A leftover belongs to an interrupted cycle, never the next invocation.
     rm -f "$run_dir/next" || exit 1
+    # A game that ended without runemu's quit (killed, say) must not leave
+    # the launcher at half the screen's size. Returns at once when no game
+    # changed the output scale (no /run/archr-output-scale).
+    command -v archr-output-scale >/dev/null && archr-output-scale restore
     defer_stop=1
     child_scope=
     "$launcher" &

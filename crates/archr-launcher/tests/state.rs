@@ -1161,6 +1161,50 @@ fn npu_row_shows_only_for_listed_systems_and_steps_this_games_choice() {
 }
 
 #[test]
+fn output_scale_row_shows_where_supported_and_steps_this_games_choice() {
+    let data = FakeData::library();
+    let mut app = in_games("snes", 7);
+    app.handle(Button::Y, &data);
+    assert!(!app
+        .quick_menu_items(&data)
+        .contains(&QuickItem::OutputScale));
+    app.handle(Button::B, &data);
+    app.output_scale = Some(vec!["psp".into()]);
+    app.handle(Button::Y, &data);
+    assert_eq!(
+        app.quick_menu_items(&data),
+        [
+            QuickItem::Core,
+            QuickItem::Details,
+            QuickItem::OutputScale,
+            QuickItem::Search,
+            QuickItem::Folders,
+            QuickItem::FavoritesFirst,
+            QuickItem::Delete(false)
+        ]
+    );
+    assert_eq!(app.selected_output(), ("", "full"));
+    app.handle(Button::Down, &data);
+    app.handle(Button::Down, &data);
+    for (button, value) in [
+        (Button::R, "full"),
+        (Button::R, "half"),
+        (Button::R, ""),
+        (Button::L, "half"),
+    ] {
+        assert_eq!(
+            app.handle(button, &data),
+            Outcome::SetOutputScale {
+                system: "snes".into(),
+                game: 7,
+                value: value.into()
+            }
+        );
+        assert_eq!(app.selected_output().0, value);
+    }
+}
+
+#[test]
 fn compat_row_shows_for_ports_only_where_the_tool_is() {
     let mut data = FakeData::library();
     data.games.insert("ports".into(), games(2));

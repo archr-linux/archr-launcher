@@ -35,6 +35,23 @@ pub fn npu_systems(paths: &Paths) -> Vec<String> {
         .collect()
 }
 
+/// The output scale, asked once per launcher run: None unless
+/// `archr-output-scale systems` succeeds (a screen big enough to halve);
+/// else the systems that start at half.
+pub fn output_scale_systems(paths: &Paths) -> Option<Vec<String>> {
+    let backend = Backend::new(paths.clone());
+    let out = backend
+        .command_with_timeout("archr-output-scale", &["systems"], NPU_TIMEOUT)
+        .ok()?;
+    Some(
+        out.lines()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 impl Backend {
     pub(super) fn load_hardware(&self, state: &mut Settings) {
         let supported = |name| {

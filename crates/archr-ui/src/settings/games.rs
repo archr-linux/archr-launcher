@@ -56,7 +56,7 @@ pub struct Games {
 }
 impl Games {
     /// Rows bound to the shown system, in page order.
-    pub const ROWS: [Id; 10] = [
+    pub const ROWS: [Id; 11] = [
         Id::Emulator,
         Id::Core,
         Id::Ratio,
@@ -66,6 +66,7 @@ impl Games {
         Id::MangohudGame,
         Id::GraphicsBackend,
         Id::NpuUpscale,
+        Id::OutputScale,
         Id::GameSystem,
     ];
     pub fn current(&self) -> Option<&GameSystem> {
@@ -115,6 +116,9 @@ impl Games {
         };
         if id == Id::NpuUpscale {
             return state.npu_systems.contains(&system.name);
+        }
+        if id == Id::OutputScale {
+            return state.output_scale.is_some();
         }
         matches!(
             id,
@@ -168,6 +172,15 @@ impl Settings {
         ] {
             values.push((id, saved(id).unwrap_or_else(|| id.default_value().into())));
         }
+        // Unsaved, the systems archr-output-scale lists start at half.
+        let half = self
+            .output_scale
+            .as_ref()
+            .is_some_and(|systems| systems.contains(&system.name));
+        values.push((
+            Id::OutputScale,
+            saved(Id::OutputScale).unwrap_or_else(|| if half { "half" } else { "full" }.into()),
+        ));
         self.values.extend(values);
         self.options.insert(Id::Emulator, emulators);
         self.options.insert(Id::Core, cores);
@@ -295,6 +308,34 @@ mod tests {
         state.show_system(0);
         state.show_system(1);
         assert_eq!(state.value(Id::NpuUpscale), "x2");
+    }
+    #[test]
+    fn output_scale_shows_where_supported_and_listed_systems_start_at_half() {
+        let mut state = state();
+        // No archr-output-scale answer (small screen): no row.
+        assert!(!ids(&state).contains(&Id::OutputScale));
+        state.output_scale = Some(vec!["n64".into()]);
+        state.show_system(0);
+        assert!(ids(&state).contains(&Id::OutputScale), "every system");
+        assert_eq!(state.value(Id::OutputScale), "full", "snes is not listed");
+        state.show_system(1);
+        assert_eq!(state.value(Id::OutputScale), "half");
+        state.cursor = ids(&state)
+            .iter()
+            .position(|id| *id == Id::OutputScale)
+            .unwrap();
+        assert_eq!(
+            state.handle(Button::R),
+            Effect::Set(Id::OutputScale, "full".into())
+        );
+        state.complete(Id::OutputScale, Ok("full".into()));
+        state.show_system(0);
+        state.show_system(1);
+        assert_eq!(
+            state.value(Id::OutputScale),
+            "full",
+            "saved over the default"
+        );
     }
     #[test]
     fn switching_systems_is_local_and_waits_for_a_pending_write() {

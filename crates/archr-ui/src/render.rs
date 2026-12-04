@@ -312,6 +312,7 @@ pub(super) fn quick_key(item: &QuickItem) -> &'static str {
         QuickItem::Core => "menu.core",
         QuickItem::Mangohud => "menu.mangohud",
         QuickItem::Npu => "menu.npu",
+        QuickItem::OutputScale => "menu.output_scale",
         QuickItem::Compat => "menu.compat",
         QuickItem::Move => "menu.move",
         QuickItem::RestoreOrder => "menu.restore_order",
@@ -3279,6 +3280,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             QuickItem::Core => 4.,
             QuickItem::Mangohud
             | QuickItem::Npu
+            | QuickItem::OutputScale
             | QuickItem::Compat
             | QuickItem::Folders
             | QuickItem::FavoritesFirst => 6.,
@@ -3303,6 +3305,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 0.
             }
             + if items.contains(&QuickItem::Npu) {
+                6.
+            } else {
+                0.
+            }
+            + if items.contains(&QuickItem::OutputScale) {
                 6.
             } else {
                 0.
@@ -3503,6 +3510,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 QuickItem::Core => Some(app.selected_core().1),
                 QuickItem::Mangohud => Some(app.selected_mangohud().0),
                 QuickItem::Npu => Some(app.selected_npu().0),
+                QuickItem::OutputScale => Some(app.selected_output().0),
                 QuickItem::Compat => Some(app.selected_compat().0),
                 _ => None,
             };
@@ -3516,8 +3524,13 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             };
             let value = match (item, value) {
                 (QuickItem::Core, _) => app.core_label(&self.catalog),
-                (QuickItem::Mangohud | QuickItem::Npu, "") => self.catalog.text("menu.as_system"),
+                (QuickItem::Mangohud | QuickItem::Npu | QuickItem::OutputScale, "") => {
+                    self.catalog.text("menu.as_system")
+                }
                 (QuickItem::Npu, value) => self.catalog.text(crate::settings::npu_label(value)),
+                (QuickItem::OutputScale, value) => self
+                    .catalog
+                    .text(crate::settings::output_scale_label(value)),
                 (QuickItem::Mangohud, "1") => self.catalog.text("settings.on"),
                 (QuickItem::Mangohud, _) => self.catalog.text("settings.off"),
                 (QuickItem::Compat, _) => self.catalog.text(compat_texts(app).0),
@@ -3529,6 +3542,9 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 QuickItem::Mangohud if app.selected_mangohud().1 == "1" => Some("settings.on"),
                 QuickItem::Mangohud => Some("settings.off"),
                 QuickItem::Npu => Some(crate::settings::npu_label(app.selected_npu().1)),
+                QuickItem::OutputScale => {
+                    Some(crate::settings::output_scale_label(app.selected_output().1))
+                }
                 _ => None,
             };
             let detail = system

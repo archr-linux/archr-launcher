@@ -822,6 +822,28 @@ fn npu_upscaling_is_offered_only_where_npu_upscale_says_supported() {
 }
 
 #[test]
+fn output_scale_is_offered_only_where_archr_output_scale_answers() {
+    use archr_launcher::settings::output_scale_systems;
+    let (dir, _backend) = fixture();
+    let paths = Paths::new(Some(dir.path().to_owned()));
+    // No tool (older system), or a screen too small to halve: no row.
+    assert_eq!(output_scale_systems(&paths), None);
+    script(&dir, "archr-output-scale", "exit 1");
+    assert_eq!(output_scale_systems(&paths), None);
+    script(&dir, "archr-output-scale", "exit 0");
+    assert_eq!(output_scale_systems(&paths), Some(Vec::new()));
+    script(
+        &dir,
+        "archr-output-scale",
+        "[ \"$1\" = systems ] && printf 'psp\\n\\n pspminis \\n'",
+    );
+    assert_eq!(
+        output_scale_systems(&paths),
+        Some(vec!["psp".into(), "pspminis".into()])
+    );
+}
+
+#[test]
 fn vibration_and_stick_leds_save_then_apply_and_test() {
     let (dir, backend) = fixture();
     let log = dir.path().join("hw.log");

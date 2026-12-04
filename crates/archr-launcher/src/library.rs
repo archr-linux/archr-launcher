@@ -42,12 +42,16 @@ pub struct Library {
     mangohud: HashMap<(String, String), String>,
     /// NPU upscaling chosen per game, likewise.
     npu: HashMap<(String, String), String>,
+    /// The output scale chosen per game, likewise.
+    output: HashMap<(String, String), String>,
     compat: HashMap<(String, String), String>,
     store: Store,
     store_writer: Option<StoreWriter>,
     worker: Option<Worker>,
     /// Settings › Launcher › Show empty systems.
     pub show_empty: bool,
+    /// Systems whose output scale starts at half (`archr-output-scale systems`).
+    pub output_half: Vec<String>,
     /// The theme lists the collections last.
     pub collections_last: bool,
     /// Bumped by every new overview: a resync is over once it moves.
@@ -121,11 +125,13 @@ impl Library {
             overrides: HashMap::new(),
             mangohud: HashMap::new(),
             npu: HashMap::new(),
+            output: HashMap::new(),
             compat: HashMap::new(),
             store,
             store_writer: None,
             worker: None,
             show_empty: false,
+            output_half: Vec::new(),
             collections_last: false,
             overview_seq: 0,
         }
@@ -431,6 +437,7 @@ impl Library {
                             self.overrides.remove(&key);
                             self.mangohud.remove(&key);
                             self.npu.remove(&key);
+                            self.output.remove(&key);
                             self.compat.remove(&key);
                             log::warn!("Cannot save the game's setting: {error}");
                             self.banner = Some(Message::new(banner));
@@ -532,6 +539,17 @@ impl Library {
                     .insert((system.clone(), rom.clone()), value.clone());
                 let entries = vec![(NPU, value)];
                 self.save_game(system, rom, entries, "error.npu_save")?;
+            }
+            Outcome::SetOutputScale {
+                system,
+                game,
+                value,
+            } => {
+                let rom = self.rom_name(&system, game)?;
+                self.output
+                    .insert((system.clone(), rom.clone()), value.clone());
+                let entries = vec![(OUTPUT_SCALE, value)];
+                self.save_game(system, rom, entries, "error.output_scale_save")?;
             }
             Outcome::SetCompat {
                 system,
@@ -929,6 +947,8 @@ impl Library {
 const MANGOHUD: &str = "archr.mangohud.enabled";
 /// `<system>["<rom>"].npu_upscale`, then `<system>.npu_upscale`.
 const NPU: &str = "npu_upscale";
+/// `<system>["<rom>"].output_scale`, then `<system>.output_scale`.
+const OUTPUT_SCALE: &str = "output_scale";
 /// runemu.sh's `get_setting compat ports "<script>"`.
 const COMPAT: &str = "compat";
 impl DataSource for Library {
@@ -1059,6 +1079,23 @@ impl DataSource for Library {
         let shared = config
             .and_then(|cfg| cfg.get_local(system, None, NPU))
             .unwrap_or_else(|| archr_ui::settings::Id::NpuUpscale.default_value().into());
+        (own, shared)
+    }
+    fn output_scale(&self, system: &str, game: usize) -> (String, String) {
+        let rom = self.rom_name(system, game).unwrap_or_default();
+        let config = self.config.as_ref();
+        let own = self
+            .output
+            .get(&(system.to_owned(), rom.clone()))
+            .cloned()
+            .or_else(|| config.and_then(|cfg| cfg.get_game(system, &rom, OUTPUT_SCALE)))
+            .unwrap_or_default();
+        let shared = config
+            .and_then(|cfg| cfg.get_local(system, None, OUTPUT_SCALE))
+            .unwrap_or_else(|| {
+                let half = self.output_half.iter().any(|name| name == system);
+                if half { "half" } else { "full" }.into()
+            });
         (own, shared)
     }
     fn compat(&self, system: &str, game: usize) -> (String, String) {

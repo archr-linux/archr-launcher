@@ -66,6 +66,11 @@ pub const GAMES: &[Row] = &[
         "settings.npu_upscale",
         "settings.npu_upscale_detail",
     ),
+    described(
+        Id::OutputScale,
+        "settings.output_scale",
+        "settings.output_scale_detail",
+    ),
     described(Id::ResumeLink, "settings.resume", "settings.resume_detail")
         .kind(Kind::Action)
         .under("settings.section_all_systems"),

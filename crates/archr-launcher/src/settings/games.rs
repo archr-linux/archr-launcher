@@ -58,7 +58,12 @@ impl Backend {
                         saved.insert(id, value);
                     }
                 }
-                for id in [Id::MangohudGame, Id::GraphicsBackend, Id::NpuUpscale] {
+                for id in [
+                    Id::MangohudGame,
+                    Id::GraphicsBackend,
+                    Id::NpuUpscale,
+                    Id::OutputScale,
+                ] {
                     if let Some(value) = cfg.get_local(name, None, id.key()) {
                         saved.insert(id, value);
                     }
@@ -134,8 +139,10 @@ impl Backend {
                 }
                 vec![(key(id), value)]
             }
-            _ if (matches!(id, Id::MangohudGame | Id::GraphicsBackend | Id::NpuUpscale)
-                || OPTIONS.iter().any(|(o, _)| *o == id))
+            _ if (matches!(
+                id,
+                Id::MangohudGame | Id::GraphicsBackend | Id::NpuUpscale | Id::OutputScale
+            ) || OPTIONS.iter().any(|(o, _)| *o == id))
                 && id.choices().contains(&value) =>
             {
                 vec![(key(id), value)]
@@ -328,6 +335,21 @@ mod tests {
         );
         assert_eq!(saved(&backend), "snes.graphics_backend=\n");
         assert_eq!(games(&backend)[0].saved[&Id::GraphicsBackend], "");
+    }
+    #[test]
+    fn output_scale_is_saved_per_system_under_the_key_the_system_reads() {
+        let (_root, backend) = fixture("", None);
+        assert!(!games(&backend)[0].saved.contains_key(&Id::OutputScale));
+        assert_eq!(
+            backend.apply_game("snes", Id::OutputScale, "half"),
+            Ok("half".into())
+        );
+        assert_eq!(saved(&backend), "snes.output_scale=half\n");
+        assert_eq!(games(&backend)[0].saved[&Id::OutputScale], "half");
+        for value in ["", "quarter", "full\nsnes.core=snes9x"] {
+            assert!(backend.apply_game("snes", Id::OutputScale, value).is_err());
+        }
+        assert_eq!(saved(&backend), "snes.output_scale=half\n");
     }
     #[test]
     fn npu_upscaling_is_saved_per_system_under_the_key_npu_upscale_reads() {

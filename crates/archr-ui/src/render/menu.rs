@@ -29,6 +29,7 @@ fn glyph(item: &QuickItem) -> Glyph {
         QuickItem::Core => Glyph::Cpu,
         QuickItem::Mangohud => Glyph::Gpu,
         QuickItem::Npu => Glyph::Image,
+        QuickItem::OutputScale => Glyph::Grid,
         QuickItem::Compat => Glyph::Puzzle,
         QuickItem::Move => Glyph::ArrowUpDown,
         QuickItem::RestoreOrder => Glyph::List,
@@ -386,6 +387,10 @@ impl Ui<'_, '_> {
                 QuickItem::Npu => Some(self.catalog.text(match app.selected_npu().0 {
                     "" => "menu.as_system",
                     value => crate::settings::npu_label(value),
+                })),
+                QuickItem::OutputScale => Some(self.catalog.text(match app.selected_output().0 {
+                    "" => "menu.as_system",
+                    value => crate::settings::output_scale_label(value),
                 })),
                 QuickItem::Compat => Some(self.catalog.text(super::compat_texts(app).0)),
                 _ => None,

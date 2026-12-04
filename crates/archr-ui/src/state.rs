@@ -223,6 +223,12 @@ pub enum Outcome {
         game: usize,
         value: String,
     },
+    /// This game's output scale: one of `OUTPUT_GAME`, "" to follow the system.
+    SetOutputScale {
+        system: String,
+        game: usize,
+        value: String,
+    },
     /// A port's compatibility: "debian", "native", or "" (auto).
     SetCompat {
         system: String,
@@ -289,6 +295,8 @@ pub enum QuickItem {
     Mangohud,
     /// This game's AI upscaling on the NPU, over the system's choice.
     Npu,
+    /// This game's output scale (full or half), over the system's choice.
+    OutputScale,
     /// A port's compatibility, where archr-compat-debian is.
     Compat,
     Move,
@@ -388,6 +396,14 @@ pub trait DataSource {
         (
             String::new(),
             crate::settings::Id::NpuUpscale.default_value().into(),
+        )
+    }
+    /// This game's output scale ("" when it follows the system), and the
+    /// system's.
+    fn output_scale(&self, _system: &str, _game: usize) -> (String, String) {
+        (
+            String::new(),
+            crate::settings::Id::OutputScale.default_value().into(),
         )
     }
     /// A port's own compatibility value ("" when automatic), and what an
@@ -576,6 +592,9 @@ pub struct App {
     pub mangohud: bool,
     /// Systems with AI upscaling on the NPU: the game menu offers it per game.
     pub npu_systems: Vec<String>,
+    /// `archr-output-scale systems`: None where the screen has no output
+    /// scale (the game menu then leaves it out); else the systems at half.
+    pub output_scale: Option<Vec<String>>,
     /// archr-compat-debian is installed: a port's menu offers its mode.
     pub compat: bool,
     /// The achievements screen's list, filled by the host.
@@ -661,11 +680,15 @@ pub struct App {
     selected_mangohud: (String, String),
     /// The open game menu's NPU upscaling: the game's value, the system's.
     selected_npu: (String, String),
+    /// The open game menu's output scale: the game's value, the system's.
+    selected_output: (String, String),
     selected_compat: (String, String),
 }
 
 /// A game's NPU upscaling: as the system (""), then the system's choices.
 pub const NPU_GAME: [&str; 5] = ["", "off", "auto", "x2", "x3"];
+/// A game's output scale: as the system (""), then the system's choices.
+pub const OUTPUT_GAME: [&str; 3] = ["", "full", "half"];
 
 /// The choice after (R) or before (L) `current`, wrapping around.
 fn stepped(choices: &[&str], current: &str, b: Button) -> String {
@@ -732,6 +755,7 @@ impl App {
             cheevos: false,
             mangohud: false,
             npu_systems: Vec::new(),
+            output_scale: None,
             compat: false,
             sheet: crate::cheevos::Sheet::default(),
             sheet_page: 1,
@@ -748,6 +772,7 @@ impl App {
             cores_mixed: false,
             selected_mangohud: Default::default(),
             selected_npu: Default::default(),
+            selected_output: Default::default(),
             selected_compat: Default::default(),
             modules: std::sync::Arc::default(),
             hub_widget: 0,
@@ -899,6 +924,9 @@ impl App {
         if self.npu_systems.iter().any(|name| name == system) {
             items.push(Npu);
         }
+        if self.output_scale.is_some() {
+            items.push(OutputScale);
+        }
         if self.compat && system == "ports" {
             items.push(Compat);
         }
@@ -1025,6 +1053,10 @@ impl App {
     /// The game menu's NPU upscaling row: the game's value and the system's.
     pub fn selected_npu(&self) -> (&str, &str) {
         (&self.selected_npu.0, &self.selected_npu.1)
+    }
+    /// The game menu's output scale row: the game's value and the system's.
+    pub fn selected_output(&self) -> (&str, &str) {
+        (&self.selected_output.0, &self.selected_output.1)
     }
     /// The game menu's compatibility row: the port's value and its mark.
     pub fn selected_compat(&self) -> (&str, &str) {
@@ -1446,6 +1478,17 @@ impl App {
                             };
                         }
                     }
+                    (Button::L | Button::R, Some(QuickItem::OutputScale)) => {
+                        if let Some((system, game)) = game {
+                            let value = stepped(&OUTPUT_GAME, &self.selected_output.0, b);
+                            self.selected_output.0.clone_from(&value);
+                            return Outcome::SetOutputScale {
+                                system,
+                                game,
+                                value,
+                            };
+                        }
+                    }
                     (Button::L | Button::R, Some(QuickItem::Compat)) => {
                         if let Some((system, game)) = game {
                             let value = stepped(&COMPAT, &self.selected_compat.0, b);
@@ -1571,6 +1614,7 @@ impl App {
             && cores.iter().any(|(e, _)| e != "retroarch");
         self.selected_mangohud = data.mangohud(&system, game);
         self.selected_npu = data.npu(&system, game);
+        self.selected_output = data.output_scale(&system, game);
         self.selected_compat = data.compat(&system, game);
         self.enter(Screen::QuickMenu {
             game: Some((system, game)),

@@ -256,6 +256,11 @@ fn run(
         let paths = paths.clone();
         std::thread::spawn(move || archr_launcher::settings::npu_systems(&paths))
     });
+    // The output scale: asked once too.
+    let mut output_scale = Some({
+        let paths = paths.clone();
+        std::thread::spawn(move || archr_launcher::settings::output_scale_systems(&paths))
+    });
     app.compat = archr_launcher::settings::compat_supported(&paths);
     // The switcher waits for the records; the resume for its game's system.
     let mut records = None;
@@ -1071,6 +1076,17 @@ fn run(
             if let Some(Ok(systems)) = npu.take().map(std::thread::JoinHandle::join) {
                 settings.state.npu_systems.clone_from(&systems);
                 app.npu_systems = systems;
+                dirty = true;
+            }
+        }
+        if output_scale
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished)
+        {
+            if let Some(Ok(systems)) = output_scale.take().map(std::thread::JoinHandle::join) {
+                library.output_half = systems.clone().unwrap_or_default();
+                settings.state.output_scale.clone_from(&systems);
+                app.output_scale = systems;
                 dirty = true;
             }
         }
