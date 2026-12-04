@@ -1701,6 +1701,7 @@
 "osd.battery_menu" = "Desligando em {count} s."
 "osd.battery_cancel" = "Conecte o carregador para cancelar"
 "osd.battery_low" = "Conecte o carregador logo."
+"osd.battery_low_nosave" = "Este jogo não salva sozinho: salve no próprio jogo agora ou conecte o carregador."
 "osd.nostate_title" = "Sem salvar estado"
 "osd.nostate" = "Este emulador não salva estado; use o menu do jogo."
 "osd.nostate_exit" = "Este jogo não salva estado. Para sair, segure {keys}; para salvar, use o menu do próprio jogo."

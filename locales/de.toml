@@ -1607,6 +1607,7 @@
 "osd.battery_menu" = "Ausschalten in {count} s."
 "osd.battery_cancel" = "Zum Abbrechen Ladegerät anschließen"
 "osd.battery_low" = "Schließe bald das Ladegerät an."
+"osd.battery_low_nosave" = "Dieses Spiel speichert nicht von selbst: speichere jetzt im Spiel oder schließe das Ladegerät an."
 "osd.nostate_title" = "Kein Speicherzustand"
 "osd.nostate" = "Dieser Emulator speichert keinen Zustand; nutze das Spielmenü."
 "osd.nostate_exit" = "Dieses Spiel speichert keinen Zustand. Zum Beenden {keys} halten; speichern über das Menü des Spiels."

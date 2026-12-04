@@ -1,5 +1,5 @@
 //! Datagram protocol (`volume 60 [muted]`, `brightness 40`) and the icon it
-//! selects; and the battery card (`battery-low 10`, `battery 3 LEFT TOTAL
+//! selects; and the battery card (`battery-low 10 [nosave]`, `battery 3 LEFT TOTAL
 //! game|menu`, a second of archr-battery-guard's countdown).
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +32,8 @@ pub struct Message {
 }
 
 /// The battery card: the level, the countdown (seconds left of the total)
-/// for the critical one, and whether a game is being saved.
+/// for the critical one, and whether a game is being saved; on the low
+/// card (`battery-low 10 nosave`), `game` says the open game saves no state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Battery {
     pub level: u8,
@@ -91,6 +92,12 @@ pub fn parse_notice(text: &str) -> Option<Notice> {
             level: number(level)?,
             left: None,
             game: false,
+        }))),
+        // The open game saves no state on the way out: save it in-game now.
+        ["battery-low", level, "nosave"] => Some(Notice::Alert(Alert::Battery(Battery {
+            level: number(level)?,
+            left: None,
+            game: true,
         }))),
         ["battery", level, left, total, game @ ("game" | "menu")] => {
             let (left, total) = (number(left)?, number(total)?);
@@ -334,6 +341,8 @@ mod tests {
         assert_eq!(parse_notice("disc"), None);
         assert_eq!(parse_notice("disc later"), None);
         assert_eq!(parse_notice("battery-low 10"), battery(10, None, false));
+        assert_eq!(parse_notice("battery-low 5 nosave"), battery(5, None, true));
+        assert_eq!(parse_notice("battery-low 5 later"), None);
         assert_eq!(
             parse_notice("battery 3 8 8 game"),
             battery(3, Some((8, 8)), true)

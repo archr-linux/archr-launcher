@@ -1701,6 +1701,7 @@
 "osd.battery_menu" = "Powering off in {count} s."
 "osd.battery_cancel" = "Connect the charger to cancel"
 "osd.battery_low" = "Connect the charger soon."
+"osd.battery_low_nosave" = "This game does not save by itself: save in the game now, or connect the charger."
 "osd.nostate_title" = "No state saved"
 "osd.nostate" = "This emulator does not save a state; use the game's menu."
 "osd.nostate_exit" = "This game saves no state. Hold {keys} to quit; save from the game's own menu."

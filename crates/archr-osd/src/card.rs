@@ -247,7 +247,15 @@ impl Assets {
             }
             None => Card {
                 title,
-                body: self.tr("osd.battery_low", "Connect the charger soon.", &[]),
+                body: if battery.game {
+                    self.tr(
+                        "osd.battery_low_nosave",
+                        "This game does not save by itself: save in the game now, or connect the charger.",
+                        &[],
+                    )
+                } else {
+                    self.tr("osd.battery_low", "Connect the charger soon.", &[])
+                },
                 hint: None,
                 bar: None,
                 critical: false,
@@ -716,6 +724,17 @@ mod tests {
             game: false,
         }));
         assert_eq!((low.critical, low.bar, low.hint), (false, None, None));
+        assert_eq!(low.body, "Conecte o carregador logo.");
+        let nosave = a.card(Alert::Battery(Battery {
+            level: 10,
+            left: None,
+            game: true,
+        }));
+        assert!(nosave.body.starts_with("Este jogo não salva sozinho"));
+        assert_eq!(
+            (nosave.critical, nosave.title),
+            (false, "Bateria em 10%".into())
+        );
         let en = assets("xx_YY").card(Alert::Battery(Battery {
             level: 3,
             left: Some((1, 8)),
