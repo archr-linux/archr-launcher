@@ -666,7 +666,7 @@
 "settings.npu_x2" = "2x"
 "settings.npu_x3" = "3x"
 "settings.output_scale" = "Ausgabeauflösung"
-"settings.output_scale_detail" = "Halb: Der Bildschirm vergrößert das Spiel, die GPU arbeitet weniger"
+"settings.output_scale_detail" = "Halb: die GPU arbeitet weniger"
 "settings.output_full" = "Voll"
 "settings.output_half" = "Halb"
 "settings.mangohud_show" = "Beim Spielstart anzeigen"

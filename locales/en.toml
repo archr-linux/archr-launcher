@@ -666,7 +666,7 @@
 "settings.npu_x2" = "2x"
 "settings.npu_x3" = "3x"
 "settings.output_scale" = "Output resolution"
-"settings.output_scale_detail" = "Half: the screen enlarges the game and the GPU works less"
+"settings.output_scale_detail" = "Half: the GPU works less"
 "settings.output_full" = "Full"
 "settings.output_half" = "Half"
 "settings.mangohud_show" = "Show when a game starts"

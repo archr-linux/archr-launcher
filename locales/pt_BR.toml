@@ -666,7 +666,7 @@
 "settings.npu_x2" = "2x"
 "settings.npu_x3" = "3x"
 "settings.output_scale" = "Resolução de saída"
-"settings.output_scale_detail" = "Metade: a tela amplia o jogo e a GPU trabalha menos"
+"settings.output_scale_detail" = "Metade: a GPU trabalha menos"
 "settings.output_full" = "Cheia"
 "settings.output_half" = "Metade"
 "settings.mangohud_show" = "Mostrar ao abrir o jogo"

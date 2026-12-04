@@ -520,6 +520,25 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     at_renderer(&mut games_renderer);
     let mut games_renderer_libmali = games.clone();
     at_renderer(&mut games_renderer_libmali);
+    // Output resolution on a 1024x768 screen: the PSP (half by default).
+    let mut games_output = ready();
+    games_output.output_scale = Some(vec!["psp".into(), "pspminis".into()]);
+    games_output
+        .games
+        .replace(vec![crate::settings::GameSystem {
+            name: "psp".into(),
+            fullname: "PlayStation Portable".into(),
+            cores: vec![pair("ppsspp", "ppsspp-arch", &[Id::Autosave])],
+            saved: [(Id::Autosave, "1".to_owned())].into(),
+            ..Default::default()
+        }]);
+    games_output.sync_games();
+    games_output.open(Page::Games);
+    games_output.cursor = games_output
+        .visible_rows()
+        .iter()
+        .position(|r| r.id == Id::OutputScale)
+        .unwrap();
     let mut controls = ready();
     controls.open(Page::Controls);
     // Controls on an AISLPC RK3562 handheld: Vibration and Stick LEDs.
@@ -642,6 +661,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
             ("games-mangohud", games_mangohud),
             ("games-renderer", games_renderer),
             ("games-renderer-libmali", games_renderer_libmali),
+            ("games-output-scale", games_output),
             ("controls", controls),
             ("controles-hw", controls_hw),
             ("vibracao", rumble),

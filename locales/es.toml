@@ -666,7 +666,7 @@
 "settings.npu_x2" = "2x"
 "settings.npu_x3" = "3x"
 "settings.output_scale" = "Resolución de salida"
-"settings.output_scale_detail" = "Mitad: la pantalla amplía el juego y la GPU trabaja menos"
+"settings.output_scale_detail" = "Mitad: la GPU trabaja menos"
 "settings.output_full" = "Completa"
 "settings.output_half" = "Mitad"
 "settings.mangohud_show" = "Mostrar al abrir el juego"

@@ -665,7 +665,7 @@
 "settings.npu_x2" = "2x"
 "settings.npu_x3" = "3x"
 "settings.output_scale" = "输出分辨率"
-"settings.output_scale_detail" = "二分之一：由屏幕放大游戏画面，GPU 工作更少"
+"settings.output_scale_detail" = "二分之一：GPU 工作更少"
 "settings.output_full" = "完整"
 "settings.output_half" = "二分之一"
 "settings.mangohud_show" = "游戏启动时显示"

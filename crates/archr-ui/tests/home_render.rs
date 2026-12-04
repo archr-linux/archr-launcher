@@ -638,6 +638,19 @@ fn every_screen_table_draws_at_every_size(run: &mut Run) {
         app.handle(Button::Down, &data);
         assert_eq!(app.cursor, 3, "down to the first row");
         shot(&mut ui, "menu-lista", &app, None);
+        // The game menu on a big screen: this game's output resolution.
+        let mut app = fresh();
+        app.output_scale = Some(vec!["psp".into()]);
+        app.handle(Button::R, &data);
+        app.handle(Button::A, &data);
+        app.handle(Button::Right, &data);
+        app.handle(Button::Y, &data);
+        app.cursor = app
+            .quick_menu_items(&data)
+            .iter()
+            .position(|i| *i == QuickItem::OutputScale)
+            .expect("the output resolution row");
+        shot(&mut ui, "menu-resolucao", &app, None);
         // [details]
         let mut app = fresh();
         app.screen = Screen::Details {

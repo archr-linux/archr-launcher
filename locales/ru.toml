@@ -666,7 +666,7 @@
 "settings.npu_x2" = "2x"
 "settings.npu_x3" = "3x"
 "settings.output_scale" = "Выходное разрешение"
-"settings.output_scale_detail" = "Половина: экран увеличивает игру, а GPU работает меньше"
+"settings.output_scale_detail" = "Половина: GPU работает меньше"
 "settings.output_full" = "Полное"
 "settings.output_half" = "Половина"
 "settings.mangohud_show" = "Показывать при запуске игры"
