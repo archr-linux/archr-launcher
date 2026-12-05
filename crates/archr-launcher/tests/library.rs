@@ -706,3 +706,30 @@ fn a_state_never_reaches_another_game_or_outlives_a_failed_launch() {
     assert!(!next.contains("--entry"), "{next}");
     assert!(library.entry.is_none());
 }
+
+#[test]
+fn an_old_core_saved_alone_launches_under_its_own_emulator_after_the_default_moved() {
+    // Report abd56394 (05/12): dreamcast.core=flycast2021 was saved when the
+    // RK3326 default was retroarch; with flycast/flycast-sa the default, the
+    // launch asked runemu for flycast + flycast2021 (start_flycast2021.sh).
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(Some(dir.path().to_owned()));
+    let roms = paths.at("/storage/roms/dreamcast");
+    fs::create_dir_all(&roms).unwrap();
+    fs::write(roms.join("G.cdi"), []).unwrap();
+    let catalog = paths.at("/storage/.config/archr/systems.cfg");
+    fs::create_dir_all(catalog.parent().unwrap()).unwrap();
+    fs::write(&catalog, "<systemList><system><name>dreamcast</name><fullname>Dreamcast</fullname><path>/storage/roms/dreamcast</path><extension>.cdi</extension><emulators><emulator name=\"flycast\"><cores><core default=\"true\">flycast-sa</core></cores></emulator><emulator name=\"retroarch\"><cores><core>flycast2021</core><core>flycast</core></cores></emulator></emulators></system></systemList>").unwrap();
+    fs::create_dir_all(paths.config.parent().unwrap()).unwrap();
+    // The catalog path is chosen when Paths is made: make it again.
+    let paths = Paths::new(Some(dir.path().to_owned()));
+    let mut definitions = load_systems(&paths.systems).unwrap();
+    definitions[0].path = roms.clone();
+    cache::save_overview(&paths.cache, &cache::build_overview(&definitions)).unwrap();
+    fs::write(&paths.config, "dreamcast.core=flycast2021\n").unwrap();
+    let library = ready(&paths, Some("dreamcast"));
+    assert_eq!(
+        library.current_core("dreamcast", 0),
+        Some(("retroarch".into(), "flycast2021".into()))
+    );
+}
