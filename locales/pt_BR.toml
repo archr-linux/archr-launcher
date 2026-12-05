@@ -1466,7 +1466,7 @@
 "bios.note_required" = "Este sistema precisa da BIOS do console. Não há substituta livre madura."
 "bios.note_psx" = "O pcsx_rearmed roda sem BIOS. O DuckStation usa a OpenBIOS. Com a BIOS do seu console, mais jogos funcionam."
 "bios.note_gba" = "O gpSP já traz uma BIOS livre e a usa quando falta o arquivo (opção do núcleo BIOS: Auto). A original deixa alguns jogos mais fiéis."
-"bios.note_nds" = "DraStic e melonDS já trazem BIOS livre. A do console é opcional e não tem menu de firmware."
+"bios.note_nds" = "DSperate, DraStic e melonDS já trazem BIOS livre. A do console é opcional e não tem menu de firmware."
 "bios.note_dreamcast" = "Sem arquivo, o Flycast usa a BIOS emulada (HLE). Alguns jogos pedem a original; a opção do núcleo HLE BIOS força a emulada."
 "bios.note_saturn" = "O Yaba Sanshiro usa a BIOS emulada quando falta o arquivo. A original é opcional."
 "bios.note_atari800" = "O atari800 traz o AltirraOS e o usa quando falta a ROM do sistema."

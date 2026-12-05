@@ -52,7 +52,8 @@ enum Format {
 impl Format {
     fn of(system: &str, (emulator, core): (&str, &str)) -> Option<Self> {
         Some(match (system, emulator, core) {
-            ("nds", "drastic", _) | ("nds", "retroarch", "desmume") => Self::Dsv,
+            // DSperate writes DraStic's .dsv (save_file = dsv in its ini).
+            ("nds", "drastic" | "dsperate", _) | ("nds", "retroarch", "desmume") => Self::Dsv,
             ("nds", "melonds", _) => Self::Sav,
             (
                 "psx",
@@ -97,6 +98,7 @@ fn engine<'a>((emulator, core): (&'a str, &'a str)) -> &'a str {
 pub fn name(pair: (&str, &str)) -> String {
     match engine(pair) {
         "drastic" => "DraStic",
+        "dsperate" => "DSperate",
         "melonds" => "melonDS",
         "desmume" => "DeSmuME",
         "duckstation" => "DuckStation",

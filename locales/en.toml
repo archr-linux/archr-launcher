@@ -1466,7 +1466,7 @@
 "bios.note_required" = "This system needs the console's BIOS. There is no mature free replacement."
 "bios.note_psx" = "pcsx_rearmed runs without a BIOS. DuckStation uses OpenBIOS. With your console's BIOS, more games work."
 "bios.note_gba" = "gpSP carries a free BIOS and uses it when the file is missing (core option BIOS: Auto). The original makes some games more faithful."
-"bios.note_nds" = "DraStic and melonDS carry a free BIOS. The console's is optional and has no firmware menu."
+"bios.note_nds" = "DSperate, DraStic and melonDS carry a free BIOS. The console's is optional and has no firmware menu."
 "bios.note_dreamcast" = "Without the file, Flycast uses its emulated BIOS (HLE). Some games ask for the original; the HLE BIOS core option forces the emulated one."
 "bios.note_saturn" = "Yaba Sanshiro uses its emulated BIOS when the file is missing. The original is optional."
 "bios.note_atari800" = "atari800 carries AltirraOS and uses it when the system ROM is missing."

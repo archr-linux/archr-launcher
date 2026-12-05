@@ -1472,7 +1472,7 @@
 "bios.note_required" = "此平台需要原机 BIOS，目前没有成熟的自由替代版本。"
 "bios.note_psx" = "pcsx_rearmed 可在没有 BIOS 的情况下运行。DuckStation 使用 OpenBIOS。使用原机 BIOS 可兼容更多游戏。"
 "bios.note_gba" = "gpSP 内置自由 BIOS，文件缺失时会使用它（核心选项 BIOS：Auto）。使用原版可让部分游戏表现更接近原机。"
-"bios.note_nds" = "DraStic 和 melonDS 内置自由 BIOS。原机 BIOS 为可选项，不含固件菜单。"
+"bios.note_nds" = "DSperate、DraStic 和 melonDS 内置自由 BIOS。原机 BIOS 为可选项，不含固件菜单。"
 "bios.note_dreamcast" = "缺少文件时，Flycast 使用模拟 BIOS（HLE）。部分游戏需要原版；核心选项 HLE BIOS 可强制使用模拟版本。"
 "bios.note_saturn" = "缺少文件时，Yaba Sanshiro 使用模拟 BIOS。原版为可选项。"
 "bios.note_atari800" = "atari800 内置 AltirraOS，系统 ROM 缺失时会使用它。"

@@ -1466,7 +1466,7 @@
 "bios.note_required" = "Этой системе нужен BIOS консоли. Зрелой свободной замены нет."
 "bios.note_psx" = "pcsx_rearmed работает без BIOS. DuckStation использует OpenBIOS. С BIOS вашей консоли работает больше игр."
 "bios.note_gba" = "В gpSP есть свободный BIOS, он используется без файла (опция ядра BIOS: Auto). С оригиналом некоторые игры точнее."
-"bios.note_nds" = "В DraStic и melonDS есть свободный BIOS. BIOS консоли не обязателен, меню прошивки нет."
+"bios.note_nds" = "В DSperate, DraStic и melonDS есть свободный BIOS. BIOS консоли не обязателен, меню прошивки нет."
 "bios.note_dreamcast" = "Без файла Flycast использует эмулированный BIOS (HLE). Некоторым играм нужен оригинал; опция ядра HLE BIOS включает эмулированный."
 "bios.note_saturn" = "Yaba Sanshiro использует эмулированный BIOS, если файла нет. Оригинал не обязателен."
 "bios.note_atari800" = "В atari800 есть AltirraOS, он используется без системного ПЗУ."

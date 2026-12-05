@@ -49,6 +49,20 @@ fn pairs_are_two_formats_of_one_system() {
     assert_eq!(keep_dir(("melonds", "melonds-sa")), ".antes-melonds");
 }
 #[test]
+fn dsperate_shares_drastics_dsv_and_has_its_name() {
+    let dsperate = ("dsperate", "dsperate-arch");
+    assert_eq!(Format::of("nds", dsperate), Some(Format::Dsv));
+    assert_eq!(
+        Format::of("nds", dsperate),
+        Format::of("nds", ("drastic", "drastic-arch"))
+    );
+    assert!(Format::pair(
+        Format::of("nds", dsperate).unwrap(),
+        Format::Sav
+    ));
+    assert_eq!(name(dsperate), "DSperate");
+}
+#[test]
 fn dsv_footer_comes_off_and_goes_back_byte_for_byte() {
     let raw: Vec<u8> = (0..8192u32).map(|n| (n * 7) as u8).collect();
     let dsv = raw_to_dsv(&raw);
