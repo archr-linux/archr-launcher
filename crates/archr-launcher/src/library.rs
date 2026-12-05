@@ -1041,18 +1041,18 @@ impl DataSource for Library {
         if let Some(pair) = self.overrides.get(&(system.to_owned(), rom.to_owned())) {
             return Some(pair.clone());
         }
-        let default = self
-            .definition(system)
-            .and_then(SystemDef::default_emulator_core);
         let get = |key| {
             self.config
                 .as_ref()
                 .and_then(|cfg| cfg.get_local(system, Some(rom), key))
         };
-        Some((
-            get("emulator").or_else(|| default.map(|pair| pair.0.to_owned()))?,
-            get("core").or_else(|| default.map(|pair| pair.1.to_owned()))?,
-        ))
+        let (emulator, core) = (get("emulator"), get("core"));
+        match self.definition(system) {
+            Some(definition) => {
+                definition.resolve_emulator_core(emulator.as_deref(), core.as_deref())
+            }
+            None => Some((emulator?, core?)),
+        }
     }
     fn mangohud(&self, system: &str, game: usize) -> (String, String) {
         let rom = self.rom_name(system, game).unwrap_or_default();

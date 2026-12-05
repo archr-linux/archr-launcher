@@ -61,6 +61,42 @@ impl SystemDef {
             .or_else(|| pairs.next())
             .map(|(emulator, core)| (emulator, core.name.as_str()))
     }
+    /// The pair to launch from what the config saved. A saved core with no
+    /// saved emulator runs under the emulator that lists it: the system's
+    /// default emulator may have changed since (Dreamcast on RK3326 moved
+    /// from retroarch/flycast2021 to flycast/flycast-sa), and pairing the
+    /// old core with the new emulator names a start script that does not
+    /// exist. A saved emulator with no core takes that emulator's own
+    /// default core, not the system's.
+    pub fn resolve_emulator_core(
+        &self,
+        emulator: Option<&str>,
+        core: Option<&str>,
+    ) -> Option<(String, String)> {
+        let default = self.default_emulator_core();
+        let (emulator, core) = match (emulator, core) {
+            (Some(emulator), Some(core)) => (emulator, core),
+            (Some(emulator), None) => {
+                let own = self
+                    .emulators
+                    .iter()
+                    .find(|e| e.name == emulator)
+                    .and_then(|e| e.cores.iter().find(|c| c.default).or(e.cores.first()))
+                    .map(|c| c.name.as_str());
+                (emulator, own.or(default.map(|pair| pair.1))?)
+            }
+            (None, Some(core)) => {
+                let owner = self
+                    .emulators
+                    .iter()
+                    .find(|e| e.cores.iter().any(|c| c.name == core))
+                    .map(|e| e.name.as_str());
+                (owner.or(default.map(|pair| pair.0))?, core)
+            }
+            (None, None) => default?,
+        };
+        Some((emulator.to_owned(), core.to_owned()))
+    }
 }
 
 /// Read a systems catalog (es_systems.cfg XML format) without building a DOM.

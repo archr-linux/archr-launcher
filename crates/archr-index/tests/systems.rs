@@ -179,3 +179,40 @@ fn systems_xml_rejects_bytes_beyond_limit_instead_of_truncating() {
     fs::write(&path, source).unwrap();
     assert!(load_systems(&path).is_err());
 }
+
+#[test]
+fn a_core_saved_alone_runs_under_the_emulator_that_lists_it() {
+    // Dreamcast on RK3326: the default moved to flycast/flycast-sa while
+    // consoles still had only dreamcast.core=flycast2021 saved.
+    let systems = parse_xml(
+        r#"<systemList><system><name>dreamcast</name><path>/r</path>
+        <emulators>
+        <emulator name="flycast"><cores><core default="true">flycast-sa</core></cores></emulator>
+        <emulator name="retroarch"><cores><core>flycast2021</core><core>flycast</core></cores></emulator>
+        </emulators></system></systemList>"#,
+    )
+    .unwrap();
+    let dc = &systems[0];
+    let pair = |e: &str, c: &str| Some((e.to_owned(), c.to_owned()));
+    assert_eq!(
+        dc.resolve_emulator_core(None, Some("flycast2021")),
+        pair("retroarch", "flycast2021")
+    );
+    assert_eq!(
+        dc.resolve_emulator_core(None, None),
+        pair("flycast", "flycast-sa")
+    );
+    assert_eq!(
+        dc.resolve_emulator_core(Some("retroarch"), None),
+        pair("retroarch", "flycast2021")
+    );
+    assert_eq!(
+        dc.resolve_emulator_core(Some("retroarch"), Some("flycast")),
+        pair("retroarch", "flycast")
+    );
+    // A core the catalog no longer lists keeps the old behaviour.
+    assert_eq!(
+        dc.resolve_emulator_core(None, Some("gone")),
+        pair("flycast", "gone")
+    );
+}

@@ -58,6 +58,13 @@ impl Backend {
                         saved.insert(id, value);
                     }
                 }
+                // A core saved alone shows under the emulator that runs it,
+                // as the launch does (see SystemDef::resolve_emulator_core).
+                if let (None, Some(core)) = (saved.get(&Id::Emulator), saved.get(&Id::Core)) {
+                    if let Some((emulator, _)) = system.resolve_emulator_core(None, Some(core)) {
+                        saved.insert(Id::Emulator, emulator);
+                    }
+                }
                 for id in [
                     Id::MangohudGame,
                     Id::GraphicsBackend,
@@ -129,10 +136,14 @@ impl Backend {
                 vec![(key(Id::Emulator), value), (key(Id::Core), core.as_str())]
             }
             Id::Core => {
-                let emulator = self
-                    .cfg()?
-                    .get_local(system, None, Id::Emulator.key())
-                    .or_else(|| definition.default_emulator_core().map(|p| p.0.to_owned()))
+                let cfg = self.cfg()?;
+                let saved = |id: Id| cfg.get_local(system, None, id.key());
+                let emulator = definition
+                    .resolve_emulator_core(
+                        saved(Id::Emulator).as_deref(),
+                        saved(Id::Core).as_deref(),
+                    )
+                    .map(|pair| pair.0)
                     .unwrap_or_default();
                 if !cores(&emulator).iter().any(|c| c.name == value) {
                     return Err("Invalid option".into());
