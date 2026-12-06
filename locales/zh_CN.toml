@@ -1459,6 +1459,7 @@
 "bios.title" = "BIOS"
 "bios.reading" = "正在检查 BIOS…"
 "bios.empty" = "已有游戏的平台均无需 BIOS。"
+"bios.not_needed" = "{system} 不在列表中：不需要 BIOS，或还没有游戏。"
 "bios.footer" = "ArchR 绝不下载厂商 BIOS"
 "bios.choose" = "选择"
 "bios.check_again" = "重新检查"

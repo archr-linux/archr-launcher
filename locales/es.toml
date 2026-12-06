@@ -1453,6 +1453,7 @@
 "bios.title" = "BIOS"
 "bios.reading" = "Comprobando las BIOS…"
 "bios.empty" = "Ningún sistema con juegos necesita BIOS."
+"bios.not_needed" = "{system} no está en la lista: no necesita BIOS o aún no tiene juegos."
 "bios.footer" = "ArchR no descarga BIOS de fabricantes"
 "bios.choose" = "Elegir"
 "bios.check_again" = "Comprobar de nuevo"

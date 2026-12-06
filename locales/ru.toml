@@ -1453,6 +1453,7 @@
 "bios.title" = "BIOS"
 "bios.reading" = "Проверка BIOS…"
 "bios.empty" = "Ни одной системе с играми BIOS не нужен."
+"bios.not_needed" = "{system} нет в списке: BIOS не нужен или игр пока нет."
 "bios.footer" = "ArchR не скачивает BIOS производителей"
 "bios.choose" = "Выбрать"
 "bios.check_again" = "Проверить снова"

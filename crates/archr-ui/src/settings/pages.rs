@@ -695,6 +695,12 @@ impl Settings {
             // Every visit looks again.
             Id::BiosLink => {
                 self.bios.systems = None;
+                self.bios.from = (!self.games.name().is_empty()).then(|| {
+                    (
+                        self.games.name().to_owned(),
+                        self.games.fullname().to_owned(),
+                    )
+                });
                 self.open(Page::Bios);
             }
             id @ (Id::DiagLink | Id::ReportNow | Id::ReportSend) => return self.diag_activate(id),

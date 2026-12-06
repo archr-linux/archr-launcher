@@ -76,6 +76,10 @@ pub struct Bios {
     pub confirm: bool,
     pub choice: u8,
     pub installing: bool,
+    /// The system Games › System showed when BIOS was opened: the list
+    /// opens on it, or says it needs none (issue #77: ZX Spectrum opened
+    /// on Atari 800, the first system in the list).
+    pub from: Option<(String, String)>,
 }
 
 impl Settings {
@@ -160,10 +164,13 @@ impl Settings {
         self.bios.scanning = false;
         self.bios.stale = false;
         if self.page() == Page::Bios {
-            self.cursor = focus
-                .and_then(|id| systems.iter().position(|s| s.id == id))
-                .unwrap_or(0)
-                .min(systems.len().saturating_sub(1));
+            let from = self.bios.from.take();
+            let wanted = focus.or_else(|| from.as_ref().map(|(id, _)| id.clone()));
+            let found = wanted.and_then(|id| systems.iter().position(|s| s.id == id));
+            if let (None, Some((_, name))) = (found, from) {
+                self.note(format!("bios.not_needed|system={name}"));
+            }
+            self.cursor = found.unwrap_or(0).min(systems.len().saturating_sub(1));
         }
         self.bios.systems = Some(systems);
     }
@@ -204,6 +211,41 @@ mod tests {
         state
     }
 
+    fn opened_from(system: &str, fullname: &str) -> Settings {
+        let mut state = Settings {
+            loading: false,
+            ..Default::default()
+        };
+        state.open(Page::Bios);
+        state.bios.from = Some((system.into(), fullname.into()));
+        state.bios.scanning = true;
+        state.bios_scanned(parse(JSON).unwrap());
+        state
+    }
+    #[test]
+    fn the_list_opens_on_the_system_games_was_showing() {
+        let state = opened_from("gba", "Game Boy Advance");
+        assert_eq!(state.bios_system().unwrap().id, "gba");
+        assert!(state.error.is_none());
+    }
+    #[test]
+    fn a_system_off_the_list_says_so_instead_of_showing_another() {
+        // Issue #77: ZX Spectrum opened on Atari 800, the list's first.
+        let state = opened_from("zxspectrum", "ZX Spectrum");
+        assert_eq!(state.cursor, 0);
+        let (_, note) = state.error.as_ref().expect("a note");
+        assert_eq!(note, "bios.not_needed|system=ZX Spectrum");
+        assert!(state.brief);
+    }
+    #[test]
+    fn checking_again_keeps_the_place_and_says_nothing_new() {
+        let mut state = opened_from("zxspectrum", "ZX Spectrum");
+        state.error = None;
+        state.handle(Button::Down);
+        state.bios_scanned(parse(JSON).unwrap());
+        assert_eq!(state.bios_system().unwrap().id, "gba");
+        assert!(state.error.is_none());
+    }
     #[test]
     fn the_scripts_json_parses() {
         let systems = parse(JSON).unwrap();
