@@ -2978,6 +2978,14 @@ fn capture_modules() {
         ui.snap_animations();
         ui.draw(&hub, &Data, &theme, None).unwrap();
         save(&mut ui, format!("start-widget-{language}.png"));
+        // The "control" style (Ellegance): the widgets in a 64 px band.
+        let mut control = theme.clone();
+        control.screens.start.control = true;
+        ui.snap_animations();
+        ui.draw(&hub, &Data, &control, None).unwrap();
+        ui.snap_animations();
+        ui.draw(&hub, &Data, &control, None).unwrap();
+        save(&mut ui, format!("start-widget-control-{language}.png"));
         hub.screen = screen;
     }
 }

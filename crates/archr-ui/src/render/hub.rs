@@ -3,6 +3,10 @@ use super::{Align, App, DataSource, Face, Glyph, Rect, Rgba, Screen, Theme, Ui};
 use crate::shortcuts::{Builtin, Shortcut};
 use crate::status::Radio;
 
+/// Bands shorter than this (the Start menu's "control" style has 64) draw
+/// the widgets compact: value on the name's row, bar and detail below.
+const COMPACT_BAND: f32 = 90.;
+
 /// What waits behind a shortcut: system update packages, store updates.
 pub(super) fn pending(app: &App, item: &Shortcut) -> usize {
     match item {
@@ -477,7 +481,8 @@ impl Ui<'_, '_> {
     }
     /// Module widgets (Start-widget): side by side in `start_widgets`; the
     /// module's icon and name, its value large with the detail beside it,
-    /// and a bar when it sent one.
+    /// and a bar when it sent one. A band shorter than `COMPACT_BAND` gets
+    /// the compact layout instead.
     pub(super) fn hub_widgets(
         &mut self,
         app: &App,
@@ -532,6 +537,67 @@ impl Ui<'_, '_> {
             }
             let left = px(x + 18.) + offset;
             let inner_w = px(each - 36.).max(1) as u32;
+            let value = app
+                .modules
+                .value(id, &target)
+                .unwrap_or_default()
+                .to_owned();
+            let detail = app
+                .modules
+                .detail(id, &target)
+                .unwrap_or_default()
+                .to_owned();
+            let progress = app.modules.progress(id, &target);
+            if bh < COMPACT_BAND {
+                // A short band (the Start menu's "control" style): the
+                // value on the name's row, the bar under it, the detail
+                // under the bar.
+                let value_w = if value.is_empty() {
+                    0
+                } else {
+                    self.measure(&value, Face::Mono, 18.)?.min(inner_w / 2) + 2
+                };
+                let icon = Rect::new(left, px(by + 10.), px(16.) as u32, px(16.) as u32);
+                self.module_icon((entry.icon.as_deref(), ""), icon, theme.muted)?;
+                let name_w =
+                    inner_w
+                        .saturating_sub(px(24.) as u32)
+                        .saturating_sub(if value_w > 0 {
+                            value_w + px(8.) as u32
+                        } else {
+                            0
+                        });
+                self.fitted(
+                    &entry.label,
+                    (Face::Regular, 13., theme.muted),
+                    Rect::new(left + px(24.), px(by + 8.), name_w.max(1), px(20.) as u32),
+                    Align::Left,
+                )?;
+                if value_w > 0 {
+                    let at = left + inner_w as i32 - value_w as i32;
+                    self.fitted(
+                        &value,
+                        (Face::Mono, 18., theme.text),
+                        Rect::new(at, px(by + 6.), value_w, px(24.) as u32),
+                        Align::Right,
+                    )?;
+                }
+                let mut below = by + 32.;
+                if let Some(progress) = progress {
+                    self.widget_bar(left, px(below), inner_w, progress, theme)?;
+                    below += 10.;
+                }
+                if !detail.is_empty() {
+                    let h = (by + bh - 4. - below).max(12.);
+                    self.fitted(
+                        &detail,
+                        (Face::Regular, 12., theme.text_secondary),
+                        Rect::new(left, px(below), inner_w, px(h) as u32),
+                        Align::Left,
+                    )?;
+                }
+                continue;
+            }
             let icon = Rect::new(left, px(by + 14.), px(16.) as u32, px(16.) as u32);
             self.module_icon((entry.icon.as_deref(), ""), icon, theme.muted)?;
             self.fitted(
@@ -545,16 +611,6 @@ impl Ui<'_, '_> {
                 ),
                 Align::Left,
             )?;
-            let value = app
-                .modules
-                .value(id, &target)
-                .unwrap_or_default()
-                .to_owned();
-            let detail = app
-                .modules
-                .detail(id, &target)
-                .unwrap_or_default()
-                .to_owned();
             // The value keeps at most two thirds when a detail follows it.
             let cap = if detail.is_empty() {
                 inner_w
@@ -578,17 +634,31 @@ impl Ui<'_, '_> {
                     Align::Left,
                 )?;
             }
-            if let Some(progress) = app.modules.progress(id, &target) {
-                let bar = Rect::new(left, px(by + bh - 26.), inner_w, px(6.) as u32);
-                self.rounded(bar, px(3.) as f32, theme.badge, None)?;
-                let filled = inner_w * u32::from(progress) / 100;
-                if filled > 0 {
-                    let fill = Rect::new(left, bar.y(), filled, bar.height());
-                    self.rounded(fill, px(3.) as f32, theme.success, None)?;
-                }
+            if let Some(progress) = progress {
+                self.widget_bar(left, px(by + bh - 26.), inner_w, progress, theme)?;
             }
         }
         self.look.outlining = outlining;
+        Ok(())
+    }
+    /// A widget's progress bar, 6 px tall, `progress` percent filled.
+    fn widget_bar(
+        &mut self,
+        left: i32,
+        y: i32,
+        width: u32,
+        progress: u8,
+        theme: &Theme,
+    ) -> Result<(), String> {
+        let scale = self.frame.scale;
+        let px = |n: f32| (n * scale).round() as i32;
+        let bar = Rect::new(left, y, width, px(6.) as u32);
+        self.rounded(bar, px(3.) as f32, theme.badge, None)?;
+        let filled = width * u32::from(progress) / 100;
+        if filled > 0 {
+            let fill = Rect::new(left, bar.y(), filled, bar.height());
+            self.rounded(fill, px(3.) as f32, theme.success, None)?;
+        }
         Ok(())
     }
     /// A module's text in `rect`: as large as fits up to `start`, down to

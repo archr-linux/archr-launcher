@@ -2519,6 +2519,12 @@ Start-widget):
 start_widgets = { x = 0.153125, y = 0.454166667, w = 0.69375, h = 0.216666667 }
 ```
 
+No estilo "control" do Menu Start (`style = "control"`), `start_widgets` não
+vale: os widgets ficam numa faixa de 64 px logo abaixo dos blocos. Uma faixa
+com menos de 90 px de altura usa o desenho compacto do widget: o valor menor,
+na linha do nome e alinhado à direita, a barra embaixo e o detalhe embaixo da
+barra (desde o launcher 0.11.5).
+
 `start_area` (`{ x, y, w, h }`, frações da tela) é a caixa onde essa
 composição fica centralizada; o padrão é a tela inteira. Veja [Menu Start:
 `start_area`](#menu-start-start_area).
@@ -2897,7 +2903,7 @@ license = "CC BY 4.0"        # texto curto; o arquivo LICENSE também é instala
 min_launcher = "0.2.0"       # versão mínima do launcher; abaixo dela não instala
 ```
 
-`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.11.4`),
+`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.11.5`),
 não com a versão do sistema que as Configurações mostram (`v3.1.0 · …`) nem
 com o número da API de temas (3.1). Um valor acima da versão do launcher
 instalado faz a Loja recusar o tema ("Este tema pede uma versão mais nova do
