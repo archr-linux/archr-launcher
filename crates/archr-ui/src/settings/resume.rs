@@ -35,6 +35,7 @@ pub const POWER: &[Row] = &[
     )
     .under("power.battery"),
     described(Id::BatteryLow, "power.low", "power.low_detail"),
+    described(Id::BatteryLed, "power.led_blink", "power.led_blink_detail").kind(Kind::Toggle),
     described(Id::Idle, "power.idle", "power.idle_detail").under("power.unused"),
     described(Id::IdleGame, "power.idle_game", "power.idle_game_detail"),
     described(Id::ShutdownDelay, "power.shutdown", "power.shutdown_detail"),
@@ -42,7 +43,43 @@ pub const POWER: &[Row] = &[
         .kind(Kind::Toggle)
         .under("power.suspend"),
     described(Id::Suspend, "power.mode", "power.mode_detail"),
+    described(Id::PowerLed, "power.led_power", "power.led_power_detail")
+        .kind(Kind::Toggle)
+        .under("power.led"),
+    described(
+        Id::PowerLedColor,
+        "power.led_color",
+        "power.led_color_detail",
+    )
+    .under("power.led"),
 ];
+
+/// The R36S's one bicolor LED: it is never dark, only green or red.
+pub const LED_COLORS: [&str; 2] = ["green", "red"];
+
+/// What `archr-leds caps` said this console can do with its LEDs; each row
+/// shows only where it works.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LedCaps {
+    /// The power LED goes off.
+    pub power: bool,
+    /// One bicolor LED that cannot go dark: a colour instead of off.
+    pub color: bool,
+    /// The low battery blink.
+    pub blink: bool,
+}
+
+impl LedCaps {
+    /// `archr-leds caps`: one word a line; anything else is ignored.
+    pub fn parse(text: &str) -> Self {
+        let has = |word| text.lines().any(|line| line.trim() == word);
+        Self {
+            power: has("power"),
+            color: has("color"),
+            blink: has("blink"),
+        }
+    }
+}
 
 /// The shown value of a Resume or Power row.
 pub(super) fn value(catalog: &I18n, id: Id, value: &str) -> String {
@@ -56,6 +93,8 @@ pub(super) fn value(catalog: &I18n, id: Id, value: &str) -> String {
         (Id::ResumeStandalone, _) => catalog.text("resume.start"),
         (Id::BatteryCritical | Id::BatteryLow, "0") => catalog.text("settings.off"),
         (Id::BatteryCritical | Id::BatteryLow, _) => count("power.percent"),
+        (Id::PowerLedColor, "red") => catalog.text("power.led_red"),
+        (Id::PowerLedColor, _) => catalog.text("power.led_green"),
         (Id::ShutdownDelay, seconds) => {
             let minutes = seconds.parse::<u32>().unwrap_or(900) / 60;
             catalog.format("settings.minutes", &[("count", &minutes.to_string())])
@@ -72,7 +111,7 @@ mod tests {
     #[test]
     fn pages_hold_their_rows_and_parents() {
         assert_eq!(Page::Resume.rows().len(), 7);
-        assert_eq!(Page::Power.rows().len(), 7);
+        assert_eq!(Page::Power.rows().len(), 10);
         assert_eq!(Page::Resume.parent(), &["settings.games"]);
         // Battery and power is a page of the root since 0.8.0.
         assert!(Page::Power.parent().is_empty());
@@ -120,6 +159,132 @@ mod tests {
         assert_eq!(shown(Id::BatteryLow, "10"), "10%");
         assert_eq!(shown(Id::ShutdownDelay, "900"), "15 min");
         assert_eq!(shown(Id::BatteryCritical, "0"), "Desligado");
+    }
+
+    fn power(caps: LedCaps) -> Settings {
+        let mut state = Settings {
+            loading: false,
+            power_leds: caps,
+            ..Default::default()
+        };
+        state.open(Page::Power);
+        state
+    }
+    fn led_rows(state: &Settings) -> Vec<Id> {
+        state
+            .visible_rows()
+            .iter()
+            .map(|r| r.id)
+            .filter(|id| matches!(id, Id::PowerLed | Id::PowerLedColor | Id::BatteryLed))
+            .collect()
+    }
+
+    #[test]
+    fn led_caps_read_one_word_a_line() {
+        assert_eq!(LedCaps::parse(""), LedCaps::default());
+        assert_eq!(
+            LedCaps::parse("power\nblink\n"),
+            LedCaps {
+                power: true,
+                color: false,
+                blink: true
+            }
+        );
+        assert_eq!(
+            LedCaps::parse("color\nblink\nsomething new\n"),
+            LedCaps {
+                power: false,
+                color: true,
+                blink: true
+            }
+        );
+    }
+
+    #[test]
+    fn led_rows_show_only_where_the_console_has_them() {
+        // A console without LEDs (G80CA v1.3, the PC): the page as before.
+        let none = power(LedCaps::default());
+        assert!(led_rows(&none).is_empty());
+        assert_eq!(none.visible_rows().len(), 7);
+        // The eeclone base: off and blink; the R36S: colour and blink; the
+        // Soysauce: off only; the RG43V PRO: blink only.
+        let clone = LedCaps::parse("power\nblink");
+        assert_eq!(led_rows(&power(clone)), [Id::BatteryLed, Id::PowerLed]);
+        let r36s = LedCaps::parse("color\nblink");
+        assert_eq!(led_rows(&power(r36s)), [Id::BatteryLed, Id::PowerLedColor]);
+        assert_eq!(led_rows(&power(LedCaps::parse("power"))), [Id::PowerLed]);
+        assert_eq!(led_rows(&power(LedCaps::parse("blink"))), [Id::BatteryLed]);
+        // The blink sits right under the warning it follows.
+        let rows: Vec<Id> = power(clone).visible_rows().iter().map(|r| r.id).collect();
+        let low = rows.iter().position(|id| *id == Id::BatteryLow).unwrap();
+        assert_eq!(rows[low + 1], Id::BatteryLed);
+    }
+
+    #[test]
+    fn led_rows_switch_and_step() {
+        use crate::{settings::Effect, state::Button};
+        let mut state = power(LedCaps::parse("power\ncolor\nblink"));
+        assert_eq!(state.value(Id::PowerLed), "1", "lit by default");
+        assert_eq!(state.value(Id::BatteryLed), "0", "no blink by default");
+        assert_eq!(state.value(Id::PowerLedColor), "green");
+        state.cursor = state.row_of(Id::PowerLed);
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::PowerLed, "0".into())
+        );
+        state.complete(Id::PowerLed, Ok("0".into()));
+        state.cursor = state.row_of(Id::BatteryLed);
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::BatteryLed, "1".into())
+        );
+        state.complete(Id::BatteryLed, Ok("1".into()));
+        state.cursor = state.row_of(Id::PowerLedColor);
+        assert_eq!(
+            state.handle(Button::R),
+            Effect::Set(Id::PowerLedColor, "red".into())
+        );
+        // Without the low battery warning there is nothing to blink for.
+        state.values.insert(Id::BatteryLow, "0".into());
+        assert!(state.disabled(Id::BatteryLed));
+        state.values.insert(Id::BatteryLow, "10".into());
+        assert!(!state.disabled(Id::BatteryLed));
+    }
+
+    #[test]
+    fn led_values_read_in_every_language() {
+        for lang in ["pt_BR", "en_US", "es_ES", "ru_RU", "de_DE", "zh_CN"] {
+            let catalog = I18n::load(
+                std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales")),
+                Some(lang),
+                None,
+            );
+            let mut state = Settings::default();
+            for colour in LED_COLORS {
+                state.values.insert(Id::PowerLedColor, colour.into());
+                let shown = state.display_value(Id::PowerLedColor, &catalog);
+                assert!(
+                    !shown.is_empty() && !shown.starts_with("power."),
+                    "{lang} {colour}: {shown}"
+                );
+            }
+            for key in [
+                "power.led",
+                "power.led_power",
+                "power.led_color",
+                "power.led_blink",
+            ] {
+                assert_ne!(catalog.text(key), key, "{lang}: {key}");
+            }
+        }
+        let catalog = I18n::load(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales")),
+            Some("pt_BR"),
+            None,
+        );
+        let mut state = Settings::default();
+        state.values.insert(Id::PowerLedColor, "red".into());
+        assert_eq!(state.display_value(Id::PowerLedColor, &catalog), "Vermelho");
     }
 
     #[test]

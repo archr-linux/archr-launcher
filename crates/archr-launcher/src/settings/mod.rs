@@ -44,6 +44,8 @@ pub struct Backend {
     identity: std::sync::OnceLock<info::Identity>,
     /// Whether the console has vibration and stick LEDs, asked once.
     hardware: std::sync::OnceLock<(bool, bool)>,
+    /// What `archr-leds caps` said, asked once.
+    power_leds: std::sync::OnceLock<archr_ui::settings::LedCaps>,
     /// The system version as shown, and the files' times it was read at.
     version: std::sync::Mutex<Option<info::VersionStamp>>,
     cpu_ticks: std::sync::Mutex<BTreeMap<u32, (u64, u64)>>,
@@ -54,6 +56,7 @@ impl Backend {
             paths,
             identity: std::sync::OnceLock::new(),
             hardware: std::sync::OnceLock::new(),
+            power_leds: std::sync::OnceLock::new(),
             version: std::sync::Mutex::new(None),
             cpu_ticks: std::sync::Mutex::new(BTreeMap::new()),
         }
@@ -239,7 +242,7 @@ impl Backend {
         self.load_mangohud(&cfg, &mut state);
         self.load_cheevos(&cfg, &mut state);
         self.load_controls(&cfg, &mut state);
-        self.load_hardware(&mut state);
+        self.load_hardware(&cfg, &mut state);
         self.load_compat(&cfg, &mut state);
         state.remote_supported = remote::supported(&self.paths);
         state.values.insert(

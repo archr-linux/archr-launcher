@@ -46,6 +46,7 @@ pub mod updates;
 mod usb;
 pub use information::{InfoCard, InfoDetail, InfoMeter, Information};
 use network::Network;
+pub use resume::LedCaps;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -591,6 +592,13 @@ pub enum Id {
     SaveSyncTest,
     BatteryCritical,
     BatteryLow,
+    /// The low battery blink (`power.battery.low_led`), the power LED
+    /// (`powerled.disabled`, shown the other way round: "1" is lit) and the
+    /// R36S's bicolor (`powerled.color`). archr-leds saves and applies them;
+    /// `archr-leds caps` says which the console has (`Settings::power_leds`).
+    BatteryLed,
+    PowerLed,
+    PowerLedColor,
     /// `system.shutdown_delay`, and the running game's copy of it.
     ShutdownDelay,
     /// Appearance link to Start shortcuts, and one line of that page.
@@ -825,6 +833,11 @@ impl Id {
             // archr-battery-guard reads these; archr-fake-suspend the delay.
             Self::BatteryCritical => ("power.battery.critical", "3"),
             Self::BatteryLow => ("power.battery.low", "10"),
+            // archr-leds owns these: the launcher seeds the power LED from
+            // powerled.disabled itself.
+            Self::BatteryLed => ("power.battery.low_led", "0"),
+            Self::PowerLed => ("", "1"),
+            Self::PowerLedColor => ("powerled.color", "green"),
             Self::ShutdownDelay => ("system.shutdown_delay", "900"),
             // archr-game-services and archr-memory-guard read these at each
             // game; archr-memory-manager the memory ones at boot.
@@ -982,6 +995,7 @@ impl Id {
             Self::ResumeStandalone => &["start", "skip"],
             Self::BatteryCritical => &["0", "2", "3", "5", "8"],
             Self::BatteryLow => &["0", "5", "10", "15", "20"],
+            Self::PowerLedColor => &resume::LED_COLORS,
             Self::ShutdownDelay => &["300", "900", "1800", "3600"],
             Self::GameWifi | Self::GameBluetooth | Self::GameSsh => &["keep", "off"],
             Self::GameSharing => &["pause", "keep"],
@@ -1001,6 +1015,8 @@ impl Id {
             Self::SaveSyncTarget => &["smb", "cloud"],
             Self::Sounds
             | Self::SuspendKernel
+            | Self::BatteryLed
+            | Self::PowerLed
             | Self::ThemeMusic
             | Self::Mute
             | Self::Rumble
@@ -1553,6 +1569,8 @@ pub struct Settings {
     /// `archr-rumble supported` and `archr-stick-leds supported` succeeded.
     pub rumble_supported: bool,
     pub leds_supported: bool,
+    /// What `archr-leds caps` said: the Power page's LED rows.
+    pub power_leds: resume::LedCaps,
     /// Systems `npu-upscale systems` lists, asked once; empty without the NPU.
     pub npu_systems: Vec<String>,
     /// `archr-output-scale systems`, asked once: None where the screen has
@@ -1653,6 +1671,7 @@ impl Default for Settings {
             libmali_next: false,
             rumble_supported: false,
             leds_supported: false,
+            power_leds: resume::LedCaps::default(),
             npu_systems: Vec::new(),
             output_scale: None,
             compat_supported: false,
@@ -1830,7 +1849,8 @@ impl Settings {
                 | Id::ResumeStandalone
                 | Id::BatteryCritical
                 | Id::BatteryLow
-                | Id::ShutdownDelay,
+                | Id::ShutdownDelay
+                | Id::PowerLedColor,
                 v,
             ) => return resume::value(catalog, id, v),
             (
@@ -2185,6 +2205,9 @@ impl Settings {
                 Id::ThemeOptionsLink => self.base_theme.options().len() > pages::OPTION_ROWS,
                 Id::RumbleLink => self.rumble_supported,
                 Id::LedsLink => self.leds_supported,
+                Id::PowerLed => self.power_leds.power,
+                Id::PowerLedColor => self.power_leds.color,
+                Id::BatteryLed => self.power_leds.blink,
                 Id::CompatLink => self.compat_supported,
                 Id::RemoteLink => self.remote_supported,
                 _ => true,
@@ -2230,6 +2253,8 @@ impl Settings {
             Id::ButtonsRestore => self.default_bindings(),
             Id::RumbleStrength | Id::RumbleTest => self.value(Id::Rumble) != "1",
             Id::LedsColor => !hardware::coloured(self.value(Id::LedsMode)),
+            // The blink follows the low battery warning's level.
+            Id::BatteryLed => self.value(Id::BatteryLow) == "0",
             // With the toasts off, only their switch still means something.
             Id::ToastsPosition
             | Id::ToastsDuration

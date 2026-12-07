@@ -383,6 +383,10 @@ const CONFIG_KEYS: &[&str] = &[
     "savesync.smb.address",
     "savesync.smb.user",
     "power.battery.low",
+    // The power and battery LEDs (archr-leds owns them).
+    "power.battery.low_led",
+    "powerled.color",
+    "powerled.disabled",
     "system.cfg",
     "system.shutdown_delay",
     "system.shutdown_delay_running_game",
