@@ -1131,6 +1131,7 @@ impl Worker {
                     state.vulkan_supported = loaded.vulkan_supported;
                     state.rumble_supported = loaded.rumble_supported;
                     state.leds_supported = loaded.leds_supported;
+                    state.power_leds = loaded.power_leds;
                     state.compat_supported = loaded.compat_supported;
                     state.remote_supported = loaded.remote_supported;
                     state.games.replace(loaded.games.systems);
