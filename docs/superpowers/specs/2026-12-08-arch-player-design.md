@@ -188,13 +188,11 @@ Everything not listed here is reproduced as the inventory describes it.
   logic may be ported directly; its code is used as the specification, with
   credit to kaiaum01.
 
-## Open questions for Douglas
+## Answers from Douglas (08/12/2026)
 
-1. Movies & Series: with the pirate catalogue gone, ship the module fed only
-   by user-added sources (empty until the user adds one), or also offer
-   public-domain catalogues (e.g. Internet Archive feature films)?
-2. iptv-org's public lists (community-curated, mixed legality): offer them as
-   an optional source the user turns on, or leave them out?
-
-Until he answers, the default is: both offered as optional sources, off by
-default, turned on by the user.
+1. Movies & Series: any public-domain source (e.g. Internet Archive feature
+   films and similar public-domain catalogues), besides the sources the user
+   adds.
+2. IPTV: the same: public lists (iptv-org) besides the user's sources and the
+   broadcaster-published free channels. Pirate sources (Saimo, Ramys,
+   restreams on loose IPs) stay out.
