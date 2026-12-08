@@ -173,31 +173,31 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F165 | Teclado virtual com 4 a 6 fileiras por tela, D-pad e B. | - | todo |  |
 | F166 | Respeito ao protetor de tela: qualquer tecla reinicia o temporizador; START global. | - | todo |  |
 | F167 | Parar com segurança: salvar configurações, retomada, handoff ao jogo, reinício do aparelho quando pedido. | - | todo |  |
-| S00 | Boot splash (antes de tudo) | S00 | todo |  |
-| S01 | Boas-vindas (modo 5) — primeira execução | S01 | todo |  |
-| S02 | Termos de uso (modo 6) | S02 | todo |  |
-| S03 | Aviso de transparência / confirmações (modo 10) — 5 variantes pelo alvo `stream_notice_target` | S03 | todo |  |
-| S04 | Tutorial de comandos (modo 12) | S04 | todo |  |
-| S05 | Novidades da versão (modo 14) | S05 | todo |  |
-| S06 | Início / Dashboard (modo 3) | S06 | todo |  |
-| S07 | Biblioteca "Músicas e Vídeos" (modo 0) e sub-vistas | S07 | todo |  |
-| S08 | Reprodutor de música (modo 4) | S08 | todo |  |
-| S09 | Reprodutor de vídeo (modo 1), inclui IPTV, notícias em vídeo e vídeo de arquivos | S09 | todo |  |
-| S10 | Opções (modo 2) — 9 seções | S10 | todo |  |
-| S11 | Rádio Online (modo 7) | S11 | todo |  |
-| S12 | IPTV (modo 8) — 5 vistas e 5 fontes | S12 | todo |  |
-| S13 | Notícias (modo 15) e leitor de matéria | S13 | todo |  |
-| S14 | Placar da Bola (modo 9) e detalhes da partida | S14 | todo |  |
-| S15 | Clima (modo 11) — 3 vistas | S15 | todo |  |
-| S16 | Gerenciador de Arquivos "Arquivos" (modo 16) — 5 vistas e 9 modais | S16 | todo |  |
-| S17 | Protetor de tela (modo 13) | S17 | todo |  |
-| S18 | Casa Smart (modo 20) — 4 vistas | S18 | todo |  |
-| S19 | Wi-Fi Transfer (modo 17) | S19 | todo |  |
-| S20 | Diagnóstico e Backup (modo 18) | S20 | todo |  |
-| S21 | Playlists salvas (modo 19) | S21 | todo |  |
-| S22 | Modal de PIN +18 (sobreposição, não é modo) | S22 | todo |  |
-| S23 | Teclado virtual de busca (da Biblioteca) e demais teclados | S23 | todo |  |
-| S24 | Mini-Player global (overlay L3+R3), fora do app | S24 | todo |  |
+| S00 | Boot splash (antes de tudo) | S00 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S01 | Boas-vindas (modo 5) — primeira execução | S01 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S02 | Termos de uso (modo 6) | S02 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S03 | Aviso de transparência / confirmações (modo 10) — 5 variantes pelo alvo `stream_notice_target` | S03 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S04 | Tutorial de comandos (modo 12) | S04 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S05 | Novidades da versão (modo 14) | S05 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S06 | Início / Dashboard (modo 3) | S06 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S07 | Biblioteca "Músicas e Vídeos" (modo 0) e sub-vistas | S07 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S08 | Reprodutor de música (modo 4) | S08 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S09 | Reprodutor de vídeo (modo 1), inclui IPTV, notícias em vídeo e vídeo de arquivos | S09 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S10 | Opções (modo 2) — 9 seções | S10 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S11 | Rádio Online (modo 7) | S11 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S12 | IPTV (modo 8) — 5 vistas e 5 fontes | S12 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S13 | Notícias (modo 15) e leitor de matéria | S13 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S14 | Placar da Bola (modo 9) e detalhes da partida | S14 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S15 | Clima (modo 11) — 3 vistas | S15 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S16 | Gerenciador de Arquivos "Arquivos" (modo 16) — 5 vistas e 9 modais | S16 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S17 | Protetor de tela (modo 13) | S17 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S18 | Casa Smart (modo 20) — 4 vistas | S18 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S19 | Wi-Fi Transfer (modo 17) | S19 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S20 | Diagnóstico e Backup (modo 18) | S20 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S21 | Playlists salvas (modo 19) | S21 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S22 | Modal de PIN +18 (sobreposição, não é modo) | S22 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S23 | Teclado virtual de busca (da Biblioteca) e demais teclados | S23 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S24 | Mini-Player global (overlay L3+R3), fora do app | S24 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 
 ## Inventory
 
