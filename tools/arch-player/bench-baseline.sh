@@ -10,7 +10,10 @@
 #   <host> <player> <case> start_ms=<n> cpu_pct=<n> rss_mb=<n> drops=<n>
 # start_ms: launch to the player's stream playing (pipewire-pulse); cpu_pct: the player
 # process over 30 s, in % of one core; rss_mb: its VmRSS after 30 s;
-# drops: mpv frame-drop-count + decoder-frame-drop-count (video only).
+# drops: mpv frame-drop-count + decoder-frame-drop-count (video only);
+# also hwdec, vo, CPU governor@freq and the measured pid's command. A case
+# that fails prints error=<why> instead of numbers; start_ms=timeout when
+# the player's stream never started (gmu waits for a button).
 # Refuses to run while the battery-calibration load test runs, and keeps
 # the speaker muted during the measures.
 set -euo pipefail
@@ -44,9 +47,14 @@ remote=$(cat <<'EOF'
 export XDG_RUNTIME_DIR=/var/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1 SDL_VIDEODRIVER=wayland
 export PIPEWIRE_RUNTIME_DIR=/run/pipewire
 player=$1 file=/storage/roms/mplayer/bench/$2
+fail() { echo "error=$1"; exit 1; }
+if systemctl is-active -q battload || systemctl is-active -q battlog; then fail battery-load-test; fi
+# Leftover players from an earlier case would be measured instead.
+pkill -x mpv; pkill -x gmu.bin; sleep 0.5
+was=$(wpctl get-volume @DEFAULT_AUDIO_SINK@)
 wpctl set-mute @DEFAULT_AUDIO_SINK@ 1
-trap 'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0' EXIT
-export XDG_RUNTIME_DIR
+case "${was}" in *MUTED*) ;; *) trap 'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0' EXIT ;; esac
+wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED || fail not-muted
 before=$(pactl list short sink-inputs 2>/dev/null | awk '{printf "%s ", $1}')
 t0=$(date +%s%N)
 if [ "${player}" = gmu ]; then
@@ -59,28 +67,37 @@ else
 fi
 # The output stays open after a sound (issue #80), so the ALSA PCM says
 # nothing: wait for a new stream (not there before the launch) that plays;
-# pipewire-pulse lists SDL's and mpv's streams alike.
+# pipewire-pulse lists SDL's and mpv's streams alike. Wall-clock deadline.
 playing_new() {
   pactl list sink-inputs 2>/dev/null | awk -v old=" ${before} " '
     /^Sink Input #/ { id = substr($3, 2) } /Corked: no/ && index(old, " " id " ") == 0 { f = 1 }
     END { exit !f }'
 }
-for i in $(seq 1 400); do playing_new && break; sleep 0.02; done
-t1=$(date +%s%N)
+start=timeout
+while [ $(( ($(date +%s%N) - t0) / 1000000 )) -lt 10000 ]; do
+  if playing_new; then start=$(( ($(date +%s%N) - t0) / 1000000 )); break; fi
+  sleep 0.02
+done
 pid=$(pidof ${name} | cut -d' ' -f1)
-ticks() { awk '{print $14+$15}' /proc/${pid}/stat; }
+[ -n "${pid}" ] || fail no-player-process
+ticks() { awk '{print $14+$15}' /proc/${pid}/stat 2>/dev/null; }
 a=$(ticks); sleep 30; b=$(ticks)
+[ -n "${a}" ] && [ -n "${b}" ] || fail player-exited
 rss=$(awk '/VmRSS/{print int($2/1024)}' /proc/${pid}/status)
-drops=0
+cpu="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)@$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq) / 1000 ))MHz"
+drops=0 hwdec=- vo=-
 if [ "${name}" = mpv ]; then
-  q() { echo "{\"command\":[\"get_property\",\"$1\"]}" | socat - /tmp/mpvsocket | sed -n 's/.*"data":\([0-9]*\).*/\1/p'; }
-  drops=$(( $(q frame-drop-count || echo 0) + $(q decoder-frame-drop-count || echo 0) ))
+  q() { echo "{\"command\":[\"get_property\",\"$1\"]}" | socat - /tmp/mpvsocket 2>/dev/null | sed -n 's/.*"data":"\{0,1\}\([^",}]*\).*/\1/p'; }
+  d1=$(q frame-drop-count); d2=$(q decoder-frame-drop-count)
+  drops=$(( ${d1:-0} + ${d2:-0} ))
+  hwdec=$(q hwdec-current); hwdec=${hwdec:-none}
+  vo=$(q current-vo); vo=${vo:-none}
   echo '{"command":["quit"]}' | socat - /tmp/mpvsocket >/dev/null 2>&1
 else
   kill -HUP ${pid}
 fi
 sleep 2
-echo "start_ms=$(( (t1 - t0) / 1000000 )) cpu_pct=$(( (b - a) * 100 / 3000 )) rss_mb=${rss} drops=${drops}"
+echo "start_ms=${start} cpu_pct=$(( (b - a) * 100 / 3000 )) rss_mb=${rss} drops=${drops} hwdec=${hwdec} vo=${vo} cpu=${cpu} pid_cmd=$(tr '\0' ' ' </proc/${pid}/cmdline 2>/dev/null | cut -c1-40 | tr ' ' '_')"
 EOF
 )
 
@@ -88,7 +105,7 @@ for run in $(seq 1 "${runs}"); do
   for p in ${players}; do
     for c in mp3-320k.mp3 flac.flac h264-480p.mp4 h264-720p.mp4 h265-720p.mkv; do
       [ "${p}" = gmu ] && [[ ${c} != *.mp3 && ${c} != *.flac ]] && continue
-      echo "${host##*.} ${p} ${c%.*} $(xin "bash -s ${p} ${c}" <<<"${remote}" 2>/dev/null | tail -1)"
+      echo "${host##*.} ${p} ${c%.*} $(xin "bash -s ${p} ${c}" <<<"${remote}" 2>>"${here}/bench-${host##*.}.err" | tail -1)"
     done
   done
 done
