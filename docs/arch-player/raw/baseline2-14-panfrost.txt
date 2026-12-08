@@ -1,0 +1,15 @@
+14 mpv mp3-320k start_ms=2056 cpu_pct=14 rss_mb=41 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+14 mpv flac start_ms=1179 cpu_pct=13 rss_mb=40 drops=0 hwdec=none vo=none cpu=ondemand@1008MHz pid_cmd=
+14 mpv h264-480p start_ms=1713 cpu_pct=28 rss_mb=90 drops=0 hwdec=drm vo=gpu cpu=ondemand@1416MHz pid_cmd=
+14 mpv h264-720p start_ms=2146 cpu_pct=51 rss_mb=105 drops=0 hwdec=drm vo=gpu cpu=ondemand@1416MHz pid_cmd=
+14 mpv h265-720p start_ms=2440 cpu_pct=314 rss_mb=101 drops=370 hwdec=no vo=gpu cpu=ondemand@1008MHz pid_cmd=
+14 mpv mp3-320k start_ms=1338 cpu_pct=13 rss_mb=41 drops=0 hwdec=none vo=none cpu=ondemand@1008MHz pid_cmd=
+14 mpv flac start_ms=1238 cpu_pct=13 rss_mb=40 drops=0 hwdec=none vo=none cpu=ondemand@1296MHz pid_cmd=
+14 mpv h264-480p start_ms=1471 cpu_pct=27 rss_mb=90 drops=0 hwdec=drm vo=gpu cpu=ondemand@1008MHz pid_cmd=
+14 mpv h264-720p start_ms=1844 cpu_pct=51 rss_mb=95 drops=0 hwdec=drm vo=gpu cpu=ondemand@1416MHz pid_cmd=
+14 mpv h265-720p start_ms=2253 cpu_pct=312 rss_mb=94 drops=389 hwdec=no vo=gpu cpu=ondemand@816MHz pid_cmd=
+14 mpv mp3-320k start_ms=1331 cpu_pct=13 rss_mb=41 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+14 mpv flac start_ms=1155 cpu_pct=13 rss_mb=40 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+14 mpv h264-480p start_ms=1384 cpu_pct=28 rss_mb=90 drops=0 hwdec=drm vo=gpu cpu=ondemand@1200MHz pid_cmd=
+14 mpv h264-720p start_ms=1815 cpu_pct=51 rss_mb=95 drops=0 hwdec=drm vo=gpu cpu=ondemand@1200MHz pid_cmd=
+14 mpv h265-720p start_ms=2261 cpu_pct=312 rss_mb=94 drops=404 hwdec=no vo=gpu cpu=ondemand@816MHz pid_cmd=

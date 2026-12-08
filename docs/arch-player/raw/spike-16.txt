@@ -1,0 +1,6 @@
+16 A h264-480p start_ms=356 cpu_pct=55 rss_mb=129 arm_release_ver: g29p1-12eac0, rk_so_ver: 5
+hwdec=no frames=961 drops=26 decoder_drops=0 err=Could not open module param file '/sys/module/bifrost_kbase/parameters/large_page_conf' 
+16 A h264-720p start_ms=345 cpu_pct=81 rss_mb=159 arm_release_ver: g29p1-12eac0, rk_so_ver: 5
+hwdec=no frames=960 drops=25 decoder_drops=0 err=Could not open module param file '/sys/module/bifrost_kbase/parameters/large_page_conf' 
+16 A h265-720p start_ms=387 cpu_pct=144 rss_mb=175 arm_release_ver: g29p1-12eac0, rk_so_ver: 5
+hwdec=no frames=957 drops=27 decoder_drops=0 err=Could not open module param file '/sys/module/bifrost_kbase/parameters/large_page_conf' 
