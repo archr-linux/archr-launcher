@@ -144,11 +144,13 @@ Findings:
   (both report `no`); start_ms differs by 5-20 ms (noise). On panfrost only
   `auto-safe` (= `drm` for H.264) keeps the baseline.
 
-Decision by the rule, for Douglas to confirm or overrule (video work stops
-until then; music does not depend on it):
+Decision by the rule was `none`. Douglas overruled it on 2026-12-09
+(Telegram, "Sim, então pra vídeo também"): the video player draws its
+controls on the `layer` path, with the numbers above (0-1 % CPU over the
+plain video, the same drops except the .16 at 720p, +12/+13).
 
 ```
-overlay = none
+overlay = layer
 hwdec.libmali = no
 hwdec.panfrost = auto-safe
 hwdec.rk3562 = auto-safe
