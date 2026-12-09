@@ -11,6 +11,8 @@ pub enum Mode {
     Digits,
     /// Six hexadecimal digits of a colour.
     Hex,
+    /// Arch Player's search: numbers, letters and ç, Limpar (S07i).
+    Search,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -20,6 +22,8 @@ pub enum Key {
     Space,
     /// Switches to the given layer; the label is the layer's name.
     Layer(usize, &'static str),
+    /// Empties the field.
+    Clear,
     Submit,
 }
 impl Key {
@@ -96,6 +100,25 @@ const MORE: Layer = &[
         Key::Char(".com"),
         Key::Submit,
     ],
+];
+/// Arch Player's search (S07i, the mock-ups' `KB_ALPHA`): no symbol
+/// layers, numbers on top and ç for Portuguese titles.
+const SEARCH: Layer = &[
+    chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
+    chars!("q" "w" "e" "r" "t" "y" "u" "i" "o" "p"),
+    chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "ç"),
+    &[
+        Key::Shift,
+        Key::Char("z"),
+        Key::Char("x"),
+        Key::Char("c"),
+        Key::Char("v"),
+        Key::Char("b"),
+        Key::Char("n"),
+        Key::Char("m"),
+        Key::Back,
+    ],
+    &[Key::Space, Key::Clear, Key::Submit],
 ];
 const IPV4: Layer = &[
     chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
@@ -183,6 +206,17 @@ impl Keyboard {
             column: 0,
         }
     }
+    /// A key's width in mockup pixels on this keyboard. The search
+    /// keyboard's bottom row follows its mock-up (espaço 4, Limpar 2,
+    /// Buscar 2.4 letters), its rows filling the width.
+    pub fn width(&self, key: Key) -> f32 {
+        match (self.mode, key) {
+            (Mode::Search, Key::Space) => 160.,
+            (Mode::Search, Key::Clear) => 80.,
+            (Mode::Search, Key::Submit) => 96.,
+            _ => key.width(),
+        }
+    }
     pub fn text(&self) -> &str {
         &self.value
     }
@@ -191,6 +225,7 @@ impl Keyboard {
             (Mode::Ipv4, _) => IPV4,
             (Mode::Digits, _) => DIGITS,
             (Mode::Hex, _) => HEX,
+            (Mode::Search, _) => SEARCH,
             (_, 1) => SYMBOLS,
             (_, 2) => MORE,
             _ => LETTERS,
@@ -230,8 +265,15 @@ impl Keyboard {
     }
     fn center(&self, row: usize, column: usize) -> f32 {
         let keys = self.rows()[row];
-        keys[..column].iter().map(|k| k.width() + 6.).sum::<f32>() + keys[column].width() / 2.
-            - (keys.iter().map(|k| k.width() + 6.).sum::<f32>() - 6.) / 2.
+        // The search keyboard's rows fill the width of ten letters.
+        let gaps = 6. * (keys.len() as f32 - 1.);
+        let fill = match self.mode {
+            Mode::Search => (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>(),
+            _ => 1.,
+        };
+        let width = |k: &Key| self.width(*k) * fill;
+        keys[..column].iter().map(|k| width(k) + 6.).sum::<f32>() + width(&keys[column]) / 2.
+            - (keys.iter().map(|k| width(k) + 6.).sum::<f32>() - 6.) / 2.
     }
     /// Up/Down land on the key nearest the same horizontal position.
     fn vertical(&mut self, row: usize) {
@@ -273,6 +315,7 @@ impl Keyboard {
                     self.column = self.column.min(self.rows()[self.row].len() - 1);
                 }
                 Key::Submit if self.valid() => return Some(self.value.clone()),
+                Key::Clear => self.value.clear(),
                 Key::Submit => {}
             },
             _ => {}
@@ -306,7 +349,7 @@ mod tests {
         }
     }
     fn press(keyboard: &mut Keyboard, target: Key) -> Option<String> {
-        let (row, column) = (0..4)
+        let (row, column) = (0..5)
             .flat_map(|r| (0..12).map(move |c| (r, c)))
             .find(|&(r, c)| keyboard.rows().get(r).and_then(|k| k.get(c)) == Some(&target))
             .expect("key on layer");
@@ -407,6 +450,41 @@ mod tests {
         assert!(!format!("{keyboard:?}").contains("pé"));
         keyboard.handle(Button::Y);
         assert_eq!(keyboard.text(), "p");
+    }
+    /// The player's search keyboard (Arch Player S07i, `KB_ALPHA` of the
+    /// mock-ups): numbers on top, ç beside l, and Limpar beside the
+    /// submit key, every row filling the width by these weights.
+    #[test]
+    fn search_layout_follows_the_player_mockup() {
+        let mut keyboard = Keyboard::new(Mode::Search, String::new());
+        let rows = keyboard.rows();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0], chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"));
+        assert_eq!(rows[1], LETTERS[0]);
+        assert_eq!(rows[2].len(), 10);
+        assert_eq!(rows[2][9], Key::Char("ç"));
+        assert_eq!(rows[3], LETTERS[2]);
+        assert_eq!(rows[4], &[Key::Space, Key::Clear, Key::Submit]);
+        // The mock-up's flex weights, in 40 px letters.
+        let weights: Vec<f32> = rows[4].iter().map(|&k| keyboard.width(k) / 40.).collect();
+        assert_eq!(weights, vec![4., 2., 2.4]);
+        assert_eq!(keyboard.width(Key::Shift), 56.);
+        assert_eq!(keyboard.width(Key::Char("q")), 40.);
+        press(&mut keyboard, Key::Char("7"));
+        keyboard.shifted = true;
+        press(&mut keyboard, Key::Char("ç"));
+        press(&mut keyboard, Key::Char("ç"));
+        assert_eq!(keyboard.text(), "7Çç");
+        assert_eq!(press(&mut keyboard, Key::Clear), None);
+        assert_eq!(keyboard.text(), "", "Limpar empties the field");
+        press(&mut keyboard, Key::Char("a"));
+        assert_eq!(press(&mut keyboard, Key::Submit), Some("a".into()));
+        // Up from the numbers wraps to the bottom row, Down from Shift's
+        // row lands on the space bar under it.
+        keyboard.row = 3;
+        keyboard.column = 0;
+        keyboard.handle(Button::Down);
+        assert_eq!(keyboard.selected(), (4, 0));
     }
     #[test]
     fn byte_limit_is_enforced() {

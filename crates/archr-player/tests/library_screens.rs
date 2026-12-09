@@ -276,6 +276,60 @@ fn search_filters_as_typed() {
     assert_eq!(search.results().len(), 0);
 }
 
+/// S07i's keyboard is the mock-up's (`KB_ALPHA` plus espaço, Limpar,
+/// Buscar): five rows of 34 px keys 6 px apart, each filling the width
+/// between the margins, the last ending on the footer; Limpar empties.
+#[test]
+fn search_keyboard_follows_the_mockup() {
+    use archr_player::nav::Screen;
+    use archr_ui::keyboard::{Key, Mode};
+    for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+        let mut cx = cx_with(vec![entry("/m/a/1.mp3", "Çava 7", "", "", None)]);
+        cx.m = archr_player::layout::metrics(w, h);
+        let mut search = Search::new(&mut cx);
+        assert_eq!(search.keyboard().mode, Mode::Search);
+        let m = cx.m;
+        let bottom = h as i32 - m.foot_h;
+        let rects = screens::search_key_rects(&m, search.keyboard(), bottom);
+        assert_eq!(rects.len(), 5, "{w}x{h}");
+        for (r, row) in rects.iter().enumerate() {
+            let first = row.first().unwrap();
+            let last = row.last().unwrap();
+            assert_eq!(first.x(), m.pad, "{w}x{h} row {r} starts at the margin");
+            assert!(
+                (last.right() - (w as i32 - m.pad)).abs() <= 1,
+                "{w}x{h} row {r} ends at the margin: {}",
+                last.right()
+            );
+            assert_eq!(first.height() as i32, m.px(34.));
+            for pair in row.windows(2) {
+                assert!((pair[1].x() - pair[0].right() - m.px(6.)).abs() <= 1);
+            }
+        }
+        assert_eq!(rects[4].last().unwrap().bottom(), bottom);
+        // espaço 4, Limpar 2, Buscar 2.4.
+        let bw: Vec<f32> = rects[4].iter().map(|r| r.width() as f32).collect();
+        assert!((bw[0] / bw[1] - 2.).abs() < 0.05, "{bw:?}");
+        assert!((bw[2] / bw[1] - 1.2).abs() < 0.05, "{bw:?}");
+        type_char(&mut search, &mut cx, "ç");
+        type_char(&mut search, &mut cx, "7");
+        assert_eq!(search.query(), "ç7");
+        // Limpar, then Buscar's neighbour: walk down to the last row.
+        for _ in 0..5 {
+            if search.keyboard().selected().0 == 4 {
+                break;
+            }
+            search.input(Button::Down, &mut cx);
+        }
+        while search.keyboard().rows()[4][search.keyboard().selected().1] != Key::Clear {
+            search.input(Button::Right, &mut cx);
+        }
+        search.input(Button::A, &mut cx);
+        assert_eq!(search.query(), "", "Limpar empties the field");
+        assert!(search.results().is_empty());
+    }
+}
+
 #[test]
 fn favorites_tab_lists_only_favorites() {
     let mut cx = cx_with(vec![

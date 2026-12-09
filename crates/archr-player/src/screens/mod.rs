@@ -24,7 +24,7 @@ pub mod visualizer;
 pub use folders::{Folder, Places};
 pub use library::{Album, Grid, Songs};
 pub use music::{MusicScreen, MusicTab};
-pub use search::Search;
+pub use search::{key_rects as search_key_rects, Search};
 pub use visualizer::Visualizer;
 
 /// Every screen that can be opened and captured.

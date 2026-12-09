@@ -811,7 +811,13 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         // S08c: the third song of the queue.
         ScreenId::S08c => &[Button::Down, Button::Down],
         // The key "f".
-        ScreenId::S07i => &[Button::Down, Button::Right, Button::Right, Button::Right],
+        ScreenId::S07i => &[
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
         // S09b and S09c: the line below the one set.
         ScreenId::S09b | ScreenId::S09c => &[Button::Down],
         _ => &[],

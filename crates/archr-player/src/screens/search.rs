@@ -44,7 +44,7 @@ impl Search {
         };
         let mut s = Search {
             from,
-            kb: Keyboard::new(Mode::Text, query),
+            kb: Keyboard::new(Mode::Search, query),
             results: Vec::new(),
             in_results: false,
             scroll: Scroll::default(),
@@ -116,7 +116,7 @@ impl Screen for Search {
         match b {
             Button::L => return screens::tab_step(cx, ScreenId::S07i, -1),
             Button::R => {
-                self.kb = Keyboard::new(Mode::Text, String::new());
+                self.kb = Keyboard::new(Mode::Search, String::new());
                 self.filter(cx);
                 return Nav::Stay;
             }
@@ -299,10 +299,50 @@ impl Screen for Search {
     }
 }
 
-/// The keyboard's rows (`.kb`), the last ending at `bottom`, its submit
-/// key reading `submit`; its top.
-/// Keys keep the launcher's widths (`Key::width`), a letter being a tenth
-/// of the row less the gaps; a row too wide shrinks to fit.
+/// Where each key of `kb` is drawn, row by row, the last row ending at
+/// `bottom`.
+/// Keys keep the keyboard's widths (`Keyboard::width`), a letter being a
+/// tenth of the row less the gaps; the search keyboard's rows fill the
+/// width as the mock-up's flex rows do, other rows too wide shrink to fit.
+pub fn key_rects(m: &crate::layout::Metrics, kb: &Keyboard, bottom: i32) -> Vec<Vec<Rect>> {
+    let rows = kb.rows();
+    let (key_h, gap) = (m.px(34.), m.px(6.));
+    let width = m.w as i32 - 2 * m.pad;
+    let unit = (width - 9 * gap) as f32 / 10.;
+    let n = rows.len() as i32;
+    let top = bottom - n * key_h - (n - 1) * gap;
+    let fill = kb.mode == Mode::Search;
+    rows.iter()
+        .enumerate()
+        .map(|(r, keys)| {
+            let gaps = (keys.len() as i32 - 1) * gap;
+            let natural: f32 = keys.iter().map(|&k| unit * kb.width(k) / 40.).sum();
+            let room = (width - gaps) as f32;
+            let scale = if fill {
+                room / natural
+            } else {
+                (room / natural).min(1.)
+            };
+            let row_w = (natural * scale).round() as i32 + gaps;
+            let left = m.pad + (width - row_w) / 2;
+            let y = top + r as i32 * (key_h + gap);
+            let mut sum = 0.;
+            keys.iter()
+                .enumerate()
+                .map(|(c, &k)| {
+                    let start = (sum * scale).round() as i32;
+                    sum += unit * kb.width(k) / 40.;
+                    let end = (sum * scale).round() as i32;
+                    let x = left + start + c as i32 * gap;
+                    Rect::new(x, y, (end - start).max(1) as u32, key_h as u32)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The keyboard's rows (`.kb`, `key_rects`), the last ending at `bottom`,
+/// its submit key reading `submit`; its top.
 pub(crate) fn keyboard(
     f: &mut Frame,
     cx: &Cx,
@@ -312,10 +352,11 @@ pub(crate) fn keyboard(
 ) -> Result<i32, String> {
     let m = &cx.m;
     let rows = kb.rows();
-    let (key_h, gap) = (m.px(34.), m.px(6.));
-    let width = m.w as i32 - 2 * m.pad;
-    let unit = (width - 9 * gap) as f32 / 10.;
-    let top = bottom - rows.len() as i32 * key_h - (rows.len() as i32 - 1) * gap;
+    let rects = key_rects(m, kb, bottom);
+    let top = rects
+        .first()
+        .and_then(|r| r.first())
+        .map_or(bottom, |r| r.y());
     let (sel_row, sel_col) = kb.selected();
     let black = Rgba {
         r: 0,
@@ -323,16 +364,8 @@ pub(crate) fn keyboard(
         b: 0,
         a: 255,
     };
-    for (r, keys) in rows.iter().enumerate() {
-        let gaps = (keys.len() as i32 - 1) * gap;
-        let natural: f32 = keys.iter().map(|k| unit * k.width() / 40.).sum();
-        let shrink = ((width - gaps) as f32 / natural).min(1.);
-        let row_w = (natural * shrink).round() as i32 + gaps;
-        let mut x = m.pad + (width - row_w) / 2;
-        let y = top + r as i32 * (key_h + gap);
-        for (c, key) in keys.iter().enumerate() {
-            let w = (unit * key.width() / 40. * shrink).round() as i32;
-            let rect = Rect::new(x, y, w.max(1) as u32, key_h as u32);
+    for (r, (keys, row)) in rows.iter().zip(&rects).enumerate() {
+        for (c, (key, &rect)) in keys.iter().zip(row).enumerate() {
             let focus = r == sel_row && c == sel_col;
             let fnkey = !matches!(key, Key::Char(t) if t.chars().count() == 1);
             let (fill, ink) = if focus {
@@ -364,6 +397,7 @@ pub(crate) fn keyboard(
                 Key::Space => cx.t("player.kb.space"),
                 Key::Layer(_, name) => (*name).to_owned(),
                 Key::Submit => submit.to_owned(),
+                Key::Clear => cx.t("player.hint.clear"),
                 Key::Shift => {
                     f.icon(Glyph::Shift, ui::square(mid.x(), mid.y(), icon), ink)?;
                     String::new()
@@ -378,11 +412,10 @@ pub(crate) fn keyboard(
                 f.text(
                     &label,
                     st,
-                    Rect::new(x, mid.y() - lh as i32 / 2, w.max(1) as u32, lh),
+                    Rect::new(rect.x(), mid.y() - lh as i32 / 2, rect.width(), lh),
                     Align::Center,
                 )?;
             }
-            x += w + gap;
         }
     }
     Ok(top)
