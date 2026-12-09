@@ -55,6 +55,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S10b,
     ScreenId::S10c,
     ScreenId::S21,
+    ScreenId::S21c,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -92,6 +93,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10b => options::Options::open(cx, options::Section::Video),
         S10c => options::Options::open(cx, options::Section::Music),
         S21 => Box::new(playlists::Playlists::new(cx)),
+        S21c => options::Options::naming_open(cx, crate::fixture::TAKEN_PLAYLIST),
         S09a | S09b | S09c | S09d | S09e | S09f | S09g => Box::new(video::VideoScreen::new(cx, id)),
     }
 }

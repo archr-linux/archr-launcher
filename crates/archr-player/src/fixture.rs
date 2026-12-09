@@ -361,6 +361,9 @@ fn entry(
     }
 }
 
+/// The name typed on S21c's keyboard, a list [`PLAYLISTS`] already has.
+pub const TAKEN_PLAYLIST: &str = PLAYLISTS[0].0;
+
 /// S21's lists (`tools.js`, s21-playlists), newest first: name, songs of
 /// SONGS at the start (the mosaic), songs in all, length in seconds.
 const PLAYLISTS: [(&str, &[usize], usize, u32); 4] = [
@@ -820,6 +823,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ],
         // S09b and S09c: the line below the one set.
         ScreenId::S09b | ScreenId::S09c => &[Button::Down],
+        // S21c: the name typed, confirmed with START.
+        ScreenId::S21c => &[Button::Start],
         _ => &[],
     }
 }

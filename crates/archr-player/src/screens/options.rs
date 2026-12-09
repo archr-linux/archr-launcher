@@ -210,6 +210,19 @@ impl Options {
         Box::new(s)
     }
 
+    /// S10c with "Salvar fila como playlist" focused and its name
+    /// keyboard open, `text` typed (S21c's capture).
+    pub fn naming_open(cx: &mut Cx, text: &str) -> Box<dyn Screen> {
+        let mut s = Self::new(Section::Music);
+        s.ask_level(cx);
+        s.scroll.focus = MUSIC_ROWS
+            .iter()
+            .position(|o| *o == Opt::SaveQueue)
+            .unwrap_or(0);
+        s.naming = Some(Keyboard::new(Mode::Text, text.to_owned()));
+        Box::new(s)
+    }
+
     pub fn rows(&self) -> &'static [Opt] {
         match self.section {
             Section::Video => &VIDEO_ROWS,
@@ -838,6 +851,28 @@ impl Screen for Options {
                 },
             );
         }
+        if let Some(kb) = &self.naming {
+            // Follow-up (m): the keyboard covers S10c, drawn over the bare
+            // background only, so nothing behind mixes with its title.
+            self.draw_naming(f, cx, kb)?;
+            if let Some((name, ok)) = &self.replace {
+                let text = cx
+                    .i18n
+                    .format("player.playlist.replace_text", &[("name", name)]);
+                ui::ask(
+                    f,
+                    cx,
+                    &ui::Ask {
+                        glyph: Glyph::Alert,
+                        title: &cx.t("player.playlist.replace_title"),
+                        text: &text,
+                        action: &cx.t("player.playlist.replace"),
+                    },
+                    *ok,
+                )?;
+            }
+            return ui::toast(f, cx);
+        }
         chrome::top_bar(
             f,
             cx,
@@ -877,27 +912,7 @@ impl Screen for Options {
                 (bottom - group_top).max(1) as u32,
             ),
         )?;
-        if let Some(kb) = &self.naming {
-            self.draw_naming(f, cx, kb)?;
-            if let Some((name, ok)) = &self.replace {
-                let text = cx
-                    .i18n
-                    .format("player.playlist.replace_text", &[("name", name)]);
-                ui::ask(
-                    f,
-                    cx,
-                    &ui::Ask {
-                        glyph: Glyph::Alert,
-                        title: &cx.t("player.playlist.replace_title"),
-                        text: &text,
-                        action: &cx.t("player.playlist.replace"),
-                    },
-                    *ok,
-                )?;
-            }
-        } else {
-            chrome::footer_with(f, cx, HINTS, false)?;
-        }
+        chrome::footer_with(f, cx, HINTS, false)?;
         ui::toast(f, cx)
     }
 

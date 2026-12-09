@@ -30,14 +30,17 @@ pub enum ScreenId {
     S10b,
     S10c,
     S21,
+    /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
+    /// mock-ups): no screen of its own, only a capture.
+    S21c,
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 26] = {
+    pub const ALL: [ScreenId; 27] = {
         use ScreenId::*;
         [
             S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a, S08b, S08c, S08d, S08e,
-            S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S21,
+            S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S21, S21c,
         ]
     };
 
@@ -71,6 +74,7 @@ impl ScreenId {
             S10b => "s10b",
             S10c => "s10c",
             S21 => "s21",
+            S21c => "s21c",
         }
     }
 
@@ -104,6 +108,7 @@ impl ScreenId {
             S10b => "s10b-opcoes-video",
             S10c => "s10c-opcoes-musica",
             S21 => "s21-playlists",
+            S21c => "s21c-substituir-playlist",
         }
     }
 
