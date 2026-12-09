@@ -860,6 +860,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     pub fn take_wifi_change(&mut self) -> Option<bool> {
         self.status.as_mut()?.take_joined()
     }
+    /// The Wi-Fi network the status names (the one iwd joined, #90).
+    pub fn wifi_network(&self) -> Option<String> {
+        let network = self.status.as_ref()?.network.as_ref()?;
+        Some(network.0.clone()).filter(|name| !name.is_empty())
+    }
     pub fn wifi_refresh_signal(&self) -> Option<impl FnOnce() + Send + 'static> {
         self.status.as_ref().and_then(|s| s.refresh_signal())
     }

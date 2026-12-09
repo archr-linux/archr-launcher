@@ -23,25 +23,8 @@ fn wifi_error(error: String) -> String {
     }
 }
 /// `iwctl station <dev> show` says State connected, to exactly `ssid`.
-/// Values are padded columns; iwctl may color the table.
 fn station_joined(show: &str, ssid: &str) -> bool {
-    let mut plain = String::with_capacity(show.len());
-    let mut chars = show.chars();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' {
-            // CSI: ESC [ parameters, then one final letter.
-            chars.by_ref().find(char::is_ascii_alphabetic);
-        } else {
-            plain.push(c);
-        }
-    }
-    let field = |name: &str| {
-        plain.lines().find_map(|line| {
-            let rest = line.trim_start().strip_prefix(name)?;
-            rest.starts_with(char::is_whitespace).then(|| rest.trim())
-        })
-    };
-    field("State") == Some("connected") && field("Connected network") == Some(ssid)
+    archr_ui::status::station_network(show).as_deref() == Some(ssid)
 }
 /// usbgadget exits 3 when the single OTG port hosts a device (Wi-Fi dongle or
 /// gamepad) and when the gadget was never prepared; both leave the value as is.

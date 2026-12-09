@@ -174,6 +174,70 @@ pub fn wifi_joined(root: &Path) -> Option<String> {
         .flatten()
     })
 }
+/// The network `iwctl station <dev> show` says the station is connected
+/// to; None while it is connecting or idle. The values are padded columns
+/// and iwctl may color the table.
+pub fn station_network(show: &str) -> Option<String> {
+    let mut plain = String::with_capacity(show.len());
+    let mut chars = show.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            // CSI: ESC [ parameters, then one final letter.
+            chars.by_ref().find(char::is_ascii_alphabetic);
+        } else {
+            plain.push(c);
+        }
+    }
+    let field = |name: &str| {
+        plain.lines().find_map(|line| {
+            let rest = line.trim_start().strip_prefix(name)?;
+            rest.starts_with(char::is_whitespace).then(|| rest.trim())
+        })
+    };
+    (field("State") == Some("connected"))
+        .then(|| field("Connected network"))
+        .flatten()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+/// The network iwd joined on `device` (#90): iwd rejoins any saved network
+/// in range, so the last one chosen by hand may not be it. None when iwctl
+/// is missing, fails or takes longer than two seconds.
+fn joined_network(root: &Path, device: &str) -> Option<String> {
+    use std::{
+        io::Read,
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new(root.join("usr/bin/iwctl"))
+        .args(["station", device, "show"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut show = String::new();
+    child
+        .stdout
+        .take()?
+        .take(16 * 1024)
+        .read_to_string(&mut show)
+        .ok()?;
+    station_network(&show)
+}
 /// The first IPv4 address that is not loopback, `preferred`'s when that
 /// interface has one. The libc-owned list is freed on every return path.
 pub fn ipv4_interface(preferred: &str) -> Option<(String, String)> {
@@ -352,7 +416,11 @@ impl Worker {
                             };
                             bluetooth =
                                 setting("controllers.bluetooth.enabled").as_deref() == Some("1");
-                            ssid = setting("wifi.ssid").unwrap_or_default();
+                            ssid = joined
+                                .as_deref()
+                                .and_then(|device| joined_network(&path, device))
+                                .or_else(|| setting("wifi.ssid"))
+                                .unwrap_or_default();
                         }
                         next.radios = Radios::read(&path, mux);
                         next.bluetooth =
@@ -1007,7 +1075,7 @@ mod tests {
         fs::create_dir_all(root.path().join("sys/class/bluetooth/hci0")).unwrap();
         wait(&mut status, Radio::On);
         assert!(status.radios.bluetooth && !status.radios.wifi);
-        // Joined: the saved network names it.
+        // Joined: the saved network names it while iwd cannot be asked.
         assert_eq!(status.wifi, Radio::Connected);
         assert_eq!(status.network.as_ref().map(|n| n.0.as_str()), Some("Casa"));
         fs::create_dir_all(root.path().join("sys/class/bluetooth/hci0:11")).unwrap();
@@ -1020,6 +1088,62 @@ mod tests {
         .unwrap();
         (status.refresh_signal().unwrap())();
         wait(&mut status, Radio::Off);
+    }
+
+    #[test]
+    fn iwds_station_names_the_network_it_is_connected_to() {
+        // iwctl colors its table; the values are padded columns.
+        let show = |state: &str, network: &str| {
+            format!(
+                "\x1b[1;90m  Settable  Property   Value\x1b[0m\n\
+                 \x20           State                 {state}          \n\
+                 \x20           Connected network     {network}        \n\
+                 \x20           ConnectedBss          bc:1a:e4:63:12:64\n"
+            )
+        };
+        assert_eq!(
+            station_network(&show("connected", "Hotspot B")).as_deref(),
+            Some("Hotspot B")
+        );
+        assert_eq!(station_network(&show("connecting", "Casa")), None);
+        assert_eq!(station_network("  State   disconnected\n"), None);
+    }
+
+    #[test]
+    fn the_network_shown_is_the_one_iwd_joined_not_the_last_chosen() {
+        // #90: iwd joined another saved network on its own; system.cfg
+        // still names the last one chosen by hand.
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("storage/.config/system/configs");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("system.cfg"), "wifi.ssid=Casa\n").unwrap();
+        let bin = root.path().join("usr/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let iwctl = bin.join("iwctl");
+        fs::write(
+            &iwctl,
+            "#!/bin/sh\n[ \"$1 $2 $3\" = \"station wlan0 show\" ] || exit 1\n\
+             printf '  State   connected\\n  Connected network   Hotspot B\\n'\n",
+        )
+        .unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&iwctl, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        radio(root.path(), "rfkill0", "wlan", "0");
+        interface(root.path(), "wlan0", "up");
+        let mut status = Status::new(Some(root.path()), Instant::now());
+        status.start();
+        let deadline = Instant::now() + BATTERY_REFRESH + Duration::from_secs(2);
+        while status.network.is_none() {
+            assert!(Instant::now() < deadline, "never joined");
+            std::thread::sleep(Duration::from_millis(5));
+            status.poll(Instant::now());
+        }
+        assert_eq!(
+            status.network.as_ref().map(|n| n.0.as_str()),
+            Some("Hotspot B")
+        );
     }
 
     #[test]

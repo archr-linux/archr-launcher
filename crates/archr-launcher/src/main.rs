@@ -678,9 +678,13 @@ fn run(
         // Joined on the Wi-Fi page: the page says it.
         if let Some(joined) = ui.take_wifi_change().filter(|_| page != Some(Page::Wifi)) {
             let toast = if joined {
-                let ssid = SystemCfg::load(&paths.config)
-                    .ok()
-                    .and_then(|cfg| cfg.get_setting("wifi.ssid", None, None))
+                let ssid = ui
+                    .wifi_network()
+                    .or_else(|| {
+                        SystemCfg::load(&paths.config)
+                            .ok()
+                            .and_then(|cfg| cfg.get_setting("wifi.ssid", None, None))
+                    })
                     .unwrap_or_default();
                 Toast::new(
                     Kind::Done,
