@@ -19,6 +19,8 @@ fn entry(path: &str, title: &str, artist: &str, album: &str, track: Option<u16>)
         artist: (!artist.is_empty()).then(|| artist.into()),
         album: (!album.is_empty()).then(|| album.into()),
         track,
+        genre: None,
+        year: None,
         duration: Some(200),
         has_picture: false,
         has_lyrics: false,
@@ -350,4 +352,64 @@ fn daemon_away_shows_toast_on_play() {
     assert_eq!(toast.text, cx.t("player.daemon.away"));
     assert_eq!(s.top_id(), ScreenId::S07a, "stays on the list");
     let _ = MediaKind::Audio;
+}
+
+#[test]
+fn side_and_album_lines_show_genre_and_year() {
+    use archr_player::nav::Screen;
+    use archr_player::screens::{Album, Open};
+    let tagged = |path, title, album, track, genre: Option<&str>, year| {
+        let mut e = entry(path, title, "Milton", album, track);
+        e.genre = genre.map(Into::into);
+        e.year = year;
+        e
+    };
+    let mut cx = cx_with(vec![
+        tagged(
+            "/m/elis/aguas.flac",
+            "Águas",
+            "Elis & Tom",
+            Some(1),
+            Some("MPB"),
+            Some(1974),
+        ),
+        tagged(
+            "/m/clube/cais.flac",
+            "Cais",
+            "Clube da Esquina",
+            Some(2),
+            None,
+            Some(1972),
+        ),
+        tagged(
+            "/m/clube/trem.flac",
+            "Trem",
+            "Clube da Esquina",
+            Some(3),
+            Some("MPB"),
+            None,
+        ),
+        tagged("/m/x/bare.mp3", "Bare", "", None, None, None),
+    ]);
+    // S07a: "MPB · 1974 · FLAC"; nothing known: the format alone.
+    let mut songs = Songs::new(&mut cx, ScreenId::S07a);
+    assert_eq!(songs.side_texts(&cx).unwrap()[2], "MPB · 1974 · FLAC");
+    songs.input(Button::Down, &mut cx);
+    assert_eq!(songs.side_texts(&cx).unwrap()[2], "1972 · FLAC");
+    songs.input(Button::Down, &mut cx);
+    songs.input(Button::Down, &mut cx);
+    assert_eq!(songs.side_texts(&cx).unwrap()[2], "MP3");
+
+    // S07h: "Clube da Esquina · 1972".
+    cx.favorites.toggle(Path::new("/m/clube/cais.flac"));
+    let favs = Songs::new(&mut cx, ScreenId::S07h);
+    assert_eq!(favs.side_texts(&cx).unwrap()[2], "Clube da Esquina · 1972");
+
+    // S07e: "MPB · 1972 · 2 faixas", each from the first track that has it.
+    cx.pending = Some(Open::Album {
+        artist: "Milton".into(),
+        album: "Clube da Esquina".into(),
+    });
+    let album = Album::new(&mut cx);
+    assert_eq!(album.detail(&cx), "MPB · 1972 · 2 faixas");
 }

@@ -307,3 +307,35 @@ fn no_redraw_when_position_unchanged() {
     s.observe(&cx, t0 + Duration::from_millis(300));
     assert!(s.dirty());
 }
+
+#[test]
+fn caps_line_has_album_and_year_from_library() {
+    use archr_player::library::{Entry, Index, LibraryHandle, MediaKind};
+    let path = PathBuf::from("/m/elis/Águas de Março.flac");
+    let mut cx = cx_playing(&path, 81., 1);
+    cx.library = LibraryHandle::with_index(Index {
+        entries: vec![Entry {
+            path: path.clone(),
+            kind: MediaKind::Audio,
+            size: 100_000,
+            mtime: 0,
+            title: "Águas de Março".into(),
+            artist: Some("Artist".into()),
+            album: Some("Album".into()),
+            track: None,
+            genre: Some("MPB".into()),
+            year: Some(1974),
+            duration: Some(212),
+            has_picture: false,
+            has_lyrics: false,
+        }],
+    });
+    let m = MusicScreen::new(&mut cx, MusicTab::NowPlaying);
+    assert_eq!(m.caps(), "ALBUM · 1974");
+    // A song the library does not know: the album alone.
+    let other = PathBuf::from("/m/x/other.flac");
+    cx.now_playing = Some(snapshot(&other, 0., 1));
+    let mut m = m;
+    m.observe(&cx, Instant::now());
+    assert_eq!(m.caps(), "ALBUM");
+}

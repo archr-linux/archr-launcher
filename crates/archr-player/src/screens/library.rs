@@ -5,7 +5,7 @@
 //! and ask covers only for those.
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style, title_style, white};
-use crate::library::{Index, MediaKind};
+use crate::library::{Entry, Index, MediaKind};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::screens::ui::{self, Icon, Lead, Row, Scroll, Trail};
 use crate::screens::{self, icons, Open};
@@ -62,6 +62,37 @@ fn format_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// The texts beside a song list for `e`: the heading, the artist and the
+/// small line (Músicas: album, artist, format; Favoritas: title, artist,
+/// album).
+fn side_of(e: &Entry, favorites: bool) -> [String; 3] {
+    let year = e.year.map(|y| y.to_string());
+    if favorites {
+        [
+            e.title.clone(),
+            e.artist.clone().unwrap_or_default(),
+            dotted([e.album.clone(), year]),
+        ]
+    } else {
+        let format = Some(format_of(&e.path));
+        [
+            e.album.clone().unwrap_or_else(|| e.title.clone()),
+            e.artist.clone().unwrap_or_default(),
+            dotted([e.genre.clone(), year, format]),
+        ]
+    }
+}
+
+/// The parts that are there, joined by " · " ("MPB · 1974 · FLAC").
+pub(crate) fn dotted<const N: usize>(parts: [Option<String>; N]) -> String {
+    let parts: Vec<String> = parts
+        .into_iter()
+        .flatten()
+        .filter(|p| !p.trim().is_empty())
+        .collect();
+    parts.join(" · ")
+}
+
 /// How many list rows of `pitch` px fit between `top` and `bottom` (the
 /// last may reach the list's 8 px of focus room, `.fit`).
 fn fitting(cx: &Cx, top: i32, bottom: i32, pitch: i32, gap: i32) -> usize {
@@ -97,6 +128,13 @@ impl Songs {
     /// The index entries listed, in order.
     pub fn items(&self) -> &[usize] {
         &self.items
+    }
+
+    /// The focused song's texts at the side (heading, artist, small line).
+    pub fn side_texts(&self, cx: &Cx) -> Option<[String; 3]> {
+        let index = cx.library.index();
+        let e = index.entries.get(*self.items.get(self.scroll.focus)?)?;
+        Some(side_of(e, self.id == ScreenId::S07h))
     }
 
     fn sync(&mut self, cx: &Cx) {
@@ -277,19 +315,7 @@ impl Screen for Songs {
         // The focused song at the side.
         if let Some(&i) = self.items.get(self.scroll.focus) {
             let e = &index.entries[i];
-            let (heading, sub, small) = if favorites {
-                (
-                    e.title.clone(),
-                    e.artist.clone().unwrap_or_default(),
-                    e.album.clone().unwrap_or_default(),
-                )
-            } else {
-                (
-                    e.album.clone().unwrap_or_else(|| e.title.clone()),
-                    e.artist.clone().unwrap_or_default(),
-                    format_of(&e.path),
-                )
-            };
+            let [heading, sub, small] = side_of(e, favorites);
             let cover = Rect::new(art.x(), art.y(), side as u32, side as u32);
             ui::cover(
                 f,
@@ -847,6 +873,26 @@ impl Album {
         self.dirty = true;
     }
 
+    /// The small line under the artist: "MPB · 1972 · 21 faixas" (an
+    /// album's genre and year from the first track that has them; an
+    /// artist shows the count alone).
+    pub fn detail(&self, cx: &Cx) -> String {
+        let count = self.tracks.len();
+        let tracks = cx.i18n.plural(
+            "player.count.tracks",
+            count as f64,
+            &[("count", &count.to_string())],
+        );
+        if !matches!(self.open, Some(Open::Album { .. })) {
+            return tracks;
+        }
+        let index = cx.library.index();
+        let entries = || self.tracks.iter().filter_map(|&i| index.entries.get(i));
+        let genre = entries().find_map(|e| e.genre.clone());
+        let year = entries().find_map(|e| e.year).map(|y| y.to_string());
+        dotted([genre, year, Some(tracks)])
+    }
+
     fn crumb(&self) -> &'static str {
         match self.open {
             Some(Open::Artist(_)) => "player.tab.artists",
@@ -911,15 +957,11 @@ impl Screen for Album {
             return Ok(());
         }
         let square = m.class == crate::layout::Class::Square;
+        // Before the index is held: detail() reads it too.
+        let small = self.detail(cx);
         let index = cx.library.index();
         let first_track = &index.entries[self.tracks[0]];
         let art_path = first_track.path.clone();
-        let count = self.tracks.len();
-        let small = cx.i18n.plural(
-            "player.count.tracks",
-            count as f64,
-            &[("count", &count.to_string())],
-        );
         let h1 = title_style(cx, m.px(22.) as u16);
         let st_sub = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
         let st_small = style(Face::Regular, m.small_px, cx.theme.text_secondary);

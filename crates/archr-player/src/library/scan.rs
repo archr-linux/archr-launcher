@@ -147,6 +147,8 @@ pub fn scan_with(
                         artist: tags.artist,
                         album: tags.album,
                         track: tags.track,
+                        genre: tags.genre,
+                        year: tags.year,
                         duration: tags.duration,
                         has_picture: tags.has_picture,
                         has_lyrics: tags.has_lyrics,

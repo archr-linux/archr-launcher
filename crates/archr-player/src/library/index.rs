@@ -10,8 +10,14 @@ use std::path::{Path, PathBuf};
 
 /// Where the index lives on the console.
 pub const INDEX_PATH: &str = "/storage/.config/arch-player/library.json";
-/// The file format; another number is read as an empty index (a rescan).
-const FORMAT: u32 = 1;
+/// The file format; an unknown number is read as an empty index (a
+/// rescan). Format 2 added genre and year.
+const FORMAT: u32 = 2;
+/// Format 1 lacks genre and year: its entries are shown at once and
+/// marked with this mtime, which no file has, so the next scan reads
+/// their tags again.
+const OLD_FORMAT: u32 = 1;
+const RETAG: i64 = i64::MIN;
 /// An index larger than this is not ours (4096 entries are about 1 MB).
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 
@@ -39,6 +45,10 @@ pub struct Entry {
     pub album: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
     /// Whole seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<u32>,
@@ -114,6 +124,14 @@ impl Index {
             Ok(file) if file.format == FORMAT => Index {
                 entries: file.entries,
             },
+            Ok(mut file) if file.format == OLD_FORMAT => {
+                for e in &mut file.entries {
+                    e.mtime = RETAG;
+                }
+                Index {
+                    entries: file.entries,
+                }
+            }
             Ok(_) => Index::default(),
             Err(e) => {
                 if e.kind() != io::ErrorKind::NotFound {

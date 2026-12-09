@@ -430,6 +430,16 @@ impl MusicScreen {
     }
 
     /// The song shown (its cover, its lyrics).
+    /// The line above the title: the album in capitals.
+    pub fn caps(&self) -> &str {
+        &self.texts.caps
+    }
+
+    /// The format badges under the artist (F038).
+    pub fn pills(&self) -> &[String] {
+        &self.texts.pills
+    }
+
     pub fn track(&self) -> Option<&Path> {
         self.track.as_deref()
     }
@@ -569,9 +579,23 @@ impl MusicScreen {
         self.texts.artist = item
             .and_then(|i| i.artist.clone())
             .unwrap_or_else(|| cx.t("player.artist.unknown"));
+        // The year is the library's (the daemon's item carries no year).
+        let year = item.and_then(|i| {
+            let path = Path::new(&i.path);
+            let index = cx.library.index();
+            index
+                .entries
+                .iter()
+                .find(|e| e.path == path)
+                .and_then(|e| e.year)
+        });
         self.texts.caps = item
             .and_then(|i| i.album.as_deref())
-            .map(str::to_uppercase)
+            .filter(|a| !a.trim().is_empty())
+            .map(|a| match year {
+                Some(y) => format!("{} · {y}", a.to_uppercase()),
+                None => a.to_uppercase(),
+            })
             .unwrap_or_default();
         self.texts.pills = pills(
             cx,

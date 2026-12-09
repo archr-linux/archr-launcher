@@ -303,6 +303,8 @@ fn entry(name: &str, artist: &str, album: &str, track: u16, title: &str) -> Entr
         artist: Some(artist.into()),
         album: Some(album.into()),
         track: Some(track),
+        genre: None,
+        year: None,
         duration: Some(60),
         has_picture: false,
         has_lyrics: false,
@@ -375,4 +377,86 @@ fn m3u_listed_as_playlist() {
     assert_eq!(kind("mix.m3u"), Some(MediaKind::Playlist));
     assert_eq!(kind("mix2.M3U8"), Some(MediaKind::Playlist));
     assert_eq!(kind("song.mp3"), Some(MediaKind::Audio));
+}
+
+#[test]
+fn genre_and_year_read_from_tags() {
+    use lofty::config::WriteOptions;
+    use lofty::prelude::*;
+    use lofty::tag::Tag;
+    // ID3v1's year field ("2026"; its genre byte 255 is none).
+    let v1 = read_tags(&fixtures().join("id3v1.mp3"));
+    assert_eq!(v1.year, Some(2026));
+    assert_eq!(v1.genre, None);
+    let t = tempfile::tempdir().unwrap();
+    for name in ["tagged.flac", "id3v23.mp3", "tagged.ogg", "tagged.m4a"] {
+        let path = t.path().join(name);
+        fs::copy(fixtures().join(name), &path).unwrap();
+        let mut file = lofty::read_from_path(&path).unwrap();
+        if file.primary_tag().is_none() {
+            file.insert_tag(Tag::new(file.primary_tag_type()));
+        }
+        let tag = file.primary_tag_mut().unwrap();
+        tag.set_genre(" MPB ".into());
+        tag.set_year(1974);
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        let tags = read_tags(&path);
+        assert_eq!(tags.genre.as_deref(), Some("MPB"), "{name}");
+        assert_eq!(tags.year, Some(1974), "{name}");
+        let title = if name == "id3v23.mp3" {
+            "V23 Title"
+        } else {
+            "Fixture Title"
+        };
+        assert_eq!(tags.title, title, "{name}");
+    }
+}
+
+#[test]
+fn old_index_format_shows_at_once_then_rereads_tags() {
+    let t = tempfile::tempdir().unwrap();
+    let music = t.path().join("music");
+    fs::create_dir_all(&music).unwrap();
+    let song = music.join("tagged.flac");
+    fs::copy(fixtures().join("tagged.flac"), &song).unwrap();
+    let meta = fs::metadata(&song).unwrap();
+    use std::os::unix::fs::MetadataExt;
+    let mtime = meta.mtime() * 1_000_000_000 + meta.mtime_nsec();
+    // An index written before genre and year were kept (format 1).
+    let file = t.path().join("library.json");
+    let old = serde_json::json!({
+        "format": 1,
+        "entries": [{
+            "path": song, "kind": "audio", "size": meta.len(), "mtime": mtime,
+            "title": "Old Title", "artist": "Old Artist"
+        }]
+    });
+    fs::write(&file, old.to_string()).unwrap();
+    let loaded = Index::load(&file);
+    assert_eq!(loaded.entries.len(), 1, "the old library shows at once");
+    assert_eq!(loaded.entries[0].title, "Old Title");
+
+    // The next scan reads the tags of every old entry again.
+    let mut calls = 0;
+    let mut reader = |p: &Path| {
+        calls += 1;
+        Tags {
+            genre: Some("MPB".into()),
+            year: Some(1974),
+            ..read_tags(p)
+        }
+    };
+    let fresh = scan_with(&[music], &loaded, &AtomicBool::new(false), &mut reader);
+    assert_eq!(calls, 1);
+    assert_eq!(fresh.entries[0].title, "Fixture Title");
+    assert_ne!(fresh, loaded);
+
+    // Saved in the new format, genre and year come back.
+    fresh.save(&file).unwrap();
+    let back = Index::load(&file);
+    assert_eq!(back, fresh);
+    assert_eq!(back.entries[0].genre.as_deref(), Some("MPB"));
+    assert_eq!(back.entries[0].year, Some(1974));
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"format\":2"), "{text}");
 }

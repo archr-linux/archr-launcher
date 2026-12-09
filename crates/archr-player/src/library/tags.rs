@@ -18,6 +18,10 @@ pub struct Tags {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub track: Option<u16>,
+    /// The first genre the tags name (ID3v1 numbers as their names).
+    pub genre: Option<String>,
+    /// The year of the recording date (1-9999).
+    pub year: Option<u16>,
     /// Whole seconds.
     pub duration: Option<u32>,
     /// An embedded picture was seen (ID3v2 APIC/PIC, FLAC PICTURE); for
@@ -118,6 +122,14 @@ pub fn read_tags(path: &Path) -> Tags {
                 .filter(|&t| t > 0)
                 .map(|t| t.min(u32::from(u16::MAX)) as u16)
         });
+        tags.genre = tags
+            .genre
+            .or_else(|| clean(tag.genre().as_deref()).map(genre_name));
+        tags.year = tags.year.or_else(|| {
+            tag.year()
+                .filter(|y| (1..=9999).contains(y))
+                .map(|y| y as u16)
+        });
         tags.has_lyrics |= tag
             .get_string(&ItemKey::Lyrics)
             .is_some_and(|l| !l.trim().is_empty());
@@ -126,6 +138,19 @@ pub fn read_tags(path: &Path) -> Tags {
         tags.title = title;
     }
     tags
+}
+
+/// A genre as a name: ID3's numbers ("13", "(13)") become the ID3v1
+/// list's names; anything else is kept.
+fn genre_name(genre: String) -> String {
+    let number = genre
+        .strip_prefix('(')
+        .and_then(|g| g.strip_suffix(')'))
+        .unwrap_or(&genre);
+    match number.parse::<usize>() {
+        Ok(n) if n < lofty::id3::v1::GENRES.len() => lofty::id3::v1::GENRES[n].to_owned(),
+        _ => genre,
+    }
 }
 
 /// What lofty is opened for.

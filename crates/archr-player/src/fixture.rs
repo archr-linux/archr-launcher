@@ -322,6 +322,8 @@ fn entry(
         artist: (!artist.is_empty()).then(|| artist.into()),
         album: (!album.is_empty()).then(|| album.into()),
         track,
+        genre: None,
+        year: None,
         duration: Some(secs),
         has_picture: false,
         has_lyrics: false,
@@ -409,7 +411,15 @@ impl Mockups {
                 cover(&path.with_extension("png"), key, 256, 256)?;
             }
             let track = (*key == "clube").then_some(2);
-            entries.push(entry(path.clone(), title, artist, album, track, *secs));
+            let mut e = entry(path.clone(), title, artist, album, track, *secs);
+            // S07a's "MPB · 1974 · FLAC", S07h's "Clube · 1972", S08a's
+            // "ELIS & TOM · 1974".
+            (e.genre, e.year) = match *key {
+                "elis" => (Some("MPB".into()), Some(1974)),
+                "clube" => (Some("MPB".into()), Some(1972)),
+                _ => (None, None),
+            };
+            entries.push(e);
             // S07h: the mock-up's favorites.
             if [1, 4, 3, 7, 9, 5, 0, 2].contains(&n) {
                 favorites.toggle(&path);
@@ -420,14 +430,10 @@ impl Mockups {
         for (track, title, secs) in CLUBE {
             let path = clube.join(format!("{track:02} {title}.flac"));
             sized(&path, 8_000_000)?;
-            entries.push(entry(
-                path,
-                title,
-                "Milton e Lô",
-                "Clube",
-                Some(track),
-                secs,
-            ));
+            let mut e = entry(path, title, "Milton e Lô", "Clube", Some(track), secs);
+            // S07e's "MPB · 1972".
+            (e.genre, e.year) = (Some("MPB".into()), Some(1972));
+            entries.push(e);
         }
         for (key, album, artist) in ALBUMS {
             let path = music.join(artist).join(format!("{album}.flac"));
