@@ -1,0 +1,471 @@
+//! What every screen shares, from the mock-ups' `lib.js` and `tokens.css`:
+//! the background, the top bar (crumb, title, status capsule), the tab
+//! capsule with its L1/R1 keys and the footer (now-playing chip, hints).
+//! Colors come from the theme; sizes from `Metrics` (reference px x scale).
+use crate::app::{Cx, Frame};
+use crate::nav::Hint;
+use archr_ui::kit::{Align, Face, Glyph, Rgba, Style};
+use sdl2::rect::Rect;
+
+/// White at `alpha` (the mock-ups' #FFFFFFxx fills).
+pub fn white(alpha: u8) -> Rgba {
+    Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: alpha,
+    }
+}
+
+/// The theme's glass (fill, border, highlight), or its surface where it
+/// has none.
+pub fn glass(cx: &Cx) -> (Rgba, Rgba, Option<Rgba>) {
+    match &cx.theme.glass {
+        Some(g) => (g.fill, g.border, Some(g.highlight)),
+        None => (cx.theme.surface, cx.theme.border, None),
+    }
+}
+
+pub fn style(face: Face, size: u16, color: Rgba) -> Style {
+    Style {
+        face,
+        size,
+        color,
+        tracking: 0,
+    }
+}
+
+/// A title's style: the theme's tight tracking (`title_tracking`, em).
+pub fn title_style(cx: &Cx, size: u16) -> Style {
+    Style {
+        face: Face::Bold,
+        size,
+        color: cx.theme.text,
+        tracking: (cx.theme.title_tracking * f32::from(size) * 64.).round() as i16,
+    }
+}
+
+/// The line box of a text of `size` px (`.ell`'s line-height 1.32).
+pub fn line_h(size: u16) -> u32 {
+    (f32::from(size) * 1.32).ceil() as u32
+}
+
+/// `s` with its left edge at `x`, centered on the line `mid`; its width.
+pub fn label(f: &mut Frame, s: &str, st: Style, x: i32, mid: i32) -> Result<i32, String> {
+    let w = f.measure(s, st);
+    let h = line_h(st.size);
+    f.text(
+        s,
+        st,
+        Rect::new(x, mid - h as i32 / 2, w + 1, h),
+        Align::Left,
+    )?;
+    Ok(w as i32)
+}
+
+pub fn background(f: &mut Frame, cx: &Cx) -> Result<(), String> {
+    let t = &cx.theme;
+    f.canvas.set_draw_color(sdl2::pixels::Color::RGBA(
+        t.background.r,
+        t.background.g,
+        t.background.b,
+        255,
+    ));
+    f.canvas.clear();
+    if let Some(g) = &t.gradient {
+        let (w, h) = f.size();
+        f.shapes
+            .shaded(f.canvas, Rect::new(0, 0, w, h), 0., g, None)?;
+    }
+    Ok(())
+}
+
+/// The top bar: the crumb back to `crumb`, the `title` and the status.
+pub fn top_bar(f: &mut Frame, cx: &Cx, crumb: Option<&str>, title: &str) -> Result<(), String> {
+    let m = &cx.m;
+    let mid = m.top_h / 2;
+    let pane = glass(cx);
+    let mut x = m.pad;
+    if let Some(crumb) = crumb {
+        let st = style(Face::Semibold, m.hint_px, cx.theme.text_secondary);
+        let icon = m.px(16.);
+        let tw = f.measure(crumb, st) as i32;
+        let w = m.px(8.) + icon + m.px(4.) + tw + m.px(12.);
+        let h = m.crumb_h;
+        f.panel(
+            Rect::new(x, mid - h / 2, w as u32, h as u32),
+            h as f32 / 2.,
+            pane,
+        )?;
+        let ix = x + m.px(8.);
+        f.icon(
+            Glyph::ChevronLeft,
+            Rect::new(ix, mid - icon / 2, icon as u32, icon as u32),
+            cx.theme.text_secondary,
+        )?;
+        label(f, crumb, st, ix + icon + m.px(4.), mid)?;
+        x += w + m.gap;
+    }
+    if !title.is_empty() {
+        label(f, title, title_style(cx, m.title_px), x, mid)?;
+    }
+    status(f, cx)
+}
+
+/// The status capsule at the right of the top bar: Wi-Fi, clock, battery.
+fn status(f: &mut Frame, cx: &Cx) -> Result<(), String> {
+    let m = &cx.m;
+    let pane = glass(cx);
+    let st = style(Face::Semibold, m.hint_px, cx.theme.text);
+    let icon = m.px(16.);
+    let gap = m.px(9.);
+    let clock = f.status.clock.clone();
+    let battery = f.status.battery;
+    let wifi = f.status.wifi;
+    let percent = battery.map(|b| format!("{}%", b.percent));
+    let clock_w = f.measure(&clock, st) as i32;
+    let pct_w = percent.as_deref().map_or(0, |p| f.measure(p, st) as i32);
+    let (batt_w, batt_h) = (m.px(22.), m.px(11.));
+    let mut w = m.px(12.) * 2 + clock_w;
+    if wifi != archr_ui::status::Radio::Off {
+        w += icon + gap;
+    }
+    if battery.is_some() {
+        w += gap + batt_w + m.px(4.) + m.px(8.) + pct_w;
+    }
+    let h = m.status_h;
+    let mid = m.top_h / 2;
+    let right = m.w as i32 - m.pad;
+    let mut x = right - w;
+    f.panel(
+        Rect::new(x, mid - h / 2, w as u32, h as u32),
+        h as f32 / 2.,
+        pane,
+    )?;
+    x += m.px(12.);
+    if wifi != archr_ui::status::Radio::Off {
+        let ink = if wifi == archr_ui::status::Radio::Connected {
+            cx.theme.text
+        } else {
+            cx.theme.muted
+        };
+        f.icon(
+            Glyph::Wifi,
+            Rect::new(x, mid - icon / 2, icon as u32, icon as u32),
+            ink,
+        )?;
+        x += icon + gap;
+    }
+    label(f, &clock, st, x, mid)?;
+    x += clock_w;
+    if let (Some(b), Some(p)) = (battery, percent) {
+        x += gap;
+        let body = Rect::new(x, mid - batt_h / 2, batt_w as u32, batt_h as u32);
+        let line = (1.5 * m.scale).max(1.);
+        f.shapes
+            .ring(f.canvas, body, 3. * m.scale, line, cx.theme.text)?;
+        let inset = m.px(3.);
+        let inner = (batt_w - 2 * inset).max(1);
+        let level = (inner * i32::from(b.percent.min(100)) / 100).max(1);
+        f.fill(
+            Rect::new(
+                x + inset,
+                body.y() + inset,
+                level as u32,
+                (batt_h - 2 * inset).max(1) as u32,
+            ),
+            1. * m.scale,
+            cx.theme.text,
+        )?;
+        let nub = Rect::new(
+            x + batt_w + m.px(1.),
+            mid - m.px(2.),
+            m.px(2.) as u32,
+            m.px(4.) as u32,
+        );
+        f.fill(nub, 1. * m.scale, cx.theme.text)?;
+        x += batt_w + m.px(4.) + m.px(8.);
+        label(f, &p, st, x, mid)?;
+    }
+    Ok(())
+}
+
+/// One tab: a label, or an icon alone (search).
+pub enum Tab {
+    Text(String),
+    Icon(Glyph),
+}
+
+/// The tab capsule under the top bar, L1 and R1 at its sides; the y where
+/// the content starts.
+pub fn tabs(f: &mut Frame, cx: &Cx, tabs: &[Tab], active: usize) -> Result<i32, String> {
+    let m = &cx.m;
+    let pane = glass(cx);
+    let st = style(Face::Semibold, m.hint_px, cx.theme.text_secondary);
+    let on = style(Face::Semibold, m.hint_px, cx.theme.text);
+    let icon = m.hint_px as i32;
+    let (pad_in, gap_in, tab_pad) = (m.px(3.), m.px(2.), m.px(12.));
+    let widths: Vec<i32> = tabs
+        .iter()
+        .map(|t| match t {
+            Tab::Text(s) => f.measure(s, st).max(f.measure(s, on)) as i32 + 2 * tab_pad,
+            Tab::Icon(_) => icon + 2 * tab_pad,
+        })
+        .collect();
+    let inner: i32 = widths.iter().sum::<i32>() + gap_in * (tabs.len() as i32 - 1).max(0);
+    let cap_w = inner + 2 * pad_in;
+    let key_gap = m.px(8.);
+    let total = m.key_w + key_gap + cap_w + key_gap + m.key_w;
+    let top = m.top_h;
+    let h = m.tabs_h;
+    let mid = top + h / 2;
+    let mut x = (m.w as i32 - total) / 2;
+    key(f, cx, "L1", x, mid, false)?;
+    x += m.key_w + key_gap;
+    f.panel(
+        Rect::new(x, top, cap_w as u32, h as u32),
+        h as f32 / 2.,
+        pane,
+    )?;
+    let tab_h = m.px(28.);
+    let mut tx = x + pad_in;
+    for (i, (tab, w)) in tabs.iter().zip(&widths).enumerate() {
+        let lit = i == active;
+        if lit {
+            f.fill(
+                Rect::new(tx, mid - tab_h / 2, *w as u32, tab_h as u32),
+                tab_h as f32 / 2.,
+                white(0x29),
+            )?;
+        }
+        match tab {
+            Tab::Text(s) => {
+                let st = if lit { on } else { st };
+                let tw = f.measure(s, st) as i32;
+                label(f, s, st, tx + (w - tw) / 2, mid)?;
+            }
+            Tab::Icon(g) => {
+                let ink = if lit {
+                    cx.theme.text
+                } else {
+                    cx.theme.text_secondary
+                };
+                f.icon(
+                    *g,
+                    Rect::new(tx + tab_pad, mid - icon / 2, icon as u32, icon as u32),
+                    ink,
+                )?;
+            }
+        }
+        tx += w + gap_in;
+    }
+    key(f, cx, "R1", x + cap_w + key_gap, mid, false)?;
+    Ok(top + h + m.px(10.))
+}
+
+/// A key cap (`.key`: L1, R1, START ...) with its left edge at `x`; its width.
+fn key(f: &mut Frame, cx: &Cx, name: &str, x: i32, mid: i32, lit: bool) -> Result<i32, String> {
+    let m = &cx.m;
+    let st = style(
+        Face::Bold,
+        m.small_px,
+        if lit {
+            Rgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 255,
+            }
+        } else {
+            cx.theme.text
+        },
+    );
+    let tw = f.measure(name, st) as i32;
+    let w = m.key_w.max(tw + 2 * m.px(5.));
+    let fill = if lit { cx.theme.text } else { white(0x33) };
+    f.fill(
+        Rect::new(x, mid - m.key_h / 2, w as u32, m.key_h as u32),
+        6. * m.scale,
+        fill,
+    )?;
+    label(f, name, st, x + (w - tw) / 2, mid)?;
+    Ok(w)
+}
+
+/// Width of a hint's glyph (`lib.js`, `glyph`).
+fn glyph_w(f: &mut Frame, cx: &Cx, hint: Hint) -> i32 {
+    let m = &cx.m;
+    let st = style(Face::Bold, m.small_px, cx.theme.text);
+    let cap = |f: &mut Frame, s: &str| m.key_w.max(f.measure(s, st) as i32 + 2 * m.px(5.));
+    match hint {
+        Hint::A | Hint::B | Hint::X | Hint::Y | Hint::LR | Hint::UD | Hint::DPad => m.glyph,
+        Hint::L1R1 => cap(f, "L1") + m.px(6.) + cap(f, "R1"),
+        Hint::L2R2 => cap(f, "L2") + m.px(6.) + cap(f, "R2"),
+        Hint::L1 => cap(f, "L1"),
+        Hint::R1 => cap(f, "R1"),
+        Hint::Start => cap(f, "START"),
+        Hint::Select => cap(f, "SELECT"),
+    }
+}
+
+fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Result<(), String> {
+    let m = &cx.m;
+    let d = m.glyph;
+    let circle = Rect::new(x, mid - d / 2, d as u32, d as u32);
+    let letter = |f: &mut Frame, s: &str, lit: bool| -> Result<(), String> {
+        let black = Rgba {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 255,
+        };
+        f.fill(
+            circle,
+            d as f32 / 2.,
+            if lit { cx.theme.text } else { white(0x38) },
+        )?;
+        let st = style(
+            Face::Bold,
+            m.small_px,
+            if lit { black } else { cx.theme.text },
+        );
+        let tw = f.measure(s, st) as i32;
+        label(f, s, st, x + (d - tw) / 2, mid).map(|_| ())
+    };
+    let arrow = |f: &mut Frame, g: Glyph| -> Result<(), String> {
+        f.fill(circle, d as f32 / 2., white(0x38))?;
+        let i = m.hint_px as i32;
+        f.icon(
+            g,
+            Rect::new(x + (d - i) / 2, mid - i / 2, i as u32, i as u32),
+            cx.theme.text,
+        )
+    };
+    let pair = |f: &mut Frame, a: &str, b: &str| -> Result<(), String> {
+        let w = key(f, cx, a, x, mid, false)?;
+        key(f, cx, b, x + w + m.px(6.), mid, false).map(|_| ())
+    };
+    match hint {
+        Hint::A => letter(f, "A", lit),
+        Hint::B => letter(f, "B", lit),
+        Hint::X => letter(f, "X", lit),
+        Hint::Y => letter(f, "Y", lit),
+        Hint::LR => arrow(f, Glyph::ArrowLeftRight),
+        Hint::UD => arrow(f, Glyph::ArrowUpDown),
+        Hint::DPad => arrow(f, Glyph::ChevronsUpDown),
+        Hint::L1R1 => pair(f, "L1", "R1"),
+        Hint::L2R2 => pair(f, "L2", "R2"),
+        Hint::L1 => key(f, cx, "L1", x, mid, false).map(|_| ()),
+        Hint::R1 => key(f, cx, "R1", x, mid, false).map(|_| ()),
+        Hint::Start => key(f, cx, "START", x, mid, false).map(|_| ()),
+        Hint::Select => key(f, cx, "SELECT", x, mid, false).map(|_| ()),
+    }
+}
+
+/// The footer: the now-playing chip at the left (while something plays)
+/// and the hints capsule at the right, labels from the catalog.
+pub fn footer(f: &mut Frame, cx: &Cx, hints: &[(Hint, &'static str)]) -> Result<(), String> {
+    let m = &cx.m;
+    let pane = glass(cx);
+    let top = m.h as i32 - m.foot_h;
+    let mid = top + m.foot_h / 2;
+    let h = m.hints_h;
+    let first = style(Face::Regular, m.hint_px, cx.theme.text);
+    let rest = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+    let labels: Vec<String> = hints.iter().map(|(_, key)| cx.t(key)).collect();
+    let (gap, inner) = (m.px(12.), m.px(6.));
+    let mut parts = Vec::with_capacity(hints.len());
+    let mut w = m.px(6.) + m.px(12.);
+    for (i, ((hint, _), text)) in hints.iter().zip(&labels).enumerate() {
+        let gw = glyph_w(f, cx, *hint);
+        let tw = f.measure(text, if i == 0 { first } else { rest }) as i32;
+        parts.push((gw, tw));
+        w += gw + inner + tw + if i > 0 { gap } else { 0 };
+    }
+    let right = m.w as i32 - m.px(12.);
+    let left = right - w;
+    if let Some(item) = cx.now_playing.as_ref().and_then(|s| s.item.as_ref()) {
+        now_playing(f, cx, item, mid, left - m.px(8.))?;
+    }
+    if hints.is_empty() {
+        return Ok(());
+    }
+    f.panel(
+        Rect::new(left, mid - h / 2, w as u32, h as u32),
+        h as f32 / 2.,
+        pane,
+    )?;
+    let mut x = left + m.px(6.);
+    for (i, (((hint, _), text), (gw, tw))) in hints.iter().zip(&labels).zip(&parts).enumerate() {
+        if i > 0 {
+            x += gap;
+        }
+        let lit = i == 0 && matches!(hint, Hint::A | Hint::B | Hint::X | Hint::Y);
+        glyph(f, cx, *hint, x, mid, lit)?;
+        x += gw + inner;
+        label(f, text, if i == 0 { first } else { rest }, x, mid)?;
+        x += tw;
+    }
+    Ok(())
+}
+
+/// The chip of what plays (`.foot .np`): art, bars, title; never past `limit`.
+fn now_playing(
+    f: &mut Frame,
+    cx: &Cx,
+    item: &archr_player_proto::Item,
+    mid: i32,
+    limit: i32,
+) -> Result<i32, String> {
+    let m = &cx.m;
+    let pane = glass(cx);
+    let title = item.title.clone().unwrap_or_else(|| {
+        std::path::Path::new(&item.path)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
+    let st = style(Face::Semibold, m.small_px, cx.theme.text);
+    let x = m.px(12.);
+    let art = m.px(26.);
+    let bars = m.px(3.) * 3 + m.px(2.) * 2;
+    let fixed = m.px(4.) + art + m.px(8.) + bars + m.px(8.) + m.px(12.);
+    let max_w = m.px(240.).min(limit - x);
+    if max_w <= fixed {
+        return Ok(x);
+    }
+    let tw = (f.measure(&title, st) as i32).min(max_w - fixed);
+    let w = fixed + tw;
+    let h = m.hints_h;
+    f.panel(
+        Rect::new(x, mid - h / 2, w as u32, h as u32),
+        h as f32 / 2.,
+        pane,
+    )?;
+    let ax = x + m.px(4.);
+    f.fill(
+        Rect::new(ax, mid - art / 2, art as u32, art as u32),
+        7. * m.scale,
+        cx.theme.highlight_bg,
+    )?;
+    let mut bx = ax + art + m.px(8.);
+    let full = m.px(14.);
+    for part in [60, 100, 40] {
+        let bh = (full * part / 100).max(1);
+        f.fill(
+            Rect::new(bx, mid + full / 2 - bh, m.px(3.) as u32, bh as u32),
+            1. * m.scale,
+            cx.theme.highlight_bg,
+        )?;
+        bx += m.px(3.) + m.px(2.);
+    }
+    let tx = bx - m.px(2.) + m.px(8.);
+    let lh = line_h(st.size);
+    f.text(
+        &title,
+        st,
+        Rect::new(tx, mid - lh as i32 / 2, tw as u32 + 1, lh),
+        Align::Left,
+    )?;
+    Ok(x + w)
+}

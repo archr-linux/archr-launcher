@@ -1,0 +1,225 @@
+//! Screens and the stack they live on. Ids are the mock-ups' (`s07a` ...).
+use crate::app::{Cx, Frame};
+pub use archr_ui::state::Button;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScreenId {
+    S07a,
+    S07b,
+    S07c,
+    S07d,
+    S07e,
+    S07f,
+    S07g,
+    S07h,
+    S07i,
+    S08a,
+    S08b,
+    S08c,
+    S08d,
+    S08e,
+    S08f,
+    S08g,
+    S09a,
+    S09b,
+    S09c,
+    S09d,
+    S09e,
+    S09f,
+    S09g,
+    S10b,
+    S10c,
+    S21,
+}
+
+impl ScreenId {
+    pub const ALL: [ScreenId; 26] = {
+        use ScreenId::*;
+        [
+            S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a, S08b, S08c, S08d, S08e,
+            S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S21,
+        ]
+    };
+
+    /// `s07a`, as the mock-ups and `--screen` / `--capture` name it.
+    pub fn code(self) -> &'static str {
+        use ScreenId::*;
+        match self {
+            S07a => "s07a",
+            S07b => "s07b",
+            S07c => "s07c",
+            S07d => "s07d",
+            S07e => "s07e",
+            S07f => "s07f",
+            S07g => "s07g",
+            S07h => "s07h",
+            S07i => "s07i",
+            S08a => "s08a",
+            S08b => "s08b",
+            S08c => "s08c",
+            S08d => "s08d",
+            S08e => "s08e",
+            S08f => "s08f",
+            S08g => "s08g",
+            S09a => "s09a",
+            S09b => "s09b",
+            S09c => "s09c",
+            S09d => "s09d",
+            S09e => "s09e",
+            S09f => "s09f",
+            S09g => "s09g",
+            S10b => "s10b",
+            S10c => "s10c",
+            S21 => "s21",
+        }
+    }
+
+    /// The mock-up's file name without size (`png/<slug>-<W>x<H>.png`).
+    pub fn slug(self) -> &'static str {
+        use ScreenId::*;
+        match self {
+            S07a => "s07a-biblioteca-musicas",
+            S07b => "s07b-biblioteca-videos",
+            S07c => "s07c-biblioteca-artistas",
+            S07d => "s07d-biblioteca-albuns",
+            S07e => "s07e-album",
+            S07f => "s07f-pastas",
+            S07g => "s07g-locais",
+            S07h => "s07h-favoritas",
+            S07i => "s07i-busca",
+            S08a => "s08a-tocando",
+            S08b => "s08b-letras",
+            S08c => "s08c-fila",
+            S08d => "s08d-pasta",
+            S08e => "s08e-visualizador",
+            S08f => "s08f-equalizador",
+            S08g => "s08g-timer-sono",
+            S09a => "s09a-video",
+            S09b => "s09b-video-tela",
+            S09c => "s09c-video-velocidade",
+            S09d => "s09d-video-legendas",
+            S09e => "s09e-video-audio",
+            S09f => "s09f-video-ao-vivo",
+            S09g => "s09g-video-travado",
+            S10b => "s10b-opcoes-video",
+            S10c => "s10c-opcoes-musica",
+            S21 => "s21-playlists",
+        }
+    }
+
+    /// `s07a`, `S07A` or a mock-up slug.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.to_ascii_lowercase();
+        Self::ALL
+            .into_iter()
+            .find(|id| text == id.code() || text == id.slug())
+    }
+}
+
+/// A footer hint's button (`maquetes/lib.js`, `glyph`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hint {
+    A,
+    B,
+    X,
+    Y,
+    L1,
+    R1,
+    L1R1,
+    L2R2,
+    /// ← →
+    LR,
+    /// ↑ ↓
+    UD,
+    DPad,
+    Start,
+    Select,
+}
+
+pub enum Nav {
+    Stay,
+    Push(ScreenId),
+    Pop,
+    Replace(ScreenId),
+    Exit,
+}
+
+pub trait Screen {
+    fn id(&self) -> ScreenId;
+    fn input(&mut self, b: Button, cx: &mut Cx) -> Nav;
+    fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String>;
+    /// Footer hints: the button and its label key (`maquetes/controls.js`).
+    fn hints(&self) -> &'static [(Hint, &'static str)];
+    /// Redraw only when true (or while animating).
+    fn dirty(&self) -> bool;
+    /// Something changed outside the screen (daemon state, theme): draw again.
+    fn touch(&mut self) {}
+}
+
+/// Most screens open at once. A push on a full stack replaces the top, so
+/// the root and the way back to it stay.
+pub const MAX_DEPTH: usize = 8;
+
+/// Builds the screen of an id (the app's `screens::build`, or a test's).
+pub type Build<'a> = dyn FnMut(ScreenId, &mut Cx) -> Box<dyn Screen> + 'a;
+
+pub struct Stack {
+    screens: Vec<Box<dyn Screen>>,
+}
+
+impl Stack {
+    pub fn new(root: Box<dyn Screen>) -> Self {
+        let mut screens = Vec::with_capacity(MAX_DEPTH);
+        screens.push(root);
+        Stack { screens }
+    }
+
+    pub fn depth(&self) -> usize {
+        self.screens.len()
+    }
+
+    pub fn top(&mut self) -> &mut dyn Screen {
+        self.screens
+            .last_mut()
+            .expect("the root never leaves")
+            .as_mut()
+    }
+
+    pub fn top_id(&self) -> ScreenId {
+        self.screens.last().expect("the root never leaves").id()
+    }
+
+    /// A button for the top screen; false when the app should exit.
+    pub fn input(&mut self, b: Button, cx: &mut Cx, build: &mut Build<'_>) -> bool {
+        let nav = self.top().input(b, cx);
+        self.apply(nav, cx, build)
+    }
+
+    /// Carries out `nav`; false when the app should exit (B on the root, Exit).
+    pub fn apply(&mut self, nav: Nav, cx: &mut Cx, build: &mut Build<'_>) -> bool {
+        match nav {
+            Nav::Stay => {}
+            Nav::Push(id) => {
+                let screen = build(id, cx);
+                if self.screens.len() >= MAX_DEPTH {
+                    self.screens.pop();
+                }
+                self.screens.push(screen);
+            }
+            Nav::Replace(id) => {
+                let screen = build(id, cx);
+                self.screens.pop();
+                self.screens.push(screen);
+            }
+            Nav::Pop => {
+                if self.screens.len() == 1 {
+                    return false;
+                }
+                self.screens.pop();
+                self.top().touch();
+            }
+            Nav::Exit => return false,
+        }
+        true
+    }
+}

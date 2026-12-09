@@ -1,0 +1,580 @@
+//! The app: the context every screen sees, the frame it draws on, the
+//! loop and the off-screen captures (`--capture`, tests/captures.rs).
+use crate::daemon::DaemonLink;
+use crate::layout::{metrics, Metrics};
+use crate::library::LibraryHandle;
+use crate::nav::{ScreenId, Stack};
+use crate::screens;
+use archr_config::SystemCfg;
+use archr_player_proto::Snapshot;
+use archr_ui::appearance::Appearance;
+use archr_ui::i18n::I18n;
+use archr_ui::kit::{
+    font_paths, Align, Geometry, Glyph, PreparedText, Rgba, Style, TextCache, Theme,
+};
+use archr_ui::settings::Id;
+use archr_ui::status::{Battery, Radio, Status};
+use sdl2::event::Event;
+use sdl2::rect::Rect;
+use sdl2::render::Canvas;
+use sdl2::video::Window;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Wayland app_id (the compositor's rules and archr-osd match it).
+pub const APP_ID: &str = "archr-player";
+const SYSTEM_CFG: &str = "/storage/.config/system/configs/system.cfg";
+const LOCALES: &str = "/usr/share/archr-launcher/locales";
+const USER_THEMES: &str = "/storage/.config/archr-launcher/themes";
+const SYSTEM_THEMES: &str = "/usr/share/archr-launcher/themes";
+/// Input is looked at once a frame while idle (the launcher's idle_wait).
+const INPUT_TICK: Duration = Duration::from_millis(16);
+
+/// What every screen sees.
+pub struct Cx {
+    pub i18n: I18n,
+    pub theme: Theme,
+    pub m: Metrics,
+    pub now_playing: Option<Snapshot>,
+    pub daemon: DaemonLink,
+    pub library: LibraryHandle,
+}
+
+impl Cx {
+    /// A context with no disk, daemon or library: the builtin theme and
+    /// the Portuguese catalog (the mock-ups' language). For tests.
+    pub fn fixture(w: u32, h: u32) -> Self {
+        Cx {
+            i18n: I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None),
+            theme: Theme::builtin(),
+            m: metrics(w, h),
+            now_playing: None,
+            daemon: DaemonLink::offline(),
+            library: LibraryHandle::empty(),
+        }
+    }
+
+    pub fn t(&self, key: &str) -> String {
+        self.i18n.text(key)
+    }
+}
+
+/// One text drawn, as the captures check it.
+#[derive(Clone, Debug)]
+pub struct TextBox {
+    pub rect: Rect,
+    /// The text's own width, measured.
+    pub width: u32,
+    pub size: u16,
+    pub text: String,
+}
+
+/// What a screen draws with.
+pub struct Frame<'a, 'f, 't> {
+    pub canvas: &'a mut Canvas<Window>,
+    pub text: &'a mut TextCache<'f, 't>,
+    pub shapes: &'a mut Geometry,
+    pub status: &'a Status,
+    /// Every text drawn, while capturing.
+    pub boxes: Option<&'a mut Vec<TextBox>>,
+}
+
+impl Frame<'_, '_, '_> {
+    pub fn size(&self) -> (u32, u32) {
+        self.canvas.output_size().unwrap_or((1, 1))
+    }
+
+    pub fn measure(&mut self, s: &str, style: Style) -> u32 {
+        self.text
+            .measure(
+                s,
+                style.face,
+                (style.size, f32::from(style.size)),
+                style.tracking,
+            )
+            .unwrap_or(0)
+    }
+
+    /// `s` in `rect`, vertically centered (an ellipsis when it does not fit).
+    pub fn text(&mut self, s: &str, style: Style, rect: Rect, align: Align) -> Result<(), String> {
+        if self.boxes.is_some() {
+            let width = self.measure(s, style);
+            if let Some(boxes) = self.boxes.as_deref_mut() {
+                boxes.push(TextBox {
+                    rect,
+                    width,
+                    size: style.size,
+                    text: s.to_owned(),
+                });
+            }
+        }
+        self.text.draw(self.canvas, s, style, rect, align)
+    }
+
+    pub fn fill(&mut self, rect: Rect, radius: f32, color: Rgba) -> Result<(), String> {
+        self.shapes.rounded(self.canvas, rect, radius, color, None)
+    }
+
+    /// A pane as the launcher draws glass: its fill, a 1 px border and,
+    /// with `highlight`, a 1 px light along the top between the corners.
+    pub fn panel(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        (fill, border, highlight): (Rgba, Rgba, Option<Rgba>),
+    ) -> Result<(), String> {
+        self.shapes
+            .rounded_lined(self.canvas, rect, radius, fill, (border, 1))?;
+        let inset = (radius * self.shapes.corners()).ceil() as i32;
+        let w = rect.width() as i32 - 2 * inset;
+        if let Some(light) = highlight.filter(|c| c.a > 0 && w > 0) {
+            self.canvas.set_draw_color(sdl2::pixels::Color::RGBA(
+                light.r, light.g, light.b, light.a,
+            ));
+            self.canvas
+                .fill_rect(Rect::new(rect.x() + inset, rect.y() + 1, w as u32, 1))?;
+        }
+        Ok(())
+    }
+
+    pub fn icon(&mut self, glyph: Glyph, rect: Rect, ink: Rgba) -> Result<(), String> {
+        self.text.draw_icon(self.canvas, glyph, rect, ink, 0.)
+    }
+}
+
+/// The launcher's look: its theme with the user's Appearance choices, and
+/// the system language. `root` prefixes every path (PC fixtures).
+pub struct Look {
+    pub theme: Theme,
+    pub i18n: I18n,
+    /// The installed default theme (fonts the others fall back to).
+    pub default_dir: PathBuf,
+}
+
+fn at(root: Option<&Path>, path: &str) -> PathBuf {
+    match root {
+        Some(root) => root.join(path.trim_start_matches('/')),
+        None => PathBuf::from(path),
+    }
+}
+
+impl Look {
+    pub fn load(root: Option<&Path>) -> Self {
+        let cfg = SystemCfg::load(&at(root, SYSTEM_CFG)).ok();
+        let language = cfg
+            .as_ref()
+            .and_then(|cfg| cfg.get_local("system", None, "language"));
+        let i18n = I18n::load(
+            &at(root, LOCALES),
+            language.as_deref(),
+            std::env::var("LANG").ok().as_deref(),
+        );
+        let look = appearance(cfg.as_ref());
+        let default_dir = at(root, archr_ui::DEFAULT_THEME_DIR);
+        let theme = theme(
+            &at(root, USER_THEMES),
+            &at(root, SYSTEM_THEMES),
+            &default_dir,
+            &look,
+            cfg.as_ref(),
+        );
+        Look {
+            theme,
+            i18n,
+            default_dir,
+        }
+    }
+
+    /// The look of the mock-ups: Ellegance from the source tree (or the
+    /// installed themes), Portuguese, no user choices.
+    pub fn mockups() -> Self {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+        let themes = std::env::var_os("ARCH_PLAYER_THEMES")
+            .map(PathBuf::from)
+            .filter(|d| d.join("default/theme.toml").is_file())
+            .unwrap_or_else(|| {
+                if source.join("default/theme.toml").is_file() {
+                    source
+                } else {
+                    PathBuf::from(SYSTEM_THEMES)
+                }
+            });
+        let default_dir = themes.join("default");
+        let look = Appearance {
+            theme: "ellegance".into(),
+            ..Appearance::default()
+        };
+        let theme = theme(&themes, &themes, &default_dir, &look, None);
+        Look {
+            theme,
+            i18n: I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None),
+            default_dir,
+        }
+    }
+}
+
+/// The saved Appearance choices (the launcher's `appearance::saved`).
+fn appearance(cfg: Option<&SystemCfg>) -> Appearance {
+    let get = |id: Id| {
+        cfg.and_then(|cfg| cfg.get_setting(id.key(), None, None))
+            .unwrap_or_else(|| id.default_value().into())
+    };
+    Appearance {
+        theme: get(Id::Theme),
+        accent: get(Id::Accent),
+        background: get(Id::Background),
+        font: get(Id::Font),
+        text_size: get(Id::TextSize),
+        animations: archr_ui::motion::Motion::parse(&get(Id::Animations)),
+        view: get(Id::View),
+        font_weight: get(Id::FontWeight),
+        battery_percent: get(Id::BatteryPercent),
+        game_art: get(Id::GameArt),
+        art_width: get(Id::ArtWidth),
+        art_radius: get(Id::ArtRadius),
+        switcher_curtain: get(Id::SwitcherCurtain),
+        text_color: get(Id::TextColor),
+        selected_text_color: get(Id::SelectedTextColor),
+        secondary_color: get(Id::SecondaryColor),
+        text_hints: get(Id::TextHints),
+        system_background: get(Id::SystemBackground),
+        options: Vec::new(),
+    }
+}
+
+/// The launcher's `appearance::load_theme` followed by `Appearance::apply`.
+fn theme(
+    user: &Path,
+    system: &Path,
+    default_dir: &Path,
+    look: &Appearance,
+    cfg: Option<&SystemCfg>,
+) -> Theme {
+    let base = if default_dir.join("theme.toml").is_file() {
+        Theme::load(default_dir)
+    } else {
+        Theme::builtin()
+    };
+    let dir = archr_ui::theme_dir(user, system, &look.theme);
+    let mut theme = match dir.as_deref() {
+        Some(dir) if dir != default_dir => Theme::load_over(dir, &base),
+        _ => base,
+    };
+    if let Some(cfg) = cfg {
+        let chosen: Vec<(String, String)> = theme
+            .options()
+            .iter()
+            .filter_map(|o| {
+                let key = archr_ui::appearance::option_key(&look.theme, &o.id)?;
+                Some((o.id.clone(), cfg.get_setting(&key, None, None)?))
+            })
+            .collect();
+        if !chosen.is_empty() {
+            theme = theme.with_options(&chosen);
+        }
+    }
+    look.apply(&theme)
+}
+
+/// One off-screen capture.
+pub struct Job {
+    pub id: ScreenId,
+    pub w: u32,
+    pub h: u32,
+    pub out: PathBuf,
+}
+
+/// The status bar of the captures: the mock-ups' 14:32, 87 %, Wi-Fi joined.
+fn fixture_status() -> Status {
+    let mut status = Status::frozen("14:32");
+    status.battery = Some(Battery {
+        percent: 87,
+        charging: false,
+    });
+    status.wifi = Radio::Connected;
+    status
+}
+
+/// Draws each job's screen off-screen (SDL's dummy driver, software
+/// renderer) with fixture data, writes its PNG and returns the texts drawn.
+pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
+    std::env::set_var("SDL_VIDEODRIVER", "dummy");
+    let sdl = sdl2::init()?;
+    let video = sdl.video()?;
+    let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
+    let look = Look::mockups();
+    let status = fixture_status();
+    let mut out = Vec::with_capacity(jobs.len());
+    for job in jobs {
+        let window = video
+            .window("arch-player-capture", job.w, job.h)
+            .hidden()
+            .build()
+            .map_err(|e| e.to_string())?;
+        let mut canvas = window
+            .into_canvas()
+            .software()
+            .build()
+            .map_err(|e| e.to_string())?;
+        canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
+        let creator = canvas.texture_creator();
+        let prepared = PreparedText::new(
+            &ttf,
+            font_paths(&look.theme, None, &look.default_dir),
+            Default::default(),
+        );
+        let mut text = TextCache::from_prepared(&creator, prepared)?;
+        let mut shapes = Geometry::new();
+        let mut cx = Cx {
+            i18n: I18n::load(Path::new("/nonexistent"), Some(look.i18n.language()), None),
+            theme: look.theme.fitted(job.w, job.h),
+            m: metrics(job.w, job.h),
+            now_playing: None,
+            daemon: DaemonLink::offline(),
+            library: LibraryHandle::empty(),
+        };
+        let mut screen = screens::build(job.id, &mut cx);
+        let mut boxes = Vec::new();
+        {
+            let mut frame = Frame {
+                canvas: &mut canvas,
+                text: &mut text,
+                shapes: &mut shapes,
+                status: &status,
+                boxes: Some(&mut boxes),
+            };
+            crate::chrome::background(&mut frame, &cx)?;
+            screen.draw(&mut frame, &cx)?;
+        }
+        save_png(&canvas, &job.out)?;
+        out.push(boxes);
+    }
+    Ok(out)
+}
+
+fn save_png(canvas: &Canvas<Window>, path: &Path) -> Result<(), String> {
+    use sdl2::image::SaveSurface;
+    use sdl2::pixels::PixelFormatEnum;
+    let (w, h) = canvas.output_size()?;
+    let mut pixels = canvas.read_pixels(None, PixelFormatEnum::ABGR8888)?;
+    let surface =
+        sdl2::surface::Surface::from_data(&mut pixels, w, h, w * 4, PixelFormatEnum::ABGR8888)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    surface.save(path)
+}
+
+/// Start options (`main.rs`).
+pub struct Options {
+    pub screen: ScreenId,
+    /// A window of this size instead of the whole screen (PC).
+    pub window: Option<(u32, u32)>,
+}
+
+/// ms per frame, logged as p50/p95 every 10 s (ARCH_PLAYER_FRAMES=1).
+struct Frames {
+    on: bool,
+    samples: Vec<f32>,
+    since: Instant,
+}
+
+impl Frames {
+    fn new() -> Self {
+        Frames {
+            on: std::env::var_os("ARCH_PLAYER_FRAMES").is_some_and(|v| v == "1"),
+            samples: Vec::with_capacity(1024),
+            since: Instant::now(),
+        }
+    }
+    fn add(&mut self, ms: f32) {
+        if !self.on {
+            return;
+        }
+        if self.samples.len() < 4096 {
+            self.samples.push(ms);
+        }
+        if self.since.elapsed() >= Duration::from_secs(10) {
+            self.samples.sort_by(|a, b| a.total_cmp(b));
+            let at = |q: f32| self.samples[((self.samples.len() - 1) as f32 * q) as usize];
+            // No logger in the app: stderr, as the session journals it.
+            eprintln!(
+                "archr-player: frames: {} in 10 s, p50 {:.1} ms, p95 {:.1} ms",
+                self.samples.len(),
+                at(0.5),
+                at(0.95)
+            );
+            self.samples.clear();
+            self.since = Instant::now();
+        }
+    }
+}
+
+/// Opens the window and runs until B on the root (or the session closes it).
+pub fn run(options: Options) -> Result<(), String> {
+    // The pad must reach the app while mpv's window is on top.
+    std::env::set_var("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+    std::env::set_var("SDL_VIDEO_WAYLAND_WMCLASS", APP_ID);
+    let root = std::env::var_os("ARCH_PLAYER_ROOT").map(PathBuf::from);
+    let look = Look::load(root.as_deref());
+    let sdl = sdl2::init()?;
+    let video = sdl.video()?;
+    let size = match options.window {
+        Some(size) => size,
+        None => {
+            let mode = video.desktop_display_mode(0)?;
+            (mode.w.max(1) as u32, mode.h.max(1) as u32)
+        }
+    };
+    let gl = video.current_video_driver() != "dummy";
+    if gl {
+        sdl2::hint::set("SDL_RENDER_DRIVER", "opengles2");
+        let attr = video.gl_attr();
+        attr.set_context_profile(sdl2::video::GLProfile::GLES);
+        attr.set_context_version(2, 0);
+    }
+    let mut builder = video.window("Arch Player", size.0, size.1);
+    builder.position_centered();
+    if gl {
+        builder.opengl();
+    }
+    if options.window.is_none() {
+        builder.fullscreen_desktop();
+    }
+    let window = builder.build().map_err(|e| e.to_string())?;
+    let renderer = window.into_canvas();
+    let mut canvas = if gl {
+        renderer.accelerated().present_vsync()
+    } else {
+        renderer.software()
+    }
+    .build()
+    .map_err(|e| e.to_string())?;
+    canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
+    let (w, h) = canvas.output_size()?;
+    let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
+    let creator = canvas.texture_creator();
+    let prepared = PreparedText::new(
+        &ttf,
+        font_paths(&look.theme, root.as_deref(), &look.default_dir),
+        Default::default(),
+    );
+    let mut text = TextCache::from_prepared(&creator, prepared)?;
+    let mut shapes = Geometry::new();
+    shapes.style(
+        look.theme.corners,
+        ((look.theme.border_width * metrics(w, h).scale).round() as u32).max(1),
+    );
+
+    // A daemon event wakes the loop through SDL's queue.
+    let events_sys = sdl.event()?;
+    // SAFETY: registering one user event type before any is pushed.
+    let wake_type = unsafe { events_sys.register_event()? };
+    let sender = events_sys.event_sender();
+    let waker: crate::daemon::Waker = Box::new(move || {
+        let _ = sender.push_event(Event::User {
+            timestamp: 0,
+            window_id: 0,
+            type_: wake_type,
+            code: 0,
+            data1: std::ptr::null_mut(),
+            data2: std::ptr::null_mut(),
+        });
+    });
+
+    let mut cx = Cx {
+        i18n: look.i18n,
+        theme: look.theme.fitted(w, h),
+        m: metrics(w, h),
+        now_playing: None,
+        daemon: DaemonLink::start_with(Some(waker)),
+        library: LibraryHandle::empty(),
+    };
+    let cfg = SystemCfg::load(&at(root.as_deref(), SYSTEM_CFG)).ok();
+    let buttons = cfg
+        .as_ref()
+        .and_then(|cfg| cfg.get_setting(Id::Buttons.key(), None, None))
+        .unwrap_or_default();
+    let mut controllers = archr_ui::controllers::Controllers::new(&sdl)?;
+    controllers.set_remap(archr_ui::pad::Remap::saved(&buttons));
+    let mut repeat = archr_ui::kit::Repeat::default();
+    let mut pump = sdl.event_pump()?;
+    let mut status = Status::new(root.as_deref(), Instant::now());
+    status.start();
+    let mut build = |id: ScreenId, cx: &mut Cx| screens::build(id, cx);
+    let mut stack = Stack::new(build(options.screen, &mut cx));
+    let mut connected = false;
+    let mut frames = Frames::new();
+
+    loop {
+        let now = Instant::now();
+        let timeout = if repeat.holding() {
+            repeat.wait_ms(now)
+        } else {
+            1000
+        };
+        let mut pressed = None;
+        if let Some(event) = idle_wait(&mut pump, timeout) {
+            match &event {
+                Event::Quit { .. } => return Ok(()),
+                Event::JoyDeviceAdded { .. } | Event::JoyDeviceRemoved { .. } => {
+                    controllers.refresh();
+                    repeat.clear();
+                }
+                Event::Window { .. } => stack.top().touch(),
+                _ => {}
+            }
+            pressed = archr_ui::input::button_event(&event, &controllers, &mut repeat);
+        }
+        let pressed = pressed.or_else(|| repeat.poll(Instant::now()));
+        if let Some(button) = pressed {
+            if !stack.input(button, &mut cx, &mut build) {
+                return Ok(());
+            }
+        }
+        if let Some(snapshot) = cx.daemon.drain() {
+            cx.now_playing = Some(snapshot);
+            stack.top().touch();
+        }
+        if cx.daemon.connected() != connected {
+            connected = cx.daemon.connected();
+            if !connected {
+                cx.now_playing = None;
+            }
+            stack.top().touch();
+        }
+        if status.poll(Instant::now()) {
+            stack.top().touch();
+        }
+        if stack.top().dirty() {
+            let began = Instant::now();
+            let mut frame = Frame {
+                canvas: &mut canvas,
+                text: &mut text,
+                shapes: &mut shapes,
+                status: &status,
+                boxes: None,
+            };
+            crate::chrome::background(&mut frame, &cx)?;
+            stack.top().draw(&mut frame, &cx)?;
+            canvas.present();
+            frames.add(began.elapsed().as_secs_f32() * 1000.);
+        }
+    }
+}
+
+/// The next event within `timeout_ms`, looking once a frame (SDL's own wait
+/// polls every 1 ms: a thousand wake-ups a second on an idle screen).
+fn idle_wait(pump: &mut sdl2::EventPump, timeout_ms: u32) -> Option<Event> {
+    let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms));
+    loop {
+        if let Some(event) = pump.poll_event() {
+            return Some(event);
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return None;
+        }
+        std::thread::sleep(left.min(INPUT_TICK));
+    }
+}

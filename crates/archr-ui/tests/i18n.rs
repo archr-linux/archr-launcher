@@ -771,3 +771,52 @@ fn any_catalog_key_is_recognised_but_plain_text_is_not() {
     assert!(catalog.has("hint.confirm") && catalog.has("settings.failed"));
     assert!(!catalog.has("Wi-Fi.guest") && !catalog.has("192.168.1.2"));
 }
+
+/// Arch Player's strings (`player.` prefix): the shell's keys and every
+/// `player.` literal of the app's sources, in all six shipped catalogs.
+#[test]
+fn player_keys_exist_in_every_locale() {
+    let mut wanted: Vec<String> = [
+        "player.name",
+        "player.tab.music",
+        "player.tab.videos",
+        "player.tab.artists",
+        "player.tab.albums",
+        "player.tab.folders",
+        "player.tab.places",
+        "player.tab.favorites",
+        "player.tab.search",
+        "player.crumb.home",
+        "player.title.library",
+        "player.hint.play",
+        "player.hint.player",
+        "player.hint.refresh",
+        "player.hint.back",
+        "player.empty.music",
+        "player.empty.music_hint",
+        "player.daemon.away",
+    ]
+    .iter()
+    .map(|k| (*k).to_owned())
+    .collect();
+    let mut files = Vec::new();
+    sources(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../archr-player/src"),
+        &mut files,
+    );
+    assert!(!files.is_empty(), "archr-player sources not found");
+    for file in files {
+        for literal in literals(&fs::read_to_string(&file).unwrap()) {
+            if literal.starts_with("player.") && key_shaped(&literal) {
+                wanted.push(literal);
+            }
+        }
+    }
+    wanted.sort();
+    wanted.dedup();
+    for code in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
+        let known = keys(&locales().join(format!("{code}.toml")));
+        let missing: Vec<_> = wanted.iter().filter(|k| !known.contains(*k)).collect();
+        assert!(missing.is_empty(), "{code}: missing {missing:#?}");
+    }
+}
