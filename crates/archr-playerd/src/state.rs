@@ -15,9 +15,12 @@ pub struct ClientId(pub u64);
 
 pub trait Power {
     fn power_off(&mut self);
+    /// Sets the backlight to `level` % (the app's pocket mode left it
+    /// down when it went). Nothing by default.
+    fn backlight(&mut self, _level: u8) {}
 }
 
-/// `systemctl poweroff`.
+/// `systemctl poweroff`; the backlight through `archr-levels`.
 pub struct Systemctl;
 impl Power for Systemctl {
     fn power_off(&mut self) {
@@ -28,7 +31,24 @@ impl Power for Systemctl {
             log::error!("poweroff: {e}");
         }
     }
+
+    fn backlight(&mut self, level: u8) {
+        let status = std::process::Command::new("archr-levels")
+            .args(["brightness", &level.to_string()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .status();
+        match status {
+            Ok(s) if s.success() => log::info!("pocket: backlight set back to {level} %"),
+            Ok(s) => log::error!("archr-levels brightness {level}: {s}"),
+            Err(e) => log::error!("archr-levels: {e}"),
+        }
+    }
 }
+
+/// The lowest level set back after the pocket mode: archr-levels'
+/// legible minimum (the app's BRIGHTNESS_MIN).
+pub const BACKLIGHT_MIN: u8 = 10;
 
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 const IDLE_RELEASE: Duration = Duration::from_secs(120);
@@ -46,6 +66,10 @@ pub struct Player<E: Engine, P: Power> {
     snap: Snapshot,
     /// The client that loaded the video or stream; music has none.
     owner: Option<ClientId>,
+    /// "Apagar tela": the client that turned the backlight down and the
+    /// level to set back if it goes without waking the screen (killed,
+    /// crashed: the kernel closes its socket however it died).
+    pocket: Option<(ClientId, u8)>,
     /// A file is open in the engine (playing or paused).
     open: bool,
     /// The engine's backend is alive (released after IDLE_RELEASE stopped).
@@ -74,6 +98,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             queue: None,
             snap: Snapshot::default(),
             owner: None,
+            pocket: None,
             open: false,
             live: false,
             stopped_at: Some(now),
@@ -100,6 +125,10 @@ impl<E: Engine, P: Power> Player<E, P> {
                 }
             }
             Command::Subscribe => return Reply::Ok { id: 0 },
+            Command::Pocket { level } => {
+                self.pocket = level.map(|l| (client, l.clamp(BACKLIGHT_MIN, 100)));
+                return Reply::Ok { id: 0 };
+            }
             _ => {}
         }
         self.changed = true;
@@ -263,7 +292,8 @@ impl<E: Engine, P: Power> Player<E, P> {
                 stride,
             })),
             Command::OverlayClear => self.engine.overlay(None),
-            Command::GetState | Command::Subscribe => {}
+            // Answered in handle(): nothing a client sees changes.
+            Command::Pocket { .. } | Command::GetState | Command::Subscribe => {}
         }
         Ok(())
     }
@@ -338,6 +368,10 @@ impl<E: Engine, P: Power> Player<E, P> {
 
     /// The client went away: a video or stream it owned stops.
     pub fn client_gone(&mut self, client: ClientId) -> Vec<Event> {
+        if let Some((_, level)) = self.pocket.filter(|(c, _)| *c == client) {
+            self.pocket = None;
+            self.power.backlight(level);
+        }
         if self.owner == Some(client) {
             self.owner = None;
             self.save_resume(Instant::now());

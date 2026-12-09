@@ -66,6 +66,8 @@ fn every_command() -> Vec<Command> {
             stride: 2560,
         },
         Command::OverlayClear,
+        Command::Pocket { level: Some(60) },
+        Command::Pocket { level: None },
         Command::GetState,
         Command::Subscribe,
     ]
@@ -287,4 +289,17 @@ fn mpv_sample_formats_give_bit_depth() {
     assert_eq!(sample_depth("spdif-ac3"), None);
     assert_eq!(sample_depth(""), None);
     assert_eq!(sample_depth("s17"), None);
+}
+
+#[test]
+fn pocket_line_is_stable() {
+    // "Apagar tela" arms the daemon with the level to set back; the line
+    // older daemons refuse as an unknown command (the app ignores that).
+    let req = Request {
+        id: 7,
+        cmd: Command::Pocket { level: Some(60) },
+    };
+    assert_eq!(encode(&req), "{\"id\":7,\"cmd\":\"pocket\",\"level\":60}\n");
+    let off = decode_request("{\"id\":8,\"cmd\":\"pocket\",\"level\":null}").unwrap();
+    assert_eq!(off.cmd, Command::Pocket { level: None });
 }

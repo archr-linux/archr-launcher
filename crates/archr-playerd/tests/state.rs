@@ -467,3 +467,40 @@ fn a_queue_with_nothing_playable_ends() {
     assert!(ev.contains(&Event::Ended), "{ev:?}");
     assert!(!pl.snapshot().playing);
 }
+
+/// Records the backlight levels the daemon sets back.
+#[derive(Clone, Default)]
+struct LightPower(Arc<std::sync::Mutex<Vec<u8>>>);
+impl Power for LightPower {
+    fn power_off(&mut self) {}
+    fn backlight(&mut self, level: u8) {
+        self.0.lock().unwrap().push(level);
+    }
+}
+
+#[test]
+fn pocket_restored_when_its_client_goes() {
+    let light = LightPower::default();
+    let now = Instant::now();
+    let mut pl = Player::new(FakeEngine::default(), light.clone(), store("pocket").1, now);
+    // The app (C1) turned the backlight down; another client going
+    // (archr-osd's card) changes nothing.
+    ok(pl.handle(C1, Command::Pocket { level: Some(60) }, now));
+    pl.client_gone(C2);
+    assert!(light.0.lock().unwrap().is_empty());
+    // The app dies (its socket closes, however it died): level set back.
+    pl.client_gone(C1);
+    assert_eq!(*light.0.lock().unwrap(), [60]);
+    // Once only.
+    pl.client_gone(C1);
+    assert_eq!(*light.0.lock().unwrap(), [60]);
+    // The app woke the screen itself (Pocket None): nothing to set back.
+    ok(pl.handle(C1, Command::Pocket { level: Some(40) }, now));
+    ok(pl.handle(C1, Command::Pocket { level: None }, now));
+    pl.client_gone(C1);
+    assert_eq!(*light.0.lock().unwrap(), [60]);
+    // Levels under the legible minimum are raised to it.
+    ok(pl.handle(C2, Command::Pocket { level: Some(0) }, now));
+    pl.client_gone(C2);
+    assert_eq!(*light.0.lock().unwrap(), [60, 10]);
+}

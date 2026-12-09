@@ -158,6 +158,13 @@ pub enum Command {
         stride: u32,
     },
     OverlayClear,
+    /// "Apagar tela" (F079): the sender turned the backlight down; Some
+    /// level is what the daemon sets back if the sender's connection
+    /// closes first (the app killed or crashed), None disarms (the app
+    /// set it back itself). Older daemons refuse it as unknown.
+    Pocket {
+        level: Option<u8>,
+    },
     GetState,
     Subscribe,
 }

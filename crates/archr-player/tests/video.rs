@@ -590,12 +590,26 @@ fn blank_screen_mode_any_key_wakes() {
         }
         o.input(Button::Down, &mut cx);
     }
+    let before = cx.daemon.sent().len();
     o.input(Button::A, &mut cx);
     assert!(o.pocket());
+    // The daemon is armed: if the app dies now, it sets the level back.
+    assert!(
+        matches!(
+            cx.daemon.sent()[before..],
+            [Command::Pocket { level: Some(_) }]
+        ),
+        "{:?}",
+        &cx.daemon.sent()[before..]
+    );
     let before = cx.daemon.sent().len();
     assert!(matches!(o.input(Button::Start, &mut cx), Nav::Stay));
     assert!(!o.pocket(), "any key wakes");
-    assert_eq!(cx.daemon.sent().len(), before, "and does nothing else");
+    assert_eq!(
+        cx.daemon.sent()[before..],
+        [Command::Pocket { level: None }],
+        "and does nothing else (the daemon disarmed)"
+    );
     // The video's options name the tracks now (S10b; S09d, S09e).
     let v = Options::new(Section::Video);
     assert_eq!(v.value_of(&cx, Opt::AudioTrack), "Português · Estéreo");

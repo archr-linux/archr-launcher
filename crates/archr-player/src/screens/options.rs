@@ -10,7 +10,9 @@
 //! gerais) are shown and open nothing yet (`paridade.md` lists them as
 //! todo). "Salvar fila como playlist" opens the name keyboard and saves
 //! the queue under the name typed; "Carregar playlist salva" opens S21.
-use crate::app::{Cx, Frame};
+// `archr-levels` prints and sets the backlight level (the launcher's
+// Settings use it); `archr-osd` shows the pill.
+use crate::app::{Cx, Frame, LEVELS};
 use crate::chrome::{self, line_h, style, title_style, white};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
@@ -141,10 +143,6 @@ const NAME_HINTS: &[(Hint, &str)] = &[
 
 /// The daemon's resume file (`archr-playerd`, `$HOME/.config/...`).
 const RESUME_PATH: &str = "/storage/.config/arch-player/resume.json";
-/// `archr-levels` prints and sets the backlight level (the launcher's
-/// Settings use it); `archr-osd` shows the pill.
-const LEVELS: &str = "archr-levels";
-
 fn rgb(c: u32) -> Rgba {
     Rgba {
         r: (c >> 16) as u8,
@@ -173,9 +171,10 @@ pub struct Options {
     /// a saved list already has, and whether "Substituir" (true) or
     /// "Cancelar" has the focus. The keyboard stays open under it.
     replace: Option<(String, bool)>,
-    /// "Apagar tela": the screen is black until a button; the level to
-    /// set back then (read before turning it down).
-    pocket: Option<Arc<AtomicU8>>,
+    /// "Apagar tela": the screen is black until a button (the level to
+    /// set back is kept by `cx.tools`, which sets it back however the app
+    /// ends, and by the daemon, armed for a death that runs nothing).
+    pocket: bool,
     /// The backlight level as `archr-levels` printed it (0 until known).
     level: Arc<AtomicU8>,
     level_drawn: u8,
@@ -196,7 +195,7 @@ impl Options {
             naming: None,
             named: None,
             replace: None,
-            pocket: None,
+            pocket: false,
             level: Arc::new(AtomicU8::new(0)),
             level_drawn: 0,
             asked_level: false,
@@ -248,7 +247,7 @@ impl Options {
 
     /// Whether the screen is off ("Apagar tela").
     pub fn pocket(&self) -> bool {
-        self.pocket.is_some()
+        self.pocket
     }
 
     fn ask_level(&mut self, cx: &mut Cx) {
@@ -282,23 +281,25 @@ impl Options {
 
     /// F079: the screen goes black and the backlight to its lowest; any
     /// button brings both back. Music plays on.
+    ///
+    /// The daemon is armed with the level shown (the one read lands on
+    /// the tools thread later): if the app dies without running anything
+    /// (SIGKILL, abort), its socket closes and the daemon sets it back.
     fn pocket_on(&mut self, cx: &mut Cx) {
-        let before = Arc::new(AtomicU8::new(self.brightness(cx)));
-        cx.tools.read_then(
-            &[LEVELS, "brightness"],
-            &before,
-            &[&[LEVELS, "brightness", "0"]],
-        );
-        self.pocket = Some(before);
+        cx.tools.pocket_on(self.brightness(cx));
+        self.pocket = true;
+        let level = cx.tools.pocket_level();
+        if let Err(e) = cx.daemon.send(Command::Pocket { level }) {
+            log::warn!("Arch Player: pocket not armed in the daemon: {e}");
+        }
     }
 
     fn pocket_off(&mut self, cx: &mut Cx) {
-        if let Some(before) = self.pocket.take() {
-            let v = before
-                .load(Ordering::Acquire)
-                .max(BRIGHTNESS_MIN)
-                .to_string();
-            cx.tools.run(&[&[LEVELS, "brightness", &v]]);
+        if std::mem::take(&mut self.pocket) {
+            cx.tools.pocket_off();
+            if let Err(e) = cx.daemon.send(Command::Pocket { level: None }) {
+                log::debug!("Arch Player: pocket: {e}");
+            }
         }
     }
 
@@ -756,7 +757,7 @@ impl Screen for Options {
 
     fn input(&mut self, b: Button, cx: &mut Cx) -> Nav {
         self.dirty = true;
-        if self.pocket.is_some() {
+        if self.pocket {
             self.pocket_off(cx);
             return Nav::Stay;
         }
@@ -825,7 +826,7 @@ impl Screen for Options {
         self.level_drawn = self.level.load(Ordering::Acquire);
         self.dirty = false;
         let m = cx.m;
-        if self.pocket.is_some() {
+        if self.pocket {
             return f.fill(
                 Rect::new(0, 0, m.w, m.h),
                 0.,

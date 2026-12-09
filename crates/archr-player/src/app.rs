@@ -7,7 +7,7 @@ use crate::library::favorites::{Favorites, FAVORITES_PATH};
 use crate::library::LibraryHandle;
 use crate::nav::{ScreenId, Stack};
 use crate::screens::{self, Open};
-use crate::settings::{Settings, SETTINGS_PATH};
+use crate::settings::{Settings, BRIGHTNESS_MIN, SETTINGS_PATH};
 use archr_config::SystemCfg;
 use archr_player_proto::Snapshot;
 use archr_ui::appearance::Appearance;
@@ -49,15 +49,37 @@ pub struct Toast {
 struct ToolJob {
     read: Option<(Vec<String>, Arc<AtomicU8>)>,
     commands: Vec<Vec<String>>,
+    /// Last, `archr-levels brightness <level>` with the level as it is
+    /// when the job runs (a read queued before it has landed by then).
+    restore: Option<Arc<AtomicU8>>,
 }
+
+/// The backlight tool (`archr-levels brightness [N]`).
+pub const LEVELS: &str = "archr-levels";
+/// At most this long, when the app ends, for the tools still queued (the
+/// pocket's level set back among them).
+const TOOLS_FLUSH: Duration = Duration::from_secs(2);
 
 /// System tools the player runs (the brightness of `archr-levels`, the
 /// pill of `archr-osd`): one thread runs them in the order asked, so a
 /// level set after another lands last; or, for tests and captures, they
 /// are only kept ([`Tools::ran`]).
+///
+/// It also keeps the pocket mode's guard ("Apagar tela", F079): while the
+/// backlight is down, dropping the tools (the app closing, SIGTERM and
+/// SIGINT through SDL's Quit, a panic unwinding) sets the level back and
+/// waits for it; the daemon covers a death that runs nothing (SIGKILL,
+/// abort), see [`Tools::pocket_level`].
 pub struct Tools {
     log: Option<Vec<Vec<String>>>,
     tx: Option<std::sync::mpsc::Sender<ToolJob>>,
+    /// Told when the tools thread has run everything and ended.
+    done: Option<std::sync::mpsc::Receiver<()>>,
+    /// The PATH the tools run with (tests); the app's own otherwise.
+    path: Option<std::ffi::OsString>,
+    /// The pocket mode is on: the level to set back (read before turning
+    /// it down; the level shown until the read lands).
+    pocket: Option<Arc<AtomicU8>>,
 }
 
 impl Tools {
@@ -66,15 +88,24 @@ impl Tools {
         Tools {
             log: None,
             tx: None,
+            done: None,
+            path: None,
+            pocket: None,
         }
+    }
+
+    /// Runs them with `path` as their PATH (tests with fake tools).
+    pub fn spawn_with_path(path: &Path) -> Self {
+        let mut tools = Self::spawn();
+        tools.path = Some(path.as_os_str().to_owned());
+        tools
     }
 
     /// Keeps them (tests, captures).
     pub fn recording() -> Self {
-        Tools {
-            log: Some(Vec::new()),
-            tx: None,
-        }
+        let mut tools = Self::spawn();
+        tools.log = Some(Vec::new());
+        tools
     }
 
     /// What a recording runner was asked to run, in order.
@@ -93,6 +124,46 @@ impl Tools {
         self.job(Some((read, into)), commands);
     }
 
+    /// Pocket mode on: reads the backlight level (`shown` until it is
+    /// read), then turns it to its lowest. Again while on does nothing.
+    pub fn pocket_on(&mut self, shown: u8) {
+        if self.pocket.is_some() {
+            return;
+        }
+        let before = Arc::new(AtomicU8::new(shown));
+        self.read_then(
+            &[LEVELS, "brightness"],
+            &before,
+            &[&[LEVELS, "brightness", "0"]],
+        );
+        self.pocket = Some(before);
+    }
+
+    /// Pocket mode off: the level read before goes back (after the jobs
+    /// queued, so it lands after the dimming).
+    pub fn pocket_off(&mut self) {
+        let Some(before) = self.pocket.take() else {
+            return;
+        };
+        if let Some(log) = self.log.as_mut() {
+            log.push(restore_command(&before));
+            return;
+        }
+        self.send(ToolJob {
+            read: None,
+            commands: Vec::new(),
+            restore: Some(before),
+        });
+    }
+
+    /// The level to set back while the pocket mode is on (what the app
+    /// arms the daemon with, again on every reconnect).
+    pub fn pocket_level(&self) -> Option<u8> {
+        self.pocket
+            .as_ref()
+            .map(|b| b.load(Ordering::Acquire).clamp(BRIGHTNESS_MIN, 100))
+    }
+
     fn job(&mut self, read: Option<(&[&str], &Arc<AtomicU8>)>, commands: &[&[&str]]) {
         let own = |c: &[&str]| c.iter().map(|w| (*w).to_owned()).collect::<Vec<String>>();
         if let Some(log) = self.log.as_mut() {
@@ -100,24 +171,32 @@ impl Tools {
             log.extend(commands.iter().map(|c| own(c)));
             return;
         }
-        let job = ToolJob {
+        self.send(ToolJob {
             read: read.map(|(r, into)| (own(r), into.clone())),
             commands: commands.iter().map(|c| own(c)).collect(),
-        };
+            restore: None,
+        });
+    }
+
+    fn send(&mut self, job: ToolJob) {
         if self.tx.is_none() {
             let (tx, rx) = std::sync::mpsc::channel::<ToolJob>();
+            let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+            let path = self.path.clone();
             let spawned = std::thread::Builder::new()
                 .name("player-tools".into())
                 .spawn(move || {
                     while let Ok(job) = rx.recv() {
-                        run_job(job);
+                        run_job(job, path.as_deref());
                     }
+                    let _ = done_tx.send(());
                 });
             if let Err(e) = spawned {
                 log::warn!("Arch Player: cannot start the tools thread: {e}");
                 return;
             }
             self.tx = Some(tx);
+            self.done = Some(done_rx);
         }
         if let Some(tx) = &self.tx {
             let _ = tx.send(job);
@@ -125,15 +204,59 @@ impl Tools {
     }
 }
 
-fn run_job(job: ToolJob) {
+impl Drop for Tools {
+    /// The app is ending (closed, SIGTERM/SIGINT, a panic unwinding): a
+    /// backlight still down goes back up, and the jobs queued run, for at
+    /// most [`TOOLS_FLUSH`].
+    fn drop(&mut self) {
+        let before = self.pocket.clone();
+        if before.is_some() {
+            log::info!("Arch Player: leaving in pocket mode, backlight back up");
+        }
+        self.pocket_off();
+        let Some(tx) = self.tx.take() else {
+            return;
+        };
+        drop(tx);
+        let flushed = self
+            .done
+            .take()
+            .is_some_and(|done| done.recv_timeout(TOOLS_FLUSH).is_ok());
+        if !flushed {
+            if let Some(before) = before {
+                // The thread is stuck on a tool: set it from here.
+                let job = ToolJob {
+                    read: None,
+                    commands: Vec::new(),
+                    restore: Some(before),
+                };
+                run_job(job, self.path.as_deref());
+            }
+        }
+    }
+}
+
+/// `archr-levels brightness <level>`, the level `before` holds now, raised
+/// to the legible minimum.
+fn restore_command(before: &AtomicU8) -> Vec<String> {
+    let level = before.load(Ordering::Acquire).clamp(BRIGHTNESS_MIN, 100);
+    vec![LEVELS.into(), "brightness".into(), level.to_string()]
+}
+
+fn run_job(job: ToolJob, path: Option<&std::ffi::OsStr>) {
     use std::process::{Command, Stdio};
-    if let Some((read, into)) = job.read {
-        let out = Command::new(&read[0])
-            .args(&read[1..])
+    let command = |argv: &[String]| {
+        let mut c = Command::new(&argv[0]);
+        c.args(&argv[1..])
             .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output();
-        match out {
+            .stderr(Stdio::null());
+        if let Some(path) = path {
+            c.env("PATH", path);
+        }
+        c
+    };
+    if let Some((read, into)) = job.read {
+        match command(&read).output() {
             Ok(out) if out.status.success() => {
                 let text = String::from_utf8_lossy(&out.stdout);
                 if let Some(v) = text
@@ -149,13 +272,9 @@ fn run_job(job: ToolJob) {
             Err(e) => log::warn!("Arch Player: {}: {e}", read[0]),
         }
     }
-    for c in job.commands {
-        let status = Command::new(&c[0])
-            .args(&c[1..])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+    let restore = job.restore.as_deref().map(restore_command);
+    for c in job.commands.into_iter().chain(restore) {
+        let status = command(&c).stdout(Stdio::null()).status();
         match status {
             Ok(s) if s.success() => {}
             Ok(_) => log::warn!("Arch Player: {} failed", c.join(" ")),
@@ -713,6 +832,23 @@ impl Frames {
     }
 }
 
+/// The daemon (re)connected: a restarted daemon starts from its defaults
+/// and knows nothing of the pocket mode, so the app's choices and, while
+/// the screen is off, the level to set back reach it again.
+pub fn reconnected(cx: &mut Cx) {
+    for cmd in cx.settings.commands() {
+        if let Err(e) = cx.daemon.send(cmd) {
+            log::warn!("Arch Player: settings: {e}");
+        }
+    }
+    if let Some(level) = cx.tools.pocket_level() {
+        let cmd = archr_player_proto::Command::Pocket { level: Some(level) };
+        if let Err(e) = cx.daemon.send(cmd) {
+            log::warn!("Arch Player: pocket: {e}");
+        }
+    }
+}
+
 /// Opens the window and runs until B on the root (or the session closes it).
 pub fn run(options: Options) -> Result<(), String> {
     // The pad must reach the app while mpv's window is on top.
@@ -897,13 +1033,7 @@ pub fn run(options: Options) -> Result<(), String> {
                 // mpv went with the daemon.
                 stack.leave_video();
             } else {
-                // The app's choices reach the daemon on every (re)connect:
-                // a restarted daemon starts from its defaults.
-                for cmd in cx.settings.commands() {
-                    if let Err(e) = cx.daemon.send(cmd) {
-                        log::warn!("Arch Player: settings: {e}");
-                    }
-                }
+                reconnected(&mut cx);
             }
             stack.top().playback(&cx);
         }
