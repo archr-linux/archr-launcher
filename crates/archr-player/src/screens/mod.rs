@@ -11,11 +11,14 @@ mod empty;
 mod folders;
 pub mod icons;
 pub mod library;
+pub mod music;
+mod queue;
 mod search;
 pub mod ui;
 
 pub use folders::{Folder, Places};
 pub use library::{Album, Grid, Songs};
+pub use music::{MusicScreen, MusicTab};
 pub use search::Search;
 
 /// Every screen that can be opened and captured.
@@ -29,6 +32,10 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S07g,
     ScreenId::S07h,
     ScreenId::S07i,
+    ScreenId::S08a,
+    ScreenId::S08b,
+    ScreenId::S08c,
+    ScreenId::S08d,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -57,6 +64,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07h => Box::new(Songs::new(cx, S07h)),
         S07i => Box::new(Search::new(cx)),
         S07a => Box::new(Songs::new(cx, S07a)),
+        S08a | S08b | S08c | S08d => MusicScreen::open(cx, MusicTab::of(id)),
         other => {
             log::warn!("Arch Player: screen {} is not built yet", other.code());
             Box::new(Songs::new(cx, S07a))

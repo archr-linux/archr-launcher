@@ -3,7 +3,7 @@
 //! events thread that subscribes, hands events over a channel and, while
 //! the daemon is away, tries again every 2 s. Nothing here panics when the
 //! daemon is missing; `connected()` is false and the screens say so.
-use archr_player_proto::{Client, Command, Event, Reply, Snapshot};
+use archr_player_proto::{Client, Command, Event, Item, Reply, Snapshot};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -26,6 +26,10 @@ pub struct DaemonLink {
     connected: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     state: Option<Snapshot>,
+    /// The queue as the daemon last announced it (`Event::Queue`).
+    queue: Vec<Item>,
+    /// Bumped on every queue announced.
+    queue_rev: u64,
     error: Option<String>,
     /// Commands kept instead of sent ([`DaemonLink::recording`]).
     log: Option<Vec<Command>>,
@@ -54,6 +58,8 @@ impl DaemonLink {
             connected,
             stop,
             state: None,
+            queue: Vec::new(),
+            queue_rev: 0,
             error: None,
             log: None,
         }
@@ -67,6 +73,8 @@ impl DaemonLink {
             connected: Arc::new(AtomicBool::new(false)),
             stop: Arc::new(AtomicBool::new(true)),
             state: None,
+            queue: Vec::new(),
+            queue_rev: 0,
             error: None,
             log: None,
         }
@@ -124,6 +132,8 @@ impl DaemonLink {
                 Ok(Msg::Event(event)) => changed |= self.apply(*event),
                 Ok(Msg::Down) => {
                     self.state = None;
+                    self.queue.clear();
+                    self.queue_rev += 1;
                     self.cmd = None;
                     changed = false;
                 }
@@ -149,6 +159,24 @@ impl DaemonLink {
         self.state.as_ref()
     }
 
+    /// The queue as last announced (empty while away or before the first
+    /// announcement).
+    pub fn queue(&self) -> &[Item] {
+        &self.queue
+    }
+
+    /// Changes on every queue announced: a screen compares it to know its
+    /// list is stale.
+    pub fn queue_rev(&self) -> u64 {
+        self.queue_rev
+    }
+
+    /// Takes `event` as if the daemon had sent it; true when the state
+    /// changed. The events thread's path, open to tests and captures.
+    pub fn feed(&mut self, event: Event) -> bool {
+        self.apply(event)
+    }
+
     /// The last error event (a file that would not play), once.
     pub fn take_error(&mut self) -> Option<String> {
         self.error.take()
@@ -169,15 +197,20 @@ impl DaemonLink {
                 }
                 _ => false,
             },
-            Event::Queue { items, index } => match self.state.as_mut() {
-                Some(s) => {
-                    s.queue_len = items.len();
-                    s.index = index;
-                    s.item = items.get(index).cloned();
-                    true
-                }
-                None => false,
-            },
+            Event::Queue { items, index } => {
+                let changed = match self.state.as_mut() {
+                    Some(s) => {
+                        s.queue_len = items.len();
+                        s.index = index;
+                        s.item = items.get(index).cloned();
+                        true
+                    }
+                    None => false,
+                };
+                self.queue = items;
+                self.queue_rev += 1;
+                changed
+            }
             Event::Ended => false,
             Event::Error { message } => {
                 self.error = Some(message);
@@ -213,8 +246,16 @@ fn events(
                 .map_err(|e| e.to_string())
                 .and_then(|mut c| c.call(Command::GetState))
             {
+                let loaded = state.item.is_some();
                 if tx.send(Msg::Event(Box::new(Event::State(state)))).is_err() {
                     return;
+                }
+                // Nor does it bring the queue: an empty QueueAdd changes
+                // nothing and makes the daemon announce it.
+                if loaded {
+                    let _ = Client::connect()
+                        .map_err(|e| e.to_string())
+                        .and_then(|mut c| c.call(Command::QueueAdd { items: Vec::new() }));
                 }
             }
             wake();

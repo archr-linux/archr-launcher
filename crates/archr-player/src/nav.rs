@@ -136,6 +136,14 @@ pub enum Hint {
     Select,
 }
 
+/// L2 and R2: not launcher actions (`archr_ui`'s `Button` has none), read
+/// by the app from the pad itself (F039, moving in the queue).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Trigger {
+    L2,
+    R2,
+}
+
 pub enum Nav {
     Stay,
     Push(ScreenId),
@@ -154,6 +162,20 @@ pub trait Screen {
     fn dirty(&self) -> bool;
     /// Something changed outside the screen (daemon state, theme): draw again.
     fn touch(&mut self) {}
+    /// The daemon's state changed (`cx.now_playing`, the queue): a screen
+    /// that shows it decides whether that changes what it draws.
+    fn playback(&mut self, _cx: &Cx) {
+        self.touch();
+    }
+    /// When the screen wants to be looked at again with no input (a redraw
+    /// put off); `dirty` turns true then.
+    fn wake_at(&self) -> Option<std::time::Instant> {
+        None
+    }
+    /// L2 or R2 pressed.
+    fn trigger(&mut self, _t: Trigger, _cx: &mut Cx) -> Nav {
+        Nav::Stay
+    }
 }
 
 /// Most screens open at once. A push on a full stack replaces the top, so
@@ -192,6 +214,12 @@ impl Stack {
     /// A button for the top screen; false when the app should exit.
     pub fn input(&mut self, b: Button, cx: &mut Cx, build: &mut Build<'_>) -> bool {
         let nav = self.top().input(b, cx);
+        self.apply(nav, cx, build)
+    }
+
+    /// L2 or R2 for the top screen; false when the app should exit.
+    pub fn trigger(&mut self, t: Trigger, cx: &mut Cx, build: &mut Build<'_>) -> bool {
+        let nav = self.top().trigger(t, cx);
         self.apply(nav, cx, build)
     }
 

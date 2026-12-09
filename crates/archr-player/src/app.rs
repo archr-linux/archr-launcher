@@ -652,6 +652,7 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut connected = false;
     let mut generation = cx.library.generation();
     let mut frames = Frames::new();
+    let mut triggers = Triggers::default();
 
     loop {
         let now = Instant::now();
@@ -668,7 +669,13 @@ pub fn run(options: Options) -> Result<(), String> {
             let left = t.until.saturating_duration_since(now).as_millis() as u32;
             timeout = timeout.min(left.max(1));
         }
+        // A redraw the screen put off (the progress, 4 times a second).
+        if let Some(at) = stack.top().wake_at() {
+            let left = at.saturating_duration_since(now).as_millis() as u32;
+            timeout = timeout.min(left.max(1));
+        }
         let mut pressed = None;
+        let mut trigger = None;
         if let Some(event) = idle_wait(&mut pump, timeout) {
             match &event {
                 Event::Quit { .. } => return Ok(()),
@@ -680,6 +687,9 @@ pub fn run(options: Options) -> Result<(), String> {
                 _ => {}
             }
             pressed = archr_ui::input::button_event(&event, &controllers, &mut repeat);
+            if pressed.is_none() {
+                trigger = triggers.read(&event, &controllers);
+            }
         }
         let pressed = pressed.or_else(|| repeat.poll(Instant::now()));
         if let Some(button) = pressed {
@@ -687,16 +697,21 @@ pub fn run(options: Options) -> Result<(), String> {
                 return Ok(());
             }
         }
+        if let Some(t) = trigger {
+            if !stack.trigger(t, &mut cx, &mut build) {
+                return Ok(());
+            }
+        }
         if let Some(snapshot) = cx.daemon.drain() {
             cx.now_playing = Some(snapshot);
-            stack.top().touch();
+            stack.top().playback(&cx);
         }
         if cx.daemon.connected() != connected {
             connected = cx.daemon.connected();
             if !connected {
                 cx.now_playing = None;
             }
-            stack.top().touch();
+            stack.top().playback(&cx);
         }
         if status.poll(Instant::now()) {
             stack.top().touch();
@@ -734,6 +749,50 @@ pub fn run(options: Options) -> Result<(), String> {
             canvas.present();
             frames.add(began.elapsed().as_secs_f32() * 1000.);
         }
+    }
+}
+
+/// L2 and R2 (no launcher action, so not a `Button`): a fresh press of
+/// either, once per press. Analog triggers send many axis events while
+/// held; a press counts again only after the trigger was let go.
+#[derive(Default)]
+struct Triggers {
+    held: [bool; 2],
+}
+
+impl Triggers {
+    fn read(
+        &mut self,
+        event: &Event,
+        controllers: &archr_ui::controllers::Controllers,
+    ) -> Option<crate::nav::Trigger> {
+        use crate::nav::Trigger;
+        use archr_ui::pad::Pad;
+        use sdl2::controller::Axis;
+        if let Event::ControllerAxisMotion { axis, value, .. } = *event {
+            let slot = match axis {
+                Axis::TriggerLeft => 0,
+                Axis::TriggerRight => 1,
+                _ => return None,
+            };
+            // The same threshold as the pad's own (`Pad::pressed`).
+            if value <= 19660 {
+                self.held[slot] = false;
+                return None;
+            }
+            if self.held[slot] {
+                return None;
+            }
+        }
+        let t = match controllers.pressed(event)? {
+            Pad::L2 => Trigger::L2,
+            Pad::R2 => Trigger::R2,
+            _ => return None,
+        };
+        if let Event::ControllerAxisMotion { .. } = event {
+            self.held[t as usize] = true;
+        }
+        Some(t)
     }
 }
 

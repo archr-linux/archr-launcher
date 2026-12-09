@@ -358,12 +358,84 @@ struct Done {
     key: Key,
     generation: u64,
     image: Option<image::RgbaImage>,
+    palette: Option<Palette>,
+}
+
+/// Three colours of a cover for the wash behind the player (`lib.js`
+/// `wash`: base, figure, third): its average, its most vivid part and
+/// the part most unlike that one.
+pub type Palette = [[u8; 3]; 3];
+
+/// The [`Palette`] of a decoded cover, from an 8x8 grid of its averages
+/// (fine enough for a figure's own colour to fill some cells).
+pub fn palette(img: &image::RgbaImage) -> Option<Palette> {
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return None;
+    }
+    const GRID: u32 = 8;
+    let mut cells = [[0f32; 3]; (GRID * GRID) as usize];
+    let mut all = [0f32; 3];
+    for gy in 0..GRID {
+        for gx in 0..GRID {
+            let (x0, x1) = (
+                gx * w / GRID,
+                ((gx + 1) * w / GRID).max(gx * w / GRID + 1).min(w),
+            );
+            let (y0, y1) = (
+                gy * h / GRID,
+                ((gy + 1) * h / GRID).max(gy * h / GRID + 1).min(h),
+            );
+            let mut sum = [0f32; 3];
+            let mut n = 0f32;
+            // Every other pixel: enough for an average.
+            for y in (y0..y1).step_by(2) {
+                for x in (x0..x1).step_by(2) {
+                    let p = img.get_pixel(x, y).0;
+                    for c in 0..3 {
+                        sum[c] += f32::from(p[c]);
+                    }
+                    n += 1.;
+                }
+            }
+            let cell = &mut cells[(gy * GRID + gx) as usize];
+            for c in 0..3 {
+                cell[c] = sum[c] / n.max(1.);
+                all[c] += cell[c] / (GRID * GRID) as f32;
+            }
+        }
+    }
+    // Vivid: saturated and bright (HSV's s times v).
+    let vivid = |c: &[f32; 3]| {
+        let max = c[0].max(c[1]).max(c[2]);
+        let min = c[0].min(c[1]).min(c[2]);
+        (max - min) / 255. * (max / 255.)
+    };
+    let distance = |a: &[f32; 3], b: &[f32; 3]| {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    let figure = cells
+        .iter()
+        .max_by(|a, b| vivid(a).total_cmp(&vivid(b)))
+        .copied()
+        .unwrap_or(all);
+    let third = cells
+        .iter()
+        .max_by(|a, b| {
+            let score = |c: &[f32; 3]| distance(c, &figure) * (0.25 + vivid(c));
+            score(a).total_cmp(&score(b))
+        })
+        .copied()
+        .unwrap_or(all);
+    let byte = |c: [f32; 3]| c.map(|v| v.round().clamp(0., 255.) as u8);
+    Some([byte(all), byte(figure), byte(third)])
 }
 
 struct Slot<'a> {
     key: Key,
     /// None: the file has no cover (kept, so it is not looked up again).
     texture: Option<Texture<'a>>,
+    palette: Option<Palette>,
     bytes: u64,
 }
 
@@ -430,10 +502,12 @@ impl<'a, T> CoverCache<'a, T> {
                         }
                     };
                     let image = cover_image(&key.0, key.1);
+                    let palette = image.as_ref().and_then(palette);
                     let sent = done.send(Done {
                         key,
                         generation,
                         image,
+                        palette,
                     });
                     if sent.is_err() {
                         return;
@@ -548,6 +622,7 @@ impl<'a, T> CoverCache<'a, T> {
             self.slots.push_back(Slot {
                 key: done.key,
                 texture,
+                palette: done.palette,
                 bytes,
             });
             self.bytes += bytes;
@@ -599,6 +674,14 @@ impl<'a, T> CoverCache<'a, T> {
             .filter(|s| s.key.0 == audio)
             .max_by_key(|s| s.key.1)
             .and_then(|s| s.texture.as_ref())
+    }
+
+    /// The colours of the cover of `audio`, decoded at any side.
+    pub fn palette(&self, audio: &Path) -> Option<Palette> {
+        self.slots
+            .iter()
+            .filter(|s| s.key.0 == audio)
+            .find_map(|s| s.palette)
     }
 
     /// Whether `audio` at `side` was decoded or found to have no cover.

@@ -164,23 +164,53 @@ impl Screen for Places {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum What {
+pub(crate) enum What {
     Dir,
     Playlist,
     Audio,
     Video,
 }
 
+/// A line's tile: its icon and colour (`media.js`).
+pub(crate) fn tile(cx: &Cx, what: What) -> (Icon, Rgba) {
+    match what {
+        What::Dir => (Icon::Glyph(Glyph::Folder), cx.theme.warning),
+        What::Playlist => (Icon::Svg(icons::LIST_MUSIC), PURPLE),
+        What::Audio => (Icon::Svg(icons::FILE_MUSIC), PINK),
+        What::Video => (Icon::Svg(icons::FILE_VIDEO), cx.theme.highlight_bg),
+    }
+}
+
 /// One line of a folder.
-struct Line {
-    name: String,
-    path: PathBuf,
-    what: What,
-    sub: String,
+pub(crate) struct Line {
+    pub name: String,
+    pub path: PathBuf,
+    pub what: What,
+    pub sub: String,
     /// Tags from the library, when the file is in it.
-    title: Option<String>,
-    artist: Option<String>,
-    album: Option<String>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+}
+
+impl Line {
+    /// The line as a queue item.
+    pub fn item(&self) -> Item {
+        Item {
+            path: self.path.to_string_lossy().into_owned(),
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            album: self.album.clone(),
+        }
+    }
+}
+
+/// What a folder lists: everything (S07f), or the music player's Pasta
+/// (S08d): no videos, a song's length without its size.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Listing {
+    All,
+    Music,
 }
 
 /// Folders counted for their subtitle; past this a folder shows none.
@@ -222,7 +252,7 @@ impl Folder {
 
     /// Lists `dir` again (entering it, going up, Y).
     fn list(&mut self, cx: &Cx) {
-        self.lines = list_dir(cx, &self.dir);
+        self.lines = list_dir(cx, &self.dir, Listing::All);
         self.scroll.clamp(self.lines.len());
         self.dirty = true;
     }
@@ -250,15 +280,7 @@ impl Folder {
                 let what = line.what;
                 let same: Vec<&Line> = self.lines.iter().filter(|l| l.what == what).collect();
                 let start = same.iter().position(|l| l.path == line.path).unwrap_or(0);
-                let items: Vec<Item> = same
-                    .iter()
-                    .map(|l| Item {
-                        path: l.path.to_string_lossy().into_owned(),
-                        title: l.title.clone(),
-                        artist: l.artist.clone(),
-                        album: l.album.clone(),
-                    })
-                    .collect();
+                let items: Vec<Item> = same.iter().map(|l| l.item()).collect();
                 let (kind, next) = if what == What::Video {
                     (Kind::Video, ScreenId::S09a)
                 } else {
@@ -289,7 +311,7 @@ impl Folder {
 }
 
 /// The media and folders in `dir`, sorted, at most [`MAX_ITEMS`].
-fn list_dir(cx: &Cx, dir: &Path) -> Vec<Line> {
+pub(crate) fn list_dir(cx: &Cx, dir: &Path, listing: Listing) -> Vec<Line> {
     let Ok(read) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -310,6 +332,7 @@ fn list_dir(cx: &Cx, dir: &Path) -> Vec<Line> {
         let path = d.path();
         let what = match kind_of(&path) {
             Some(MediaKind::Audio) => What::Audio,
+            Some(MediaKind::Video) if listing == Listing::Music => continue,
             Some(MediaKind::Video) => What::Video,
             Some(MediaKind::Playlist) => What::Playlist,
             None if std::fs::metadata(&path).is_ok_and(|m| m.is_dir()) => What::Dir,
@@ -354,9 +377,12 @@ fn list_dir(cx: &Cx, dir: &Path) -> Vec<Line> {
                 let duration = known
                     .get(line.path.as_path())
                     .and_then(|&i| index.entries[i].duration);
-                match duration {
-                    Some(d) => format!("{} · {}", ui::duration(d), cx.i18n.size(size)),
-                    None => cx.i18n.size(size),
+                match (duration, listing) {
+                    (Some(d), Listing::Music) => ui::duration(d),
+                    (Some(d), Listing::All) => {
+                        format!("{} · {}", ui::duration(d), cx.i18n.size(size))
+                    }
+                    (None, _) => cx.i18n.size(size),
                 }
             }
         };
@@ -497,12 +523,7 @@ impl Screen for Folder {
         let width = (m.w as i32 - 2 * m.pad) as u32;
         let mut y = list_top;
         for (n, line) in self.lines.iter().enumerate().skip(first).take(lines) {
-            let (mark, color) = match line.what {
-                What::Dir => (Icon::Glyph(Glyph::Folder), cx.theme.warning),
-                What::Playlist => (Icon::Svg(icons::LIST_MUSIC), PURPLE),
-                What::Audio => (Icon::Svg(icons::FILE_MUSIC), PINK),
-                What::Video => (Icon::Svg(icons::FILE_VIDEO), cx.theme.highlight_bg),
-            };
+            let (mark, color) = tile(cx, line.what);
             let mut row = Row::new(&line.name);
             row.sub = (!line.sub.is_empty()).then_some(line.sub.as_str());
             row.lead = Lead::Tile(color, mark);

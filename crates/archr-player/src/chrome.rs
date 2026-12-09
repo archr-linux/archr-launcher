@@ -365,6 +365,17 @@ fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Res
 /// The footer: the now-playing chip at the left (while something plays)
 /// and the hints capsule at the right, labels from the catalog.
 pub fn footer(f: &mut Frame, cx: &Cx, hints: &[(Hint, &'static str)]) -> Result<(), String> {
+    footer_with(f, cx, hints, true)
+}
+
+/// The footer, the now-playing chip only with `chip` (the player's own
+/// screens show what plays above it).
+pub fn footer_with(
+    f: &mut Frame,
+    cx: &Cx,
+    hints: &[(Hint, &'static str)],
+    chip: bool,
+) -> Result<(), String> {
     let m = &cx.m;
     let pane = glass(cx);
     let top = m.h as i32 - m.foot_h;
@@ -384,7 +395,12 @@ pub fn footer(f: &mut Frame, cx: &Cx, hints: &[(Hint, &'static str)]) -> Result<
     }
     let right = m.w as i32 - m.px(12.);
     let left = right - w;
-    if let Some(item) = cx.now_playing.as_ref().and_then(|s| s.item.as_ref()) {
+    if let Some(item) = cx
+        .now_playing
+        .as_ref()
+        .and_then(|s| s.item.as_ref())
+        .filter(|_| chip)
+    {
         now_playing(f, cx, item, mid, left - m.px(8.))?;
     }
     if hints.is_empty() {

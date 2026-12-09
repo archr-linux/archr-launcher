@@ -139,6 +139,11 @@ fn album_opens_tracks_in_track_order() {
             0
         )]
     );
+    // Playing opens the player (S08a); B goes back to the album, then the
+    // albums.
+    assert_eq!(s.top_id(), ScreenId::S08a);
+    assert!(press(&mut s, &mut cx, Button::B));
+    assert_eq!(s.top_id(), ScreenId::S07e);
     assert!(press(&mut s, &mut cx, Button::B));
     assert_eq!(s.top_id(), ScreenId::S07d);
 }

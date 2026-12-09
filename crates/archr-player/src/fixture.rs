@@ -9,7 +9,7 @@ use crate::library::favorites::Favorites;
 use crate::library::{kind_of, Entry, Index, LibraryHandle};
 use crate::nav::{Button, ScreenId};
 use crate::screens::Open;
-use archr_player_proto::{Item, Kind, Snapshot};
+use archr_player_proto::{AudioInfo, Event, Item, Kind, Snapshot};
 use std::path::{Path, PathBuf};
 
 /// `lib.js` ART: base, figure and third colour, and the figure.
@@ -41,6 +41,7 @@ fn art(key: &str) -> ([u32; 3], Art) {
         "baiana" => ([0x3D0C02, 0xF0A202, 0xD81E5B], Stripes),
         "anavitoria" => ([0x4A3B52, 0xF2D7EE, 0xA5668B], Sun),
         "ceu" => ([0x0D1B2A, 0xE0A458, 0x778DA9], Rings),
+        "peixe" => ([0x03256C, 0x2541B2, 0x7EC8E3], Duo),
         "nosferatu" => ([0x0B0B0B, 0x5C5C5C, 0xC9C9C9], Film),
         "metropolis" => ([0x1A1405, 0xC9A227, 0x4D3B0A], Film),
         "general" => ([0x1E1E1E, 0x8C8C8C, 0xE0D6C2], Film),
@@ -247,7 +248,32 @@ pub struct Mockups {
     pub index: Index,
     pub favorites: Favorites,
     playing: PathBuf,
+    /// S08b's song, with its `.lrc` (not in the library: it would add an
+    /// artist to S07c).
+    peixe: PathBuf,
 }
+
+/// S08c's queue: the artists as `media.js` SONGS writes them.
+const QUEUE_ARTISTS: [&str; 9] = [
+    "Elis Regina e Tom Jobim",
+    "Milton Nascimento e Lô Borges",
+    "Caetano Veloso",
+    "Marisa Monte",
+    "Liniker",
+    "Jorge Ben Jor",
+    "Gilberto Gil",
+    "Djavan",
+    "Gal Costa",
+];
+
+/// S08b's lyrics (`media.js`, s08b-letras), the third line playing at 1:02.
+const PEIXE_LRC: &str = "[ti:Peixe Vivo]
+[00:40.00]Como pode o peixe vivo
+[00:48.00]viver fora da água fria?
+[00:58.00]Como poderei viver
+[01:06.00]sem a tua, sem a tua,
+[01:12.00]sem a tua companhia?
+";
 
 fn io(e: std::io::Error) -> String {
     e.to_string()
@@ -391,12 +417,17 @@ impl Mockups {
         };
         let json = serde_json::json!({ "videos": [pos(0, 0.34), pos(3, 0.8)] });
         std::fs::write(&resume, json.to_string()).map_err(io)?;
+        let peixe = music.join("Cantigas de Minas/Peixe Vivo.flac");
+        sized(&peixe, 6_000_000)?;
+        cover(&peixe.with_extension("png"), "peixe", 256, 256)?;
+        std::fs::write(peixe.with_extension("lrc"), PEIXE_LRC).map_err(io)?;
         let playing = entries[0].path.clone();
         Ok(Mockups {
             root,
             index: Index { entries },
             favorites,
             playing,
+            peixe,
         })
     }
 
@@ -418,6 +449,12 @@ impl Mockups {
             }),
             ..Snapshot::default()
         });
+        if matches!(
+            id,
+            ScreenId::S08a | ScreenId::S08b | ScreenId::S08c | ScreenId::S08d
+        ) {
+            self.music(cx, id);
+        }
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),
@@ -430,6 +467,60 @@ impl Mockups {
             }),
             _ => None,
         };
+    }
+}
+
+impl Mockups {
+    /// The music player as S08a-S08d show it: Águas de Março at 1:21 of
+    /// 3:32 with the first nine songs queued (Peixe Vivo at 1:02 of 2:15
+    /// on S08b), shuffle on, volume at 70 %.
+    fn music(&self, cx: &mut Cx, id: ScreenId) {
+        let audio = Some(AudioInfo {
+            codec: "flac".into(),
+            rate: 44_100,
+            channels: 2,
+            bitrate: Some(921_000),
+        });
+        let (items, pos, dur) = if id == ScreenId::S08b {
+            let item = Item {
+                path: self.peixe.to_string_lossy().into_owned(),
+                title: Some("Peixe Vivo".into()),
+                artist: Some("Cantigas de Minas".into()),
+                album: Some("Cantigas de Minas".into()),
+            };
+            (vec![item], 62., 135.)
+        } else {
+            let items = self
+                .index
+                .entries
+                .iter()
+                .zip(QUEUE_ARTISTS)
+                .map(|(e, artist)| Item {
+                    path: e.path.to_string_lossy().into_owned(),
+                    title: Some(e.title.clone()),
+                    artist: Some(artist.into()),
+                    album: e.album.clone(),
+                })
+                .collect();
+            (items, 81., 212.)
+        };
+        cx.daemon.feed(Event::Queue {
+            items: items.clone(),
+            index: 0,
+        });
+        cx.now_playing = Some(Snapshot {
+            kind: Some(Kind::Music),
+            playing: true,
+            index: 0,
+            queue_len: items.len(),
+            item: items.first().cloned(),
+            pos,
+            dur: Some(dur),
+            volume: 70,
+            shuffle: true,
+            audio,
+            ..Snapshot::default()
+        });
     }
 }
 
@@ -448,6 +539,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S07d => &[Button::Right],
         // The second track.
         ScreenId::S07e => &[Button::Down],
+        // S08c: the third song of the queue.
+        ScreenId::S08c => &[Button::Down, Button::Down],
         // The key "f".
         ScreenId::S07i => &[Button::Down, Button::Right, Button::Right, Button::Right],
         _ => &[],
