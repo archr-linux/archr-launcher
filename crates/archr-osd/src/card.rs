@@ -696,7 +696,7 @@ mod tests {
                 }
                 let mut count = 0;
                 for (key, value) in &a.text {
-                    if !key.starts_with("osd.") {
+                    if !key.starts_with("osd.") && !key.starts_with("player.mini.") {
                         continue;
                     }
                     count += 1;
