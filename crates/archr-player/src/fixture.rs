@@ -451,7 +451,7 @@ impl Mockups {
         });
         if matches!(
             id,
-            ScreenId::S08a | ScreenId::S08b | ScreenId::S08c | ScreenId::S08d
+            ScreenId::S08a | ScreenId::S08b | ScreenId::S08c | ScreenId::S08d | ScreenId::S08e
         ) {
             self.music(cx, id);
         }
@@ -465,6 +465,7 @@ impl Mockups {
                 from: ScreenId::S07a,
                 query: "elis".into(),
             }),
+            ScreenId::S08e => Some(Open::Bands(Box::new(spectrum_bands()))),
             _ => None,
         };
     }
@@ -528,6 +529,24 @@ impl Drop for Mockups {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// S08e's bars (`media.js`, s08e-visualizador, `hs`), in percent.
+const SPECTRUM: [u8; crate::viz::styles::BARS] = [
+    22, 38, 55, 72, 90, 84, 66, 78, 95, 70, 52, 61, 80, 92, 74, 58, 44, 63, 71, 49, 36, 52, 40, 28,
+    33, 21, 26, 18,
+];
+
+/// 32 bands that the first style draws as the mock-up's 28 bars: every
+/// band of a bar at its height.
+pub fn spectrum_bands() -> [f32; crate::viz::BANDS] {
+    let mut bands = [0.; crate::viz::BANDS];
+    for (i, h) in SPECTRUM.iter().enumerate() {
+        for b in crate::viz::styles::bar_bands(i) {
+            bands[b] = f32::from(*h) / 100.;
+        }
+    }
+    bands
 }
 
 /// The buttons that bring a screen to the focus its mock-up shows.

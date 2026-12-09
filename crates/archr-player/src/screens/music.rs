@@ -167,7 +167,7 @@ struct Texts {
 
 /// The wash's mesh, kept until the song or the screen size changes.
 #[derive(Default)]
-struct Wash {
+pub(crate) struct Wash {
     key: Option<(Palette, u32, u32)>,
     vertices: Vec<Vertex>,
     indices: Vec<i32>,
@@ -839,15 +839,7 @@ impl MusicScreen {
     /// `lib.js` `wash` and `.veil`: the cover's colours, blurred, behind a
     /// darkening veil. The mesh is made once per song and size.
     fn draw_wash(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        let (w, h) = (cx.m.w, cx.m.h);
-        let palette = self.track.as_deref().and_then(|t| f.covers.palette(t));
-        let key = palette.map(|p| (p, w, h));
-        if key != self.wash.key || self.wash.vertices.is_empty() {
-            self.wash.key = key;
-            build_wash(&mut self.wash, palette, w as f32, h as f32);
-        }
-        f.canvas
-            .render_geometry(&self.wash.vertices, None, self.wash.indices.as_slice())
+        draw_wash(&mut self.wash, f, cx, self.track.as_deref())
     }
 
     fn draw_now(&mut self, f: &mut Frame, cx: &Cx, l: &Layout, side: u32) -> Result<(), String> {
@@ -1341,6 +1333,25 @@ fn pane_tabs(f: &mut Frame, cx: &Cx, pane: Rect, tab: MusicTab) -> Result<(), St
 
 fn color(c: [u8; 3], a: f32) -> Color {
     Color::RGBA(c[0], c[1], c[2], (a.clamp(0., 1.) * 255.).round() as u8)
+}
+
+/// The wash of `track`'s cover (the veil alone until its colours are
+/// known), its mesh rebuilt only when they or the screen size change.
+pub(crate) fn draw_wash(
+    wash: &mut Wash,
+    f: &mut Frame,
+    cx: &Cx,
+    track: Option<&Path>,
+) -> Result<(), String> {
+    let (w, h) = (cx.m.w, cx.m.h);
+    let palette = track.and_then(|t| f.covers.palette(t));
+    let key = palette.map(|p| (p, w, h));
+    if key != wash.key || wash.vertices.is_empty() {
+        wash.key = key;
+        build_wash(wash, palette, w as f32, h as f32);
+    }
+    f.canvas
+        .render_geometry(&wash.vertices, None, wash.indices.as_slice())
 }
 
 /// One soft ellipse: `stops` of (fraction of the radius, alpha).

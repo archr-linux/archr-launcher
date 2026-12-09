@@ -17,6 +17,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
 libc = "0.2"
+# Visualizer capture: the default sink's monitor through pipewire-pulse
+# (libpulse and libpulse-simple are in the image and on the PC).
+libpulse-binding = { version = "2.30", default-features = false }
+libpulse-simple-binding = { version = "2.29", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

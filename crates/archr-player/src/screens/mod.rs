@@ -15,11 +15,13 @@ pub mod music;
 mod queue;
 mod search;
 pub mod ui;
+pub mod visualizer;
 
 pub use folders::{Folder, Places};
 pub use library::{Album, Grid, Songs};
 pub use music::{MusicScreen, MusicTab};
 pub use search::Search;
+pub use visualizer::Visualizer;
 
 /// Every screen that can be opened and captured.
 pub const REGISTERED: &[ScreenId] = &[
@@ -36,6 +38,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S08b,
     ScreenId::S08c,
     ScreenId::S08d,
+    ScreenId::S08e,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -49,6 +52,8 @@ pub enum Open {
     Folder(PathBuf),
     /// S07i, B going back to `from`, with `query` typed.
     Search { from: ScreenId, query: String },
+    /// S08e showing these bands, standing still (captures of the mock-up).
+    Bands(Box<[f32; crate::viz::BANDS]>),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -65,6 +70,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07i => Box::new(Search::new(cx)),
         S07a => Box::new(Songs::new(cx, S07a)),
         S08a | S08b | S08c | S08d => MusicScreen::open(cx, MusicTab::of(id)),
+        S08e => Box::new(Visualizer::new(cx)),
         other => {
             log::warn!("Arch Player: screen {} is not built yet", other.code());
             Box::new(Songs::new(cx, S07a))
