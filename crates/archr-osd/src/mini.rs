@@ -771,6 +771,13 @@ fn icon_at(out: &mut sk::Pixmap, svg: &str, color: [u8; 3], size: f32, (x, y): (
     );
 }
 
+/// The card's alpha: s24a's #1C1C22CC (80 %) where the battery and report
+/// cards use the theme's surface at 94 % (`Palette::card`), so a theme's
+/// own translucent surface stays lighter by the same ratio.
+fn mini_alpha(card: u8) -> u8 {
+    (u16::from(card) * 0xCC / 240).min(255) as u8
+}
+
 /// The side the cover is decoded at on a `width` x `height` output: the
 /// card's cover box (180x150, 180x180 on square screens) at its scale.
 pub fn cover_side((width, height): (u32, u32)) -> u32 {
@@ -807,11 +814,18 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
             &card::paint([0, 0, 0], 0x12),
         );
     }
+    // CSS draws box-shadow outside the box only: the card's area is the
+    // veil again before the card goes over it, so the game shows through
+    // as much as s24a's 80 % card lets it (no blur: a layer surface does
+    // not see what is under it).
+    let mut veil = card::paint([0, 0, 0], 0x40);
+    veil.blend_mode = sk::BlendMode::Source;
+    card::rounded(&mut out, (x0, y0, cw, ch), 28.0 * s, &veil);
     card::rounded(
         &mut out,
         (x0, y0, cw, ch),
         28.0 * s,
-        &card::paint([p.card[0], p.card[1], p.card[2]], p.card[3]),
+        &card::paint([p.card[0], p.card[1], p.card[2]], mini_alpha(p.card[3])),
     );
     stroke(
         &mut out,
@@ -1703,6 +1717,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// s24a's card is #1C1C22CC: the game shows through (no blur on a
+    /// layer surface). Over the 25 % veil the card's inside is 80 % theme
+    /// surface, and the shadow stays outside it, as CSS draws box-shadow.
+    #[test]
+    fn the_card_lets_the_game_show_through() {
+        let a = assets("pt_BR");
+        let v = view(&Mini::new(Some(playing())), &status(), &a);
+        for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+            let s = (w as f32 / 640.0).min(h as f32 / 480.0);
+            let square = (w as f32) / (h as f32) < 1.2;
+            let (cw, ch) = (576.0 * s, if square { 460.0 } else { 372.0 } * s);
+            let (x0, y0) = (
+                ((w as f32 - cw) / 2.0).round(),
+                ((h as f32 - ch) / 2.0).round(),
+            );
+            let frame = render(&v, &a, (w, h));
+            // In the card's padding, beside the cover's column.
+            let p = frame
+                .pixel((x0 + 6.0 * s) as u32, (y0 + ch * 0.6) as u32)
+                .unwrap();
+            // 0.8 + 0.25 * 0.2 of the surface's 94 % theme alpha.
+            assert!(
+                (0xD6..=0xDB).contains(&p.alpha()),
+                "{w}x{h}: alpha {:#X}",
+                p.alpha()
+            );
+            // Outside the card: the veil and the shadow only.
+            let out = frame.pixel(1, 1).unwrap();
+            assert_eq!(out.alpha(), 0x40);
+        }
+    }
+
     #[test]
     fn the_card_is_drawn_centered_at_every_size() {
         let a = assets("pt_BR");
@@ -1714,7 +1760,7 @@ mod tests {
             // The veil in a corner, the card's surface in the middle.
             assert_eq!(frame.pixel(1, 1).unwrap().alpha(), 0x40);
             assert!(
-                frame.pixel(w / 2, h / 2).unwrap().alpha() >= 0xE0,
+                frame.pixel(w / 2, h / 2).unwrap().alpha() >= 0xD0,
                 "{w}x{h}"
             );
         }
