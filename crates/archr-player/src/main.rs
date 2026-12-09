@@ -1,10 +1,13 @@
 //! archr-player [--screen <id>] [--window WxH]
 //! archr-player --capture <id> --size WxH --out <png>
 //! archr-player --list
+//! archr-player --thumb <audio> --side <px> --out <png>
 //!
 //! `--screen` opens on that screen (start_archplayer.sh, later with a file);
 //! `--capture` draws one screen off-screen with fixture data and writes its
 //! PNG (tools/arch-player/compare.sh). ARCH_PLAYER_FRAMES=1 logs ms/frame.
+//! `--thumb` writes the cover of a song at most `px` a side for the
+//! mini-player card (archr-osd); it exits 2 when the song has none.
 use archr_player::app::{self, Fixture, Job, Options};
 use archr_player::nav::ScreenId;
 use archr_player::screens::REGISTERED;
@@ -33,6 +36,7 @@ fn screen(text: &str) -> Result<ScreenId, String> {
 fn main_() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let (mut start, mut capture, mut wanted, mut out) = (None, None, None, None);
+    let (mut thumb, mut side) = (None, None);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -40,6 +44,16 @@ fn main_() -> Result<(), String> {
             "--capture" => capture = Some(screen(&value()?)?),
             "--size" | "--window" => wanted = Some(size(&value()?)?),
             "--out" => out = Some(PathBuf::from(value()?)),
+            "--thumb" => thumb = Some(PathBuf::from(value()?)),
+            "--side" => {
+                let text = value()?;
+                side = Some(
+                    text.parse::<u32>()
+                        .ok()
+                        .filter(|n| (1..=512).contains(n))
+                        .ok_or_else(|| format!("side {text:?}: want 1-512"))?,
+                );
+            }
             "--list" => {
                 // The registered screens, "<code> <mock-up slug>" per line
                 // (tools/arch-player/compare.sh).
@@ -49,11 +63,20 @@ fn main_() -> Result<(), String> {
                 return Ok(());
             }
             "-h" | "--help" => {
-                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list");
+                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>");
                 return Ok(());
             }
             other => return Err(format!("unknown argument {other:?}")),
         }
+    }
+    if let Some(audio) = thumb {
+        let side = side.ok_or("--thumb needs --side <px>")?;
+        let out = out.ok_or("--thumb needs --out <png>")?;
+        return match archr_player::library::covers::write_thumbnail(&audio, side, &out) {
+            Ok(true) => Ok(()),
+            Ok(false) => std::process::exit(2),
+            Err(e) => Err(format!("{}: {e}", out.display())),
+        };
     }
     if let Some(id) = capture {
         let (w, h) = wanted.ok_or("--capture needs --size WxH")?;

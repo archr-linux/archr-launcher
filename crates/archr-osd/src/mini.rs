@@ -3,6 +3,7 @@
 //! `Mini` is the panel's state and keys, `Controller` opens and closes it
 //! (and owns the grab), `view` and `render` draw it as the mock-up does.
 use crate::card::{self, Assets, MIN_TEXT};
+use crate::cover::{Cover, Thumbs};
 use crate::pads::{Device, PadKey, Pads};
 use crate::player_link::Link;
 use archr_player_proto::{Command, Repeat, Reply, Snapshot};
@@ -13,6 +14,8 @@ use std::time::{Duration, Instant};
 pub const IDLE: Duration = Duration::from_secs(30);
 /// How often the open card asks the daemon for its state.
 pub const REFRESH: Duration = Duration::from_secs(1);
+/// How often a running cover helper is looked at.
+const COVER_POLL: Duration = Duration::from_millis(50);
 /// How long a toast stays in the header.
 pub const TOAST: Duration = Duration::from_secs(2);
 /// Left/Right on Volume (F136: 10 % steps, 10-100 %).
@@ -74,6 +77,8 @@ pub struct Mini {
     pub row: usize,
     pub snapshot: Option<Snapshot>,
     pub toast: Option<(String, Instant)>,
+    /// The cover of what plays, once the helper wrote it.
+    pub cover: Option<Cover>,
     providers: Vec<Box<dyn PanelProvider>>,
 }
 
@@ -84,6 +89,7 @@ impl Mini {
             row: 0,
             snapshot,
             toast: None,
+            cover: None,
             providers: Vec::new(),
         }
     }
@@ -282,6 +288,8 @@ pub struct Controller<D: Device, L: Link> {
     last_input: Instant,
     refreshed: Instant,
     dirty: bool,
+    thumbs: Thumbs,
+    cover_side: u32,
 }
 
 impl<D: Device, L: Link> Controller<D, L> {
@@ -297,7 +305,20 @@ impl<D: Device, L: Link> Controller<D, L> {
             last_input: now,
             refreshed: now,
             dirty: false,
+            thumbs: Thumbs::system(),
+            cover_side: cover_side((640, 480)),
         }
+    }
+
+    /// The cover's size on the card (the output's, `cover_side`).
+    pub fn set_cover_side(&mut self, side: u32) {
+        self.cover_side = side;
+    }
+
+    #[cfg(test)]
+    fn with_thumbs(mut self, thumbs: Thumbs) -> Self {
+        self.thumbs = thumbs;
+        self
     }
 
     #[cfg(test)]
@@ -363,6 +384,7 @@ impl<D: Device, L: Link> Controller<D, L> {
         };
         self.mini = Some(Mini::new(Some(snapshot)));
         self.link = Some(link);
+        self.ask_cover();
         self.status = (self.read_status)();
         (self.last_input, self.refreshed, self.dirty) = (now, now, true);
         eprintln!("archr-osd: mini-player open, pads grab");
@@ -373,6 +395,7 @@ impl<D: Device, L: Link> Controller<D, L> {
 
     /// Takes the card away and releases the pads; safe to call at any time.
     pub fn close(&mut self, why: &str) {
+        self.thumbs.stop();
         let was_open = self.mini.take().is_some();
         self.link = None;
         let had_grab = self.pads.grabbed();
@@ -384,6 +407,25 @@ impl<D: Device, L: Link> Controller<D, L> {
                 Err(e) => eprintln!("archr-osd: mini-player closed ({why}), pads ungrab: {e}"),
             }
         }
+    }
+
+    /// Asks for the cover of what plays (once per track) and shows the
+    /// one kept when it is that track's.
+    fn ask_cover(&mut self) {
+        let Some(mini) = &mut self.mini else {
+            return;
+        };
+        let Some(path) = mini
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.item.as_ref())
+            .map(|i| i.path.clone())
+        else {
+            mini.cover = None;
+            return;
+        };
+        self.thumbs.want(&path, self.cover_side);
+        mini.cover = self.thumbs.cover_for(&path);
     }
 
     fn send(&mut self, cmd: Command, now: Instant) {
@@ -410,6 +452,7 @@ impl<D: Device, L: Link> Controller<D, L> {
                 if let Some(mini) = &mut self.mini {
                     mini.snapshot = Some(s);
                 }
+                self.ask_cover();
                 self.status = (self.read_status)();
                 self.refreshed = now;
                 self.dirty = true;
@@ -428,9 +471,16 @@ impl<D: Device, L: Link> Controller<D, L> {
         if now.saturating_duration_since(self.refreshed) >= REFRESH {
             self.refresh(now);
         }
+        if self.thumbs.poll(now) {
+            self.ask_cover();
+            self.dirty = true;
+        }
         let mini = self.mini.as_mut()?;
         let mut next = (IDLE - now.saturating_duration_since(self.last_input))
             .min(REFRESH.saturating_sub(now.saturating_duration_since(self.refreshed)));
+        if self.thumbs.pending() {
+            next = next.min(COVER_POLL);
+        }
         if let Some((_, at)) = mini.toast {
             let age = now.saturating_duration_since(at);
             if age >= TOAST {
@@ -513,6 +563,8 @@ pub struct View {
     pub rows: Vec<RowView>,
     pub focus: usize,
     pub hints: Vec<(Glyph, String)>,
+    /// The cover, when there is one; else the music icon.
+    pub cover: Option<Cover>,
 }
 
 fn time(secs: f64) -> String {
@@ -631,6 +683,12 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
         times,
         rows,
         focus: mini.row,
+        cover: mini.cover.clone().filter(|c| {
+            snapshot
+                .item
+                .as_ref()
+                .is_some_and(|item| item.path == c.path)
+        }),
         hints: vec![
             (Glyph::Button('A', true), tr("player.mini.hint_ok", "OK")),
             (
@@ -711,6 +769,14 @@ fn icon_at(out: &mut sk::Pixmap, svg: &str, color: [u8; 3], size: f32, (x, y): (
         size.round().max(1.0) as u32,
         (x.round() as i32, y.round() as i32),
     );
+}
+
+/// The side the cover is decoded at on a `width` x `height` output: the
+/// card's cover box (180x150, 180x180 on square screens) at its scale.
+pub fn cover_side((width, height): (u32, u32)) -> u32 {
+    let (w, h) = (width.max(1) as f32, height.max(1) as f32);
+    let s = (w / 640.0).min(h / 480.0).max(0.5);
+    ((180.0 * s).ceil() as u32).clamp(1, crate::cover::MAX_SIDE)
 }
 
 /// The card over a `width` x `height` output, as s24a: 576x372 of the
@@ -880,20 +946,39 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
     let body_h = ch - (24.0 + 34.0 + 34.0 + 20.0) * s;
     let cover_h = if square { 180.0 } else { 150.0 } * s;
     let col = 180.0 * s;
-    card::rounded(
-        &mut out,
-        (ix, by, col, cover_h),
-        16.0 * s,
-        &card::paint(p.accent, 0x30),
-    );
-    let art = 64.0 * s;
-    icon_at(
-        &mut out,
-        icons::MUSIC,
-        p.accent,
-        art,
-        (ix + (col - art) / 2.0, by + (cover_h - art) / 2.0),
-    );
+    if let Some(cover) = &view.cover {
+        // The thumbnail filling the box, cut on the long side.
+        let (pw, ph) = (cover.pixmap.width() as f32, cover.pixmap.height() as f32);
+        let k = (col / pw).max(cover_h / ph);
+        let (tx, ty) = (ix + (col - pw * k) / 2.0, by + (cover_h - ph * k) / 2.0);
+        let paint = sk::Paint {
+            shader: sk::Pattern::new(
+                (*cover.pixmap).as_ref(),
+                sk::SpreadMode::Pad,
+                sk::FilterQuality::Bicubic,
+                1.0,
+                sk::Transform::from_row(k, 0.0, 0.0, k, tx, ty),
+            ),
+            anti_alias: true,
+            ..Default::default()
+        };
+        card::rounded(&mut out, (ix, by, col, cover_h), 16.0 * s, &paint);
+    } else {
+        card::rounded(
+            &mut out,
+            (ix, by, col, cover_h),
+            16.0 * s,
+            &card::paint(p.accent, 0x30),
+        );
+        let art = 64.0 * s;
+        icon_at(
+            &mut out,
+            icons::MUSIC,
+            p.accent,
+            art,
+            (ix + (col - art) / 2.0, by + (cover_h - art) / 2.0),
+        );
+    }
     let mut top = by + cover_h + 5.0 * s;
     let title_px = px(18.0);
     let title = ellipsize(semibold, title_px, &view.title, col);
@@ -1542,6 +1627,83 @@ mod tests {
     }
 
     #[test]
+    fn cover_side_follows_the_card() {
+        assert_eq!(cover_side((640, 480)), 180);
+        assert_eq!(cover_side((720, 720)), 203);
+        assert_eq!(cover_side((1024, 768)), 288);
+        assert!(cover_side((8000, 8000)) <= crate::cover::MAX_SIDE);
+    }
+
+    /// The cover fills its box (cut on the long side, rounded 16) where
+    /// the music icon sat.
+    #[test]
+    fn the_cover_fills_its_box() {
+        let a = assets("pt_BR");
+        let m = Mini::new(Some(playing()));
+        let mut v = view(&m, &status(), &a);
+        let mut red = sk::Pixmap::new(180, 120).unwrap();
+        red.fill(sk::Color::from_rgba8(220, 20, 30, 255));
+        v.cover = Some(Cover::test(red));
+        for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+            let s = (w as f32 / 640.0).min(h as f32 / 480.0);
+            let square = (w as f32) / (h as f32) < 1.2;
+            let (cw, ch) = (576.0 * s, if square { 460.0 } else { 372.0 } * s);
+            let (x0, y0) = (
+                ((w as f32 - cw) / 2.0).round(),
+                ((h as f32 - ch) / 2.0).round(),
+            );
+            let cover_h = if square { 180.0 } else { 150.0 } * s;
+            let frame = render(&v, &a, (w, h));
+            for (fx, fy) in [(0.5, 0.5), (0.1, 0.5), (0.9, 0.9)] {
+                let x = (x0 + 12.0 * s + 180.0 * s * fx) as u32;
+                let y = (y0 + 56.0 * s + cover_h * fy) as u32;
+                let p = frame.pixel(x, y).unwrap().demultiply();
+                assert!(
+                    p.red() > 200 && p.green() < 40 && p.alpha() == 255,
+                    "{w}x{h} at {fx},{fy}: {p:?}"
+                );
+            }
+        }
+    }
+
+    /// The card asks for the cover of what plays when it opens and shows
+    /// it once the helper is done; closing stops a running helper.
+    #[test]
+    fn the_card_shows_the_cover_of_what_plays() {
+        let _serial = crate::cover::tests::serial();
+        let d = crate::cover::tests::dir("mini-cover");
+        crate::cover::tests::png(&d.join("red.png"), 180, 180);
+        let thumbs = Thumbs::new(
+            crate::cover::tests::helper(&d, Some(&d.join("red.png"))),
+            &d,
+        );
+        let mut r = rig();
+        r.ctl = r.ctl.with_thumbs(thumbs);
+        r.ctl.set_cover_side(180);
+        let now = Instant::now();
+        open(&mut r, now);
+        let a = assets("pt_BR");
+        let shown = |r: &Rig| {
+            let m = r.ctl.mini.as_ref().unwrap();
+            view(m, &status(), &a).cover
+        };
+        assert!(shown(&r).is_none(), "the icon until the helper is done");
+        let end = Instant::now() + Duration::from_secs(5);
+        let mut wait = Some(Duration::ZERO);
+        while shown(&r).is_none() && Instant::now() < end {
+            assert!(wait.unwrap() <= Duration::from_millis(50), "polled soon");
+            std::thread::sleep(Duration::from_millis(10));
+            r.ctl.take_dirty();
+            wait = r.ctl.tick(Instant::now());
+            r.ctl.last_input = Instant::now();
+        }
+        let cover = shown(&r).expect("the cover arrived");
+        assert_eq!(cover.pixmap.width(), 180);
+        assert!(r.ctl.take_dirty(), "drawn again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn the_card_is_drawn_centered_at_every_size() {
         let a = assets("pt_BR");
         let mut m = Mini::new(Some(playing()));
@@ -1563,7 +1725,11 @@ mod tests {
                 "[colors]\nsurface = \"#16161C\"\ntext = \"#F5F5F7\"\ntext_secondary = \"#EBEBF59E\"\n\
                  muted = \"#8E8E93\"\naccent = \"#0A84FF\"\nsuccess = \"#30D158\"\n",
             ));
-            let v = view(&m, &status(), &a);
+            let mut v = view(&m, &status(), &a);
+            // The thumbnail `archr-player --thumb` would write.
+            if let Some(cover) = std::env::var_os("ARCHR_OSD_CAPTURE_COVER") {
+                v.cover = Some(Cover::test(sk::Pixmap::load_png(cover).unwrap()));
+            }
             for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
                 render(&v, &a, (w, h))
                     .save_png(

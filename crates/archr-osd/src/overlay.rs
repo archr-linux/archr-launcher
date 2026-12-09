@@ -132,6 +132,12 @@ impl Overlay {
         }
     }
 
+    /// The side the mini-player's cover is decoded at on this output.
+    pub fn mini_cover_side(&self) -> u32 {
+        let (w, h) = self.output_size();
+        mini::cover_side((w.max(1) as u32, h.max(1) as u32))
+    }
+
     fn output_size(&self) -> (i32, i32) {
         let output = self.outputs.outputs().next();
         output

@@ -4,7 +4,7 @@
 //! in a temp dir, never committed.
 use archr_player::layout::metrics;
 use archr_player::library::covers::{
-    find_cover, load_cover, CoverCache, CoverSource, MAX_PICTURE_BYTES,
+    find_cover, load_cover, write_thumbnail, CoverCache, CoverSource, MAX_PICTURE_BYTES,
 };
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::surface::Surface;
@@ -325,4 +325,32 @@ fn stale_asks_are_dropped() {
     assert!(cache.get(songs.last().unwrap(), side).is_some());
     // Most of the asks passed by were never decoded.
     assert!(cache.len() < 10, "{}", cache.len());
+}
+
+/// The mini-player card's thumbnail (archr-osd, `archr-player --thumb`):
+/// the cover decoded once at the card's size and written as a small PNG;
+/// nothing is written for a song without one.
+#[test]
+fn thumbnail_written_at_the_card_size() {
+    let t = tempfile::tempdir().unwrap();
+    let song = t.path().join("Song.flac");
+    fs::write(&song, b"fLaC").unwrap();
+    let out = t.path().join("thumb.png");
+    assert!(!write_thumbnail(&song, 120, &out).unwrap());
+    assert!(!out.exists(), "no cover, no file");
+    picture(&t.path().join("cover.jpg"), 600, 400);
+    assert!(write_thumbnail(&song, 120, &out).unwrap());
+    let img = image::open(&out).unwrap();
+    assert_eq!((img.width(), img.height()), (120, 80));
+    // Small covers are never enlarged; the temporary file is gone.
+    picture(&t.path().join("Song.png"), 40, 40);
+    assert!(write_thumbnail(&song, 120, &out).unwrap());
+    let img = image::open(&out).unwrap();
+    assert_eq!((img.width(), img.height()), (40, 40));
+    let left: Vec<_> = fs::read_dir(t.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains("tmp"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
 }

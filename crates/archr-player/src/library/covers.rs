@@ -102,6 +102,28 @@ pub fn load_cover(src: &CoverSource, audio: &Path, max_side: u32) -> Option<imag
     }
 }
 
+/// The cover of `audio`, at most `side` px a side (never enlarged), written
+/// as a PNG at `out` through a temporary file renamed over it: the
+/// mini-player card's thumbnail (`archr-player --thumb`, read by
+/// archr-osd). False, and nothing written, when the song has no usable
+/// cover.
+pub fn write_thumbnail(audio: &Path, side: u32, out: &Path) -> io::Result<bool> {
+    let Some(img) = cover_image(audio, side.clamp(1, 512)) else {
+        return Ok(false);
+    };
+    let mut tmp = out.as_os_str().to_owned();
+    tmp.push(format!(".{}.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    let written = img
+        .save_with_format(&tmp, image::ImageFormat::Png)
+        .map_err(io::Error::other)
+        .and_then(|()| std::fs::rename(&tmp, out));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written.map(|()| true)
+}
+
 /// Finds and decodes in one pass (the worker's job): an embedded picture
 /// is read once.
 fn cover_image(audio: &Path, max_side: u32) -> Option<image::RgbaImage> {

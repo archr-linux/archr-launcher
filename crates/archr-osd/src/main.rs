@@ -9,6 +9,7 @@
 //!   archr-osd send report start|done|failed
 //!   archr-osd send support wait MINUTES|ok|off
 mod card;
+mod cover;
 mod look;
 mod mini;
 mod overlay;
@@ -221,6 +222,7 @@ fn serve() -> Result<(), String> {
         }
         let now = Instant::now();
         if ready > 0 && fds[3..].iter().any(|fd| fd.revents != 0) {
+            player.set_cover_side(overlay.mini_cover_side());
             player.pads_ready(now);
         }
         let wake = player.tick(now);
