@@ -2213,6 +2213,7 @@
 "player.music.queue_empty" = "Die Warteschlange ist leer"
 "player.audio.khz" = "{value} kHz"
 "player.audio.kbps" = "{value} kbit/s"
+"player.audio.bits" = "{value} Bit"
 "player.audio.mono" = "Mono"
 "player.audio.stereo" = "Stereo"
 "player.audio.channels" = { one = "{count} Kanal", other = "{count} Kanäle" }

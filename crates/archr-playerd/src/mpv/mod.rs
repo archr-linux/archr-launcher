@@ -37,6 +37,7 @@ const RATE: u64 = 4;
 const CHANNELS: u64 = 5;
 const BITRATE: u64 = 6;
 const TRACKS: u64 = 7;
+const FORMAT: u64 = 8;
 
 pub struct Mpv {
     h: *mut ffi::mpv_handle,
@@ -81,6 +82,8 @@ impl Mpv {
                 rate: 0,
                 channels: 0,
                 bitrate: None,
+                bits: None,
+                float: false,
             },
             audio_changed: false,
             tracks: None,
@@ -123,6 +126,8 @@ impl Mpv {
                 ffi::MPV_FORMAT_INT64,
             ),
             (BITRATE, "audio-bitrate", ffi::MPV_FORMAT_DOUBLE),
+            // The decoded sample format ("s16", "floatp"): the bit depth.
+            (FORMAT, "audio-params/format", ffi::MPV_FORMAT_STRING),
             // A node; as a string mpv prints it as JSON. It changes when a
             // file opens and when a track is chosen.
             (TRACKS, "track-list", ffi::MPV_FORMAT_STRING),
@@ -233,6 +238,17 @@ impl Mpv {
                 let v = i64v().unwrap_or(0).clamp(0, u8::MAX as i64) as u8;
                 self.audio_changed |= v != self.audio.channels;
                 self.audio.channels = v;
+            }
+            FORMAT => {
+                let depth = (!none)
+                    .then(|| unsafe { CStr::from_ptr(*(p.data as *const *const std::ffi::c_char)) })
+                    .and_then(|s| s.to_str().ok().and_then(archr_player_proto::sample_depth));
+                let (bits, float) = (depth.map(|d| d.0), depth.is_some_and(|d| d.1));
+                if bits != self.audio.bits || float != self.audio.float {
+                    self.audio.bits = bits;
+                    self.audio.float = float;
+                    self.audio_changed = true;
+                }
             }
             TRACKS => {
                 let s = (!none)

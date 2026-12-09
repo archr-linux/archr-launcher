@@ -581,6 +581,9 @@ impl Mockups {
             rate: 44_100,
             channels: 2,
             bitrate: Some(921_000),
+            // S08a's "16 bit".
+            bits: Some(16),
+            float: false,
         });
         let (items, pos, dur) = if id == ScreenId::S08b {
             let item = Item {

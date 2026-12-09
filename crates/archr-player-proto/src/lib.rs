@@ -187,6 +187,33 @@ pub struct AudioInfo {
     pub rate: u32,
     pub channels: u8,
     pub bitrate: Option<u32>,
+    /// Bits per sample of the decoded audio (mpv's `audio-params/format`:
+    /// s16 is 16), when known; older daemons never send it, older clients
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<u8>,
+    /// The samples are floating point (mpv's float and double: 32 and 64).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub float: bool,
+}
+
+/// The bit depth of an mpv sample format (`audio-params/format`): "s16"
+/// and "s16p" are 16 integer bits, "float" 32 floating ones. None for
+/// formats with no depth of their own (spdif passthrough) and unknown
+/// names.
+pub fn sample_depth(format: &str) -> Option<(u8, bool)> {
+    // Planar formats end in 'p' ("s16p", "floatp").
+    let packed = format.strip_suffix('p').unwrap_or(format);
+    match packed {
+        "u8" => Some((8, false)),
+        "s16" => Some((16, false)),
+        "s24" => Some((24, false)),
+        "s32" => Some((32, false)),
+        "s64" => Some((64, false)),
+        "float" => Some((32, true)),
+        "double" => Some((64, true)),
+        _ => None,
+    }
 }
 
 /// The picture of what plays (F067): its codec (mpv's name: h264, hevc

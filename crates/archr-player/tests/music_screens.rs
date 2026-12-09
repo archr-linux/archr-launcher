@@ -339,3 +339,32 @@ fn caps_line_has_album_and_year_from_library() {
     m.observe(&cx, Instant::now());
     assert_eq!(m.caps(), "ALBUM");
 }
+
+#[test]
+fn third_pill_is_bit_depth_else_kbps() {
+    use archr_player_proto::AudioInfo;
+    let path = PathBuf::from("/m/elis/aguas.flac");
+    let mut cx = cx_playing(&path, 81., 1);
+    let audio = |bits: Option<u8>, float: bool| AudioInfo {
+        codec: "flac".into(),
+        rate: 44_100,
+        channels: 2,
+        bitrate: Some(921_000),
+        bits,
+        float,
+    };
+    let mut pills_with = |a: AudioInfo| {
+        cx.now_playing.as_mut().unwrap().audio = Some(a);
+        MusicScreen::new(&mut cx, MusicTab::NowPlaying)
+            .pills()
+            .to_vec()
+    };
+    assert_eq!(
+        pills_with(audio(Some(16), false)),
+        ["FLAC", "44,1 kHz", "16 bit", "Estéreo"]
+    );
+    assert_eq!(pills_with(audio(Some(24), false))[2], "24 bit");
+    // Unknown depth, or the float a lossy decoder gives: the bitrate.
+    assert_eq!(pills_with(audio(None, false))[2], "921 kbps");
+    assert_eq!(pills_with(audio(Some(32), true))[2], "921 kbps");
+}

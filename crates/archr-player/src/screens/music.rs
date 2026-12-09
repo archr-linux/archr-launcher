@@ -624,8 +624,9 @@ fn progress_of(snap: Option<&Snapshot>, bar_w: i32) -> Progress {
     }
 }
 
-/// F038: the format in capitals, the rate, the bitrate (estimated from
-/// the size and length while mpv has not said it) and the channels.
+/// F038: the format in capitals, the rate, the bit depth (else the
+/// bitrate, estimated from the size and length while mpv has not said it)
+/// and the channels.
 fn pills(
     cx: &Cx,
     path: Option<&Path>,
@@ -649,6 +650,21 @@ fn pills(
         };
         out.push(cx.i18n.format("player.audio.khz", &[("value", &khz)]));
     }
+    // The bit depth (S08a's "16 bit") when the daemon knows it. A float
+    // format is what a lossy decoder (MP3, AAC, Vorbis, Opus) gives, not
+    // the file's depth: those show the bitrate.
+    if let Some(depth) = audio
+        .filter(|a| !a.float)
+        .and_then(|a| a.bits)
+        .filter(|b| *b > 0)
+    {
+        out.push(
+            cx.i18n
+                .format("player.audio.bits", &[("value", &depth.to_string())]),
+        );
+        push_channels(cx, audio, &mut out);
+        return out;
+    }
     let bits = audio
         .and_then(|a| a.bitrate)
         .filter(|b| *b > 0)
@@ -660,6 +676,12 @@ fn pills(
         let kbps = ((f64::from(bits) / 1000.).round() as u32).to_string();
         out.push(cx.i18n.format("player.audio.kbps", &[("value", &kbps)]));
     }
+    push_channels(cx, audio, &mut out);
+    out
+}
+
+/// The last pill: Mono, Estéreo or "6 canais".
+fn push_channels(cx: &Cx, audio: Option<&AudioInfo>, out: &mut Vec<String>) {
     match audio.map(|a| a.channels) {
         Some(1) => out.push(cx.t("player.audio.mono")),
         Some(2) => out.push(cx.t("player.audio.stereo")),
@@ -670,7 +692,6 @@ fn pills(
         )),
         _ => {}
     }
-    out
 }
 
 impl Screen for MusicScreen {

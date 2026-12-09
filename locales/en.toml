@@ -2213,6 +2213,7 @@
 "player.music.queue_empty" = "The queue is empty"
 "player.audio.khz" = "{value} kHz"
 "player.audio.kbps" = "{value} kbps"
+"player.audio.bits" = "{value} bit"
 "player.audio.mono" = "Mono"
 "player.audio.stereo" = "Stereo"
 "player.audio.channels" = { one = "{count} channel", other = "{count} channels" }

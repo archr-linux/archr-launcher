@@ -165,3 +165,26 @@ fn video_reports_tracks() {
     assert!(video.w > 0 && video.h > 0, "{video:?}");
     assert!(!tracks.is_empty(), "{tracks:?}");
 }
+
+/// Follow-up (c): mpv's `audio-params/format` reaches AudioInfo as a bit
+/// depth (FLAC decodes to integer samples, never float).
+#[test]
+#[ignore]
+fn flac_reports_bit_depth() {
+    let (mut m, _) = engine();
+    m.open(&media("cover.flac"), Kind::Music, 0.0).unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    let mut audio = None;
+    while Instant::now() < end && audio.is_none() {
+        for e in m.poll(Duration::from_millis(100)) {
+            if let archr_playerd::engine::EngineEvent::AudioInfo(a) = e {
+                if a.bits.is_some() {
+                    audio = Some(a);
+                }
+            }
+        }
+    }
+    let a = audio.expect("no AudioInfo with a bit depth");
+    assert!(matches!(a.bits, Some(16 | 24 | 32)), "{a:?}");
+    assert!(!a.float, "{a:?}");
+}

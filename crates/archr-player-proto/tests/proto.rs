@@ -208,3 +208,83 @@ fn snapshot_with_tracks_round_trips() {
         e => panic!("{e:?}"),
     }
 }
+
+#[test]
+fn audio_bit_depth_is_optional_on_the_wire() {
+    let flac = AudioInfo {
+        codec: "flac".into(),
+        rate: 44_100,
+        channels: 2,
+        bitrate: Some(921_000),
+        bits: Some(16),
+        float: false,
+    };
+    let state = |audio: AudioInfo| {
+        Event::State(Snapshot {
+            audio: Some(audio),
+            ..Snapshot::default()
+        })
+    };
+    let line = encode(&state(flac.clone()));
+    assert!(line.contains(r#""bits":16"#), "{line}");
+    assert!(!line.contains("float"), "{line}");
+    match decode_event(&line).unwrap() {
+        Event::State(s) => assert_eq!(s.audio, Some(flac.clone())),
+        e => panic!("{e:?}"),
+    }
+    // Unknown depth: the audio object an older daemon wrote.
+    let line = encode(&state(AudioInfo {
+        bits: None,
+        ..flac.clone()
+    }));
+    assert!(
+        line.contains(r#""audio":{"codec":"flac","rate":44100,"channels":2,"bitrate":921000}"#),
+        "{line}"
+    );
+    // An older daemon's line decodes with no depth.
+    let old = r#"{"event":"state","kind":"music","playing":true,"index":0,"queue_len":1,"item":{"path":"/a.mp3"},"pos":3.0,"dur":60.0,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":{"codec":"mp3","rate":48000,"channels":2,"bitrate":320000}}"#;
+    match decode_event(old).unwrap() {
+        Event::State(s) => {
+            let a = s.audio.unwrap();
+            assert_eq!(a.bits, None);
+            assert!(!a.float);
+            assert_eq!(a.rate, 48_000);
+        }
+        e => panic!("{e:?}"),
+    }
+    // An older client (no bits, no float) reads a new audio object.
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct OldAudio {
+        codec: String,
+        rate: u32,
+        channels: u8,
+        bitrate: Option<u32>,
+    }
+    let new = encode(&AudioInfo {
+        bits: Some(32),
+        float: true,
+        ..flac
+    });
+    assert!(new.contains(r#""bits":32,"float":true"#), "{new}");
+    let old: OldAudio = serde_json::from_str(new.trim_end()).unwrap();
+    assert_eq!(old.rate, 44_100);
+}
+
+#[test]
+fn mpv_sample_formats_give_bit_depth() {
+    use archr_player_proto::sample_depth;
+    assert_eq!(sample_depth("u8"), Some((8, false)));
+    assert_eq!(sample_depth("s16"), Some((16, false)));
+    assert_eq!(sample_depth("s16p"), Some((16, false)));
+    assert_eq!(sample_depth("s24"), Some((24, false)));
+    assert_eq!(sample_depth("s32"), Some((32, false)));
+    assert_eq!(sample_depth("s32p"), Some((32, false)));
+    assert_eq!(sample_depth("s64"), Some((64, false)));
+    assert_eq!(sample_depth("float"), Some((32, true)));
+    assert_eq!(sample_depth("floatp"), Some((32, true)));
+    assert_eq!(sample_depth("double"), Some((64, true)));
+    assert_eq!(sample_depth("spdif-ac3"), None);
+    assert_eq!(sample_depth(""), None);
+    assert_eq!(sample_depth("s17"), None);
+}

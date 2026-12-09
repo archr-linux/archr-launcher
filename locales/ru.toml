@@ -2213,6 +2213,7 @@
 "player.music.queue_empty" = "Очередь пуста"
 "player.audio.khz" = "{value} кГц"
 "player.audio.kbps" = "{value} кбит/с"
+"player.audio.bits" = "{value} бит"
 "player.audio.mono" = "Моно"
 "player.audio.stereo" = "Стерео"
 "player.audio.channels" = { one = "{count} канал", few = "{count} канала", many = "{count} каналов", other = "{count} канала" }

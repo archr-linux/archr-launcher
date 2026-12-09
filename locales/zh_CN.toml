@@ -2220,6 +2220,7 @@
 "player.music.queue_empty" = "队列为空"
 "player.audio.khz" = "{value} kHz"
 "player.audio.kbps" = "{value} kbps"
+"player.audio.bits" = "{value} bit"
 "player.audio.mono" = "单声道"
 "player.audio.stereo" = "立体声"
 "player.audio.channels" = { other = "{count} 声道" }
