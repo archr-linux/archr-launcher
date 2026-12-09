@@ -1,0 +1,80 @@
+# archr-playerd socket API
+
+Types: `crates/archr-player-proto` (version 0.1.0). Client: `archr_player_proto::Client`.
+
+## Socket and framing
+
+- Path: `$XDG_RUNTIME_DIR/archr-playerd.sock`; `/run/archr-playerd.sock` when `XDG_RUNTIME_DIR` is unset. Unix stream socket, mode 0600.
+- JSON lines, UTF-8, one object per `\n`-terminated line, both ways.
+- Request: `{"id":<u64>,"cmd":"<name>",...fields}`. Every request gets exactly one reply with the same `id`.
+- Replies are tagged `"reply"`; events (after `subscribe`) are tagged `"event"`. A client tells them apart by that key.
+- From a shell: `archr-playerd send '<request json>'` prints the reply.
+
+## Limits
+
+- `MAX_LINE` = 1 MiB. A longer line closes that client's connection; other clients are not affected.
+- `MAX_QUEUE` = 4096 items. A `load` or `queue_add` with more items is refused (`err`); the queue stops taking items at 4096.
+- `MAX_CLIENTS` = 8 connections at once; the 9th is closed at accept.
+- `set_speed`: 0.5 to 2.0. `set_volume`: above 100 is clamped to 100. `set_sleep`: minutes 0, 15, 30, 45, 60, 90, 120 (0 = off).
+
+## Ownership
+
+The connection that sent the `load` of a `video` or `stream` owns it. When that connection closes (the app quits or dies), the daemon stops the video or stream. `music` has no owner and keeps playing.
+
+## Commands
+
+```
+{"id":1,"cmd":"load","kind":"music","items":[{"path":"/storage/roms/music/a.flac","title":"A","artist":"B","album":"C"}],"start":0,"at":null}
+{"id":2,"cmd":"play"}
+{"id":3,"cmd":"pause"}
+{"id":4,"cmd":"toggle"}
+{"id":5,"cmd":"stop"}
+{"id":6,"cmd":"seek","secs":-10.0,"relative":true}
+{"id":7,"cmd":"next"}
+{"id":8,"cmd":"prev"}
+{"id":9,"cmd":"jump","index":3}
+{"id":10,"cmd":"queue_add","items":[{"path":"/storage/roms/music/b.mp3"}]}
+{"id":11,"cmd":"queue_remove","index":0}
+{"id":12,"cmd":"queue_move","from":0,"to":2}
+{"id":13,"cmd":"set_volume","percent":80}
+{"id":14,"cmd":"set_shuffle","on":true}
+{"id":15,"cmd":"set_repeat","mode":"all"}
+{"id":16,"cmd":"set_speed","speed":1.5}
+{"id":17,"cmd":"set_eq","preset":"rock"}
+{"id":18,"cmd":"set_sleep","minutes":30,"action":"power_off"}
+{"id":19,"cmd":"set_aspect","aspect":"fill"}
+{"id":20,"cmd":"cycle_track","track":"sub"}
+{"id":21,"cmd":"ab_loop"}
+{"id":22,"cmd":"overlay","path":"/dev/shm/archr-player-osd","x":0,"y":345,"w":640,"h":134,"stride":2560}
+{"id":23,"cmd":"overlay_clear"}
+{"id":24,"cmd":"get_state"}
+{"id":25,"cmd":"subscribe"}
+```
+
+- `kind`: `music`, `video`, `stream`. `at`: start position in seconds, or null (video resumes from its saved position).
+- `mode` (repeat): `off`, `one`, `all`. `action` (sleep): `pause`, `power_off`. `aspect`: `original`, `fill`, `stretch`. `track`: `audio`, `sub`.
+- `preset`: an equalizer preset id; `flat` turns the equalizer off.
+- `overlay`: a premultiplied BGRA image in a file (usually under `/dev/shm`) that mpv composites over the video; send it again after rewriting the file.
+
+## Replies
+
+```
+{"reply":"ok","id":2}
+{"reply":"err","id":16,"error":"speed out of range"}
+{"reply":"state","id":24,"state":{"kind":"music","playing":true,"index":0,"queue_len":1,"item":{"path":"/storage/roms/music/a.flac"},"pos":12.5,"dur":215.0,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":{"codec":"flac","rate":44100,"channels":2,"bitrate":null}}}
+```
+
+- `dur` null = live stream. `sleep_left`: minutes left, null when off.
+
+## Events
+
+```
+{"event":"state","kind":"music","playing":false,"index":0,"queue_len":1,"item":null,"pos":0.0,"dur":null,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":null}
+{"event":"position","pos":12.5,"dur":215.0}
+{"event":"ended"}
+{"event":"error","message":"/storage/roms/music/gone.flac: no such file"}
+{"event":"queue","items":[{"path":"/storage/roms/music/a.flac"}],"index":0}
+```
+
+- `position` comes at most 4 times per second while playing.
+- `error` is followed by the queue moving to the next playable item.

@@ -1,0 +1,262 @@
+//! archr-playerd's socket API: JSON lines over a Unix stream socket.
+//!
+//! A client sends one [`Request`] per line and gets one [`Reply`] line with
+//! the same `id`. After `subscribe` the connection also carries [`Event`]
+//! lines. Replies are tagged `"reply"`, events `"event"`. Limits are checked
+//! in [`decode_request`]; see `docs/arch-player/api.md`.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+mod client;
+pub use client::{Client, Events};
+
+/// Longer lines are refused (and the daemon drops that client). Big enough
+/// for a Load of MAX_QUEUE items with real paths and tags (~250 bytes each).
+pub const MAX_LINE: usize = 1024 * 1024;
+/// Most items one queue holds; the library scan's limit (F032).
+pub const MAX_QUEUE: usize = 4096;
+
+/// `$XDG_RUNTIME_DIR/archr-playerd.sock`, or `/run/archr-playerd.sock`.
+pub fn socket_path() -> PathBuf {
+    match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir).join("archr-playerd.sock"),
+        _ => PathBuf::from("/run/archr-playerd.sock"),
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Music,
+    Video,
+    /// Radio and IPTV (plan 3).
+    Stream,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Item {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+}
+
+/// F040.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Repeat {
+    Off,
+    One,
+    All,
+}
+
+/// F045.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum SleepAction {
+    Pause,
+    PowerOff,
+}
+
+/// F068.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Aspect {
+    Original,
+    Fill,
+    Stretch,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Track {
+    Audio,
+    Sub,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Command {
+    Load {
+        kind: Kind,
+        items: Vec<Item>,
+        start: usize,
+        #[serde(default)]
+        at: Option<f64>,
+    },
+    Play,
+    Pause,
+    Toggle,
+    Stop,
+    Seek {
+        secs: f64,
+        relative: bool,
+    },
+    Next,
+    Prev,
+    Jump {
+        index: usize,
+    },
+    QueueAdd {
+        items: Vec<Item>,
+    },
+    QueueRemove {
+        index: usize,
+    },
+    QueueMove {
+        from: usize,
+        to: usize,
+    },
+    SetVolume {
+        percent: u8,
+    },
+    SetShuffle {
+        on: bool,
+    },
+    SetRepeat {
+        mode: Repeat,
+    },
+    /// 0.5..=2.0 (F047).
+    SetSpeed {
+        speed: f32,
+    },
+    /// One of the equalizer preset ids; "flat" = off.
+    SetEq {
+        preset: String,
+    },
+    /// 0 = off.
+    SetSleep {
+        minutes: u32,
+        action: SleepAction,
+    },
+    SetAspect {
+        aspect: Aspect,
+    },
+    CycleTrack {
+        track: Track,
+    },
+    AbLoop,
+    Overlay {
+        path: String,
+        x: i32,
+        y: i32,
+        w: u32,
+        h: u32,
+        stride: u32,
+    },
+    OverlayClear,
+    GetState,
+    Subscribe,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Request {
+    pub id: u64,
+    #[serde(flatten)]
+    pub cmd: Command,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "reply", rename_all = "snake_case")]
+pub enum Reply {
+    Ok { id: u64 },
+    Err { id: u64, error: String },
+    State { id: u64, state: Snapshot },
+}
+
+/// F038.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct AudioInfo {
+    pub codec: String,
+    pub rate: u32,
+    pub channels: u8,
+    pub bitrate: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Snapshot {
+    pub kind: Option<Kind>,
+    pub playing: bool,
+    pub index: usize,
+    pub queue_len: usize,
+    pub item: Option<Item>,
+    pub pos: f64,
+    /// None = live.
+    pub dur: Option<f64>,
+    pub volume: u8,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub speed: f32,
+    pub eq: String,
+    pub sleep_left: Option<u32>,
+    pub audio: Option<AudioInfo>,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Snapshot {
+            kind: None,
+            playing: false,
+            index: 0,
+            queue_len: 0,
+            item: None,
+            pos: 0.0,
+            dur: None,
+            volume: 100,
+            shuffle: false,
+            repeat: Repeat::Off,
+            speed: 1.0,
+            eq: "flat".into(),
+            sleep_left: None,
+            audio: None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    State(Snapshot),
+    Position { pos: f64, dur: Option<f64> },
+    Ended,
+    Error { message: String },
+    Queue { items: Vec<Item>, index: usize },
+}
+
+/// One JSON line, '\n'-terminated.
+pub fn encode<T: Serialize>(v: &T) -> String {
+    // Our types only hold strings, numbers and maps with string keys.
+    let mut s = serde_json::to_string(v).expect("serializable");
+    s.push('\n');
+    s
+}
+
+fn check_len(line: &str) -> Result<&str, String> {
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    if line.len() > MAX_LINE {
+        return Err(format!("line over {MAX_LINE} bytes"));
+    }
+    Ok(line)
+}
+
+pub fn decode_request(line: &str) -> Result<Request, String> {
+    let req: Request = serde_json::from_str(check_len(line)?).map_err(|e| e.to_string())?;
+    match &req.cmd {
+        Command::Load { items, .. } | Command::QueueAdd { items } if items.len() > MAX_QUEUE => {
+            Err(format!("more than {MAX_QUEUE} items"))
+        }
+        _ => Ok(req),
+    }
+}
+
+pub fn decode_reply(line: &str) -> Result<Reply, String> {
+    serde_json::from_str(check_len(line)?).map_err(|e| e.to_string())
+}
+
+pub fn decode_event(line: &str) -> Result<Event, String> {
+    serde_json::from_str(check_len(line)?).map_err(|e| e.to_string())
+}

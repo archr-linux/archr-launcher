@@ -118,6 +118,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "archr-player-proto"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "archr-scraper"
 version = "0.12.1"
 dependencies = [
