@@ -1,0 +1,341 @@
+//! Tags for one file (F034, F035): lofty reads ID3v2.2/2.3/2.4, ID3v1,
+//! Vorbis comments (FLAC, OGG, Opus), MP4 atoms and RIFF INFO, without the
+//! pictures (they are read only when shown, Task 9). Whatever cannot be
+//! read falls back to the file name, so every entry has a title.
+use super::scan::AUDIO;
+use lofty::config::ParseOptions;
+use lofty::file::FileType;
+use lofty::prelude::*;
+use lofty::probe::Probe;
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::path::Path;
+
+/// What the index keeps of a file's tags.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tags {
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub track: Option<u16>,
+    /// Whole seconds.
+    pub duration: Option<u32>,
+    /// An embedded picture was seen (ID3v2 APIC/PIC, FLAC PICTURE); for
+    /// the other formats it is only known once the picture is read.
+    pub has_picture: bool,
+    pub has_lyrics: bool,
+}
+
+impl Tags {
+    /// No tags: the file name without its extension is the title.
+    pub fn from_name(path: &Path) -> Self {
+        Tags {
+            title: name_title(path),
+            ..Tags::default()
+        }
+    }
+}
+
+/// The title a file shows when it has none: the stem, lossy for names
+/// that are not UTF-8.
+pub fn name_title(path: &Path) -> String {
+    let stem = path.file_stem().or(path.file_name());
+    stem.map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Files with an extension lofty has no reader for (Matroska, AVI, ...)
+/// are not opened: lofty would search them for an MPEG frame, end to end.
+const MP4_VIDEO: [&str; 3] = ["mp4", "m4v", "mov"];
+/// What lofty may read of one file beyond its ID3v2 tag: enough for every
+/// header it needs, and a stop for the frame search in a file that is not
+/// what its name says (it would read a 20 MB file five times over).
+const READ_BUDGET: u64 = 2 * 1024 * 1024;
+/// lofty seeks a lot and every seek drops the read buffer: small reads
+/// keep a 7 MB MP3 to about 12 KB read instead of 90 KB.
+const READ_CHUNK: usize = 1024;
+
+/// Reads the tags of `path`; never fails, never reads the whole file.
+pub fn read_tags(path: &Path) -> Tags {
+    let mut tags = Tags::from_name(path);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !AUDIO.contains(&ext.as_str()) && !MP4_VIDEO.contains(&ext.as_str()) {
+        return tags;
+    }
+    // lofty reads every Ogg page for the duration; the last page says it.
+    let ogg = ext == "ogg" || ext == "opus";
+    // Pictures are found by their headers; the bodies of big ID3v2 ones
+    // become holes lofty skips without reading them.
+    let (has_picture, holes) = match ext.as_str() {
+        "mp3" | "aac" | "flac" => pictures(path).unwrap_or_default(),
+        _ => (false, Vec::new()),
+    };
+    tags.has_picture = has_picture;
+    let file = match open(path, !ogg, &holes) {
+        Ok(file) => file,
+        // lofty refuses an MP4 with no audio track (a silent clip) while
+        // reading its properties; its tags are still there.
+        Err(_) if MP4_VIDEO.contains(&ext.as_str()) => match open(path, false, &holes) {
+            Ok(file) => file,
+            Err(e) => {
+                log::debug!("tags of {}: {e}", path.display());
+                return tags;
+            }
+        },
+        Err(e) => {
+            log::debug!("tags of {}: {e}", path.display());
+            return tags;
+        }
+    };
+    let secs = if ogg {
+        ogg_duration(path).ok().flatten().unwrap_or(0)
+    } else {
+        file.properties().duration().as_secs()
+    };
+    if secs > 0 {
+        tags.duration = Some(secs.min(u64::from(u32::MAX)) as u32);
+    }
+    // The primary tag first (ID3v2 over ID3v1, ...), then the others for
+    // whatever the first one lacks.
+    let mut all: Vec<&lofty::tag::Tag> = file.tags().iter().collect();
+    if let Some(primary) = file.primary_tag() {
+        all.retain(|t| t.tag_type() != primary.tag_type());
+        all.insert(0, primary);
+    }
+    let mut title = None;
+    for tag in all {
+        title = title.or_else(|| clean(tag.title().as_deref()));
+        tags.artist = tags.artist.or_else(|| clean(tag.artist().as_deref()));
+        tags.album = tags.album.or_else(|| clean(tag.album().as_deref()));
+        tags.track = tags.track.or_else(|| {
+            tag.track()
+                .filter(|&t| t > 0)
+                .map(|t| t.min(u32::from(u16::MAX)) as u16)
+        });
+        tags.has_lyrics |= tag
+            .get_string(&ItemKey::Lyrics)
+            .is_some_and(|l| !l.trim().is_empty());
+    }
+    if let Some(title) = title {
+        tags.title = title;
+    }
+    tags
+}
+
+/// lofty over a reader with a budget, pictures skipped.
+fn open(
+    path: &Path,
+    properties: bool,
+    holes: &[(u64, u64)],
+) -> lofty::error::Result<lofty::file::TaggedFile> {
+    let mut file = File::open(path)?;
+    let budget = READ_BUDGET + id3v2_size(&mut file).unwrap_or(0);
+    file.seek(SeekFrom::Start(0))?;
+    let reader = BufReader::with_capacity(
+        READ_CHUNK,
+        Budget {
+            file,
+            pos: 0,
+            left: budget,
+            holes: holes.to_vec(),
+        },
+    );
+    let probe = match FileType::from_path(path) {
+        Some(ty) => Probe::with_file_type(reader, ty),
+        None => Probe::new(reader),
+    };
+    let options = ParseOptions::new()
+        .read_cover_art(false)
+        .read_properties(properties);
+    probe.options(options).guess_file_type()?.read()
+}
+
+/// A file that reads as ended once `left` bytes were read, and reads
+/// zeros, without touching the disk, inside `holes` (byte ranges lofty
+/// only skips over: picture bodies).
+struct Budget {
+    file: File,
+    pos: u64,
+    left: u64,
+    holes: Vec<(u64, u64)>,
+}
+
+impl Read for Budget {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let pos = self.pos;
+        let mut n = buf.len() as u64;
+        if let Some(&(_, end)) = self.holes.iter().find(|h| h.0 <= pos && pos < h.1) {
+            let n = n.min(end - pos) as usize;
+            buf[..n].fill(0);
+            self.pos = self.file.seek(SeekFrom::Start(pos + n as u64))?;
+            return Ok(n);
+        }
+        if let Some(next) = self.holes.iter().map(|h| h.0).filter(|&a| a > pos).min() {
+            n = n.min(next - pos);
+        }
+        let n = n.min(self.left) as usize;
+        let got = self.file.read(&mut buf[..n])?;
+        self.left -= got as u64;
+        self.pos += got as u64;
+        Ok(got)
+    }
+}
+
+impl Seek for Budget {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.pos = self.file.seek(to)?;
+        Ok(self.pos)
+    }
+}
+
+/// The size of the ID3v2 tag at the start, header included.
+fn id3v2_size(f: &mut File) -> std::io::Result<u64> {
+    let mut head = [0u8; 10];
+    f.read_exact(&mut head)?;
+    Ok(if &head[..3] == b"ID3" {
+        10 + synchsafe(&head[6..10])
+    } else {
+        0
+    })
+}
+
+/// Duration of an Ogg Vorbis or Opus file from the first page (the rate)
+/// and the last page's granule position: two small reads.
+fn ogg_duration(path: &Path) -> std::io::Result<Option<u64>> {
+    let mut f = File::open(path)?;
+    let len = f.metadata()?.len();
+    let mut head = vec![0u8; len.min(4096) as usize];
+    f.read_exact(&mut head)?;
+    let find = |hay: &[u8], what: &[u8]| hay.windows(what.len()).position(|w| w == what);
+    let le16 = |b: &[u8], at: usize| b.get(at..at + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
+    let le32 = |b: &[u8], at: usize| {
+        b.get(at..at + 4)
+            .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    };
+    let (rate, skip) = if let Some(p) = find(&head, b"OpusHead") {
+        (48_000u64, u64::from(le16(&head, p + 10).unwrap_or(0)))
+    } else if let Some(p) = find(&head, b"\x01vorbis") {
+        (u64::from(le32(&head, p + 12).unwrap_or(0)), 0)
+    } else {
+        return Ok(None);
+    };
+    if rate == 0 {
+        return Ok(None);
+    }
+    // The last page is usually a few KB; a 64 KB page is the most Ogg allows.
+    for tail_len in [8 * 1024, 64 * 1024 + 300] {
+        let tail_len = len.min(tail_len);
+        let mut tail = vec![0u8; tail_len as usize];
+        f.seek(SeekFrom::Start(len - tail_len))?;
+        f.read_exact(&mut tail)?;
+        let mut end = tail.len();
+        while let Some(p) = tail[..end].windows(4).rposition(|w| w == b"OggS") {
+            if let Some(g) = tail.get(p + 6..p + 14) {
+                let granule = i64::from_le_bytes(g.try_into().unwrap_or([0xff; 8]));
+                if granule >= 0 {
+                    return Ok(Some((granule as u64).saturating_sub(skip) / rate));
+                }
+            }
+            end = p;
+        }
+        if tail_len == len {
+            break;
+        }
+    }
+    Ok(None)
+}
+
+fn clean(value: Option<&str>) -> Option<String> {
+    let v = value?.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// ID3v2 pictures from this size on are skipped as holes.
+const HOLE_MIN: u64 = 64 * 1024;
+
+/// Walks the ID3v2 frame headers or the FLAC metadata block headers,
+/// seeking over the bodies, to see whether a picture is there. A few
+/// hundred bytes are read whatever the picture's size. Also returns the
+/// byte ranges of large ID3v2 picture bodies.
+fn pictures(path: &Path) -> std::io::Result<(bool, Vec<(u64, u64)>)> {
+    let mut f = File::open(path)?;
+    let mut head = [0u8; 10];
+    f.read_exact(&mut head)?;
+    let mut at = 0u64;
+    let mut found = false;
+    let mut holes = Vec::new();
+    if &head[..3] == b"ID3" {
+        // A tag-level unsynchronised tag is not read as it sits on disk.
+        let plain = head[5] & 0x80 == 0;
+        let version = head[3];
+        let size = synchsafe(&head[6..10]);
+        let end = 10 + size;
+        let mut pos = 10u64;
+        if head[5] & 0x40 != 0 && version >= 3 {
+            let mut ext = [0u8; 4];
+            f.seek(SeekFrom::Start(pos))?;
+            f.read_exact(&mut ext)?;
+            pos += if version == 4 {
+                synchsafe(&ext)
+            } else {
+                4 + u64::from(u32::from_be_bytes(ext))
+            };
+        }
+        let (id_len, header_len) = if version == 2 { (3, 6) } else { (4, 10) };
+        for _ in 0..512 {
+            if pos + header_len > end {
+                break;
+            }
+            let mut fh = [0u8; 10];
+            f.seek(SeekFrom::Start(pos))?;
+            f.read_exact(&mut fh[..header_len as usize])?;
+            if fh[0] == 0 {
+                break; // padding
+            }
+            let body = match version {
+                2 => u64::from(u32::from_be_bytes([0, fh[3], fh[4], fh[5]])),
+                3 => u64::from(u32::from_be_bytes([fh[4], fh[5], fh[6], fh[7]])),
+                _ => synchsafe(&fh[4..8]),
+            };
+            let id = &fh[..id_len];
+            if id == b"APIC" || id == b"PIC" {
+                found = true;
+                let (a, b) = (pos + header_len, pos + header_len + body);
+                if plain && body >= HOLE_MIN && b <= end {
+                    holes.push((a, b));
+                }
+            }
+            pos += header_len + body;
+        }
+        // A FLAC file may carry an ID3v2 tag before "fLaC".
+        at = end;
+        f.seek(SeekFrom::Start(at))?;
+        f.read_exact(&mut head[..4])?;
+    }
+    if found || &head[..4] != b"fLaC" {
+        return Ok((found, holes));
+    }
+    let mut pos = at + 4;
+    for _ in 0..128 {
+        let mut bh = [0u8; 4];
+        f.seek(SeekFrom::Start(pos))?;
+        f.read_exact(&mut bh)?;
+        if bh[0] & 0x7f == 6 {
+            return Ok((true, holes));
+        }
+        if bh[0] & 0x80 != 0 {
+            break; // last block
+        }
+        pos += 4 + u64::from(u32::from_be_bytes([0, bh[1], bh[2], bh[3]]));
+    }
+    Ok((false, holes))
+}
+
+fn synchsafe(b: &[u8]) -> u64 {
+    b.iter()
+        .fold(0u64, |acc, &x| (acc << 7) | u64::from(x & 0x7f))
+}

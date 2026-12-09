@@ -481,6 +481,18 @@ pub fn run(options: Options) -> Result<(), String> {
             data2: std::ptr::null_mut(),
         });
     });
+    // So does a finished library scan.
+    let sender = events_sys.event_sender();
+    let library_waker: crate::library::Waker = Box::new(move || {
+        let _ = sender.push_event(Event::User {
+            timestamp: 0,
+            window_id: 0,
+            type_: wake_type,
+            code: 0,
+            data1: std::ptr::null_mut(),
+            data2: std::ptr::null_mut(),
+        });
+    });
 
     let mut cx = Cx {
         i18n: look.i18n,
@@ -488,7 +500,14 @@ pub fn run(options: Options) -> Result<(), String> {
         m: metrics(w, h),
         now_playing: None,
         daemon: DaemonLink::start_with(Some(waker)),
-        library: LibraryHandle::empty(),
+        library: LibraryHandle::start(
+            at(root.as_deref(), crate::library::INDEX_PATH),
+            crate::library::ROOTS
+                .iter()
+                .map(|r| at(root.as_deref(), r))
+                .collect(),
+            Some(library_waker),
+        ),
     };
     let cfg = SystemCfg::load(&at(root.as_deref(), SYSTEM_CFG)).ok();
     let buttons = cfg

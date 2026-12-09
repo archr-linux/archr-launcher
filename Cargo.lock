@@ -124,11 +124,13 @@ dependencies = [
  "archr-config",
  "archr-player-proto",
  "archr-ui",
+ "libc",
  "lofty",
  "log",
  "sdl2",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
