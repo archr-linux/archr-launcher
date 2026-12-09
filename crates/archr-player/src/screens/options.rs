@@ -169,6 +169,10 @@ pub struct Options {
     naming: Option<Keyboard>,
     /// The last name typed and confirmed (the queue was saved under it).
     named: Option<String>,
+    /// "Substituir a playlist?": the name confirmed on the keyboard, which
+    /// a saved list already has, and whether "Substituir" (true) or
+    /// "Cancelar" has the focus. The keyboard stays open under it.
+    replace: Option<(String, bool)>,
     /// "Apagar tela": the screen is black until a button; the level to
     /// set back then (read before turning it down).
     pocket: Option<Arc<AtomicU8>>,
@@ -191,6 +195,7 @@ impl Options {
             scroll: Scroll::default(),
             naming: None,
             named: None,
+            replace: None,
             pocket: None,
             level: Arc::new(AtomicU8::new(0)),
             level_drawn: 0,
@@ -220,6 +225,11 @@ impl Options {
     /// The name keyboard, while open.
     pub fn naming(&self) -> Option<&Keyboard> {
         self.naming.as_ref()
+    }
+
+    /// Whether the overwrite question is open over the name keyboard.
+    pub fn replacing(&self) -> bool {
+        self.replace.is_some()
     }
 
     /// The playlist name last confirmed on the keyboard.
@@ -321,6 +331,17 @@ impl Options {
                 Nav::Stay
             }
         }
+    }
+
+    /// Whether a saved list (or anything else) already has the file
+    /// `name` would be saved as.
+    fn taken(&self, cx: &Cx, name: &str) -> bool {
+        crate::playlists::file_name(name).is_some_and(|file| {
+            cx.at(crate::playlists::DIR)
+                .join(file)
+                .symlink_metadata()
+                .is_ok()
+        })
     }
 
     /// F043: the daemon's queue as `<name>.m3u` in the playlists folder
@@ -711,6 +732,10 @@ impl Options {
             m.h as i32 - m.foot_h,
             &cx.t("player.kb.save"),
         )?;
+        if self.replace.is_some() {
+            // The question draws its own footer.
+            return Ok(());
+        }
         chrome::footer_with(f, cx, NAME_HINTS, false)
     }
 }
@@ -735,6 +760,20 @@ impl Screen for Options {
             self.pocket_off(cx);
             return Nav::Stay;
         }
+        if let Some((name, ok)) = self.replace.take() {
+            match b {
+                Button::Left | Button::Right => self.replace = Some((name, !ok)),
+                Button::A if ok => {
+                    self.naming = None;
+                    self.save_queue(cx, &name);
+                    self.named = Some(name);
+                }
+                // Cancelar and B: back on the keyboard, the text kept.
+                Button::A | Button::B => {}
+                _ => self.replace = Some((name, ok)),
+            }
+            return Nav::Stay;
+        }
         if let Some(kb) = self.naming.as_mut() {
             match b {
                 Button::B => self.naming = None,
@@ -745,9 +784,14 @@ impl Screen for Options {
                     if let Some(name) = kb.handle(b) {
                         let name = name.trim().to_owned();
                         if !name.is_empty() {
-                            self.naming = None;
-                            self.save_queue(cx, &name);
-                            self.named = Some(name);
+                            if self.taken(cx, &name) {
+                                // The mock-ups focus the action (S21's delete).
+                                self.replace = Some((name, true));
+                            } else {
+                                self.naming = None;
+                                self.save_queue(cx, &name);
+                                self.named = Some(name);
+                            }
                         }
                     }
                 }
@@ -834,6 +878,22 @@ impl Screen for Options {
         )?;
         if let Some(kb) = &self.naming {
             self.draw_naming(f, cx, kb)?;
+            if let Some((name, ok)) = &self.replace {
+                let text = cx
+                    .i18n
+                    .format("player.playlist.replace_text", &[("name", name)]);
+                ui::ask(
+                    f,
+                    cx,
+                    &ui::Ask {
+                        glyph: Glyph::Alert,
+                        title: &cx.t("player.playlist.replace_title"),
+                        text: &text,
+                        action: &cx.t("player.playlist.replace"),
+                    },
+                    *ok,
+                )?;
+            }
         } else {
             chrome::footer_with(f, cx, HINTS, false)?;
         }
@@ -841,7 +901,9 @@ impl Screen for Options {
     }
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
-        if self.naming.is_some() {
+        if self.replace.is_some() {
+            ui::ASK_HINTS
+        } else if self.naming.is_some() {
             NAME_HINTS
         } else {
             HINTS

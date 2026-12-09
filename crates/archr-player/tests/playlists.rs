@@ -317,3 +317,60 @@ fn options_save_queue_and_load_playlist_reach_s21() {
         Nav::Push(ScreenId::S21)
     ));
 }
+
+#[test]
+fn saving_under_existing_name_asks_before_replacing() {
+    let (t, music, _) = music();
+    let mut cx = cx_at(t.path());
+    let a = music.join("a.mp3");
+    touch(&a);
+    cx.daemon.feed(Event::Queue {
+        items: vec![item(&a, "A", Some("X"))],
+        index: 0,
+    });
+    let mut s = options::Options::new(options::Section::Music);
+    let rows = s.rows();
+    let at = rows
+        .iter()
+        .position(|r| *r == options::Opt::SaveQueue)
+        .unwrap();
+    for _ in 0..at {
+        s.input(Button::Down, &mut cx);
+    }
+    s.input(Button::A, &mut cx);
+    s.input(Button::A, &mut cx);
+    let name = s.naming().unwrap().text().to_owned();
+    // A list of that name is already there.
+    let dir = cx.at(DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{name}.m3u"));
+    let old = "#EXTM3U\n../old.mp3\n";
+    std::fs::write(&file, old).unwrap();
+
+    // START asks; the list is untouched while the question is open.
+    s.input(Button::Start, &mut cx);
+    assert!(s.replacing(), "an existing name asks first");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+    assert_eq!(s.naming().map(|k| k.text()), Some(name.as_str()));
+    // B: back on the keyboard, the text kept.
+    s.input(Button::B, &mut cx);
+    assert!(!s.replacing());
+    assert_eq!(s.naming().map(|k| k.text()), Some(name.as_str()));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+    // A on "Cancelar" does the same.
+    s.input(Button::Start, &mut cx);
+    assert!(s.replacing());
+    s.input(Button::Left, &mut cx);
+    s.input(Button::A, &mut cx);
+    assert!(!s.replacing());
+    assert_eq!(s.naming().map(|k| k.text()), Some(name.as_str()));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+    // A on "Substituir" (the focus the question opens with) replaces.
+    s.input(Button::Start, &mut cx);
+    assert!(s.replacing());
+    s.input(Button::A, &mut cx);
+    assert!(!s.replacing());
+    assert!(s.naming().is_none());
+    assert_eq!(s.named(), Some(name.as_str()));
+    assert_eq!(paths(&playlists::load(&file).unwrap()), vec![p(&a)]);
+}

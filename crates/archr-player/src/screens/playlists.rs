@@ -8,14 +8,14 @@
 //! A list is read only when its row is on screen (or focused), once; what
 //! a row shows is kept until the list changes.
 use crate::app::{Cx, Frame};
-use crate::chrome::{self, line_h, style, white};
+use crate::chrome::{self, line_h, style};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::playlists::{self, DIR};
 use crate::screens::ui::{self, Icon, Lead, Row, Scroll};
 use crate::screens::{self, icons};
 use archr_player_proto::{Command, Kind};
-use archr_ui::kit::{Align, Face, Glyph, Rgba, Style};
+use archr_ui::kit::{Face, Glyph, Rgba};
 use sdl2::rect::Rect;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -26,31 +26,12 @@ const HINTS: &[(Hint, &str)] = &[
     (Hint::Y, "player.hint.delete"),
     (Hint::B, "player.hint.back"),
 ];
-/// `controls.js`, `confirm`.
-const CONFIRM_HINTS: &[(Hint, &str)] = &[
-    (Hint::A, "player.hint.confirm"),
-    (Hint::LR, "player.hint.choose"),
-    (Hint::B, "player.hint.cancel"),
-];
 /// The row tiles' pink (`icBg: '#FF375F'`).
 const TILE: Rgba = Rgba {
     r: 0xFF,
     g: 0x37,
     b: 0x5F,
     a: 0xFF,
-};
-/// `.scrim` (#000000C2) and `.dialog` (#2A2A33D9).
-const SCRIM: Rgba = Rgba {
-    r: 0,
-    g: 0,
-    b: 0,
-    a: 0xC2,
-};
-const DIALOG_FILL: Rgba = Rgba {
-    r: 0x2A,
-    g: 0x2A,
-    b: 0x33,
-    a: 0xD9,
 };
 /// Most covers in the mosaic.
 const MOSAIC: usize = 4;
@@ -315,98 +296,25 @@ impl Playlists {
     }
 
     fn draw_confirm(&self, f: &mut Frame, cx: &Cx, ok: bool) -> Result<(), String> {
-        let m = cx.m;
-        let s = m.scale;
-        f.fill(Rect::new(0, 0, m.w, m.h), 0., SCRIM)?;
         let name = self
             .lists
             .get(self.scroll.focus)
             .map(|l| l.name.as_str())
             .unwrap_or_default();
-        // `.dialog`: 400 wide, padding 22 22 20, gap 12.
-        let (pad, gap) = (m.px(22.), m.px(12.));
-        let w = m.px(400.).min(m.w as i32 - 2 * m.pad);
-        let inner = w - 2 * pad;
-        let dt = Style {
-            face: Face::Bold,
-            size: ((19. * s - 0.01).ceil() as u16).max(1),
-            color: cx.theme.text,
-            tracking: (-0.01 * 19. * s * 64.).round() as i16,
-        };
-        let dd = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
         let text = cx
             .i18n
             .format("player.playlist.delete_text", &[("name", name)]);
-        let lines = ui::wrap2(f, &text, dd, inner);
-        let (icon, btn) = (m.px(44.), m.px(40.));
-        let dt_h = (19. * 1.2 * s).round() as i32;
-        let dd_line = (15. * 1.35 * s).round() as i32;
-        let dd_h = dd_line * lines.len() as i32;
-        let h = pad + icon + gap + dt_h + gap + dd_h + gap + m.px(4.) + btn + m.px(20.);
-        let x = (m.w as i32 - w) / 2;
-        let y = (m.h as i32 - h) / 2;
-        f.panel(
-            Rect::new(x, y, w as u32, h as u32),
-            26. * s,
-            (DIALOG_FILL, white(0x26), Some(white(0x33))),
-        )?;
-        let danger = cx.theme.danger;
-        let mut ty = y + pad;
-        let c = Rect::new(x + (w - icon) / 2, ty, icon as u32, icon as u32);
-        f.fill(c, icon as f32 / 2. - 0.5, Rgba { a: 0x29, ..danger })?;
-        f.icon(
-            Glyph::Trash,
-            ui::square(c.center().x(), c.center().y(), m.px(22.)),
-            danger,
-        )?;
-        ty += icon + gap;
-        let lh = line_h(dt.size) as i32;
-        ui::line_centered(
+        ui::ask(
             f,
-            &cx.t("player.playlist.delete_title"),
-            dt,
-            x + pad,
-            ty + dt_h / 2 - lh / 2,
-            inner,
-        )?;
-        ty += dt_h + gap;
-        let lh = line_h(dd.size) as i32;
-        for l in &lines {
-            ui::line_centered(f, l, dd, x + pad, ty + dd_line / 2 - lh / 2, inner)?;
-            ty += dd_line;
-        }
-        ty += gap + m.px(4.);
-        // `.btns`: Cancelar, then Apagar (`.btn.red`), gap 10.
-        let bg = m.px(10.);
-        let bw = (inner - bg) / 2;
-        let label = style(Face::Semibold, m.body_px, cx.theme.text);
-        for (n, (key, on)) in [("player.hint.cancel", !ok), ("player.playlist.delete", ok)]
-            .iter()
-            .enumerate()
-        {
-            let r = Rect::new(x + pad + n as i32 * (bw + bg), ty, bw as u32, btn as u32);
-            let fill = if n == 1 { danger } else { white(0x1F) };
-            f.fill(r, btn as f32 / 2. - 0.5, fill)?;
-            if *on {
-                ui::ring(f, cx, r, btn as f32 / 2., 2.)?;
-            }
-            let lh = line_h(label.size) as i32;
-            let st = if n == 1 {
-                Style {
-                    color: white(0xFF),
-                    ..label
-                }
-            } else {
-                label
-            };
-            f.text(
-                &cx.t(key),
-                st,
-                Rect::new(r.x(), r.center().y() - lh / 2, r.width(), lh as u32),
-                Align::Center,
-            )?;
-        }
-        chrome::footer_with(f, cx, CONFIRM_HINTS, false)
+            cx,
+            &ui::Ask {
+                glyph: Glyph::Trash,
+                title: &cx.t("player.playlist.delete_title"),
+                text: &text,
+                action: &cx.t("player.playlist.delete"),
+            },
+            ok,
+        )
     }
 }
 
@@ -581,7 +489,7 @@ impl Screen for Playlists {
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
         if self.confirm.is_some() {
-            CONFIRM_HINTS
+            ui::ASK_HINTS
         } else {
             HINTS
         }
