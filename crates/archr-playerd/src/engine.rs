@@ -1,0 +1,135 @@
+//! What the state machine needs from the player backend (libmpv in
+//! production, `fake::FakeEngine` in tests).
+
+use archr_player_proto::{Aspect, AudioInfo, Item, Kind, Track};
+use std::time::Duration;
+
+/// An image composited over the video (mpv `overlay-add`).
+#[derive(Clone, PartialEq, Debug)]
+pub struct OverlaySpec {
+    pub path: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub stride: u32,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum EngineEvent {
+    Position {
+        pos: f64,
+        dur: Option<f64>,
+    },
+    AudioInfo(AudioInfo),
+    /// The current file ended; `error` when it could not be played.
+    EndOfFile {
+        error: Option<String>,
+    },
+    Idle,
+}
+
+pub trait Engine {
+    fn open(&mut self, item: &Item, kind: Kind, at: f64) -> Result<(), String>;
+    fn set_pause(&mut self, pause: bool);
+    fn stop(&mut self);
+    fn seek(&mut self, secs: f64, relative: bool);
+    fn set_volume(&mut self, percent: u8);
+    fn set_speed(&mut self, speed: f32);
+    /// A labelled audio filter; None removes it.
+    fn set_af(&mut self, label: &str, filter: Option<&str>);
+    fn set_aspect(&mut self, aspect: Aspect);
+    fn cycle(&mut self, track: Track);
+    fn ab_loop(&mut self);
+    fn overlay(&mut self, o: Option<&OverlaySpec>);
+    fn poll(&mut self, timeout: Duration) -> Vec<EngineEvent>;
+    /// Frees the backend (idle release); the next open brings it back.
+    fn shutdown(&mut self);
+}
+
+#[cfg(any(test, feature = "fake"))]
+pub mod fake {
+    use super::*;
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Log {
+        calls: Vec<String>,
+        events: VecDeque<EngineEvent>,
+        fail: Vec<String>,
+        shutdowns: usize,
+    }
+
+    /// Records every call as a short string; clones share the record.
+    #[derive(Clone, Default)]
+    pub struct FakeEngine(Arc<Mutex<Log>>);
+
+    impl FakeEngine {
+        pub fn calls(&self) -> Vec<String> {
+            self.0.lock().unwrap().calls.clone()
+        }
+        pub fn push(&self, e: EngineEvent) {
+            self.0.lock().unwrap().events.push_back(e);
+        }
+        /// Opening this path fails, as a missing file does.
+        pub fn fail(&self, path: &str) {
+            self.0.lock().unwrap().fail.push(path.into());
+        }
+        pub fn shutdowns(&self) -> usize {
+            self.0.lock().unwrap().shutdowns
+        }
+        fn call(&self, s: String) {
+            self.0.lock().unwrap().calls.push(s);
+        }
+    }
+
+    impl Engine for FakeEngine {
+        fn open(&mut self, item: &Item, kind: Kind, at: f64) -> Result<(), String> {
+            let k = format!("{kind:?}").to_lowercase();
+            self.call(format!("open {} {k} {at}", item.path));
+            if self.0.lock().unwrap().fail.contains(&item.path) {
+                return Err(format!("{}: no such file", item.path));
+            }
+            Ok(())
+        }
+        fn set_pause(&mut self, pause: bool) {
+            self.call(format!("pause {pause}"));
+        }
+        fn stop(&mut self) {
+            self.call("stop".into());
+        }
+        fn seek(&mut self, secs: f64, relative: bool) {
+            self.call(format!("seek {secs} {relative}"));
+        }
+        fn set_volume(&mut self, percent: u8) {
+            self.call(format!("volume {percent}"));
+        }
+        fn set_speed(&mut self, speed: f32) {
+            self.call(format!("speed {speed}"));
+        }
+        fn set_af(&mut self, label: &str, filter: Option<&str>) {
+            self.call(format!("af {label} {}", filter.unwrap_or("none")));
+        }
+        fn set_aspect(&mut self, aspect: Aspect) {
+            self.call(format!("aspect {aspect:?}"));
+        }
+        fn cycle(&mut self, track: Track) {
+            self.call(format!("cycle {track:?}"));
+        }
+        fn ab_loop(&mut self) {
+            self.call("ab_loop".into());
+        }
+        fn overlay(&mut self, o: Option<&OverlaySpec>) {
+            self.call(format!("overlay {}", o.map_or("none", |o| o.path.as_str())));
+        }
+        fn poll(&mut self, _timeout: Duration) -> Vec<EngineEvent> {
+            self.0.lock().unwrap().events.drain(..).collect()
+        }
+        fn shutdown(&mut self) {
+            let mut l = self.0.lock().unwrap();
+            l.shutdowns += 1;
+            l.calls.push("shutdown".into());
+        }
+    }
+}

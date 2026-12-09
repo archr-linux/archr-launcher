@@ -1,0 +1,351 @@
+use archr_player_proto::{Command, Event, Item, Kind, Reply, SleepAction};
+use archr_playerd::engine::fake::FakeEngine;
+use archr_playerd::engine::EngineEvent;
+use archr_playerd::resume::ResumeStore;
+use archr_playerd::state::{ClientId, Player, Power};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Default)]
+struct CountPower(Arc<AtomicUsize>);
+impl Power for CountPower {
+    fn power_off(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn store(name: &str) -> (PathBuf, ResumeStore) {
+    let d = std::env::temp_dir().join(format!("archr-state-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let p = d.join("resume.json");
+    let s = ResumeStore::load(&p);
+    (p, s)
+}
+
+fn item(path: &str) -> Item {
+    Item {
+        path: path.into(),
+        title: None,
+        artist: None,
+        album: None,
+    }
+}
+
+fn load(kind: Kind, paths: &[&str]) -> Command {
+    Command::Load {
+        kind,
+        items: paths.iter().map(|p| item(p)).collect(),
+        start: 0,
+        at: None,
+    }
+}
+
+const C1: ClientId = ClientId(1);
+const C2: ClientId = ClientId(2);
+
+fn player(
+    name: &str,
+) -> (
+    FakeEngine,
+    CountPower,
+    Player<FakeEngine, CountPower>,
+    Instant,
+) {
+    let e = FakeEngine::default();
+    let p = CountPower::default();
+    let now = Instant::now();
+    let pl = Player::new(e.clone(), p.clone(), store(name).1, now);
+    (e, p, pl, now)
+}
+
+fn ok(r: Reply) {
+    assert!(matches!(r, Reply::Ok { .. }), "{r:?}");
+}
+
+fn last_pos(path: &Path) -> Option<f64> {
+    ResumeStore::load(path).last().map(|(_, _, pos)| pos)
+}
+
+#[test]
+fn load_music_opens_first_item() {
+    let (e, _, mut pl, now) = player("load");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), now));
+    assert!(
+        e.calls().contains(&"open /m/a.flac music 0".to_string()),
+        "{:?}",
+        e.calls()
+    );
+    let s = pl.snapshot();
+    assert!(s.playing);
+    assert_eq!((s.kind, s.index, s.queue_len), (Some(Kind::Music), 0, 2));
+}
+
+#[test]
+fn end_of_file_advances() {
+    let (e, _, mut pl, now) = player("eof");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), now));
+    e.push(EngineEvent::EndOfFile { error: None });
+    pl.tick(now + Duration::from_millis(100));
+    assert!(e.calls().contains(&"open /m/b.flac music 0".to_string()));
+    assert_eq!(pl.snapshot().index, 1);
+    // The last one ends the queue.
+    e.push(EngineEvent::EndOfFile { error: None });
+    let ev = pl.tick(now + Duration::from_millis(200));
+    assert!(ev.contains(&Event::Ended), "{ev:?}");
+    assert!(!pl.snapshot().playing);
+}
+
+#[test]
+fn open_error_skips_to_next_and_emits_error() {
+    let (e, _, mut pl, now) = player("openerr");
+    e.fail("/m/gone.flac");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/gone.flac", "/m/b.flac"]), now));
+    assert!(e.calls().contains(&"open /m/b.flac music 0".to_string()));
+    let ev = pl.tick(now);
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::Error { message } if message.contains("/m/gone.flac"))),
+        "{ev:?}"
+    );
+    assert_eq!(pl.snapshot().index, 1);
+    // Every item missing: no loop, nothing playing.
+    let (e, _, mut pl, now) = player("allgone");
+    e.fail("/m/x.flac");
+    e.fail("/m/y.flac");
+    pl.handle(C1, load(Kind::Music, &["/m/x.flac", "/m/y.flac"]), now);
+    assert!(!pl.snapshot().playing);
+}
+
+#[test]
+fn video_owner_disconnect_stops_video() {
+    let (e, _, mut pl, now) = player("owner");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mp4"]), now));
+    pl.client_gone(C2);
+    assert!(!e.calls().contains(&"stop".to_string()));
+    pl.client_gone(C1);
+    assert!(e.calls().contains(&"stop".to_string()));
+    assert!(!pl.snapshot().playing);
+}
+
+#[test]
+fn music_survives_owner_disconnect() {
+    let (e, _, mut pl, now) = player("music-owner");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    pl.client_gone(C1);
+    assert!(!e.calls().contains(&"stop".to_string()));
+    assert!(pl.snapshot().playing);
+}
+
+#[test]
+fn sleep_timer_pauses_after_minutes() {
+    let (e, _, mut pl, now) = player("sleep-pause");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    ok(pl.handle(
+        C1,
+        Command::SetSleep {
+            minutes: 15,
+            action: SleepAction::Pause,
+        },
+        now,
+    ));
+    pl.tick(now + Duration::from_secs(14 * 60));
+    assert!(pl.snapshot().playing);
+    assert_eq!(pl.snapshot().sleep_left, Some(1));
+    pl.tick(now + Duration::from_secs(15 * 60 + 1));
+    assert!(e.calls().contains(&"pause true".to_string()));
+    assert!(!pl.snapshot().playing);
+    assert_eq!(pl.snapshot().sleep_left, None);
+}
+
+#[test]
+fn sleep_timer_power_off_calls_power_once() {
+    let (_, power, mut pl, now) = player("sleep-off");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    ok(pl.handle(
+        C1,
+        Command::SetSleep {
+            minutes: 15,
+            action: SleepAction::PowerOff,
+        },
+        now,
+    ));
+    pl.tick(now + Duration::from_secs(15 * 60 + 1));
+    pl.tick(now + Duration::from_secs(16 * 60));
+    assert_eq!(power.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn sleep_values_are_kplayer_seven() {
+    let (_, _, mut pl, now) = player("sleep-values");
+    for m in 0..=200 {
+        let r = pl.handle(
+            C1,
+            Command::SetSleep {
+                minutes: m,
+                action: SleepAction::Pause,
+            },
+            now,
+        );
+        let want = [0, 15, 30, 45, 60, 90, 120].contains(&m);
+        assert_eq!(matches!(r, Reply::Ok { .. }), want, "{m}: {r:?}");
+    }
+}
+
+#[test]
+fn sleep_end_saves_resume_then_acts() {
+    struct CheckPower {
+        engine: FakeEngine,
+        path: PathBuf,
+        seen: Arc<AtomicUsize>,
+    }
+    impl Power for CheckPower {
+        fn power_off(&mut self) {
+            let saved = last_pos(&self.path) == Some(42.0);
+            let stopped = self.engine.calls().contains(&"stop".to_string());
+            if saved && stopped {
+                self.seen.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    }
+    let (path, st) = store("sleep-order");
+    let e = FakeEngine::default();
+    let seen = Arc::new(AtomicUsize::new(0));
+    let power = CheckPower {
+        engine: e.clone(),
+        path: path.clone(),
+        seen: seen.clone(),
+    };
+    let now = Instant::now();
+    let mut pl = Player::new(e.clone(), power, st, now);
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    e.push(EngineEvent::Position {
+        pos: 42.0,
+        dur: Some(200.0),
+    });
+    pl.tick(now + Duration::from_secs(1));
+    ok(pl.handle(
+        C1,
+        Command::SetSleep {
+            minutes: 15,
+            action: SleepAction::PowerOff,
+        },
+        now,
+    ));
+    pl.tick(now + Duration::from_secs(15 * 60 + 1));
+    assert_eq!(seen.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn speed_out_of_range_is_err() {
+    let (e, _, mut pl, now) = player("speed");
+    for bad in [0.4, 2.1] {
+        let r = pl.handle(C1, Command::SetSpeed { speed: bad }, now);
+        assert!(matches!(r, Reply::Err { .. }), "{bad}: {r:?}");
+    }
+    ok(pl.handle(C1, Command::SetSpeed { speed: 1.5 }, now));
+    assert!(e.calls().contains(&"speed 1.5".to_string()));
+    assert_eq!(pl.snapshot().speed, 1.5);
+}
+
+#[test]
+fn volume_clamps_to_100() {
+    let (e, _, mut pl, now) = player("volume");
+    ok(pl.handle(C1, Command::SetVolume { percent: 200 }, now));
+    assert_eq!(pl.snapshot().volume, 100);
+    assert!(e.calls().contains(&"volume 100".to_string()));
+}
+
+#[test]
+fn resume_saved_every_10_s_and_on_stop() {
+    let (path, st) = store("resume-10s");
+    let e = FakeEngine::default();
+    let now = Instant::now();
+    let mut pl = Player::new(e.clone(), CountPower::default(), st, now);
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    let pos = |p: f64| EngineEvent::Position {
+        pos: p,
+        dur: Some(200.0),
+    };
+    e.push(pos(5.0));
+    pl.tick(now + Duration::from_secs(5));
+    assert_eq!(last_pos(&path), None, "saved before 10 s");
+    e.push(pos(11.0));
+    pl.tick(now + Duration::from_secs(11));
+    assert_eq!(last_pos(&path), Some(11.0));
+    e.push(pos(13.0));
+    pl.tick(now + Duration::from_secs(13));
+    assert_eq!(last_pos(&path), Some(11.0));
+    ok(pl.handle(C1, Command::Stop, now + Duration::from_secs(14)));
+    assert_eq!(last_pos(&path), Some(13.0));
+}
+
+#[test]
+fn idle_releases_engine_after_120_s() {
+    let (e, _, mut pl, now) = player("idle");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    ok(pl.handle(C1, Command::Stop, now));
+    pl.tick(now + Duration::from_secs(119));
+    assert_eq!(e.shutdowns(), 0);
+    pl.tick(now + Duration::from_secs(121));
+    pl.tick(now + Duration::from_secs(300));
+    assert_eq!(e.shutdowns(), 1);
+    // Playing again brings it back, and a later idle releases it again.
+    ok(pl.handle(C1, Command::Play, now + Duration::from_secs(301)));
+    assert!(pl.snapshot().playing);
+}
+
+#[test]
+fn end_of_file_error_reports_path_and_skips() {
+    let (e, _, mut pl, now) = player("eof-error");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), now));
+    e.push(EngineEvent::EndOfFile {
+        error: Some("unrecognized file format".into()),
+    });
+    let ev = pl.tick(now);
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Error { message }
+            if message == "/m/a.flac: unrecognized file format")),
+        "{ev:?}"
+    );
+    assert_eq!(pl.snapshot().index, 1);
+    // With repeat all, the broken one is not tried again.
+    ok(pl.handle(
+        C1,
+        Command::SetRepeat {
+            mode: archr_player_proto::Repeat::All,
+        },
+        now,
+    ));
+    e.push(EngineEvent::EndOfFile { error: None });
+    pl.tick(now);
+    assert_eq!(pl.snapshot().index, 1);
+    assert_eq!(
+        e.calls()
+            .iter()
+            .filter(|c| c.starts_with("open /m/a.flac"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn load_saves_resume_of_the_video_it_replaces() {
+    let (path, st) = store("load-replaces");
+    let e = FakeEngine::default();
+    let now = Instant::now();
+    let mut pl = Player::new(e.clone(), CountPower::default(), st, now);
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mp4"]), now));
+    e.push(EngineEvent::Position {
+        pos: 120.0,
+        dur: Some(600.0),
+    });
+    pl.tick(now + Duration::from_secs(1));
+    ok(pl.handle(
+        C1,
+        load(Kind::Video, &["/v/b.mp4"]),
+        now + Duration::from_secs(2),
+    ));
+    assert_eq!(ResumeStore::load(&path).video_at("/v/a.mp4"), Some(120.0));
+}
