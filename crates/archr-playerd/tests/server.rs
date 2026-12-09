@@ -124,6 +124,8 @@ fn two_clients_both_get_state_events() {
 fn ninth_client_is_refused() {
     let d = dir("ninth");
     let sock = start(&d);
+    // start()'s probe connection is closed; let the daemon see it go.
+    std::thread::sleep(Duration::from_millis(100));
     let mut conns: Vec<Conn> = (0..MAX_CLIENTS)
         .map(|_| Conn::open(&sock).unwrap())
         .collect();

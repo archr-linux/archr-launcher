@@ -1,0 +1,82 @@
+//! On a console only: `mpv_live --ignored` with archr-playerd's media in
+//! $ARCHR_PLAYER_MEDIA (default /storage/arch-player-test): cover.flac (a
+//! FLAC with an embedded picture) and h264-480p.mp4. Speaker muted first.
+
+use archr_player_proto::{Item, Kind};
+use archr_playerd::engine::Engine;
+use archr_playerd::eq;
+use archr_playerd::gpu::{detect, hwdec_for};
+use archr_playerd::mpv::Mpv;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+fn media(name: &str) -> Item {
+    let dir = std::env::var("ARCHR_PLAYER_MEDIA").unwrap_or("/storage/arch-player-test".into());
+    let path = format!("{dir}/{name}");
+    assert!(Path::new(&path).exists(), "{path} missing");
+    Item {
+        path,
+        title: None,
+        artist: None,
+        album: None,
+    }
+}
+
+fn engine() -> (Mpv, &'static str) {
+    let compat = std::fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default();
+    let hwdec = hwdec_for(detect(Path::new("/sys"), &compat));
+    (Mpv::new(hwdec), hwdec)
+}
+
+/// Polls for `secs`, failing on an error end of file.
+fn run(m: &mut Mpv, secs: u64) {
+    let end = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < end {
+        for e in m.poll(Duration::from_millis(100)) {
+            if let archr_playerd::engine::EngineEvent::EndOfFile { error: Some(e) } = e {
+                panic!("playback error: {e}");
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn music_with_cover_opens_no_window() {
+    let (mut m, _) = engine();
+    m.open(&media("cover.flac"), Kind::Music, 0.0).unwrap();
+    for _ in 0..10 {
+        run(&mut m, 0);
+        run(&mut m, 1);
+        assert_eq!(m.get_string("vo-configured").as_deref(), Some("no"));
+    }
+    assert!(m.get_string("time-pos").is_some(), "the music did not play");
+}
+
+#[test]
+#[ignore]
+fn video_reports_hwdec_from_table() {
+    let (mut m, hwdec) = engine();
+    m.open(&media("h264-480p.mp4"), Kind::Video, 0.0).unwrap();
+    run(&mut m, 4);
+    assert_eq!(m.get_string("hwdec").as_deref(), Some(hwdec));
+    assert_eq!(m.get_string("vo-configured").as_deref(), Some("yes"));
+    let current = m.get_string("hwdec-current").unwrap_or_else(|| "no".into());
+    eprintln!("hwdec={hwdec} hwdec-current={current}");
+    if hwdec == "no" {
+        assert_eq!(current, "no");
+    }
+}
+
+#[test]
+#[ignore]
+fn eq_preset_applies() {
+    let (mut m, _) = engine();
+    m.open(&media("cover.flac"), Kind::Music, 0.0).unwrap();
+    m.set_af("eq", eq::filter("rock").unwrap().as_deref());
+    run(&mut m, 2);
+    let af = m.get_string("af").unwrap_or_default();
+    assert!(af.contains("@eq"), "af = {af}");
+    m.set_af("eq", None);
+    assert!(!m.get_string("af").unwrap_or_default().contains("@eq"));
+}

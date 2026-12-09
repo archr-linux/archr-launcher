@@ -15,6 +15,12 @@ log = "0.4"
 [features]
 # FakeEngine, for the tests.
 fake = []
+# The libmpv engine (links libmpv; the console build turns it on).
+mpv = []
+
+[[test]]
+name = "mpv_live"
+required-features = ["mpv"]
 
 [dev-dependencies]
 archr-playerd = { path = ".", features = ["fake"] }

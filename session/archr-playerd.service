@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Arch Player's playback daemon: libmpv, the queue, resume, equalizer and
+# sleep timer, served on $XDG_RUNTIME_DIR/archr-playerd.sock. A system unit
+# beside archr-launcher-session: the image has no systemd user manager.
+[Unit]
+Description=Arch Player playback daemon
+Requires=sway.service
+After=sway.service
+PartOf=sway.service
+RequiresMountsFor=/storage
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/profile
+Environment=HOME=/storage
+# /etc/profile has no session variables; the same values the launcher gets.
+Environment=XDG_RUNTIME_DIR=/var/run/0-runtime-dir
+Environment=WAYLAND_DISPLAY=wayland-1
+Environment=PIPEWIRE_RUNTIME_DIR=/run/pipewire
+ExecStart=/usr/bin/archr-playerd
+WorkingDirectory=/storage
+Restart=on-failure
+RestartSec=1
+MemoryMax=256M
+
+[Install]
+WantedBy=archr.target

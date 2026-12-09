@@ -1,6 +1,10 @@
 //! archr-playerd: the Arch Player playback daemon.
 
 pub mod engine;
+pub mod eq;
+pub mod gpu;
+#[cfg(feature = "mpv")]
+pub mod mpv;
 pub mod queue;
 pub mod resume;
 pub mod server;

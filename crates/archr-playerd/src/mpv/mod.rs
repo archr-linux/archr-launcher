@@ -1,0 +1,400 @@
+//! The libmpv engine. The handle is created on the first open and freed by
+//! `shutdown` (idle release); volume, speed and filters survive that.
+
+mod ffi;
+
+use crate::engine::{Engine, EngineEvent, OverlaySpec};
+use archr_player_proto::{Aspect, AudioInfo, Item, Kind, Track};
+use std::ffi::{c_void, CStr, CString};
+use std::ptr;
+use std::time::Duration;
+
+/// Set once at creation. Video goes to mpv's own Wayland window (path B,
+/// docs/arch-player/spike-video.md), music never opens one. gpu-context
+/// stays auto: that picked waylandvk on libmali and wayland (GL) on
+/// panfrost, the contexts measured.
+const OPTIONS: [(&str, &str); 13] = [
+    ("ao", "pipewire"),
+    ("vo", "gpu"),
+    ("fullscreen", "yes"),
+    ("idle", "yes"),
+    ("force-window", "no"),
+    ("keep-open", "no"),
+    ("input-default-bindings", "no"),
+    ("osc", "no"),
+    ("terminal", "no"),
+    ("config", "no"),
+    ("cache", "yes"),
+    ("demuxer-max-bytes", "8MiB"),
+    ("demuxer-max-back-bytes", "2MiB"),
+];
+
+// Observed properties (reply_userdata).
+const TIME_POS: u64 = 1;
+const DURATION: u64 = 2;
+const CODEC: u64 = 3;
+const RATE: u64 = 4;
+const CHANNELS: u64 = 5;
+const BITRATE: u64 = 6;
+
+pub struct Mpv {
+    h: *mut ffi::mpv_handle,
+    hwdec: &'static str,
+    volume: u8,
+    speed: f32,
+    /// Labelled audio filters to restore after an idle release.
+    af: Vec<(String, String)>,
+    pos: Option<f64>,
+    dur: Option<f64>,
+    moved: bool,
+    audio: AudioInfo,
+    audio_changed: bool,
+}
+
+fn cstr(s: &str) -> Result<CString, String> {
+    CString::new(s).map_err(|_| format!("{s:?}: contains a NUL byte"))
+}
+
+fn err_text(code: i32) -> String {
+    // SAFETY: mpv_error_string returns a static string for any code.
+    unsafe { CStr::from_ptr(ffi::mpv_error_string(code)) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+impl Mpv {
+    pub fn new(hwdec: &'static str) -> Self {
+        Mpv {
+            h: ptr::null_mut(),
+            hwdec,
+            volume: 100,
+            speed: 1.0,
+            af: Vec::new(),
+            pos: None,
+            dur: None,
+            moved: false,
+            audio: AudioInfo {
+                codec: String::new(),
+                rate: 0,
+                channels: 0,
+                bitrate: None,
+            },
+            audio_changed: false,
+        }
+    }
+
+    fn ensure(&mut self) -> Result<(), String> {
+        if !self.h.is_null() {
+            return Ok(());
+        }
+        // SAFETY: plain constructor; null on failure.
+        let h = unsafe { ffi::mpv_create() };
+        if h.is_null() {
+            return Err("libmpv: mpv_create failed".into());
+        }
+        for (k, v) in OPTIONS {
+            let (k, v) = (cstr(k)?, cstr(v)?);
+            // SAFETY: h is a live handle, k and v NUL-terminated.
+            let r = unsafe { ffi::mpv_set_option_string(h, k.as_ptr(), v.as_ptr()) };
+            if r < 0 {
+                log::warn!("mpv option {k:?}={v:?}: {}", err_text(r));
+            }
+        }
+        // SAFETY: h is a live, not yet initialized handle.
+        let r = unsafe { ffi::mpv_initialize(h) };
+        if r < 0 {
+            // SAFETY: h is live and not used afterwards.
+            unsafe { ffi::mpv_terminate_destroy(h) };
+            return Err(format!("libmpv: {}", err_text(r)));
+        }
+        self.h = h;
+        for (id, name, fmt) in [
+            (TIME_POS, "time-pos", ffi::MPV_FORMAT_DOUBLE),
+            (DURATION, "duration", ffi::MPV_FORMAT_DOUBLE),
+            (CODEC, "audio-codec-name", ffi::MPV_FORMAT_STRING),
+            (RATE, "audio-params/samplerate", ffi::MPV_FORMAT_INT64),
+            (
+                CHANNELS,
+                "audio-params/channel-count",
+                ffi::MPV_FORMAT_INT64,
+            ),
+            (BITRATE, "audio-bitrate", ffi::MPV_FORMAT_DOUBLE),
+        ] {
+            let n = cstr(name)?;
+            // SAFETY: live handle, NUL-terminated name.
+            unsafe { ffi::mpv_observe_property(h, id, n.as_ptr(), fmt) };
+        }
+        self.set_prop("volume", &self.volume.to_string());
+        self.set_prop("speed", &self.speed.to_string());
+        for i in 0..self.af.len() {
+            let spec = format!("@{}:{}", self.af[i].0, self.af[i].1);
+            self.command(&["af", "add", &spec]);
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, args: &[&str]) -> i32 {
+        if self.h.is_null() {
+            return -1;
+        }
+        let owned: Result<Vec<CString>, String> = args.iter().map(|a| cstr(a)).collect();
+        let Ok(owned) = owned else { return -1 };
+        let mut ptrs: Vec<*const std::ffi::c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+        ptrs.push(ptr::null());
+        // SAFETY: live handle; ptrs is a NULL-terminated array of C strings
+        // that outlive the call.
+        let r = unsafe { ffi::mpv_command(self.h, ptrs.as_mut_ptr()) };
+        if r < 0 {
+            log::warn!("mpv {args:?}: {}", err_text(r));
+        }
+        r
+    }
+
+    fn set_prop(&mut self, name: &str, value: &str) {
+        if self.h.is_null() {
+            return;
+        }
+        let (Ok(n), Ok(v)) = (cstr(name), cstr(value)) else {
+            return;
+        };
+        // SAFETY: live handle, NUL-terminated strings.
+        let r = unsafe { ffi::mpv_set_property_string(self.h, n.as_ptr(), v.as_ptr()) };
+        if r < 0 {
+            log::warn!("mpv {name}={value}: {}", err_text(r));
+        }
+    }
+
+    /// A property as a string (for console tests and diagnostics).
+    pub fn get_string(&mut self, name: &str) -> Option<String> {
+        if self.h.is_null() {
+            return None;
+        }
+        let n = cstr(name).ok()?;
+        let mut out: *mut std::ffi::c_char = ptr::null_mut();
+        // SAFETY: live handle; on success mpv stores a string we must free.
+        let r = unsafe {
+            ffi::mpv_get_property(
+                self.h,
+                n.as_ptr(),
+                ffi::MPV_FORMAT_STRING,
+                &mut out as *mut _ as *mut c_void,
+            )
+        };
+        if r < 0 || out.is_null() {
+            return None;
+        }
+        // SAFETY: out is a NUL-terminated string allocated by mpv.
+        let s = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        // SAFETY: out came from mpv_get_property.
+        unsafe { ffi::mpv_free(out as *mut c_void) };
+        Some(s)
+    }
+
+    fn on_property(&mut self, id: u64, p: &ffi::mpv_event_property) {
+        // SAFETY (all reads below): mpv guarantees data points at a value of
+        // the given format for the event's lifetime; NONE means unavailable.
+        let none = p.format == ffi::MPV_FORMAT_NONE || p.data.is_null();
+        let f64v = || (!none).then(|| unsafe { *(p.data as *const f64) });
+        let i64v = || (!none).then(|| unsafe { *(p.data as *const i64) });
+        match id {
+            TIME_POS => {
+                self.pos = f64v();
+                self.moved = true;
+            }
+            DURATION => {
+                self.dur = f64v();
+                self.moved = true;
+            }
+            CODEC => {
+                let s = (!none)
+                    .then(|| unsafe { CStr::from_ptr(*(p.data as *const *const std::ffi::c_char)) })
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if s != self.audio.codec {
+                    self.audio.codec = s;
+                    self.audio_changed = true;
+                }
+            }
+            RATE => {
+                let v = i64v().unwrap_or(0).clamp(0, u32::MAX as i64) as u32;
+                self.audio_changed |= v != self.audio.rate;
+                self.audio.rate = v;
+            }
+            CHANNELS => {
+                let v = i64v().unwrap_or(0).clamp(0, u8::MAX as i64) as u8;
+                self.audio_changed |= v != self.audio.channels;
+                self.audio.channels = v;
+            }
+            BITRATE => {
+                // Changes continuously on VBR files; reported with the rest.
+                self.audio.bitrate = f64v().map(|b| b.max(0.0) as u32);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Engine for Mpv {
+    fn open(&mut self, item: &Item, kind: Kind, at: f64) -> Result<(), String> {
+        if item.path.starts_with('/') && !std::path::Path::new(&item.path).exists() {
+            return Err(format!("{}: no such file", item.path));
+        }
+        self.ensure()?;
+        let music = kind == Kind::Music;
+        self.set_prop("vid", if music { "no" } else { "auto" });
+        self.set_prop("audio-display", if music { "no" } else { "embedded-first" });
+        let hwdec = if music { "no" } else { self.hwdec };
+        self.set_prop("hwdec", hwdec);
+        self.set_prop("start", &format!("{at}"));
+        self.set_prop("pause", "no");
+        self.pos = None;
+        self.dur = None;
+        if self.command(&["loadfile", &item.path, "replace"]) < 0 {
+            return Err(format!("{}: could not be opened", item.path));
+        }
+        Ok(())
+    }
+
+    fn set_pause(&mut self, pause: bool) {
+        self.set_prop("pause", if pause { "yes" } else { "no" });
+    }
+
+    fn stop(&mut self) {
+        self.command(&["stop"]);
+    }
+
+    fn seek(&mut self, secs: f64, relative: bool) {
+        let mode = if relative { "relative" } else { "absolute" };
+        self.command(&["seek", &format!("{secs}"), mode]);
+    }
+
+    fn set_volume(&mut self, percent: u8) {
+        self.volume = percent;
+        self.set_prop("volume", &percent.to_string());
+    }
+
+    fn set_speed(&mut self, speed: f32) {
+        self.speed = speed;
+        self.set_prop("speed", &speed.to_string());
+    }
+
+    fn set_af(&mut self, label: &str, filter: Option<&str>) {
+        let tag = format!("@{label}");
+        if self.af.iter().any(|(l, _)| l == label) {
+            self.command(&["af", "remove", &tag]);
+        }
+        self.af.retain(|(l, _)| l != label);
+        if let Some(f) = filter {
+            self.af.push((label.into(), f.into()));
+            self.command(&["af", "add", &format!("{tag}:{f}")]);
+        }
+    }
+
+    fn set_aspect(&mut self, aspect: Aspect) {
+        let (keep, panscan) = match aspect {
+            Aspect::Original => ("yes", "0.0"),
+            Aspect::Fill => ("yes", "1.0"),
+            Aspect::Stretch => ("no", "0.0"),
+        };
+        self.set_prop("keepaspect", keep);
+        self.set_prop("panscan", panscan);
+    }
+
+    fn cycle(&mut self, track: Track) {
+        let prop = match track {
+            Track::Audio => "aid",
+            Track::Sub => "sid",
+        };
+        self.command(&["cycle", prop]);
+    }
+
+    fn ab_loop(&mut self) {
+        self.command(&["ab-loop"]);
+    }
+
+    fn overlay(&mut self, o: Option<&OverlaySpec>) {
+        match o {
+            Some(o) => {
+                let (x, y, w, h, s) = (
+                    o.x.to_string(),
+                    o.y.to_string(),
+                    o.w.to_string(),
+                    o.h.to_string(),
+                    o.stride.to_string(),
+                );
+                self.command(&["overlay-add", "0", &x, &y, &o.path, "0", "bgra", &w, &h, &s]);
+            }
+            None => {
+                self.command(&["overlay-remove", "0"]);
+            }
+        }
+    }
+
+    fn poll(&mut self, timeout: Duration) -> Vec<EngineEvent> {
+        let mut out = Vec::new();
+        if self.h.is_null() {
+            return out;
+        }
+        let mut wait = timeout.as_secs_f64();
+        loop {
+            // SAFETY: live handle; the event stays valid until the next call.
+            let e = unsafe { &*ffi::mpv_wait_event(self.h, wait) };
+            wait = 0.0;
+            match e.event_id {
+                ffi::MPV_EVENT_NONE => break,
+                ffi::MPV_EVENT_PROPERTY_CHANGE if !e.data.is_null() => {
+                    // SAFETY: PROPERTY_CHANGE carries an mpv_event_property.
+                    let p = unsafe { &*(e.data as *const ffi::mpv_event_property) };
+                    self.on_property(e.reply_userdata, p);
+                }
+                ffi::MPV_EVENT_END_FILE if !e.data.is_null() => {
+                    // SAFETY: END_FILE carries an mpv_event_end_file.
+                    let end = unsafe { &*(e.data as *const ffi::mpv_event_end_file) };
+                    match end.reason {
+                        ffi::MPV_END_FILE_REASON_EOF => {
+                            out.push(EngineEvent::EndOfFile { error: None })
+                        }
+                        ffi::MPV_END_FILE_REASON_ERROR => out.push(EngineEvent::EndOfFile {
+                            error: Some(err_text(end.error)),
+                        }),
+                        // Stop, quit, redirect: we asked for it.
+                        _ => {}
+                    }
+                }
+                ffi::MPV_EVENT_IDLE => out.push(EngineEvent::Idle),
+                ffi::MPV_EVENT_SHUTDOWN => {
+                    self.shutdown();
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if self.moved {
+            self.moved = false;
+            if let Some(pos) = self.pos {
+                out.push(EngineEvent::Position { pos, dur: self.dur });
+            }
+        }
+        if self.audio_changed && self.audio.rate > 0 {
+            self.audio_changed = false;
+            out.push(EngineEvent::AudioInfo(self.audio.clone()));
+        }
+        out
+    }
+
+    fn shutdown(&mut self) {
+        if !self.h.is_null() {
+            // SAFETY: live handle, not used afterwards.
+            unsafe { ffi::mpv_terminate_destroy(self.h) };
+            self.h = ptr::null_mut();
+        }
+    }
+}
+
+impl Drop for Mpv {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}

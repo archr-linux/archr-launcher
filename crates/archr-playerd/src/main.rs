@@ -34,22 +34,21 @@ fn resume_path() -> std::path::PathBuf {
     std::path::PathBuf::from(home).join(".config/arch-player/resume.json")
 }
 
-#[cfg(feature = "fake")]
+#[cfg(feature = "mpv")]
 fn serve() -> Result<(), String> {
-    use archr_playerd::{engine::fake::FakeEngine, resume::ResumeStore, state::*};
+    use archr_playerd::{gpu, mpv::Mpv, resume::ResumeStore, state::*};
+    use std::path::Path;
     let mut store = ResumeStore::load(&resume_path());
-    store.drop_missing(|p| std::path::Path::new(p).exists());
-    let player = Player::new(
-        FakeEngine::default(),
-        Systemctl,
-        store,
-        std::time::Instant::now(),
-    );
+    store.drop_missing(|p| !p.starts_with('/') || Path::new(p).exists());
+    let compat = std::fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default();
+    let driver = gpu::detect(Path::new("/sys"), &compat);
+    let engine = Mpv::new(gpu::hwdec_for(driver));
+    let player = Player::new(engine, Systemctl, store, std::time::Instant::now());
     archr_playerd::server::serve(&socket_path(), player).map_err(|e| e.to_string())
 }
 
-#[cfg(not(feature = "fake"))]
+#[cfg(not(feature = "mpv"))]
 fn serve() -> Result<(), String> {
     let _ = resume_path();
-    Err("built without a playback engine".into())
+    Err("built without libmpv (feature mpv)".into())
 }
