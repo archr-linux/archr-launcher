@@ -1,0 +1,816 @@
+//! S10b and S10c, the options of the video and of the music (KPlayer's
+//! "Opções", section 2.12 of `paridade.md`): the nine sections at the left
+//! (this plan builds Vídeo and Música; plan 3 adds the other seven), the
+//! section's rows at the right, exactly as the mock-ups list them. A
+//! changes a row, Left/Right adjust it, B, Y and SELECT close
+//! (`controls.js`, `options`). A changed value goes to the daemon and to
+//! the settings file at once; nothing is written while only moving.
+//!
+//! Rows whose screens come with plan 3 (Protetor de tela, Configurações
+//! gerais) are shown and open nothing yet (`paridade.md` lists them as
+//! todo). "Salvar fila como playlist" opens the name keyboard; Task 14
+//! saves the list.
+use crate::app::{Cx, Frame};
+use crate::chrome::{self, line_h, style, title_style, white};
+use crate::layout::Class;
+use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
+use crate::screens::pickers::{eq_name, sleep_label};
+use crate::screens::ui::{self, Icon, Row, Scroll, Trail};
+use crate::settings::{next_aspect, next_repeat, step_speed, BRIGHTNESS_MIN, BRIGHTNESS_STEP};
+use archr_player_proto::{Aspect, Command, Item, Kind, Repeat, Track};
+use archr_ui::keyboard::Mode;
+use archr_ui::kit::{Align, Face, Glyph, Keyboard, Rgba};
+use sdl2::rect::Rect;
+use std::path::Path;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    Video,
+    Music,
+}
+
+/// One option (KPlayer's OPT ids in `paridade.md` 2.12).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Opt {
+    Shuffle,
+    Eq,
+    Favorite,
+    MyFavorites,
+    SaveQueue,
+    LoadPlaylist,
+    Pocket,
+    Brightness,
+    Repeat,
+    Resume,
+    Speed,
+    Screensaver,
+    Sleep,
+    General,
+    Aspect,
+    AudioTrack,
+    Subtitles,
+    Lock,
+}
+
+/// `media.js`, s10c-opcoes-musica.
+pub const MUSIC_ROWS: [Opt; 14] = [
+    Opt::Shuffle,
+    Opt::Eq,
+    Opt::Favorite,
+    Opt::MyFavorites,
+    Opt::SaveQueue,
+    Opt::LoadPlaylist,
+    Opt::Pocket,
+    Opt::Brightness,
+    Opt::Repeat,
+    Opt::Resume,
+    Opt::Speed,
+    Opt::Screensaver,
+    Opt::Sleep,
+    Opt::General,
+];
+
+/// `media.js`, s10b-opcoes-video.
+pub const VIDEO_ROWS: [Opt; 10] = [
+    Opt::Speed,
+    Opt::Aspect,
+    Opt::AudioTrack,
+    Opt::Subtitles,
+    Opt::Brightness,
+    Opt::Lock,
+    Opt::Repeat,
+    Opt::Resume,
+    Opt::Sleep,
+    Opt::General,
+];
+
+/// The sidebar (`OPT_SECTIONS`): label key, icon, tile colour.
+const SECTIONS: [(&str, Icon, u32); 9] = [
+    ("player.options.general", Icon::Glyph(Glyph::Gear), 0x8E8E93),
+    (
+        "player.options.video",
+        Icon::Svg(crate::screens::icons::FILM),
+        0x0A84FF,
+    ),
+    (
+        "player.options.music",
+        Icon::Svg(crate::screens::icons::MUSIC),
+        0xFF375F,
+    ),
+    (
+        "player.options.iptv",
+        Icon::Svg(crate::screens::icons::TV),
+        0x30B0C7,
+    ),
+    (
+        "player.options.radio",
+        Icon::Svg(crate::screens::icons::RADIO),
+        0xFF9F0A,
+    ),
+    (
+        "player.options.weather",
+        Icon::Svg(crate::screens::icons::CLOUD_SUN),
+        0x5E5CE6,
+    ),
+    (
+        "player.options.update",
+        Icon::Glyph(Glyph::Download),
+        0x30D158,
+    ),
+    (
+        "player.options.screensaver",
+        Icon::Svg(crate::screens::icons::MONITOR_PLAY),
+        0xBF5AF2,
+    ),
+    ("player.options.about", Icon::Glyph(Glyph::Info), 0x636366),
+];
+
+const HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.change"),
+    (Hint::LR, "player.hint.adjust"),
+    (Hint::B, "player.hint.back"),
+];
+/// The name keyboard (`controls.js`, `kbfm`).
+const NAME_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.type"),
+    (Hint::X, "player.hint.erase"),
+    (Hint::B, "player.hint.back"),
+];
+
+/// The daemon's resume file (`archr-playerd`, `$HOME/.config/...`).
+const RESUME_PATH: &str = "/storage/.config/arch-player/resume.json";
+/// `archr-levels` prints and sets the backlight level (the launcher's
+/// Settings use it); `archr-osd` shows the pill.
+const LEVELS: &str = "archr-levels";
+
+fn rgb(c: u32) -> Rgba {
+    Rgba {
+        r: (c >> 16) as u8,
+        g: (c >> 8) as u8,
+        b: c as u8,
+        a: 0xFF,
+    }
+}
+
+/// What sits at the right of a row.
+enum Right {
+    Value(String),
+    Toggle(bool),
+    Stepper(String),
+    Go(Option<String>),
+}
+
+pub struct Options {
+    section: Section,
+    scroll: Scroll,
+    /// The name keyboard of "Salvar fila como playlist".
+    naming: Option<Keyboard>,
+    /// The last name typed and confirmed (Task 14 saves the queue).
+    named: Option<String>,
+    /// "Apagar tela": the screen is black until a button; the level to
+    /// set back then (read before turning it down).
+    pocket: Option<Arc<AtomicU8>>,
+    /// The backlight level as `archr-levels` printed it (0 until known).
+    level: Arc<AtomicU8>,
+    level_drawn: u8,
+    asked_level: bool,
+    dirty: bool,
+}
+
+/// S10b (`Section::Video`) or S10c (`Section::Music`).
+pub fn options_screen(section: Section) -> Box<dyn Screen> {
+    Box::new(Options::new(section))
+}
+
+impl Options {
+    pub fn new(section: Section) -> Self {
+        Options {
+            section,
+            scroll: Scroll::default(),
+            naming: None,
+            named: None,
+            pocket: None,
+            level: Arc::new(AtomicU8::new(0)),
+            level_drawn: 0,
+            asked_level: false,
+            dirty: true,
+        }
+    }
+
+    /// The screen, asking the system for the backlight level it shows.
+    pub fn open(cx: &mut Cx, section: Section) -> Box<dyn Screen> {
+        let mut s = Self::new(section);
+        s.ask_level(cx);
+        Box::new(s)
+    }
+
+    pub fn rows(&self) -> &'static [Opt] {
+        match self.section {
+            Section::Video => &VIDEO_ROWS,
+            Section::Music => &MUSIC_ROWS,
+        }
+    }
+
+    pub fn focused(&self) -> Opt {
+        self.rows()[self.scroll.focus.min(self.rows().len() - 1)]
+    }
+
+    /// The name keyboard, while open.
+    pub fn naming(&self) -> Option<&Keyboard> {
+        self.naming.as_ref()
+    }
+
+    /// The playlist name last confirmed on the keyboard.
+    pub fn named(&self) -> Option<&str> {
+        self.named.as_deref()
+    }
+
+    /// Whether the screen is off ("Apagar tela").
+    pub fn pocket(&self) -> bool {
+        self.pocket.is_some()
+    }
+
+    fn ask_level(&mut self, cx: &mut Cx) {
+        if !self.asked_level {
+            self.asked_level = true;
+            cx.tools
+                .read_then(&[LEVELS, "brightness"], &self.level, &[]);
+        }
+    }
+
+    /// The backlight level shown: the system's, or the last one set here.
+    fn brightness(&self, cx: &Cx) -> u8 {
+        match self.level.load(Ordering::Acquire) {
+            0 => cx.settings.brightness,
+            v => v,
+        }
+    }
+
+    fn set_brightness(&mut self, cx: &mut Cx, v: u8) {
+        let text = v.to_string();
+        cx.tools.run(&[
+            &[LEVELS, "brightness", &text],
+            &["archr-osd", "send", "brightness", &text],
+        ]);
+        self.level.store(v, Ordering::Release);
+        if cx.settings.brightness != v {
+            cx.settings.brightness = v;
+            cx.save_settings();
+        }
+    }
+
+    /// F079: the screen goes black and the backlight to its lowest; any
+    /// button brings both back. Music plays on.
+    fn pocket_on(&mut self, cx: &mut Cx) {
+        let before = Arc::new(AtomicU8::new(self.brightness(cx)));
+        cx.tools.read_then(
+            &[LEVELS, "brightness"],
+            &before,
+            &[&[LEVELS, "brightness", "0"]],
+        );
+        self.pocket = Some(before);
+    }
+
+    fn pocket_off(&mut self, cx: &mut Cx) {
+        if let Some(before) = self.pocket.take() {
+            let v = before
+                .load(Ordering::Acquire)
+                .max(BRIGHTNESS_MIN)
+                .to_string();
+            cx.tools.run(&[&[LEVELS, "brightness", &v]]);
+        }
+    }
+
+    /// F048: plays the last media again where it stopped.
+    fn resume(&mut self, cx: &mut Cx) -> Nav {
+        let store = archr_playerd::resume::ResumeStore::load(&cx.at(RESUME_PATH));
+        let Some((item, kind, pos)) = store.last().map(|(i, k, p)| (i.clone(), k, p)) else {
+            cx.say(cx.t("player.toast.nothing_to_resume"));
+            return Nav::Stay;
+        };
+        if !Path::new(&item.path).is_file() {
+            cx.say(cx.t("player.toast.nothing_to_resume"));
+            return Nav::Stay;
+        }
+        let sent = cx.daemon.send(Command::Load {
+            kind,
+            items: vec![item],
+            start: 0,
+            at: Some(pos),
+        });
+        match sent {
+            Ok(()) => crate::screens::open(if kind == Kind::Video {
+                ScreenId::S09a
+            } else {
+                ScreenId::S08a
+            }),
+            Err(e) => {
+                log::warn!("Arch Player: resume: {e}");
+                cx.say(cx.t("player.toast.play_failed"));
+                Nav::Stay
+            }
+        }
+    }
+
+    /// F037: marks or unmarks what plays.
+    fn favorite(&mut self, cx: &mut Cx) {
+        let Some(item): Option<Item> = cx.now_playing.as_ref().and_then(|s| s.item.clone()) else {
+            cx.say(cx.t("player.music.nothing"));
+            return;
+        };
+        let path = Path::new(&item.path);
+        let was = cx.favorites.contains(path);
+        let now = cx.favorites.toggle(path);
+        let key = if now {
+            "player.toast.favorite_added"
+        } else if was {
+            "player.toast.favorite_removed"
+        } else {
+            "player.toast.favorites_full"
+        };
+        if now != was {
+            let file = cx.at(crate::library::favorites::FAVORITES_PATH);
+            if let Err(e) = cx.favorites.save(&file) {
+                log::warn!("Arch Player: {}: {e}", file.display());
+            }
+        }
+        cx.say(cx.t(key));
+    }
+
+    /// A (`up` true), Right (true) or Left (false) on `opt`.
+    fn change(&mut self, cx: &mut Cx, opt: Opt, b: Button) -> Nav {
+        let up = b != Button::Left;
+        let lr = matches!(b, Button::Left | Button::Right);
+        match opt {
+            Opt::Shuffle => {
+                cx.settings.shuffle = !cx.settings.shuffle;
+                let on = cx.settings.shuffle;
+                crate::screens::command(cx, Command::SetShuffle { on });
+                cx.save_settings();
+            }
+            Opt::Lock => cx.settings.locked = !cx.settings.locked,
+            Opt::Speed => {
+                cx.settings.speed = step_speed(cx.settings.speed, up);
+                let speed = cx.settings.speed;
+                crate::screens::command(cx, Command::SetSpeed { speed });
+                cx.save_settings();
+            }
+            Opt::Repeat => {
+                cx.settings.repeat = next_repeat(cx.settings.repeat, up);
+                let mode = cx.settings.repeat;
+                crate::screens::command(cx, Command::SetRepeat { mode });
+                cx.save_settings();
+            }
+            Opt::Aspect => {
+                cx.settings.aspect = next_aspect(cx.settings.aspect, up);
+                let aspect = cx.settings.aspect;
+                crate::screens::command(cx, Command::SetAspect { aspect });
+                cx.save_settings();
+            }
+            Opt::Brightness => {
+                let now = self.brightness(cx);
+                let v = if lr {
+                    let step = i16::from(BRIGHTNESS_STEP) * if up { 1 } else { -1 };
+                    (i16::from(now) + step).clamp(i16::from(BRIGHTNESS_MIN), 100) as u8
+                } else if now >= 100 {
+                    BRIGHTNESS_MIN
+                } else {
+                    (now / BRIGHTNESS_STEP + 1) * BRIGHTNESS_STEP
+                };
+                if v != now {
+                    self.set_brightness(cx, v);
+                }
+            }
+            Opt::AudioTrack => crate::screens::command(
+                cx,
+                Command::CycleTrack {
+                    track: Track::Audio,
+                },
+            ),
+            Opt::Subtitles => {
+                crate::screens::command(cx, Command::CycleTrack { track: Track::Sub })
+            }
+            // The rest open something: A only.
+            _ if lr => {}
+            Opt::Eq => return crate::screens::open(ScreenId::S08f),
+            Opt::Sleep => return crate::screens::open(ScreenId::S08g),
+            Opt::Favorite => self.favorite(cx),
+            Opt::MyFavorites => return crate::screens::open(ScreenId::S07h),
+            Opt::SaveQueue => self.naming = Some(Keyboard::new(Mode::Text, String::new())),
+            Opt::LoadPlaylist => return crate::screens::open(ScreenId::S21),
+            Opt::Pocket => self.pocket_on(cx),
+            Opt::Resume => return self.resume(cx),
+            // Plan 3: S10h and S10a.
+            Opt::Screensaver | Opt::General => {}
+        }
+        Nav::Stay
+    }
+
+    fn label(opt: Opt) -> &'static str {
+        match opt {
+            Opt::Shuffle => "player.opt.shuffle",
+            Opt::Eq => "player.opt.eq",
+            Opt::Favorite => "player.opt.favorite",
+            Opt::MyFavorites => "player.opt.my_favorites",
+            Opt::SaveQueue => "player.opt.save_queue",
+            Opt::LoadPlaylist => "player.opt.load_playlist",
+            Opt::Pocket => "player.opt.pocket",
+            Opt::Brightness => "player.opt.brightness",
+            Opt::Repeat => "player.opt.repeat",
+            Opt::Resume => "player.opt.resume",
+            Opt::Speed => "player.opt.speed",
+            Opt::Screensaver => "player.opt.screensaver",
+            Opt::Sleep => "player.opt.sleep",
+            Opt::General => "player.opt.general",
+            Opt::Aspect => "player.opt.aspect",
+            Opt::AudioTrack => "player.opt.audio_track",
+            Opt::Subtitles => "player.opt.subtitles",
+            Opt::Lock => "player.opt.lock",
+        }
+    }
+
+    fn right(&self, cx: &Cx, opt: Opt, focus: bool) -> Right {
+        let s = &cx.settings;
+        match opt {
+            Opt::Shuffle => Right::Toggle(s.shuffle),
+            Opt::Lock => Right::Toggle(s.locked),
+            Opt::Speed => {
+                let v = speed_text(cx, s.speed);
+                // A stepper on the video's focused row (`step`), a value
+                // on the music's (`val`), as the mock-ups draw them.
+                if focus && self.section == Section::Video {
+                    Right::Stepper(v)
+                } else {
+                    Right::Value(v)
+                }
+            }
+            Opt::Repeat => Right::Value(cx.t(match s.repeat {
+                Repeat::Off => "player.repeat.off",
+                Repeat::One => "player.repeat.one",
+                Repeat::All => "player.repeat.all",
+            })),
+            Opt::Aspect => Right::Value(cx.t(match s.aspect {
+                Aspect::Original => "player.aspect.original",
+                Aspect::Fill => "player.aspect.fill",
+                Aspect::Stretch => "player.aspect.stretch",
+            })),
+            Opt::Brightness => Right::Value(cx.i18n.format(
+                "player.percent",
+                &[("value", &self.brightness(cx).to_string())],
+            )),
+            Opt::Sleep => {
+                let left = cx.now_playing.as_ref().map(|n| n.sleep_left);
+                let minutes = match left {
+                    Some(None) => 0,
+                    Some(Some(_)) if s.sleep_minutes > 0 => s.sleep_minutes,
+                    Some(Some(left)) => left,
+                    None => s.sleep_minutes,
+                };
+                Right::Value(sleep_label(cx, minutes))
+            }
+            // The tracks' names come with the video player (S09d, S09e).
+            Opt::AudioTrack | Opt::Subtitles => Right::Value(String::new()),
+            Opt::Eq => Right::Go(Some(eq_name(cx, &s.eq))),
+            _ => Right::Go(None),
+        }
+    }
+
+    fn draw_sidebar(&self, f: &mut Frame, cx: &Cx, area: Rect) -> Result<(), String> {
+        let m = &cx.m;
+        let s = m.scale;
+        let square = m.class == Class::Square;
+        f.panel(area, 22. * s, chrome::glass(cx))?;
+        let current = match self.section {
+            Section::Video => 1,
+            Section::Music => 2,
+        };
+        let (row_h, tile, icon) = if square {
+            (m.px(40.), m.px(28.), m.px(16.))
+        } else {
+            (m.px(35.), m.px(24.), m.px(14.))
+        };
+        // Inside the 1 px border and the padding (10 6).
+        let x = area.x() + 1 + m.px(6.);
+        let w = area.width() as i32 - 2 * (1 + m.px(6.));
+        let mut y = area.y() + 1 + m.px(10.);
+        let st = style(Face::Regular, m.hint_px, cx.theme.text);
+        for (i, (key, glyph, color)) in SECTIONS.iter().enumerate() {
+            let rect = Rect::new(x, y, w as u32, row_h as u32);
+            if i == current {
+                f.fill(rect, m.r_item, white(0x1F))?;
+            }
+            let mid = y + row_h / 2;
+            let tx = x + m.px(8.);
+            let t = Rect::new(tx, mid - tile / 2, tile as u32, tile as u32);
+            f.fill(t, 7. * s, rgb(*color))?;
+            ui::icon(f, *glyph, ui::square(tx + tile / 2, mid, icon), white(0xFF))?;
+            let lx = tx + tile + m.px(9.);
+            let lh = line_h(st.size);
+            f.text(
+                &cx.t(key),
+                st,
+                Rect::new(
+                    lx,
+                    mid - lh as i32 / 2,
+                    (x + w - m.px(8.) - lx).max(1) as u32,
+                    lh,
+                ),
+                Align::Left,
+            )?;
+            y += row_h + m.px(1.);
+        }
+        Ok(())
+    }
+
+    fn draw_group(&mut self, f: &mut Frame, cx: &Cx, area: Rect) -> Result<(), String> {
+        let m = cx.m;
+        let s = m.scale;
+        f.panel(area, m.r_card, (white(0x0D), white(0x14), None))?;
+        let pad = m.px(6.);
+        let row_h = m.px(42.);
+        let inner_h = area.height() as i32 - 2 * pad;
+        let lines = (inner_h / row_h).max(1) as usize;
+        let rows = self.rows();
+        let first = self.scroll.view(rows.len(), 1, lines);
+        let last = rows.len().min(first + lines);
+        let x = area.x() + pad;
+        let w = area.width() as i32 - 2 * pad;
+        for (n, i) in (first..last).enumerate() {
+            let opt = rows[i];
+            let focus = i == self.scroll.focus;
+            let y = area.y() + pad + n as i32 * row_h;
+            let rect = Rect::new(x, y, w as u32, row_h as u32);
+            // `.group .r + .r::before`: a hairline between rows, none next
+            // to the focus.
+            if n > 0 && !focus && i - 1 != self.scroll.focus {
+                f.fill(
+                    Rect::new(x + m.px(12.), y - 1, (w - 2 * m.px(12.)).max(1) as u32, 1),
+                    0.,
+                    white(0x14),
+                )?;
+            }
+            let title = cx.t(Self::label(opt));
+            let right = self.right(cx, opt, focus);
+            let mut row = Row::new(&title);
+            row.focus = focus;
+            match &right {
+                Right::Value(v) if !v.is_empty() => row.value = Some(v),
+                Right::Go(v) => {
+                    row.value = v.as_deref();
+                    row.trail = Trail::Chevron;
+                }
+                _ => {}
+            }
+            ui::row(f, cx, rect, &row)?;
+            let mid = y + row_h / 2;
+            let end = rect.right() - m.px(12.);
+            match &right {
+                Right::Toggle(on) => {
+                    let (tw, th) = (m.px(40.), m.px(24.));
+                    let t = Rect::new(end - tw, mid - th / 2, tw as u32, th as u32);
+                    let fill = if *on { cx.theme.success } else { white(0x29) };
+                    f.fill(t, 12. * s, fill)?;
+                    let k = m.px(20.);
+                    let kx = t.x() + if *on { m.px(18.) } else { m.px(2.) };
+                    f.fill(
+                        Rect::new(kx, mid - k / 2, k as u32, k as u32),
+                        k as f32 / 2.,
+                        white(0xFF),
+                    )?;
+                }
+                Right::Stepper(v) => {
+                    let st = style(Face::Regular, m.hint_px, cx.theme.text);
+                    let (i, g) = (m.px(14.), m.px(6.));
+                    let tw = f.measure(v, st) as i32;
+                    let mut cx0 = end - i;
+                    f.icon(
+                        Glyph::ChevronRight,
+                        ui::square(cx0 + i / 2, mid, i),
+                        cx.theme.text_secondary,
+                    )?;
+                    cx0 -= g + tw;
+                    chrome::label(f, v, st, cx0, mid)?;
+                    cx0 -= g + i;
+                    f.icon(
+                        Glyph::ChevronLeft,
+                        ui::square(cx0 + i / 2, mid, i),
+                        cx.theme.text_secondary,
+                    )?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn draw_naming(&self, f: &mut Frame, cx: &Cx, kb: &Keyboard) -> Result<(), String> {
+        let m = cx.m;
+        f.fill(
+            Rect::new(0, 0, m.w, m.h),
+            0.,
+            Rgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0xC2,
+            },
+        )?;
+        let width = m.w as i32 - 2 * m.pad;
+        let title = title_style(cx, m.title_px);
+        let top = m.px(14.);
+        let th = ui::line(f, &cx.t("player.playlist.name"), title, m.pad, top, width)?;
+        let field_h = m.px(40.);
+        let field = Rect::new(m.pad, top + th + m.px(10.), width as u32, field_h as u32);
+        let radius = f.radius(field, field_h as f32 / 2.);
+        f.fill(
+            field,
+            radius,
+            Rgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0x66,
+            },
+        )?;
+        let accent = cx.theme.highlight_bg;
+        f.shapes
+            .ring(f.canvas, field, radius, m.px(2.) as f32, accent)?;
+        let st = style(Face::Regular, m.px(17.) as u16, cx.theme.text);
+        let mid = field.center().y();
+        let x = m.pad + m.px(16.);
+        let room = field.right() - m.px(16.) - m.px(10.) - x;
+        let tw = (f.measure(kb.text(), st) as i32).min(room.max(0));
+        if !kb.text().is_empty() {
+            ui::line(
+                f,
+                kb.text(),
+                st,
+                x,
+                mid - line_h(st.size) as i32 / 2,
+                tw + 1,
+            )?;
+        }
+        f.fill(
+            Rect::new(
+                x + tw + m.px(2.),
+                mid - m.px(10.),
+                m.px(2.) as u32,
+                m.px(20.) as u32,
+            ),
+            0.,
+            accent,
+        )?;
+        crate::screens::search::keyboard(
+            f,
+            cx,
+            kb,
+            m.h as i32 - m.foot_h,
+            &cx.t("player.kb.save"),
+        )?;
+        chrome::footer_with(f, cx, NAME_HINTS, false)
+    }
+}
+
+/// "1,00×": two decimals with the language's separator.
+pub fn speed_text(cx: &Cx, speed: f32) -> String {
+    let text = format!("{speed:.2}").replace('.', &cx.t("player.decimal"));
+    cx.i18n.format("player.speed", &[("value", &text)])
+}
+
+impl Screen for Options {
+    fn id(&self) -> ScreenId {
+        match self.section {
+            Section::Video => ScreenId::S10b,
+            Section::Music => ScreenId::S10c,
+        }
+    }
+
+    fn input(&mut self, b: Button, cx: &mut Cx) -> Nav {
+        self.dirty = true;
+        if self.pocket.is_some() {
+            self.pocket_off(cx);
+            return Nav::Stay;
+        }
+        if let Some(kb) = self.naming.as_mut() {
+            match b {
+                Button::B => self.naming = None,
+                Button::X => {
+                    kb.handle(Button::Y);
+                }
+                _ => {
+                    if let Some(name) = kb.handle(b) {
+                        let name = name.trim().to_owned();
+                        if !name.is_empty() {
+                            log::info!("Arch Player: queue to be saved as {name:?}");
+                            self.named = Some(name);
+                            self.naming = None;
+                        }
+                    }
+                }
+            }
+            return Nav::Stay;
+        }
+        let len = self.rows().len();
+        match b {
+            Button::Up => {
+                self.scroll.step(len, -1);
+                Nav::Stay
+            }
+            Button::Down => {
+                self.scroll.step(len, 1);
+                Nav::Stay
+            }
+            Button::A | Button::Left | Button::Right => {
+                let opt = self.focused();
+                self.change(cx, opt, b)
+            }
+            Button::B | Button::Y | Button::Select => Nav::Pop,
+            Button::Start => {
+                crate::screens::command(cx, Command::Toggle);
+                Nav::Stay
+            }
+            _ => Nav::Stay,
+        }
+    }
+
+    fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
+        self.level_drawn = self.level.load(Ordering::Acquire);
+        self.dirty = false;
+        let m = cx.m;
+        if self.pocket.is_some() {
+            return f.fill(
+                Rect::new(0, 0, m.w, m.h),
+                0.,
+                Rgba {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 0xFF,
+                },
+            );
+        }
+        chrome::top_bar(
+            f,
+            cx,
+            Some(&cx.t("player.crumb.playing")),
+            &cx.t("player.title.options"),
+        )?;
+        // `.opt`: the sidebar (196) and the section (gap 16).
+        let top = m.top_h;
+        let bottom = m.h as i32 - m.foot_h - m.px(2.);
+        let side_w = m.px(196.);
+        self.draw_sidebar(
+            f,
+            cx,
+            Rect::new(m.pad, top, side_w as u32, (bottom - top) as u32),
+        )?;
+        let x = m.pad + side_w + m.px(16.);
+        let w = m.w as i32 - m.pad - x;
+        let h1 = title_style(cx, ((22. * m.scale - 0.01).ceil() as u16).max(1));
+        let name = cx.t(SECTIONS[if self.section == Section::Video { 1 } else { 2 }].0);
+        // `.h1`: line-height 1.15, the text centered on that line.
+        let h1_h = (f32::from(h1.size) * 1.15).round() as i32;
+        let lh = line_h(h1.size) as i32;
+        f.text(
+            &name,
+            h1,
+            Rect::new(x, top + h1_h / 2 - lh / 2, w.max(1) as u32, lh as u32),
+            Align::Left,
+        )?;
+        let group_top = top + h1_h + m.px(8.);
+        self.draw_group(
+            f,
+            cx,
+            Rect::new(
+                x,
+                group_top,
+                w.max(1) as u32,
+                (bottom - group_top).max(1) as u32,
+            ),
+        )?;
+        if let Some(kb) = &self.naming {
+            self.draw_naming(f, cx, kb)?;
+        } else {
+            chrome::footer_with(f, cx, HINTS, false)?;
+        }
+        ui::toast(f, cx)
+    }
+
+    fn hints(&self) -> &'static [(Hint, &'static str)] {
+        if self.naming.is_some() {
+            NAME_HINTS
+        } else {
+            HINTS
+        }
+    }
+
+    fn dirty(&self) -> bool {
+        self.dirty || self.level.load(Ordering::Relaxed) != self.level_drawn
+    }
+
+    fn touch(&mut self) {
+        self.dirty = true;
+    }
+}

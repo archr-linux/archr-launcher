@@ -12,8 +12,10 @@ mod folders;
 pub mod icons;
 pub mod library;
 pub mod music;
+pub mod options;
+pub mod pickers;
 mod queue;
-mod search;
+pub(crate) mod search;
 pub mod ui;
 pub mod visualizer;
 
@@ -39,6 +41,10 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S08c,
     ScreenId::S08d,
     ScreenId::S08e,
+    ScreenId::S08f,
+    ScreenId::S08g,
+    ScreenId::S10b,
+    ScreenId::S10c,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -71,6 +77,10 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07a => Box::new(Songs::new(cx, S07a)),
         S08a | S08b | S08c | S08d => MusicScreen::open(cx, MusicTab::of(id)),
         S08e => Box::new(Visualizer::new(cx)),
+        S08f => Box::new(pickers::Equalizer::new(cx)),
+        S08g => Box::new(pickers::SleepTimer::new(cx)),
+        S10b => options::Options::open(cx, options::Section::Video),
+        S10c => options::Options::open(cx, options::Section::Music),
         other => {
             log::warn!("Arch Player: screen {} is not built yet", other.code());
             Box::new(Songs::new(cx, S07a))

@@ -7,6 +7,7 @@ use crate::library::favorites::{Favorites, FAVORITES_PATH};
 use crate::library::LibraryHandle;
 use crate::nav::{ScreenId, Stack};
 use crate::screens::{self, Open};
+use crate::settings::{Settings, SETTINGS_PATH};
 use archr_config::SystemCfg;
 use archr_player_proto::Snapshot;
 use archr_ui::appearance::Appearance;
@@ -21,6 +22,8 @@ use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Wayland app_id (the compositor's rules and archr-osd match it).
@@ -41,6 +44,126 @@ pub struct Toast {
     pub until: Instant,
 }
 
+/// One job for the tools thread: read a level first (into `into`, when it
+/// prints one), then run `commands` in order.
+struct ToolJob {
+    read: Option<(Vec<String>, Arc<AtomicU8>)>,
+    commands: Vec<Vec<String>>,
+}
+
+/// System tools the player runs (the brightness of `archr-levels`, the
+/// pill of `archr-osd`): one thread runs them in the order asked, so a
+/// level set after another lands last; or, for tests and captures, they
+/// are only kept ([`Tools::ran`]).
+pub struct Tools {
+    log: Option<Vec<Vec<String>>>,
+    tx: Option<std::sync::mpsc::Sender<ToolJob>>,
+}
+
+impl Tools {
+    /// Runs them (the app).
+    pub fn spawn() -> Self {
+        Tools {
+            log: None,
+            tx: None,
+        }
+    }
+
+    /// Keeps them (tests, captures).
+    pub fn recording() -> Self {
+        Tools {
+            log: Some(Vec::new()),
+            tx: None,
+        }
+    }
+
+    /// What a recording runner was asked to run, in order.
+    pub fn ran(&self) -> &[Vec<String>] {
+        self.log.as_deref().unwrap_or(&[])
+    }
+
+    /// Runs `commands` one after the other, after the jobs before.
+    pub fn run(&mut self, commands: &[&[&str]]) {
+        self.job(None, commands);
+    }
+
+    /// Reads the level `read` prints (0-100, its first word) into `into`,
+    /// then runs `commands`. A recording runner leaves `into` alone.
+    pub fn read_then(&mut self, read: &[&str], into: &Arc<AtomicU8>, commands: &[&[&str]]) {
+        self.job(Some((read, into)), commands);
+    }
+
+    fn job(&mut self, read: Option<(&[&str], &Arc<AtomicU8>)>, commands: &[&[&str]]) {
+        let own = |c: &[&str]| c.iter().map(|w| (*w).to_owned()).collect::<Vec<String>>();
+        if let Some(log) = self.log.as_mut() {
+            log.extend(read.map(|(r, _)| own(r)));
+            log.extend(commands.iter().map(|c| own(c)));
+            return;
+        }
+        let job = ToolJob {
+            read: read.map(|(r, into)| (own(r), into.clone())),
+            commands: commands.iter().map(|c| own(c)).collect(),
+        };
+        if self.tx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel::<ToolJob>();
+            let spawned = std::thread::Builder::new()
+                .name("player-tools".into())
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        run_job(job);
+                    }
+                });
+            if let Err(e) = spawned {
+                log::warn!("Arch Player: cannot start the tools thread: {e}");
+                return;
+            }
+            self.tx = Some(tx);
+        }
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(job);
+        }
+    }
+}
+
+fn run_job(job: ToolJob) {
+    use std::process::{Command, Stdio};
+    if let Some((read, into)) = job.read {
+        let out = Command::new(&read[0])
+            .args(&read[1..])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output();
+        match out {
+            Ok(out) if out.status.success() => {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if let Some(v) = text
+                    .split_ascii_whitespace()
+                    .next()
+                    .and_then(|w| w.parse::<u8>().ok())
+                    .filter(|v| *v <= 100)
+                {
+                    into.store(v, Ordering::Release);
+                }
+            }
+            Ok(_) => log::warn!("Arch Player: {} failed", read.join(" ")),
+            Err(e) => log::warn!("Arch Player: {}: {e}", read[0]),
+        }
+    }
+    for c in job.commands {
+        let status = Command::new(&c[0])
+            .args(&c[1..])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match status {
+            Ok(s) if s.success() => {}
+            Ok(_) => log::warn!("Arch Player: {} failed", c.join(" ")),
+            Err(e) => log::warn!("Arch Player: {}: {e}", c[0]),
+        }
+    }
+}
+
 /// What every screen sees.
 pub struct Cx {
     pub i18n: I18n,
@@ -57,6 +180,10 @@ pub struct Cx {
     pub pending: Option<Open>,
     /// Prefix of every system path (PC fixtures, `ARCH_PLAYER_ROOT`).
     pub root: Option<PathBuf>,
+    /// The player's settings ([`Cx::save_settings`] writes them).
+    pub settings: Settings,
+    /// System tools (brightness) run off the render thread.
+    pub tools: Tools,
 }
 
 impl Cx {
@@ -74,6 +201,8 @@ impl Cx {
             toast: None,
             pending: None,
             root: None,
+            settings: Settings::default(),
+            tools: Tools::recording(),
         }
     }
 
@@ -92,6 +221,15 @@ impl Cx {
     /// A system path under `root` (`/storage/roms/music` on the console).
     pub fn at(&self, path: &str) -> PathBuf {
         at(self.root.as_deref(), path)
+    }
+
+    /// Writes [`Cx::settings`] (called when a value changes, never per
+    /// frame); a failure is logged, the value stays for this run.
+    pub fn save_settings(&self) {
+        let path = self.at(SETTINGS_PATH);
+        if let Err(e) = self.settings.save(&path) {
+            log::warn!("Arch Player: {}: {e}", path.display());
+        }
     }
 
     /// `path` as the user knows it: without the fixture root.
@@ -430,6 +568,8 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             toast: None,
             pending: None,
             root: Some(nowhere.clone()),
+            settings: Settings::default(),
+            tools: Tools::recording(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -634,6 +774,8 @@ pub fn run(options: Options) -> Result<(), String> {
         toast: None,
         pending: None,
         root: root.clone(),
+        settings: Settings::load(&at(root.as_deref(), SETTINGS_PATH)),
+        tools: Tools::spawn(),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let cfg = SystemCfg::load(&at(root.as_deref(), SYSTEM_CFG)).ok();
@@ -710,6 +852,14 @@ pub fn run(options: Options) -> Result<(), String> {
             connected = cx.daemon.connected();
             if !connected {
                 cx.now_playing = None;
+            } else {
+                // The app's choices reach the daemon on every (re)connect:
+                // a restarted daemon starts from its defaults.
+                for cmd in cx.settings.commands() {
+                    if let Err(e) = cx.daemon.send(cmd) {
+                        log::warn!("Arch Player: settings: {e}");
+                    }
+                }
             }
             stack.top().playback(&cx);
         }

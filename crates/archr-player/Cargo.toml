@@ -9,6 +9,9 @@ description = "Arch Player: the app (library, music and video screens) over arch
 archr-ui = { path = "../archr-ui" }
 archr-config = { path = "../archr-config" }
 archr-player-proto = { path = "../archr-player-proto" }
+# The equalizer's curves (eq::PRESETS) and the resume file (resume.rs);
+# no features: no libmpv.
+archr-playerd = { path = "../archr-playerd" }
 sdl2 = { version = "0.38", features = ["ttf", "image"] }
 lofty = "0.22"
 # Cover decoding: only the two formats covers come in.

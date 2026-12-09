@@ -8,4 +8,5 @@ pub mod layout;
 pub mod library;
 pub mod nav;
 pub mod screens;
+pub mod settings;
 pub mod viz;

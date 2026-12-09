@@ -20,7 +20,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F012 | Busca por teclado virtual na Biblioteca (S07, S23). | S07,S23 | todo |  |
 | F013 | Player de música com abas Letras / Fila / Pasta (S08). | S08 | todo |  |
 | F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | todo |  |
-| F015 | Opções em 9 seções contextuais (S10). | S10 | todo |  |
+| F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3), Carregar playlist salva (S21, Task 14). |
 | F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | todo |  |
 | F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | todo |  |
 | F018 | Seletor de provedor da aba +18 (PornHub / XVideos) (S12) (!). | S12 | todo |  |
@@ -183,7 +183,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | S07 | Biblioteca "Músicas e Vídeos" (modo 0) e sub-vistas | S07 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S08 | Reprodutor de música (modo 4) | S08 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S09 | Reprodutor de vídeo (modo 1), inclui IPTV, notícias em vídeo e vídeo de arquivos | S09 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S10 | Opções (modo 2) — 9 seções | S10 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S10 | Opções (modo 2) — 9 seções | S10 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE); todo (plan 3): rows Protetor de tela and Configurações gerais of S10b/S10c open nothing until S10h/S10a exist |
 | S11 | Rádio Online (modo 7) | S11 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S12 | IPTV (modo 8) — 5 vistas e 5 fontes | S12 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S13 | Notícias (modo 15) e leitor de matéria | S13 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |

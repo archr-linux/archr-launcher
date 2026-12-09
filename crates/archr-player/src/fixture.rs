@@ -451,10 +451,28 @@ impl Mockups {
         });
         if matches!(
             id,
-            ScreenId::S08a | ScreenId::S08b | ScreenId::S08c | ScreenId::S08d | ScreenId::S08e
+            ScreenId::S08a
+                | ScreenId::S08b
+                | ScreenId::S08c
+                | ScreenId::S08d
+                | ScreenId::S08e
+                | ScreenId::S08f
+                | ScreenId::S08g
         ) {
             self.music(cx, id);
         }
+        // The choices S08f, S08g, S10b and S10c show.
+        cx.settings = crate::settings::Settings {
+            eq: "rock".into(),
+            shuffle: id == ScreenId::S10c,
+            repeat: if id == ScreenId::S10c {
+                archr_player_proto::Repeat::All
+            } else {
+                archr_player_proto::Repeat::Off
+            },
+            sleep_minutes: if id == ScreenId::S08g { 30 } else { 0 },
+            ..crate::settings::Settings::default()
+        };
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),

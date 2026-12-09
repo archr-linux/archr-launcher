@@ -231,7 +231,7 @@ impl Screen for Search {
         )?;
 
         // The keyboard at the bottom, the results between.
-        let kb_top = keyboard(f, cx, &self.kb, bottom)?;
+        let kb_top = keyboard(f, cx, &self.kb, bottom, &cx.t("player.title.search"))?;
         let res_top = top + field_h + m.px(8.);
         let res_bottom = kb_top - m.px(8.);
         if self.results.is_empty() {
@@ -299,10 +299,17 @@ impl Screen for Search {
     }
 }
 
-/// The keyboard's rows (`.kb`), the last ending at `bottom`; its top.
+/// The keyboard's rows (`.kb`), the last ending at `bottom`, its submit
+/// key reading `submit`; its top.
 /// Keys keep the launcher's widths (`Key::width`), a letter being a tenth
 /// of the row less the gaps; a row too wide shrinks to fit.
-fn keyboard(f: &mut Frame, cx: &Cx, kb: &Keyboard, bottom: i32) -> Result<i32, String> {
+pub(crate) fn keyboard(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    bottom: i32,
+    submit: &str,
+) -> Result<i32, String> {
     let m = &cx.m;
     let rows = kb.rows();
     let (key_h, gap) = (m.px(34.), m.px(6.));
@@ -356,7 +363,7 @@ fn keyboard(f: &mut Frame, cx: &Cx, kb: &Keyboard, bottom: i32) -> Result<i32, S
                 Key::Char(t) => (*t).to_owned(),
                 Key::Space => cx.t("player.kb.space"),
                 Key::Layer(_, name) => (*name).to_owned(),
-                Key::Submit => cx.t("player.title.search"),
+                Key::Submit => submit.to_owned(),
                 Key::Shift => {
                     f.icon(Glyph::Shift, ui::square(mid.x(), mid.y(), icon), ink)?;
                     String::new()

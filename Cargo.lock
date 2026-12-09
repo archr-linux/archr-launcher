@@ -123,6 +123,7 @@ version = "0.1.0"
 dependencies = [
  "archr-config",
  "archr-player-proto",
+ "archr-playerd",
  "archr-ui",
  "image",
  "libc",
