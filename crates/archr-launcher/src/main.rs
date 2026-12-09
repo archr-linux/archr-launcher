@@ -1546,8 +1546,17 @@ fn run(
                             app.gpu_offer = Some(offer);
                             Outcome::None
                         }
+                        // Ports-compat: told before a port opens slower.
+                        None if library.compat_notice(&system, game) => {
+                            app.compat_offer = Some((system, game));
+                            Outcome::None
+                        }
                         None => Outcome::Launch { system, game },
                     },
+                    Outcome::LaunchCompat { system, game } => {
+                        library.compat_seen(&system, game);
+                        Outcome::Launch { system, game }
+                    }
                     requested => requested,
                 }
             };

@@ -1,5 +1,6 @@
 //! System › Error reports, the last report's text and the notice over the
-//! Start screen, and the question of a port that needs panfrost, draw in
+//! Start screen, the question of a port that needs panfrost and the notice
+//! before a port opens in compatibility mode, draw in
 //! every language and at every screen size without a text the layout
 //! cannot hold. ARCHR_REPORTS_CAPTURE_DIR keeps the pictures.
 mod common;
@@ -106,6 +107,14 @@ fn panfrost() -> App {
     ));
     app
 }
+/// A port's games list with the compatibility notice over it.
+fn compat() -> App {
+    let mut app = App::new(9);
+    app.screen = Screen::games("ports");
+    app.cursor = 5;
+    app.compat_offer = Some(("ports".into(), 5));
+    app
+}
 #[test]
 fn error_reports_draw_in_every_language_at_every_size() {
     log::set_logger(&WARNINGS).unwrap();
@@ -136,6 +145,7 @@ fn error_reports_draw_in_every_language_at_every_size() {
                 ("ver", App::new(9), Some(reports(Page::ReportText))),
                 ("aviso", start(), None),
                 ("panfrost", panfrost(), None),
+                ("compat", compat(), None),
             ] {
                 ui.screenshot = Some(dir.join(format!("{name}-{language}-{width}x{height}.png")));
                 for _ in 0..2 {
@@ -165,4 +175,57 @@ fn the_panfrost_question_switches_on_a_and_closes_on_b() {
     assert_eq!(app.handle(Button::B, &data), Outcome::None);
     assert!(app.gpu_offer.is_none());
     assert_eq!(app.screen, Screen::games("ports"), "B stays on the list");
+}
+#[test]
+fn the_compat_notice_opens_the_port_on_a_and_closes_on_b() {
+    use archr_ui::state::{Button, Outcome};
+    let data = FakeData::default();
+    let mut app = compat();
+    for button in [Button::Down, Button::Up, Button::X, Button::Start] {
+        assert_eq!(app.handle(button, &data), Outcome::None);
+        assert!(app.compat_offer.is_some(), "only A or B answer");
+    }
+    assert_eq!(
+        app.handle(Button::A, &data),
+        Outcome::LaunchCompat {
+            system: "ports".into(),
+            game: 5
+        }
+    );
+    assert!(app.compat_offer.is_none());
+    let mut app = compat();
+    assert_eq!(app.handle(Button::B, &data), Outcome::None);
+    assert!(app.compat_offer.is_none());
+    assert_eq!(app.screen, Screen::games("ports"), "B stays on the list");
+    assert_eq!(app.cursor, 5, "on the same port");
+}
+#[test]
+fn the_compat_notice_has_its_words_in_every_language() {
+    // The catalogs built into the launcher, as it ships.
+    let locales = Path::new("/nonexistent");
+    for language in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
+        let catalog = I18n::load(locales, Some(language), None);
+        for key in [
+            "ports.compat_title",
+            "ports.compat_body",
+            "ports.compat_ask",
+            "ports.compat_continue",
+            "hint.cancel",
+        ] {
+            assert_ne!(catalog.text(key), key, "{language} lacks {key}");
+        }
+        assert!(
+            !catalog.text("ports.compat_body").contains("dArkOS"),
+            "the name stays out of sight"
+        );
+    }
+    let pt = I18n::load(locales, Some("pt_BR"), None);
+    assert_eq!(
+        pt.text("ports.compat_body"),
+        "Seu port está rodando em modo compatibilidade, isso prejudica o desempenho esperado."
+    );
+    assert_eq!(
+        pt.text("ports.compat_ask"),
+        "Peça para que o desenvolvedor leve em consideração a compatibilidade plena com o Arch R."
+    );
 }

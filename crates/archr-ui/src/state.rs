@@ -172,6 +172,12 @@ pub enum Outcome {
         system: String,
         game: usize,
     },
+    /// Ports-compat was answered with A: remember the port as seen, then
+    /// launch it.
+    LaunchCompat {
+        system: String,
+        game: usize,
+    },
     ToggleFavorite {
         system: String,
         game: usize,
@@ -627,6 +633,9 @@ pub struct App {
     /// A port that runs only on another GPU driver, by its title and that
     /// driver, asked instead of launched (Ports-panfrost, Ports-libmali).
     pub gpu_offer: Option<(String, GpuDriver)>,
+    /// A port that opens in compatibility mode, by its system and game,
+    /// asked before its launch (Ports-compat).
+    pub compat_offer: Option<(String, usize)>,
     /// The question before a game or a port is deleted.
     pub removal: Option<Removal>,
     /// States per page and the screenshot grid, reported by the renderer.
@@ -782,6 +791,7 @@ impl App {
             convert: None,
             reports_notice: None,
             gpu_offer: None,
+            compat_offer: None,
             removal: None,
             saves_page: 1,
             shots_columns: 1,
@@ -1135,6 +1145,19 @@ impl App {
                 }
                 Button::B => {
                     self.gpu_offer = None;
+                    Outcome::None
+                }
+                _ => Outcome::None,
+            };
+        }
+        if self.compat_offer.is_some() {
+            return match b {
+                Button::A => {
+                    let (system, game) = self.compat_offer.take().expect("open notice");
+                    Outcome::LaunchCompat { system, game }
+                }
+                Button::B => {
+                    self.compat_offer = None;
                     Outcome::None
                 }
                 _ => Outcome::None,

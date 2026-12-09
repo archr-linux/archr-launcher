@@ -163,3 +163,82 @@ fn missing_system_art_is_quiet_but_corrupt_art_is_reported() {
         assert_eq!(stderr.contains("Cover "), corrupt, "{stderr}");
     }
 }
+
+/// Ports-compat end to end: A on a port that runs in compatibility mode
+/// shows the notice; B leaves it unopened; A opens it and remembers it; the
+/// next time it opens directly, until the port's script changes.
+#[test]
+fn a_compat_port_asks_once_and_again_after_an_update() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("storage/.config/archr");
+    let ports = root.path().join("storage/roms/ports");
+    let bin = root.path().join("usr/bin");
+    fs::create_dir_all(&config).unwrap();
+    fs::create_dir_all(&ports).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    let script = ports.join("Stardew Valley.sh");
+    fs::write(&script, "#!/bin/bash\nsudo apt-get install -y libfoo\n").unwrap();
+    fs::write(config.join("systems.cfg"), "<systemList><system><name>ports</name><fullname>Ports</fullname><path>/storage/roms/ports</path><extension>.sh</extension><emulators><emulator name=\"retroarch\"><cores><core>test</core></cores></emulator></emulators></system></systemList>").unwrap();
+    let tool = bin.join("archr-compat-debian");
+    let answer = |code: u8| {
+        fs::write(
+            &tool,
+            format!("#!/bin/sh\n[ \"$1\" = would-use ] && exit {code}\nexit 2\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let next = root.path().join("run/archr-launcher/next");
+    let seen = root
+        .path()
+        .join("storage/.config/archr-launcher/compat-notice");
+    let store = root
+        .path()
+        .join("storage/.config/archr-launcher/store.toml");
+    let run = |steps: &str| {
+        let _ = fs::remove_file(&next);
+        // Each run from the systems screen, not back on the port.
+        let _ = fs::remove_file(&store);
+        let result = Command::new(env!("CARGO_BIN_EXE_archr-launcher"))
+            .env("ARCHR_LAUNCHER_ROOT", root.path())
+            .env("SDL_VIDEODRIVER", "offscreen")
+            .env("ARCHR_LAUNCHER_SCREENSHOT", root.path().join("frame.png"))
+            .args(["--windowed", "--script", steps])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        next.exists()
+    };
+    answer(0);
+    assert!(
+        !run("A,WAIT,WAIT,A,WAIT,SNAPSHOT,QUIT"),
+        "the notice comes first"
+    );
+    assert!(root.path().join("frame.png").exists());
+    assert!(!run("A,WAIT,WAIT,A,WAIT,B,WAIT,QUIT"), "B: not opened");
+    assert!(!seen.exists(), "B does not count as seen");
+    assert!(
+        run("A,WAIT,WAIT,A,WAIT,A"),
+        "A on the notice opens the port"
+    );
+    assert!(fs::read_to_string(&seen)
+        .unwrap()
+        .contains("Stardew Valley.sh"));
+    assert!(run("A,WAIT,WAIT,A,WAIT,QUIT"), "seen: opens directly");
+    fs::write(
+        &script,
+        "#!/bin/bash\nsudo apt-get install -y libfoo libbar\n",
+    )
+    .unwrap();
+    assert!(!run("A,WAIT,WAIT,A,WAIT,QUIT"), "updated: the notice again");
+    answer(1);
+    assert!(
+        run("A,WAIT,WAIT,A,WAIT,QUIT"),
+        "a native port opens directly"
+    );
+}

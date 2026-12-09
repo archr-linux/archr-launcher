@@ -1787,6 +1787,10 @@
 "ports.panfrost_switch" = "Cambiar y reiniciar"
 "ports.libmali_title" = "{name} necesita el controlador libmali"
 "ports.libmali_body" = "Este juego solo funciona con el controlador de GPU libmali; el actual (Panfrost) no puede ejecutarlo."
+"ports.compat_title" = "Compatibilidad de ports"
+"ports.compat_body" = "Tu port se está ejecutando en modo compatibilidad, lo que perjudica el rendimiento esperado."
+"ports.compat_ask" = "Pide al desarrollador que tenga en cuenta la compatibilidad plena con Arch R."
+"ports.compat_continue" = "Continuar"
 
 # List search and folders
 "menu.search" = "Buscar en la lista"

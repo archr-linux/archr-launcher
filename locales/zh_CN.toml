@@ -1700,6 +1700,10 @@
 "ports.panfrost_switch" = "切换并重启"
 "ports.libmali_title" = "{name} 需要 libmali 驱动"
 "ports.libmali_body" = "此游戏只能在 libmali GPU 驱动下运行；当前驱动（Panfrost）无法运行它。"
+"ports.compat_title" = "移植兼容"
+"ports.compat_body" = "此移植正在兼容模式下运行，性能会低于预期。"
+"ports.compat_ask" = "请联系开发者，让移植完整兼容 Arch R。"
+"ports.compat_continue" = "继续"
 
 # 搜索、文件夹及控制器
 "menu.search" = "搜索列表"

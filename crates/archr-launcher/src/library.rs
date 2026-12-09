@@ -357,6 +357,42 @@ impl Library {
         };
         needed.map(|driver| (game.name.clone(), driver))
     }
+    /// Ports-compat: whether this port asks before it opens, because it runs
+    /// in compatibility mode and was not seen as it is now. A choice made in
+    /// the game menu this session answers before system.cfg has it.
+    pub fn compat_notice(&self, system: &str, game: usize) -> bool {
+        use crate::compat_notice as notice;
+        let Some(port) = self.games(system).get(game).filter(|_| system == "ports") else {
+            return false;
+        };
+        let script = &port.path;
+        let rom = self.rom_name(system, game).unwrap_or_default();
+        let runs = match self
+            .compat
+            .get(&(system.to_owned(), rom))
+            .map(String::as_str)
+        {
+            Some("debian" | "on" | "1") => true,
+            Some("native" | "off" | "0") => false,
+            _ => notice::runs_in_compat(&self.paths, script),
+        };
+        let now = notice::fingerprint(script);
+        let seen = notice::seen(&self.paths.store.join(notice::SEEN), script);
+        notice::should_show(runs, seen.as_deref(), now.as_deref())
+    }
+    /// Ports-compat answered with A: this port, as it is now, was seen.
+    pub fn compat_seen(&self, system: &str, game: usize) {
+        use crate::compat_notice as notice;
+        let Some(port) = self.games(system).get(game) else {
+            return;
+        };
+        if let Some(print) = notice::fingerprint(&port.path) {
+            let file = self.paths.store.join(notice::SEEN);
+            if let Err(error) = notice::remember(&file, &port.path, &print) {
+                log::warn!("Cannot keep {}: {error}", file.display());
+            }
+        }
+    }
     /// Launch choices saved elsewhere (the Games settings page) apply next launch.
     pub fn reload_config(&self) {
         if let Err(error) = self.send(Work::Config) {
@@ -648,6 +684,7 @@ impl Library {
             | Outcome::Convert(_)
             | Outcome::ReportsNotice(_)
             | Outcome::SwitchGpu(_)
+            | Outcome::LaunchCompat { .. }
             | Outcome::AskRemove { .. }
             | Outcome::Remove(_)
             | Outcome::Launcher(_) => return Err("error.operation".to_owned()),

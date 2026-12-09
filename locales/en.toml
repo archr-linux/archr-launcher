@@ -1787,6 +1787,10 @@
 "ports.panfrost_switch" = "Switch and restart"
 "ports.libmali_title" = "{name} needs the libmali driver"
 "ports.libmali_body" = "This game runs only on the libmali GPU driver; the current one (Panfrost) cannot run it."
+"ports.compat_title" = "Port compatibility"
+"ports.compat_body" = "Your port is running in compatibility mode, which lowers the expected performance."
+"ports.compat_ask" = "Ask the developer to consider full compatibility with Arch R."
+"ports.compat_continue" = "Continue"
 
 # List search and folders
 "menu.search" = "Search in list"

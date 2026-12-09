@@ -1693,6 +1693,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.removal_question(removal, data, theme, art)?;
             } else if let Some((title, driver)) = &app.gpu_offer {
                 self.gpu_notice(title, *driver, theme)?;
+            } else if app.compat_offer.is_some() {
+                self.compat_notice(theme)?;
             } else if let Some(notice) = app.reports_notice.as_ref().filter(|_| app.notice_shown())
             {
                 self.reports_notice(notice, theme)?;
