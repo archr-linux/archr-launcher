@@ -1,0 +1,16 @@
+# .14 libmali 2026-12-08T22:38:25-03:00 tools/arch-player/bench-baseline.sh 14 3 mpv (baseline reproduced in the overlay session)
+14 mpv mp3-320k start_ms=1433 cpu_pct=13 rss_mb=55 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+14 mpv flac start_ms=1317 cpu_pct=13 rss_mb=54 drops=0 hwdec=none vo=none cpu=ondemand@1296MHz pid_cmd=
+14 mpv h264-480p start_ms=3446 cpu_pct=91 rss_mb=153 drops=0 hwdec=no vo=gpu cpu=ondemand@1416MHz pid_cmd=
+14 mpv h264-720p start_ms=3251 cpu_pct=115 rss_mb=181 drops=326 hwdec=no vo=gpu cpu=ondemand@816MHz pid_cmd=
+14 mpv h265-720p start_ms=3805 cpu_pct=292 rss_mb=176 drops=425 hwdec=no vo=gpu cpu=ondemand@1008MHz pid_cmd=
+14 mpv mp3-320k start_ms=1303 cpu_pct=13 rss_mb=55 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+14 mpv flac start_ms=1155 cpu_pct=13 rss_mb=54 drops=0 hwdec=none vo=none cpu=ondemand@1008MHz pid_cmd=
+14 mpv h264-480p start_ms=3390 cpu_pct=91 rss_mb=153 drops=0 hwdec=no vo=gpu cpu=ondemand@1416MHz pid_cmd=
+14 mpv h264-720p start_ms=3234 cpu_pct=122 rss_mb=181 drops=348 hwdec=no vo=gpu cpu=ondemand@1008MHz pid_cmd=
+14 mpv h265-720p start_ms=3973 cpu_pct=294 rss_mb=198 drops=520 hwdec=no vo=gpu cpu=ondemand@816MHz pid_cmd=
+14 mpv mp3-320k start_ms=1376 cpu_pct=13 rss_mb=55 drops=0 hwdec=none vo=none cpu=ondemand@1416MHz pid_cmd=
+14 mpv flac start_ms=1184 cpu_pct=13 rss_mb=54 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+14 mpv h264-480p start_ms=3182 cpu_pct=91 rss_mb=152 drops=0 hwdec=no vo=gpu cpu=ondemand@1416MHz pid_cmd=
+14 mpv h264-720p start_ms=3308 cpu_pct=127 rss_mb=182 drops=359 hwdec=no vo=gpu cpu=ondemand@600MHz pid_cmd=
+14 mpv h265-720p start_ms=4138 cpu_pct=295 rss_mb=177 drops=555 hwdec=no vo=gpu cpu=ondemand@1008MHz pid_cmd=
