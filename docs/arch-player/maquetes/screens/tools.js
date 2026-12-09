@@ -16,6 +16,19 @@ function qr(px, seed = 7) {
   const f = (r, c) => `<rect x="${c}" y="${r}" width="7" height="7"/><rect x="${c + 1}" y="${r + 1}" width="5" height="5" fill="#fff"/><rect x="${c + 2}" y="${r + 2}" width="3" height="3"/>`;
   return `<div class="qr" style="width:${px}rem;height:${px}rem"><svg viewBox="-2 -2 ${n + 4} ${n + 4}" width="100%" height="100%" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><g fill="#000">${rects}${f(0, 0)}${f(0, n - 7)}${f(n - 7, 0)}</g></svg></div>`;
 }
+const PLS_CSS = `.pls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 196rem;gap:16rem}
+.mos{display:grid;grid-template-columns:1fr 1fr;width:196rem;height:196rem;border-radius:16rem;overflow:hidden;box-shadow:0 12rem 30rem #000A}
+.mos .cover{width:100% !important;height:100% !important;border-radius:0;box-shadow:none}
+.pls .side{display:flex;flex-direction:column;gap:4rem;min-width:0}
+.pls .side .h2{margin-top:6rem}
+.sq .pls{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.sq .pls .side{order:-1;flex-direction:row;align-items:center;gap:14rem}
+.sq .mos{width:120rem;height:120rem}`;
+// S21's list (Domingo no parque focused).
+function playlists(L) {
+  const pl = [['Domingo no parque', '18 faixas · 1 h 04 min'], ['Viagem para Ouro Preto', '32 faixas · 2 h 10 min'], ['Para estudar', '24 faixas · 1 h 38 min'], ['Samba de sábado', '15 faixas · 52 min'], ['Rádios do Brasil', '9 estações']];
+  return { crumb: 'Opções', title: 'Playlists', body: `<div class="pls"><div class="list fit">${pl.map(([t, s], i) => L.row({ t, s, ic: 'list-music', icBg: '#FF375F', focus: i === 0 })).join('')}</div><div class="side"><div class="mos">${['elis', 'clube', 'tabua', 'refazenda'].map((k) => L.cover(k, 98)).join('')}</div><div class="col-f" style="gap:3rem"><span class="h2 ell">Domingo no parque</span><span class="sub">18 faixas · 1 h 04 min</span></div></div></div>` };
+}
 const QR_CSS = `.qr{border-radius:16rem;overflow:hidden;flex:none;box-shadow:0 10rem 30rem #000A}`;
 
 // ---------- files ----------
@@ -282,18 +295,12 @@ module.exports = [
   // ---------- S21 playlists ----------
   {
     id: 's21-playlists', group: 'Transferência, diagnóstico e playlists', name: 'Playlists salvas', ctl: 'playlists', hints: ['A', 'Y', 'B'],
-    css: `.pls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 196rem;gap:16rem}
-.mos{display:grid;grid-template-columns:1fr 1fr;width:196rem;height:196rem;border-radius:16rem;overflow:hidden;box-shadow:0 12rem 30rem #000A}
-.mos .cover{width:100% !important;height:100% !important;border-radius:0;box-shadow:none}
-.pls .side{display:flex;flex-direction:column;gap:4rem;min-width:0}
-.pls .side .h2{margin-top:6rem}
-.sq .pls{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-.sq .pls .side{order:-1;flex-direction:row;align-items:center;gap:14rem}
-.sq .mos{width:120rem;height:120rem}`,
-    view: (L) => {
-      const pl = [['Domingo no parque', '18 faixas · 1 h 04 min'], ['Viagem para Ouro Preto', '32 faixas · 2 h 10 min'], ['Para estudar', '24 faixas · 1 h 38 min'], ['Samba de sábado', '15 faixas · 52 min'], ['Rádios do Brasil', '9 estações']];
-      return { crumb: 'Opções', title: 'Playlists', body: `<div class="pls"><div class="list fit">${pl.map(([t, s], i) => L.row({ t, s, ic: 'list-music', icBg: '#FF375F', focus: i === 0 })).join('')}</div><div class="side"><div class="mos">${['elis', 'clube', 'tabua', 'refazenda'].map((k) => L.cover(k, 98)).join('')}</div><div class="col-f" style="gap:3rem"><span class="h2 ell">Domingo no parque</span><span class="sub">18 faixas · 1 h 04 min</span></div></div></div>` };
-    },
+    css: PLS_CSS,
+    view: (L) => playlists(L),
+  },
+  {
+    id: 's21b-apagar-playlist', group: 'Transferência, diagnóstico e playlists', name: 'Apagar playlist (Y em S21)', ctl: 'confirm', hints: ['A', 'LR', 'B'], css: PLS_CSS,
+    view: (L, h) => ({ ...playlists(L), overlay: L.overlay(L.ask(L, { icon: 'trash-2', title: 'Apagar a playlist?', text: '“Domingo no parque” sai deste aparelho; as músicas ficam.', ok: 'Apagar' }), h) }),
   },
   // ---------- S22 PIN ----------
   {

@@ -143,6 +143,7 @@ const OPT_CSS = `
 const chev = (L) => `<span class="chev">${L.I('chevron-right')}</span>`;
 const tog = (on) => `<span class="tog${on ? ' on' : ''}"></span>`;
 const step = (L, v) => `<span class="stepper">${L.I('chevron-left')}<span>${v}</span>${L.I('chevron-right')}</span>`;
+const S10C_ROWS = [['Aleatório', 'tog', true], ['Equalizador', 'go', 'Rock'], ['Favoritar faixa', 'go'], ['Minhas favoritas', 'go'], ['Salvar fila como playlist', 'go'], ['Carregar playlist salva', 'go'], ['Apagar tela (modo bolso)', 'go'], ['Brilho da tela', 'val', '80%'], ['Repetição', 'val', 'Repetir fila'], ['Retomar mídia', 'go'], ['Velocidade', 'val', '1,00×'], ['Protetor de tela', 'go'], ['Timer de sono', 'val', 'Desativado'], ['Configurações gerais', 'go']];
 function options(L, sec, rows, focus = 0) {
   const sb = `<div class="sb glass">${OPT_SECTIONS.map(([t, ic, c], i) => `<div class="r${i === sec ? ' cur' : ''}"><span class="tile-ic" style="background:${c}">${L.I(ic)}</span><span class="t ell">${t}</span></div>`).join('')}</div>`;
   const rs = rows.map(([t, kind, v], i) => {
@@ -307,7 +308,7 @@ module.exports = [
       const hs = [22, 38, 55, 72, 90, 84, 66, 78, 95, 70, 52, 61, 80, 92, 74, 58, 44, 63, 71, 49, 36, 52, 40, 28, 33, 21, 26, 18];
       return {
         crumb: 'Tocando', title: '', bg: L.wash('elis'),
-        body: `<div class="vz"><div class="spec">${hs.map((h) => `<i style="height:${h}%"></i>`).join('')}</div><div class="vzi">${L.cover('elis', 52)}<div class="col-f grow" style="gap:2rem"><span class="h2 ell">Águas de Março</span><span class="sub ell">Elis Regina e Tom Jobim</span></div><span class="pill">4/10 · Espectro</span></div></div>`,
+        body: `<div class="vz"><div class="spec">${hs.map((h) => `<i style="height:${h}%"></i>`).join('')}</div><div class="vzi">${L.cover('elis', 52)}<div class="col-f grow" style="gap:2rem"><span class="h2 ell">Águas de Março</span><span class="sub ell">Elis Regina e Tom Jobim</span></div><span class="pill">4/11 · Espectro</span></div></div>`,
       };
     },
   },
@@ -381,7 +382,28 @@ module.exports = [
   },
   {
     id: 's10c-opcoes-musica', group: 'Opções', name: 'Música', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,
-    view: (L) => options(L, 2, [['Aleatório', 'tog', true], ['Equalizador', 'go', 'Rock'], ['Favoritar faixa', 'go'], ['Minhas favoritas', 'go'], ['Salvar fila como playlist', 'go'], ['Carregar playlist salva', 'go'], ['Apagar tela (modo bolso)', 'go'], ['Brilho da tela', 'val', '80%'], ['Repetição', 'val', 'Repetir fila'], ['Retomar mídia', 'go'], ['Velocidade', 'val', '1,00×'], ['Protetor de tela', 'go'], ['Timer de sono', 'val', 'Desativado'], ['Configurações gerais', 'go']]),
+    view: (L) => options(L, 2, S10C_ROWS),
+  },
+  {
+    id: 's21c-substituir-playlist', group: 'Opções', name: 'Substituir playlist (salvar fila, S10c)', ctl: 'confirm', hints: ['A', 'LR', 'B'],
+    css: OPT_CSS + `.nm{position:absolute;inset:0 0 48rem;padding:14rem var(--m) 0;display:flex;flex-direction:column;gap:10rem}
+.nm .ttl{font-size:20rem;font-weight:700;letter-spacing:-.01em}
+.nm .field{padding:0 16rem}
+.nm .kb{margin-top:auto}
+.nm .kr:nth-child(2){padding:0 calc(5% + .3rem)}`,
+    view: (L, h) => {
+      // The name keyboard over S10c (the launcher's letters layer, Salvar),
+      // the question over it.
+      const kb = [
+        ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+        [...'asdfghjkl'],
+        [['⇧', 'fn', 1.4], 'z', 'x', 'c', 'v', 'b', 'n', 'm', [L.I('delete'), 'fn', 1.4]],
+        [['123', 'fn', 1.4], ['espaço', 'fn', 6.5], ['.com', 'fn', 1.4], ['Salvar', 'go', 3]],
+      ];
+      const sheet = `<div class="nm under"><span class="ttl">Nome da playlist</span><div class="field"><span>Domingo no parque</span><span class="cur"></span></div>${L.keyboard(kb, [0, 0])}</div>`;
+      const q = L.ask(L, { icon: 'triangle-alert', title: 'Substituir a playlist?', text: 'Já existe uma playlist “Domingo no parque”; a fila atual fica no lugar dela.', ok: 'Substituir' });
+      return { ...options(L, 2, S10C_ROWS, 4), overlay: L.overlay(`${sheet}<div class="scrim"></div>${q}`, h) };
+    },
   },
   {
     id: 's10d-opcoes-iptv', group: 'Opções', name: 'IPTV', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,

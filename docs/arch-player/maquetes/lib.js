@@ -156,6 +156,12 @@ function keyboard(rows, focus, opts = {}) {
     return `<span class="k ${cls}${isF ? ' focus' : ''}" style="flex:${flex}">${label}</span>`;
   }).join('')}</div>`).join('')}</div>`;
 }
+// A yes/no question about something that cannot be undone (the player's
+// ui::ask): the icon on the danger tint, the title, the text, Cancelar and
+// the red action, which has the focus. Goes in overlay().
+function ask(L, { icon, title, text, ok }) {
+  return `<div class="dialog"><span class="dic" style="background:#FF453A29;color:var(--danger)">${I(icon)}</span><span class="dt">${title}</span><span class="dd">${text}</span><div class="btns"><span class="btn">Cancelar</span><span class="btn red focus">${ok}</span></div></div>`;
+}
 const KB_ALPHA = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
   ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
@@ -163,4 +169,4 @@ const KB_ALPHA = [
   [['⇧', 'fn', 1.4], 'z', 'x', 'c', 'v', 'b', 'n', 'm', [I('delete'), 'fn', 1.4]],
 ];
 
-module.exports = { I, cover, fill, wash, logo, status, glyph, hints, npChip, tabs, top, shell, overlay, row, eqBars, bar, keyboard, KB_ALPHA, saveIcons, ART };
+module.exports = { I, cover, fill, wash, logo, status, glyph, hints, npChip, tabs, top, shell, overlay, row, eqBars, bar, keyboard, ask, KB_ALPHA, saveIcons, ART };
