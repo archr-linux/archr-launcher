@@ -390,10 +390,13 @@ module.exports = [
 .nm .ttl{font-size:20rem;font-weight:700;letter-spacing:-.01em}
 .nm .field{padding:0 16rem}
 .nm .kb{margin-top:auto}
-.nm .kr:nth-child(2){padding:0 calc(5% + .3rem)}`,
+.nm .kr:nth-child(2){padding:0 calc(5% + .3rem)}
+.app>.layer.under{visibility:hidden}`,
     view: (L, h) => {
       // The name keyboard over S10c (the launcher's letters layer, Salvar),
-      // the question over it.
+      // the question over it. The keyboard covers S10c whole (owner,
+      // 09/12): only the dimmed background is behind it, so "Opções" never
+      // mixes with "Nome da playlist".
       const kb = [
         ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
         [...'asdfghjkl'],
