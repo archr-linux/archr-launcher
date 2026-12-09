@@ -1,0 +1,552 @@
+//! What the library screens draw with, from the mock-ups' `tokens.css`
+//! (`.r` rows, `.cover`, `.tile-ic`, `.focus`, `.toast`) and `lib.js`:
+//! sizes in reference pixels through `Metrics::px`, colours from the theme.
+use crate::app::{Cx, Frame};
+use crate::chrome::{self, line_h, style, white};
+use archr_ui::kit::{Align, Face, Glyph, Rgba, Style};
+use sdl2::rect::Rect;
+use std::path::Path;
+
+/// `--focus-fill` (#FFFFFF2E) and the row a list shows the focus with.
+pub const FOCUS_FILL: u8 = 0x2E;
+
+/// A list's or grid's focus and first shown line. Lists move only the
+/// focus; `top` follows it so the focus is always shown, with one line of
+/// what comes next when there is more (the launcher's lists).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Scroll {
+    pub focus: usize,
+    pub top: usize,
+}
+
+impl Scroll {
+    /// Keeps the focus inside `len` items.
+    pub fn clamp(&mut self, len: usize) {
+        self.focus = self.focus.min(len.saturating_sub(1));
+        self.top = self.top.min(self.focus);
+    }
+
+    /// Moves the focus by `delta` items (`cols` per line), wrapping at the
+    /// ends like the launcher; true when it moved.
+    pub fn step(&mut self, len: usize, delta: isize) -> bool {
+        if len == 0 {
+            return false;
+        }
+        let last = len as isize - 1;
+        let at = self.focus as isize + delta;
+        let to = if at < 0 {
+            if self.focus == 0 {
+                last
+            } else {
+                0
+            }
+        } else if at > last {
+            if self.focus as isize == last {
+                0
+            } else {
+                last
+            }
+        } else {
+            at
+        };
+        let moved = to as usize != self.focus;
+        self.focus = to as usize;
+        moved
+    }
+
+    /// The first line to draw when `lines` fit, `cols` items per line.
+    pub fn view(&mut self, len: usize, cols: usize, lines: usize) -> usize {
+        let cols = cols.max(1);
+        let lines = lines.max(1);
+        let total = len.div_ceil(cols);
+        let line = self.focus / cols;
+        let mut top = self.top / cols;
+        // One line of context below the focus when there is more.
+        let ahead = usize::from(lines > 2 && line + 1 < total);
+        if line < top {
+            top = line;
+        } else if line + ahead >= top + lines {
+            top = line + ahead + 1 - lines;
+        }
+        top = top.min(total.saturating_sub(lines));
+        self.top = top * cols;
+        top
+    }
+}
+
+/// `m:ss`, or `h:mm:ss` from an hour.
+pub fn duration(secs: u32) -> String {
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// Sort key of a name: lower case, Latin accents folded ("Águas" by "a").
+pub fn fold(name: &str) -> String {
+    name.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        })
+        .collect()
+}
+
+/// Adds what plays now to a screen's cover ask, last: the footer's chip
+/// shows its art.
+pub fn ask_playing(cx: &Cx, asked: &mut Vec<std::path::PathBuf>) {
+    if let Some(item) = cx.now_playing.as_ref().and_then(|s| s.item.as_ref()) {
+        let path = Path::new(&item.path);
+        if !asked.iter().any(|p| p == path) {
+            asked.push(path.to_path_buf());
+        }
+    }
+}
+
+/// An icon: the launcher's or one of the player's (`icons`).
+#[derive(Clone, Copy)]
+pub enum Icon {
+    Glyph(Glyph),
+    Svg(&'static str),
+}
+
+pub fn icon(f: &mut Frame, icon: Icon, rect: Rect, ink: Rgba) -> Result<(), String> {
+    match icon {
+        Icon::Glyph(g) => f.icon(g, rect, ink),
+        Icon::Svg(svg) => f.svg(svg, rect, ink),
+    }
+}
+
+/// A `size` px square around (`cx`, `cy`).
+pub fn square(cx: i32, cy: i32, size: i32) -> Rect {
+    Rect::new(
+        cx - size / 2,
+        cy - size / 2,
+        size.max(1) as u32,
+        size.max(1) as u32,
+    )
+}
+
+/// The part of a `tw`x`th` picture that fills a `rw`x`rh` box (centered,
+/// cut on the long side): the [u, v, w, h] crop of `Geometry::cover`.
+pub fn fill_crop(tw: u32, th: u32, rw: u32, rh: u32) -> [f32; 4] {
+    let (tw, th, rw, rh) = (
+        tw.max(1) as f32,
+        th.max(1) as f32,
+        rw.max(1) as f32,
+        rh.max(1) as f32,
+    );
+    let (pic, boxed) = (tw / th, rw / rh);
+    if pic > boxed {
+        let w = boxed / pic;
+        [(1. - w) / 2., 0., w, 1.]
+    } else {
+        let h = pic / boxed;
+        [0., (1. - h) / 2., 1., h]
+    }
+}
+
+/// The cover of `path` (asked for at `side` px) filling `rect`, or the
+/// placeholder: a tinted tile with `mark` in the middle.
+pub fn cover(
+    f: &mut Frame,
+    cx: &Cx,
+    path: Option<&Path>,
+    side: u32,
+    rect: Rect,
+    radius: f32,
+    mark: Icon,
+) -> Result<(), String> {
+    if let Some(texture) = path.and_then(|p| f.covers.get(p, side)) {
+        let q = texture.query();
+        let crop = fill_crop(q.width, q.height, rect.width(), rect.height());
+        let radius = f.radius(rect, radius);
+        return f.shapes.cover(f.canvas, texture, rect, radius, 255, crop);
+    }
+    f.fill(rect, radius, cx.theme.surface_elevated)?;
+    let mark_px = (rect.width().min(rect.height()) as f32 * 0.38) as i32;
+    let c = rect.center();
+    icon(f, mark, square(c.x(), c.y(), mark_px), cx.theme.muted)
+}
+
+/// The focus ring (`.focus`, 2 px of `--ring` outside `rect`).
+pub fn ring(f: &mut Frame, cx: &Cx, rect: Rect, radius: f32, width: f32) -> Result<(), String> {
+    let w = (width * cx.m.scale).round().max(1.);
+    let grow = w as i32;
+    let outer = Rect::new(
+        rect.x() - grow,
+        rect.y() - grow,
+        rect.width() + 2 * grow as u32,
+        rect.height() + 2 * grow as u32,
+    );
+    let color = cx
+        .theme
+        .focus_ring
+        .as_ref()
+        .map(|r| r.color)
+        .unwrap_or(cx.theme.text);
+    let radius = f.radius(outer, radius + w);
+    f.shapes.ring(f.canvas, outer, radius, w, color)
+}
+
+/// What sits at the left of a row.
+pub enum Lead<'p> {
+    None,
+    /// A cover of `size` reference px (rounded 8).
+    Cover(Option<&'p Path>, f32),
+    /// A coloured tile (`.tile-ic`, 30) with a white icon.
+    Tile(Rgba, Icon),
+}
+
+/// What sits at the right of a row, after the value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Trail {
+    None,
+    /// The playing row's bars (`eqBars(3)`).
+    Bars,
+    /// A favorite (`heart`, #FF375F).
+    Heart,
+    /// A folder or a place (`chev`).
+    Chevron,
+}
+
+/// One list row (`.r`): its texts and parts.
+pub struct Row<'a> {
+    pub title: &'a str,
+    pub sub: Option<&'a str>,
+    pub value: Option<&'a str>,
+    pub num: Option<usize>,
+    pub lead: Lead<'a>,
+    pub trail: Trail,
+    pub focus: bool,
+    pub playing: bool,
+    /// A fill of its own (search results, #FFFFFF0D).
+    pub fill: Option<Rgba>,
+    /// The side covers are asked for at on this screen.
+    pub cover_side: u32,
+}
+
+impl<'a> Row<'a> {
+    pub fn new(title: &'a str) -> Self {
+        Row {
+            title,
+            sub: None,
+            value: None,
+            num: None,
+            lead: Lead::None,
+            trail: Trail::None,
+            focus: false,
+            playing: false,
+            fill: None,
+            cover_side: 0,
+        }
+    }
+}
+
+/// The favorite's red (`heart` in the mock-ups).
+pub const HEART: Rgba = Rgba {
+    r: 0xFF,
+    g: 0x37,
+    b: 0x5F,
+    a: 0xFF,
+};
+
+/// Draws `row` in `rect` (its height: 44, or 54 with a second line).
+pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> {
+    let m = &cx.m;
+    let radius = cx.m.r_item;
+    if row.focus {
+        f.fill(rect, radius, white(FOCUS_FILL))?;
+        ring(f, cx, rect, radius, 2.)?;
+    } else if let Some(fill) = row.fill {
+        f.fill(rect, radius, fill)?;
+    }
+    let mid = rect.y() + rect.height() as i32 / 2;
+    let gap = m.px(12.);
+    let mut x = rect.x() + m.px(12.);
+    let mut right = rect.right() - m.px(12.);
+    if let Some(n) = row.num {
+        let st = style(Face::Regular, m.hint_px, cx.theme.muted);
+        let w = m.px(22.);
+        let s = n.to_string();
+        let lh = line_h(st.size);
+        f.text(
+            &s,
+            st,
+            Rect::new(x, mid - lh as i32 / 2, w as u32, lh),
+            Align::Right,
+        )?;
+        x += w + gap;
+    }
+    match &row.lead {
+        Lead::None => {}
+        Lead::Cover(path, size) => {
+            let s = m.px(*size);
+            let mark = Icon::Svg(crate::screens::icons::MUSIC);
+            cover(
+                f,
+                cx,
+                *path,
+                row.cover_side,
+                Rect::new(x, mid - s / 2, s as u32, s as u32),
+                8. * m.scale,
+                mark,
+            )?;
+            x += s + gap;
+        }
+        Lead::Tile(color, mark) => {
+            let s = m.px(30.);
+            let tile = Rect::new(x, mid - s / 2, s as u32, s as u32);
+            f.fill(tile, 8. * m.scale, *color)?;
+            let i = m.px(17.);
+            icon(f, *mark, square(x + s / 2, mid, i), white(0xFF))?;
+            x += s + gap;
+        }
+    }
+    // Right side, from the edge in: chevron, trail, value.
+    match row.trail {
+        Trail::Chevron => {
+            let i = m.px(16.);
+            f.icon(
+                Glyph::ChevronRight,
+                Rect::new(right - i, mid - i / 2, i as u32, i as u32),
+                cx.theme.muted,
+            )?;
+            right -= i + gap;
+        }
+        Trail::Heart => {
+            let i = m.px(18.);
+            f.svg(
+                crate::screens::icons::HEART,
+                Rect::new(right - i, mid - i / 2, i as u32, i as u32),
+                HEART,
+            )?;
+            right -= i + gap;
+        }
+        Trail::Bars => {
+            let w = bars(f, cx, right, mid, 3)?;
+            right -= w + gap;
+        }
+        Trail::None => {}
+    }
+    if let Some(v) = row.value {
+        let st = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+        let w = f.measure(v, st) as i32;
+        let lh = line_h(st.size);
+        f.text(
+            v,
+            st,
+            Rect::new(right - w, mid - lh as i32 / 2, w as u32 + 1, lh),
+            Align::Left,
+        )?;
+        right -= w + gap;
+    }
+    let width = (right - x).max(1) as u32;
+    let title_st = Style {
+        face: if row.focus {
+            Face::Semibold
+        } else {
+            Face::Regular
+        },
+        size: m.body_px,
+        color: if row.playing {
+            cx.theme.highlight_bg
+        } else {
+            cx.theme.text
+        },
+        tracking: 0,
+    };
+    let th = line_h(title_st.size);
+    match row.sub {
+        Some(sub) => {
+            let sub_st = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+            let sh = line_h(sub_st.size);
+            let total = th as i32 + m.px(2.) + sh as i32;
+            let y = mid - total / 2;
+            f.text(row.title, title_st, Rect::new(x, y, width, th), Align::Left)?;
+            f.text(
+                sub,
+                sub_st,
+                Rect::new(x, y + th as i32 + m.px(2.), width, sh),
+                Align::Left,
+            )?;
+        }
+        None => {
+            f.text(
+                row.title,
+                title_st,
+                Rect::new(x, mid - th as i32 / 2, width, th),
+                Align::Left,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The bars of what plays (`.eq`, `n` bars of 3 px, 14 high) ending at
+/// `right`; their width.
+pub fn bars(f: &mut Frame, cx: &Cx, right: i32, mid: i32, n: usize) -> Result<i32, String> {
+    const HEIGHTS: [i32; 6] = [60, 100, 45, 80, 30, 90];
+    let m = &cx.m;
+    let (bw, gap, full) = (m.px(3.), m.px(2.), m.px(14.));
+    let w = bw * n as i32 + gap * (n as i32 - 1);
+    let mut x = right - w;
+    for part in HEIGHTS.iter().take(n) {
+        let h = (full * part / 100).max(1);
+        f.fill(
+            Rect::new(x, mid + full / 2 - h, bw as u32, h as u32),
+            m.scale,
+            cx.theme.highlight_bg,
+        )?;
+        x += bw + gap;
+    }
+    Ok(w)
+}
+
+/// One line of `text` with its top at `y`, ellipsis past `width`; the
+/// line's height.
+pub fn line(f: &mut Frame, s: &str, st: Style, x: i32, y: i32, width: i32) -> Result<i32, String> {
+    let h = line_h(st.size);
+    f.text(s, st, Rect::new(x, y, width.max(1) as u32, h), Align::Left)?;
+    Ok(h as i32)
+}
+
+/// `s` centered in `width` from `x`, top at `y`; the line's height.
+pub fn line_centered(
+    f: &mut Frame,
+    s: &str,
+    st: Style,
+    x: i32,
+    y: i32,
+    width: i32,
+) -> Result<i32, String> {
+    let h = line_h(st.size);
+    f.text(
+        s,
+        st,
+        Rect::new(x, y, width.max(1) as u32, h),
+        Align::Center,
+    )?;
+    Ok(h as i32)
+}
+
+/// Up to two lines of `s` in `width` (words kept whole, the second cut
+/// with an ellipsis): the lines.
+pub fn wrap2(f: &mut Frame, s: &str, st: Style, width: i32) -> Vec<String> {
+    if f.measure(s, st) as i32 <= width {
+        return vec![s.to_owned()];
+    }
+    let words: Vec<&str> = s.split(' ').collect();
+    let mut first = String::new();
+    let mut used = 0;
+    for (i, w) in words.iter().enumerate() {
+        let next = if first.is_empty() {
+            (*w).to_owned()
+        } else {
+            format!("{first} {w}")
+        };
+        if f.measure(&next, st) as i32 > width && !first.is_empty() {
+            break;
+        }
+        first = next;
+        used = i + 1;
+    }
+    let rest = words[used..].join(" ");
+    if rest.is_empty() {
+        vec![first]
+    } else {
+        vec![first, rest]
+    }
+}
+
+/// The empty state between `top` and `bottom`: an icon, a title, a hint
+/// and, while the daemon is away, a warning.
+pub fn empty(
+    f: &mut Frame,
+    cx: &Cx,
+    (top, bottom): (i32, i32),
+    title: &str,
+    hint: Option<&str>,
+) -> Result<(), String> {
+    crate::screens::empty::draw(f, cx, (top, bottom), title, hint)
+}
+
+/// The toast (`.toast`): a glass capsule under the top bar.
+pub fn toast(f: &mut Frame, cx: &Cx) -> Result<(), String> {
+    let Some(t) = &cx.toast else {
+        return Ok(());
+    };
+    let m = &cx.m;
+    let st = style(Face::Semibold, m.body_px, cx.theme.text);
+    let tw = (f.measure(&t.text, st) as i32).min(m.w as i32 - 2 * m.pad - m.px(36.));
+    let h = m.px(44.);
+    let w = m.px(18.) * 2 + tw;
+    let x = (m.w as i32 - w) / 2;
+    let y = m.px(64.);
+    let pane = (
+        Rgba {
+            r: 0x26,
+            g: 0x26,
+            b: 0x2E,
+            a: 0xDE,
+        },
+        white(0x26),
+        Some(white(0x33)),
+    );
+    f.panel(Rect::new(x, y, w as u32, h as u32), h as f32 / 2., pane)?;
+    let lh = line_h(st.size);
+    f.text(
+        &t.text,
+        st,
+        Rect::new(
+            x + m.px(18.),
+            y + (h - lh as i32) / 2,
+            tw.max(1) as u32 + 1,
+            lh,
+        ),
+        Align::Left,
+    )
+}
+
+/// The top bar, the tabs with `active` lit, the footer; the content's
+/// top and bottom.
+pub fn tab_chrome(
+    f: &mut Frame,
+    cx: &Cx,
+    active: usize,
+    hints: &[(crate::nav::Hint, &'static str)],
+) -> Result<(i32, i32), String> {
+    chrome::top_bar(
+        f,
+        cx,
+        Some(&cx.t("player.crumb.home")),
+        &cx.t("player.title.library"),
+    )?;
+    let mut tabs: Vec<chrome::Tab> = TAB_LABELS
+        .iter()
+        .map(|k| chrome::Tab::Text(cx.t(k)))
+        .collect();
+    tabs.push(chrome::Tab::Icon(Glyph::Search));
+    let top = chrome::tabs(f, cx, &tabs, active)?;
+    chrome::footer(f, cx, hints)?;
+    Ok((top, cx.m.h as i32 - cx.m.foot_h))
+}
+
+/// The mock-ups' tabs (`media.js`, LIB_TABS), search as an icon.
+pub const TAB_LABELS: [&str; 6] = [
+    "player.tab.music",
+    "player.tab.videos",
+    "player.tab.artists",
+    "player.tab.albums",
+    "player.tab.folders",
+    "player.tab.favorites",
+];

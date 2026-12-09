@@ -5,7 +5,7 @@
 //! `--screen` opens on that screen (start_archplayer.sh, later with a file);
 //! `--capture` draws one screen off-screen with fixture data and writes its
 //! PNG (tools/arch-player/compare.sh). ARCH_PLAYER_FRAMES=1 logs ms/frame.
-use archr_player::app::{self, Job, Options};
+use archr_player::app::{self, Fixture, Job, Options};
 use archr_player::nav::ScreenId;
 use archr_player::screens::REGISTERED;
 use std::path::PathBuf;
@@ -58,7 +58,13 @@ fn main_() -> Result<(), String> {
     if let Some(id) = capture {
         let (w, h) = wanted.ok_or("--capture needs --size WxH")?;
         let out = out.ok_or("--capture needs --out <png>")?;
-        app::capture_all(&[Job { id, w, h, out }])?;
+        app::capture_all(&[Job {
+            id,
+            w,
+            h,
+            out,
+            fixture: Fixture::Mockups,
+        }])?;
         return Ok(());
     }
     app::run(Options {

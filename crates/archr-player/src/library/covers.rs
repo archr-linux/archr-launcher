@@ -591,6 +591,16 @@ impl<'a, T> CoverCache<'a, T> {
             .and_then(|s| s.texture.as_ref())
     }
 
+    /// The cover of `audio` at whatever side it was decoded (the footer's
+    /// small art reuses the screen's), the largest first.
+    pub fn any(&self, audio: &Path) -> Option<&Texture<'a>> {
+        self.slots
+            .iter()
+            .filter(|s| s.key.0 == audio)
+            .max_by_key(|s| s.key.1)
+            .and_then(|s| s.texture.as_ref())
+    }
+
     /// Whether `audio` at `side` was decoded or found to have no cover.
     pub fn has(&self, audio: &Path, side: u32) -> bool {
         let side = side.clamp(1, self.max_side);

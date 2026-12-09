@@ -2,18 +2,277 @@
 //! ones built so far: `--screen`, `--capture` and tests/captures.rs use
 //! this list.
 use crate::app::Cx;
-use crate::nav::{Screen, ScreenId};
+use crate::library::{Index, MediaKind};
+use crate::nav::{Nav, Screen, ScreenId};
+use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
+use std::path::{Path, PathBuf};
 
 mod empty;
-pub use empty::LibraryEmpty;
+mod folders;
+pub mod icons;
+pub mod library;
+mod search;
+pub mod ui;
+
+pub use folders::{Folder, Places};
+pub use library::{Album, Grid, Songs};
+pub use search::Search;
 
 /// Every screen that can be opened and captured.
-pub const REGISTERED: &[ScreenId] = &[ScreenId::S07a];
+pub const REGISTERED: &[ScreenId] = &[
+    ScreenId::S07a,
+    ScreenId::S07b,
+    ScreenId::S07c,
+    ScreenId::S07d,
+    ScreenId::S07e,
+    ScreenId::S07f,
+    ScreenId::S07g,
+    ScreenId::S07h,
+    ScreenId::S07i,
+];
+
+/// What a pushed screen opens, handed over in [`Cx::pending`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum Open {
+    /// S07e with an album's tracks.
+    Album { artist: String, album: String },
+    /// S07e with an artist's tracks.
+    Artist(String),
+    /// S07f at this folder (its root: B there goes back to Locais).
+    Folder(PathBuf),
+    /// S07i, B going back to `from`, with `query` typed.
+    Search { from: ScreenId, query: String },
+}
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
-pub fn build(id: ScreenId, _cx: &mut Cx) -> Box<dyn Screen> {
-    if !REGISTERED.contains(&id) {
-        log::warn!("Arch Player: screen {} is not built yet", id.code());
+pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
+    use ScreenId::*;
+    match id {
+        S07b => Box::new(Grid::new(cx, S07b)),
+        S07c => Box::new(Grid::new(cx, S07c)),
+        S07d => Box::new(Grid::new(cx, S07d)),
+        S07e => Box::new(Album::new(cx)),
+        S07f => Box::new(Folder::new(cx)),
+        S07g => Box::new(Places::new(cx)),
+        S07h => Box::new(Songs::new(cx, S07h)),
+        S07i => Box::new(Search::new(cx)),
+        S07a => Box::new(Songs::new(cx, S07a)),
+        other => {
+            log::warn!("Arch Player: screen {} is not built yet", other.code());
+            Box::new(Songs::new(cx, S07a))
+        }
     }
-    Box::new(LibraryEmpty::new())
+}
+
+/// The library tabs in the mock-ups' order (`media.js`, LIB_TABS); the
+/// Pastas tab opens on Locais (S07g), its folders (S07f) inside it.
+pub const TABS: [ScreenId; 7] = [
+    ScreenId::S07a,
+    ScreenId::S07b,
+    ScreenId::S07c,
+    ScreenId::S07d,
+    ScreenId::S07g,
+    ScreenId::S07h,
+    ScreenId::S07i,
+];
+
+/// Position of `id` in the tab bar (S07f is the Pastas tab too).
+pub fn tab_of(id: ScreenId) -> usize {
+    let id = if id == ScreenId::S07f {
+        ScreenId::S07g
+    } else {
+        id
+    };
+    TABS.iter().position(|t| *t == id).unwrap_or(0)
+}
+
+/// L1 (`step` -1) or R1 (+1) from the tab of `from`: the next tab replaces
+/// this one, so the stack keeps its depth.
+pub fn tab_step(cx: &mut Cx, from: ScreenId, step: i32) -> Nav {
+    let n = TABS.len() as i32;
+    let at = (tab_of(from) as i32 + step).rem_euclid(n) as usize;
+    let to = TABS[at];
+    if to == ScreenId::S07i {
+        cx.pending = Some(Open::Search {
+            from,
+            query: String::new(),
+        });
+    }
+    Nav::Replace(to)
+}
+
+/// Push `id` when it is built, stay otherwise (the player, the options).
+pub fn open(id: ScreenId) -> Nav {
+    if REGISTERED.contains(&id) {
+        Nav::Push(id)
+    } else {
+        Nav::Stay
+    }
+}
+
+/// X on the library: the player, when something plays.
+pub fn to_player(cx: &Cx) -> Nav {
+    let playing = cx.now_playing.as_ref().is_some_and(|s| s.item.is_some());
+    if !playing {
+        return Nav::Stay;
+    }
+    let kind = cx.now_playing.as_ref().map(|s| s.kind);
+    open(if kind == Some(Some(Kind::Video)) {
+        ScreenId::S09a
+    } else {
+        ScreenId::S08a
+    })
+}
+
+/// The entries of `index` in the folder of `entry` with its kind, in index
+/// order (name order: KPlayer's `build_queue`), and where `entry` is in it.
+pub fn folder_queue(index: &Index, entry: usize) -> (Vec<usize>, usize) {
+    let Some(e) = index.entries.get(entry) else {
+        return (Vec::new(), 0);
+    };
+    let dir = e.path.parent();
+    let list: Vec<usize> = index
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.kind == e.kind && o.path.parent() == dir)
+        .map(|(i, _)| i)
+        .collect();
+    let at = list.iter().position(|&i| i == entry).unwrap_or(0);
+    (list, at)
+}
+
+/// Plays `entries[start]` with the entries of the same type around it
+/// (F011): the queue is `entries` of that kind, in their order, at most
+/// [`MAX_QUEUE`] around the start, sent to the daemon as one `Load`. The
+/// library passes the folder's entries ([`folder_queue`]), an album its
+/// tracks. False (and a toast) when the daemon is away or refuses.
+pub fn play_from(cx: &mut Cx, entries: &[usize], start: usize) -> bool {
+    let (kind, items, at) = {
+        let index = cx.library.index();
+        let Some(first) = entries.get(start).and_then(|&i| index.entries.get(i)) else {
+            return false;
+        };
+        let kind = first.kind;
+        if kind == MediaKind::Playlist {
+            let path = first.path.clone();
+            drop(index);
+            return play_playlist(cx, &path);
+        }
+        let same: Vec<usize> = entries
+            .iter()
+            .copied()
+            .filter(|&i| index.entries.get(i).is_some_and(|e| e.kind == kind))
+            .collect();
+        let at = same.iter().position(|&i| i == entries[start]).unwrap_or(0);
+        let from = at
+            .saturating_sub(MAX_QUEUE / 2)
+            .min(same.len().saturating_sub(MAX_QUEUE));
+        let items: Vec<Item> = same[from..same.len().min(from + MAX_QUEUE)]
+            .iter()
+            .map(|&i| {
+                let e = &index.entries[i];
+                Item {
+                    path: e.path.to_string_lossy().into_owned(),
+                    title: Some(e.title.clone()),
+                    artist: e.artist.clone(),
+                    album: e.album.clone(),
+                }
+            })
+            .collect();
+        (kind, items, at - from)
+    };
+    let kind = if kind == MediaKind::Video {
+        Kind::Video
+    } else {
+        Kind::Music
+    };
+    load(cx, kind, items, at)
+}
+
+/// One `Load`; false and a toast when it did not reach the daemon.
+pub fn load(cx: &mut Cx, kind: Kind, items: Vec<Item>, start: usize) -> bool {
+    if items.is_empty() {
+        return false;
+    }
+    let sent = cx.daemon.send(Command::Load {
+        kind,
+        items,
+        start,
+        at: None,
+    });
+    match sent {
+        Ok(()) => true,
+        Err(error) => {
+            log::warn!("Arch Player: load: {error}");
+            let key = if cx.daemon.connected() {
+                "player.toast.play_failed"
+            } else {
+                "player.daemon.away"
+            };
+            cx.say(cx.t(key));
+            false
+        }
+    }
+}
+
+/// A command for the daemon (START: pause); a toast when it is away.
+pub fn command(cx: &mut Cx, cmd: Command) {
+    if cx.daemon.send(cmd).is_err() && !cx.daemon.connected() {
+        cx.say(cx.t("player.daemon.away"));
+    }
+}
+
+/// F044: a local `.m3u`/`.m3u8` as a music queue: its lines that name an
+/// audio file on this device (relative to the list or absolute) that
+/// exists; URLs, video and missing files are left out.
+pub fn playlist_items(list: &Path) -> Vec<Item> {
+    use std::io::Read;
+    /// A list is a few lines of text; a bigger file is read up to this.
+    const MAX_LIST: u64 = 256 * 1024;
+    let mut bytes = Vec::new();
+    if std::fs::File::open(list)
+        .and_then(|f| f.take(MAX_LIST).read_to_end(&mut bytes))
+        .is_err()
+    {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let dir = list.parent().unwrap_or(Path::new("/"));
+    let mut items = Vec::new();
+    for line in text.lines() {
+        let line = line.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() || line.starts_with('#') || line.contains("://") {
+            continue;
+        }
+        let path = Path::new(line);
+        let path = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            dir.join(path)
+        };
+        if crate::library::kind_of(&path) != Some(MediaKind::Audio) || !path.is_file() {
+            continue;
+        }
+        items.push(Item {
+            path: path.to_string_lossy().into_owned(),
+            title: None,
+            artist: None,
+            album: None,
+        });
+        if items.len() >= MAX_QUEUE {
+            break;
+        }
+    }
+    items
+}
+
+/// Loads a playlist file; a toast when it holds nothing playable.
+pub fn play_playlist(cx: &mut Cx, list: &Path) -> bool {
+    let items = playlist_items(list);
+    if items.is_empty() {
+        cx.say(cx.t("player.toast.playlist_empty"));
+        return false;
+    }
+    load(cx, Kind::Music, items, 0)
 }

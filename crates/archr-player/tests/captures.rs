@@ -2,7 +2,7 @@
 //! mock-up sizes: a PNG per screen and size in target/arch-player-captures/
 //! (tools/arch-player/compare.sh puts them beside the mock-ups), and every
 //! text drawn inside the screen and whole (no ellipsis, no clipping).
-use archr_player::app::{capture_all, Job};
+use archr_player::app::{capture_all, Fixture, Job};
 use archr_player::screens::REGISTERED;
 use std::path::PathBuf;
 
@@ -22,7 +22,13 @@ fn every_registered_screen_captures_at_three_sizes() {
         for (w, h) in SIZES {
             let out = dir.join(format!("{}-{w}x{h}.png", id.slug()));
             let _ = std::fs::remove_file(&out);
-            jobs.push(Job { id: *id, w, h, out });
+            jobs.push(Job {
+                id: *id,
+                w,
+                h,
+                out,
+                fixture: Fixture::Mockups,
+            });
         }
     }
     let captures = capture_all(&jobs).unwrap();

@@ -1,0 +1,455 @@
+//! The mock-ups' library for the captures (`--capture`, tests/captures.rs,
+//! tools/arch-player/compare.sh): the songs, albums, videos and folders of
+//! `docs/arch-player/maquetes/screens/media.js`, laid out under a temporary
+//! root as the console has them (`/storage/roms/...`), with covers drawn
+//! from the mock-ups' abstract art (`lib.js`, ART: no real covers).
+use crate::app::Cx;
+use crate::daemon::DaemonLink;
+use crate::library::favorites::Favorites;
+use crate::library::{kind_of, Entry, Index, LibraryHandle};
+use crate::nav::{Button, ScreenId};
+use crate::screens::Open;
+use archr_player_proto::{Item, Kind, Snapshot};
+use std::path::{Path, PathBuf};
+
+/// `lib.js` ART: base, figure and third colour, and the figure.
+#[derive(Clone, Copy)]
+enum Art {
+    Sun,
+    Rings,
+    Stripes,
+    Duo,
+    Film,
+    Scene,
+}
+
+fn art(key: &str) -> ([u32; 3], Art) {
+    use Art::*;
+    match key {
+        "elis" => ([0x0E3B43, 0xF2C14E, 0x1F7A8C], Sun),
+        "clube" => ([0x3B2A1E, 0xD98E04, 0x8C3B1F], Rings),
+        "transa" => ([0x101820, 0xE8E1D1, 0xC0392B], Stripes),
+        "portas" => ([0x2B1055, 0xFF6FB5, 0x7597DE], Duo),
+        "caju" => ([0x5B1A0E, 0xFF8C42, 0xFFD166], Sun),
+        "tabua" => ([0x06402B, 0x2ECC71, 0xF4D03F], Rings),
+        "construcao" => ([0x1C1C1C, 0xB0B0B0, 0xE74C3C], Stripes),
+        "refazenda" => ([0x3E6B48, 0xF6E7B0, 0x9BC53D], Duo),
+        "fatal" => ([0x2E0F1F, 0xE84A5F, 0xFECEAB], Sun),
+        "luz" => ([0x0B132B, 0x5BC0BE, 0xF7B801], Duo),
+        "racional" => ([0x120D31, 0xFFD23F, 0x3BCEAC], Rings),
+        "milcoisas" => ([0x283618, 0xDDA15E, 0xFEFAE0], Stripes),
+        "baiana" => ([0x3D0C02, 0xF0A202, 0xD81E5B], Stripes),
+        "anavitoria" => ([0x4A3B52, 0xF2D7EE, 0xA5668B], Sun),
+        "ceu" => ([0x0D1B2A, 0xE0A458, 0x778DA9], Rings),
+        "nosferatu" => ([0x0B0B0B, 0x5C5C5C, 0xC9C9C9], Film),
+        "metropolis" => ([0x1A1405, 0xC9A227, 0x4D3B0A], Film),
+        "general" => ([0x1E1E1E, 0x8C8C8C, 0xE0D6C2], Film),
+        "kid" => ([0x151515, 0xA0A0A0, 0xF0EAD6], Film),
+        "charade" => ([0x3A0CA3, 0xF72585, 0x4CC9F0], Film),
+        "serra" => ([0x0B3D2E, 0x6BBF59, 0xF4E285], Scene),
+        "praia" => ([0x03396C, 0xF9C74F, 0x6497B1], Scene),
+        "show" => ([0x10002B, 0xE0AAFF, 0x7B2CBF], Scene),
+        "aula" => ([0x1D3557, 0xF1FAEE, 0xE63946], Scene),
+        _ => ([0x0E3B43, 0xF2C14E, 0x1F7A8C], Sun),
+    }
+}
+
+fn rgb(c: u32) -> [f32; 3] {
+    [
+        ((c >> 16) & 0xFF) as f32,
+        ((c >> 8) & 0xFF) as f32,
+        (c & 0xFF) as f32,
+    ]
+}
+
+fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let t = t.clamp(0., 1.);
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+    ]
+}
+
+/// A soft disc: 1 inside `r`, fading over `soft`.
+fn disc(x: f32, y: f32, cx: f32, cy: f32, r: f32, soft: f32) -> f32 {
+    let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+    (1. - (d - r) / soft.max(1e-3)).clamp(0., 1.)
+}
+
+/// One cover, `w`x`h`, in the manner of `lib.js` `artBg`.
+fn paint(key: &str, w: u32, h: u32) -> image::RgbaImage {
+    let ([b, f, t], kind) = art(key);
+    let (b, f, t) = (rgb(b), rgb(f), rgb(t));
+    image::RgbaImage::from_fn(w, h, |px, py| {
+        let (x, y) = (px as f32 / w as f32, py as f32 / h as f32);
+        let aspect = w as f32 / h as f32;
+        let c = match kind {
+            Art::Sun => {
+                let base = mix(b, mix(b, t, 0.6), (x * 0.3 + y) / 1.3);
+                let glow = disc(x, y, 0.2, 1.0, 0.1, 0.6) * 0.8;
+                let base = mix(base, t, glow);
+                mix(base, f, disc(x * aspect, y, 0.5 * aspect, 0.46, 0.19, 0.01))
+            }
+            Art::Rings => {
+                let d = ((x - 0.7).powi(2) + (y - 0.3).powi(2)).sqrt();
+                let base = mix(t, b, d / 0.75);
+                let ring = ((d / 0.12).fract() < 0.5) as u8 as f32;
+                mix(base, f, ring * 0.8)
+            }
+            Art::Stripes => {
+                let base = mix(b, mix(b, f, 0.33), ((x + y) / 2. - 0.55).max(0.) * 2.);
+                let band = ((y / 0.16).fract() < 0.5) as u8 as f32 * 0.13;
+                let base = mix(base, f, band);
+                if (0.58..0.64).contains(&x) {
+                    t
+                } else {
+                    base
+                }
+            }
+            Art::Duo => {
+                let base = mix(b, f, disc(x, y, 0.28, 0.30, 0.0, 0.42));
+                mix(base, t, disc(x, y, 0.78, 0.76, 0.0, 0.49))
+            }
+            Art::Film => {
+                let base = mix(mix(b, f, 0.33), b, y / 0.7);
+                let base = mix(base, t, disc(x * aspect, y, 0.5 * aspect, 0.34, 0.14, 0.01));
+                mix(base, [0., 0., 0.], ((y - 0.55) / 0.45).max(0.) * 0.9)
+            }
+            Art::Scene => {
+                let base = if y < 0.5 {
+                    mix(mix(b, [0., 0., 0.], 0.4), mix(b, f, 0.4), y * 2.)
+                } else {
+                    mix(mix(b, f, 0.6), b, (y - 0.5) * 2.)
+                };
+                mix(base, t, disc(x * aspect, y, 0.72 * aspect, 0.3, 0.0, 0.2))
+            }
+        };
+        image::Rgba([c[0] as u8, c[1] as u8, c[2] as u8, 255])
+    })
+}
+
+/// `media.js` SONGS: art, title, artist, length, album, folder under music.
+const SONGS: [(&str, &str, &str, u32, &str, &str); 11] = [
+    (
+        "elis",
+        "Águas de Março",
+        "Elis Regina",
+        212,
+        "Elis & Tom",
+        "MPB",
+    ),
+    (
+        "clube",
+        "Cais",
+        "Milton e Lô",
+        185,
+        "Clube",
+        "MPB/Clube da Esquina (1972)",
+    ),
+    (
+        "transa",
+        "Nine Out of Ten",
+        "Caetano Veloso",
+        292,
+        "Transa",
+        "Caetano Veloso",
+    ),
+    (
+        "portas",
+        "Calma",
+        "Marisa Monte",
+        221,
+        "Portas",
+        "Marisa Monte",
+    ),
+    ("caju", "Caju", "Liniker", 316, "Caju", "Liniker"),
+    (
+        "tabua",
+        "Os Alquimistas Estão Chegando",
+        "Jorge Ben Jor",
+        171,
+        "A Tábua",
+        "Jorge Ben Jor",
+    ),
+    (
+        "refazenda",
+        "Refazenda",
+        "Gilberto Gil",
+        202,
+        "Refazenda",
+        "Gilberto Gil",
+    ),
+    ("luz", "Sina", "Djavan", 252, "Luz", "Djavan"),
+    (
+        "fatal",
+        "Vapor Barato",
+        "Gal Costa",
+        403,
+        "Fa-Tal",
+        "Gal Costa",
+    ),
+    (
+        "racional",
+        "Imunização Racional",
+        "Tim Maia",
+        237,
+        "Racional",
+        "Tim Maia",
+    ),
+    (
+        "milcoisas",
+        "Realmente Lindo",
+        "Tim Bernardes",
+        226,
+        "Mil Coisas",
+        "Tim Bernardes",
+    ),
+];
+
+/// S07e's album: its other tracks (Cais, track 2, is in SONGS).
+const CLUBE: [(u16, &str, u32); 9] = [
+    (1, "Tudo Que Você Podia Ser", 177),
+    (3, "O Trem Azul", 241),
+    (4, "Saídas e Bandeiras nº 1", 47),
+    (5, "Nuvem Cigana", 183),
+    (6, "Cravo e Canela", 152),
+    (7, "Dos Cruces", 240),
+    (8, "Um Girassol da Cor de Seu Cabelo", 252),
+    (9, "San Vicente", 169),
+    (10, "Estrelas", 28),
+];
+
+/// The albums of S07d not in SONGS: art, album, artist.
+const ALBUMS: [(&str, &str, &str); 4] = [
+    ("construcao", "Construção", "Chico Buarque"),
+    ("baiana", "OxeAxeExu", "BaianaSystem"),
+    ("anavitoria", "Cor", "Anavitória"),
+    ("ceu", "Vagarosa", "Céu"),
+];
+
+/// S07b's videos: art, title, length.
+const VIDEOS: [(&str, &str, u32); 9] = [
+    ("serra", "Trilha Serra do Cipó", 2139),
+    ("praia", "Praia de Trancoso", 492),
+    ("show", "Show em Ouro Preto", 4360),
+    ("aula", "Aula de violão 03", 1325),
+    ("metropolis", "Metropolis (1927)", 8880),
+    ("kid", "O Garoto (1921)", 4092),
+    ("charade", "Charada (1963)", 6780),
+    ("general", "A General (1926)", 4680),
+    ("nosferatu", "Nosferatu (1922)", 5640),
+];
+
+/// The mock-ups' library on disk; removed when dropped.
+pub struct Mockups {
+    pub root: PathBuf,
+    pub index: Index,
+    pub favorites: Favorites,
+    playing: PathBuf,
+}
+
+fn io(e: std::io::Error) -> String {
+    e.to_string()
+}
+
+/// A file of `len` bytes (sparse: nothing is written).
+fn sized(path: &Path, len: u64) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    std::fs::File::create(path)
+        .and_then(|f| f.set_len(len))
+        .map_err(io)
+}
+
+fn cover(path: &Path, key: &str, w: u32, h: u32) -> Result<(), String> {
+    paint(key, w, h).save(path).map_err(|e| e.to_string())
+}
+
+fn entry(
+    path: PathBuf,
+    title: &str,
+    artist: &str,
+    album: &str,
+    track: Option<u16>,
+    secs: u32,
+) -> Entry {
+    Entry {
+        kind: kind_of(&path).expect("fixture media"),
+        size: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+        path,
+        mtime: 0,
+        title: title.into(),
+        artist: (!artist.is_empty()).then(|| artist.into()),
+        album: (!album.is_empty()).then(|| album.into()),
+        track,
+        duration: Some(secs),
+        has_picture: false,
+        has_lyrics: false,
+    }
+}
+
+impl Mockups {
+    pub fn create() -> Result<Self, String> {
+        let root = std::env::temp_dir().join(format!("arch-player-fixture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let music = root.join("storage/roms/music");
+        let videos = root.join("storage/roms/videos");
+        let mut entries = Vec::new();
+        let mut favorites = Favorites::default();
+        for (n, (key, title, artist, secs, album, folder)) in SONGS.iter().enumerate() {
+            let dir = music.join(folder);
+            let name = if *key == "clube" {
+                format!("02 {title}.flac")
+            } else {
+                format!("{title}.flac")
+            };
+            let path = dir.join(&name);
+            // Águas de Março is S07f's 24,1 MB file.
+            sized(&path, if n == 0 { 25_270_682 } else { 9_000_000 })?;
+            if *key != "clube" {
+                cover(&path.with_extension("png"), key, 256, 256)?;
+            }
+            let track = (*key == "clube").then_some(2);
+            entries.push(entry(path.clone(), title, artist, album, track, *secs));
+            // S07h: the mock-up's favorites.
+            if [1, 4, 3, 7, 9, 5, 0, 2].contains(&n) {
+                favorites.toggle(&path);
+            }
+        }
+        let clube = music.join("MPB/Clube da Esquina (1972)");
+        cover(&clube.join("cover.png"), "clube", 256, 256)?;
+        for (track, title, secs) in CLUBE {
+            let path = clube.join(format!("{track:02} {title}.flac"));
+            sized(&path, 8_000_000)?;
+            entries.push(entry(
+                path,
+                title,
+                "Milton e Lô",
+                "Clube",
+                Some(track),
+                secs,
+            ));
+        }
+        for (key, album, artist) in ALBUMS {
+            let path = music.join(artist).join(format!("{album}.flac"));
+            sized(&path, 9_000_000)?;
+            cover(&path.with_extension("png"), key, 256, 256)?;
+            entries.push(entry(path, album, artist, album, Some(1), 200));
+        }
+        // S07f's folder: three album folders, a playlist, songs, a video.
+        let mpb = music.join("MPB");
+        for (folder, n) in [("Elis & Tom (1974)", 14), ("Transa (1972)", 7)] {
+            for i in 1..=n {
+                sized(&mpb.join(folder).join(format!("{i:02}.flac")), 0)?;
+            }
+        }
+        let list: String = (1..=18).map(|i| format!("{i:02}.flac\n")).collect();
+        std::fs::write(
+            mpb.join("Domingo no parque.m3u"),
+            format!("#EXTM3U\n{list}"),
+        )
+        .map_err(io)?;
+        for (name, len, secs, artist) in [
+            ("Chega de Saudade.mp3", 4_823_449, 120, "João Gilberto"),
+            ("Garota de Ipanema.m4a", 8_283_750, 324, "Tom Jobim"),
+        ] {
+            let path = mpb.join(name);
+            sized(&path, len)?;
+            let title = name.rsplit_once('.').map_or(name, |(t, _)| t);
+            entries.push(entry(path, title, artist, "", None, secs));
+        }
+        // S07i: more of Elis Regina for "elis" to find.
+        for (title, secs) in [
+            ("Atrás da Porta", 187),
+            ("Como Nossos Pais", 279),
+            ("O Bêbado e a Equilibrista", 225),
+        ] {
+            let path = music.join("Elis Regina").join(format!("{title}.flac"));
+            sized(&path, 9_000_000)?;
+            cover(&path.with_extension("png"), "elis", 256, 256)?;
+            entries.push(entry(path, title, "Elis Regina", "", None, secs));
+        }
+        for (key, title, secs) in VIDEOS {
+            let path = videos.join(format!("{title}.mp4"));
+            sized(&path, 300_000_000)?;
+            cover(&path.with_extension("png"), key, 320, 180)?;
+            entries.push(entry(path, title, "", "", None, secs));
+        }
+        let ensaio = mpb.join("Ensaio.mp4");
+        sized(&ensaio, 190_840_832)?;
+        entries.push(entry(ensaio, "Ensaio", "", "", None, 370));
+        // S07b's watched bars: a third of the first video, most of the fourth.
+        let resume = root.join("storage/.config/arch-player/resume.json");
+        std::fs::create_dir_all(resume.parent().expect("dir")).map_err(io)?;
+        let pos = |n: usize, part: f64| {
+            serde_json::json!({
+                "path": videos.join(format!("{}.mp4", VIDEOS[n].1)),
+                "pos": f64::from(VIDEOS[n].2) * part,
+            })
+        };
+        let json = serde_json::json!({ "videos": [pos(0, 0.34), pos(3, 0.8)] });
+        std::fs::write(&resume, json.to_string()).map_err(io)?;
+        let playing = entries[0].path.clone();
+        Ok(Mockups {
+            root,
+            index: Index { entries },
+            favorites,
+            playing,
+        })
+    }
+
+    /// `cx` as the mock-up of `id` shows it.
+    pub fn apply(&self, cx: &mut Cx, id: ScreenId) {
+        cx.library = LibraryHandle::with_index(self.index.clone());
+        cx.favorites = self.favorites.clone();
+        cx.root = Some(self.root.clone());
+        cx.daemon = DaemonLink::recording();
+        cx.now_playing = (id == ScreenId::S07a).then(|| Snapshot {
+            kind: Some(Kind::Music),
+            playing: true,
+            queue_len: 1,
+            item: Some(Item {
+                path: self.playing.to_string_lossy().into_owned(),
+                title: Some("Águas de Março".into()),
+                artist: Some("Elis Regina".into()),
+                album: Some("Elis & Tom".into()),
+            }),
+            ..Snapshot::default()
+        });
+        cx.pending = match id {
+            ScreenId::S07e => Some(Open::Album {
+                artist: "Milton e Lô".into(),
+                album: "Clube".into(),
+            }),
+            ScreenId::S07f => Some(Open::Folder(self.root.join("storage/roms/music/MPB"))),
+            ScreenId::S07i => Some(Open::Search {
+                from: ScreenId::S07a,
+                query: "elis".into(),
+            }),
+            _ => None,
+        };
+    }
+}
+
+impl Drop for Mockups {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// The buttons that bring a screen to the focus its mock-up shows.
+pub fn pose(id: ScreenId) -> &'static [Button] {
+    match id {
+        // Milton Nascimento, the eighth artist.
+        ScreenId::S07c => &[Button::Down, Button::Right, Button::Right, Button::Right],
+        // The second album.
+        ScreenId::S07d => &[Button::Right],
+        // The second track.
+        ScreenId::S07e => &[Button::Down],
+        // The key "f".
+        ScreenId::S07i => &[Button::Down, Button::Right, Button::Right, Button::Right],
+        _ => &[],
+    }
+}

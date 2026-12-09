@@ -443,11 +443,22 @@ fn now_playing(
         pane,
     )?;
     let ax = x + m.px(4.);
-    f.fill(
-        Rect::new(ax, mid - art / 2, art as u32, art as u32),
-        7. * m.scale,
-        cx.theme.highlight_bg,
-    )?;
+    let art_rect = Rect::new(ax, mid - art / 2, art as u32, art as u32);
+    let radius = f.radius(art_rect, 7. * m.scale);
+    match f.covers.any(std::path::Path::new(&item.path)) {
+        Some(texture) => {
+            let q = texture.query();
+            let crop = crate::screens::ui::fill_crop(
+                q.width,
+                q.height,
+                art_rect.width(),
+                art_rect.height(),
+            );
+            f.shapes
+                .cover(f.canvas, texture, art_rect, radius, 255, crop)?;
+        }
+        None => f.fill(art_rect, 7. * m.scale, cx.theme.highlight_bg)?,
+    }
     let mut bx = ax + art + m.px(8.);
     let full = m.px(14.);
     for part in [60, 100, 40] {

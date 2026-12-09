@@ -60,6 +60,21 @@ impl LibraryHandle {
         }
     }
 
+    /// A fixed `index`, nothing to scan or save (tests, captures).
+    pub fn with_index(index: Index) -> Self {
+        let handle = Self::empty();
+        handle
+            .shared
+            .generation
+            .store(u64::from(!index.is_empty()), Ordering::Release);
+        *handle
+            .shared
+            .index
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = index;
+        handle
+    }
+
     /// Loads the saved index from `file` and starts a scan of `roots`;
     /// `waker` is called when the scan changed the index.
     pub fn start(file: PathBuf, roots: Vec<PathBuf>, waker: Option<Waker>) -> Self {

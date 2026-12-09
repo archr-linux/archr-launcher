@@ -27,6 +27,8 @@ pub struct DaemonLink {
     stop: Arc<AtomicBool>,
     state: Option<Snapshot>,
     error: Option<String>,
+    /// Commands kept instead of sent ([`DaemonLink::recording`]).
+    log: Option<Vec<Command>>,
 }
 
 impl DaemonLink {
@@ -53,6 +55,7 @@ impl DaemonLink {
             stop,
             state: None,
             error: None,
+            log: None,
         }
     }
 
@@ -65,7 +68,22 @@ impl DaemonLink {
             stop: Arc::new(AtomicBool::new(true)),
             state: None,
             error: None,
+            log: None,
         }
+    }
+
+    /// A link that reads as connected and keeps every command instead of
+    /// sending it ([`DaemonLink::sent`]). For tests.
+    pub fn recording() -> Self {
+        let mut link = Self::offline();
+        link.connected.store(true, Ordering::Release);
+        link.log = Some(Vec::new());
+        link
+    }
+
+    /// What a recording link was asked to send, in order.
+    pub fn sent(&self) -> &[Command] {
+        self.log.as_deref().unwrap_or(&[])
     }
 
     pub fn connected(&self) -> bool {
@@ -75,6 +93,10 @@ impl DaemonLink {
     /// Sends one command and waits for its reply (at most the client's
     /// 500 ms timeout). The daemon away or refusing it is an Err.
     pub fn send(&mut self, cmd: Command) -> Result<(), String> {
+        if let Some(log) = self.log.as_mut() {
+            log.push(cmd);
+            return Ok(());
+        }
         if self.cmd.is_none() {
             if !self.connected() {
                 return Err("archr-playerd is not running".into());

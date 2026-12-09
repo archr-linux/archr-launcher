@@ -3,6 +3,7 @@
 pub mod app;
 pub mod chrome;
 pub mod daemon;
+pub mod fixture;
 pub mod layout;
 pub mod library;
 pub mod nav;

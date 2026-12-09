@@ -2,9 +2,11 @@
 //! loop and the off-screen captures (`--capture`, tests/captures.rs).
 use crate::daemon::DaemonLink;
 use crate::layout::{metrics, Metrics};
+use crate::library::covers::CoverCache;
+use crate::library::favorites::{Favorites, FAVORITES_PATH};
 use crate::library::LibraryHandle;
 use crate::nav::{ScreenId, Stack};
-use crate::screens;
+use crate::screens::{self, Open};
 use archr_config::SystemCfg;
 use archr_player_proto::Snapshot;
 use archr_ui::appearance::Appearance;
@@ -29,6 +31,15 @@ const USER_THEMES: &str = "/storage/.config/archr-launcher/themes";
 const SYSTEM_THEMES: &str = "/usr/share/archr-launcher/themes";
 /// Input is looked at once a frame while idle (the launcher's idle_wait).
 const INPUT_TICK: Duration = Duration::from_millis(16);
+/// How long a toast stays.
+pub const TOAST: Duration = Duration::from_millis(2500);
+
+/// A short message over the screen (`.toast` of the mock-ups).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Toast {
+    pub text: String,
+    pub until: Instant,
+}
 
 /// What every screen sees.
 pub struct Cx {
@@ -38,6 +49,14 @@ pub struct Cx {
     pub now_playing: Option<Snapshot>,
     pub daemon: DaemonLink,
     pub library: LibraryHandle,
+    pub favorites: Favorites,
+    /// The message shown over the screen, until it times out.
+    pub toast: Option<Toast>,
+    /// What the next screen built opens (an album, a folder ...): set by
+    /// the screen that pushes it, taken by `screens::build`.
+    pub pending: Option<Open>,
+    /// Prefix of every system path (PC fixtures, `ARCH_PLAYER_ROOT`).
+    pub root: Option<PathBuf>,
 }
 
 impl Cx {
@@ -51,11 +70,40 @@ impl Cx {
             now_playing: None,
             daemon: DaemonLink::offline(),
             library: LibraryHandle::empty(),
+            favorites: Favorites::default(),
+            toast: None,
+            pending: None,
+            root: None,
         }
     }
 
     pub fn t(&self, key: &str) -> String {
         self.i18n.text(key)
+    }
+
+    /// Shows `text` as a toast for [`TOAST`].
+    pub fn say(&mut self, text: String) {
+        self.toast = Some(Toast {
+            text,
+            until: Instant::now() + TOAST,
+        });
+    }
+
+    /// A system path under `root` (`/storage/roms/music` on the console).
+    pub fn at(&self, path: &str) -> PathBuf {
+        at(self.root.as_deref(), path)
+    }
+
+    /// `path` as the user knows it: without the fixture root.
+    pub fn shown(&self, path: &Path) -> String {
+        let path = match &self.root {
+            Some(root) => match path.strip_prefix(root) {
+                Ok(rest) => Path::new("/").join(rest),
+                Err(_) => path.to_path_buf(),
+            },
+            None => path.to_path_buf(),
+        };
+        path.to_string_lossy().into_owned()
     }
 }
 
@@ -75,6 +123,9 @@ pub struct Frame<'a, 'f, 't> {
     pub text: &'a mut TextCache<'f, 't>,
     pub shapes: &'a mut Geometry,
     pub status: &'a Status,
+    /// Covers of what is on screen: asked for while drawing, decoded off
+    /// the render thread.
+    pub covers: &'a mut CoverCache<'t>,
     /// Every text drawn, while capturing.
     pub boxes: Option<&'a mut Vec<TextBox>>,
 }
@@ -112,19 +163,36 @@ impl Frame<'_, '_, '_> {
     }
 
     pub fn fill(&mut self, rect: Rect, radius: f32, color: Rgba) -> Result<(), String> {
+        let radius = self.radius(rect, radius);
         self.shapes.rounded(self.canvas, rect, radius, color, None)
     }
 
-    /// A pane as the launcher draws glass: its fill, a 1 px border and,
-    /// with `highlight`, a 1 px light along the top between the corners.
+    /// `radius` kept half a pixel short of a full capsule or circle: there
+    /// the mesh's arcs meet in a repeated vertex, and SDL's software
+    /// renderer (the captures) draws the zero-area triangle it makes as a
+    /// 1 px line across the shape; GPUs draw nothing. Not visible.
+    pub fn radius(&self, rect: Rect, radius: f32) -> f32 {
+        let half = rect.width().min(rect.height()) as f32 / 2. - 0.5;
+        radius.min(half / self.shapes.corners().max(0.01)).max(0.)
+    }
+
+    /// A pane as the mock-ups' `.glass`: its fill under the whole box, a
+    /// 1 px border over the fill's edge (CSS paints the background under
+    /// the border) and, with `highlight`, a 1 px light along the top
+    /// between the corners. A bordered fan (`rounded_lined`) would lay the
+    /// border's colour under the whole fill, leaving the band darker than
+    /// the inside: the faint border of the first captures.
     pub fn panel(
         &mut self,
         rect: Rect,
         radius: f32,
         (fill, border, highlight): (Rgba, Rgba, Option<Rgba>),
     ) -> Result<(), String> {
-        self.shapes
-            .rounded_lined(self.canvas, rect, radius, fill, (border, 1))?;
+        let radius = self.radius(rect, radius);
+        self.shapes.rounded(self.canvas, rect, radius, fill, None)?;
+        if border.a > 0 {
+            self.shapes.ring(self.canvas, rect, radius, 1., border)?;
+        }
         let inset = (radius * self.shapes.corners()).ceil() as i32;
         let w = rect.width() as i32 - 2 * inset;
         if let Some(light) = highlight.filter(|c| c.a > 0 && w > 0) {
@@ -139,6 +207,11 @@ impl Frame<'_, '_, '_> {
 
     pub fn icon(&mut self, glyph: Glyph, rect: Rect, ink: Rgba) -> Result<(), String> {
         self.text.draw_icon(self.canvas, glyph, rect, ink, 0.)
+    }
+
+    /// A Lucide SVG of the player's own (`screens::icons`), tinted.
+    pub fn svg(&mut self, svg: &str, rect: Rect, ink: Rgba) -> Result<(), String> {
+        self.text.draw_svg(self.canvas, svg, rect, ink)
     }
 }
 
@@ -276,12 +349,22 @@ fn theme(
     look.apply(&theme)
 }
 
+/// The data a capture shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fixture {
+    /// The mock-ups' library, folders and covers (`crate::fixture`).
+    Mockups,
+    /// Nothing: no library, no favorites, nothing playing.
+    Empty,
+}
+
 /// One off-screen capture.
 pub struct Job {
     pub id: ScreenId,
     pub w: u32,
     pub h: u32,
     pub out: PathBuf,
+    pub fixture: Fixture,
 }
 
 /// The status bar of the captures: the mock-ups' 14:32, 87 %, Wi-Fi joined.
@@ -304,6 +387,13 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
     let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
     let look = Look::mockups();
     let status = fixture_status();
+    // The mock-ups' library on disk (covers, folders), only when asked.
+    let mockups = if jobs.iter().any(|j| j.fixture == Fixture::Mockups) {
+        Some(crate::fixture::Mockups::create()?)
+    } else {
+        None
+    };
+    let nowhere = std::env::temp_dir().join(format!("arch-player-empty-{}", std::process::id()));
     let mut out = Vec::with_capacity(jobs.len());
     for job in jobs {
         let window = video
@@ -325,6 +415,10 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
         );
         let mut text = TextCache::from_prepared(&creator, prepared)?;
         let mut shapes = Geometry::new();
+        shapes.style(
+            look.theme.corners,
+            ((look.theme.border_width * metrics(job.w, job.h).scale).round() as u32).max(1),
+        );
         let mut cx = Cx {
             i18n: I18n::load(Path::new("/nonexistent"), Some(look.i18n.language()), None),
             theme: look.theme.fitted(job.w, job.h),
@@ -332,19 +426,47 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             now_playing: None,
             daemon: DaemonLink::offline(),
             library: LibraryHandle::empty(),
+            favorites: Favorites::default(),
+            toast: None,
+            pending: None,
+            root: Some(nowhere.clone()),
         };
+        let mut covers = CoverCache::new(&creator, &cx.m);
+        match (job.fixture, &mockups) {
+            (Fixture::Mockups, Some(fx)) => fx.apply(&mut cx, job.id),
+            _ => cx.daemon = DaemonLink::recording(),
+        }
         let mut screen = screens::build(job.id, &mut cx);
+        if job.fixture == Fixture::Mockups {
+            // The focus the mock-up shows.
+            for b in crate::fixture::pose(job.id) {
+                screen.input(*b, &mut cx);
+            }
+        }
         let mut boxes = Vec::new();
-        {
-            let mut frame = Frame {
-                canvas: &mut canvas,
-                text: &mut text,
-                shapes: &mut shapes,
-                status: &status,
-                boxes: Some(&mut boxes),
-            };
-            crate::chrome::background(&mut frame, &cx)?;
-            screen.draw(&mut frame, &cx)?;
+        // Draw, wait for the covers asked for, draw again.
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            boxes.clear();
+            {
+                let mut frame = Frame {
+                    canvas: &mut canvas,
+                    text: &mut text,
+                    shapes: &mut shapes,
+                    status: &status,
+                    covers: &mut covers,
+                    boxes: Some(&mut boxes),
+                };
+                crate::chrome::background(&mut frame, &cx)?;
+                screen.draw(&mut frame, &cx)?;
+            }
+            if covers.idle() || Instant::now() >= until {
+                break;
+            }
+            while !covers.idle() && Instant::now() < until {
+                covers.poll();
+                std::thread::sleep(Duration::from_millis(2));
+            }
         }
         save_png(&canvas, &job.out)?;
         out.push(boxes);
@@ -508,7 +630,12 @@ pub fn run(options: Options) -> Result<(), String> {
                 .collect(),
             Some(library_waker),
         ),
+        favorites: Favorites::load(&at(root.as_deref(), FAVORITES_PATH)),
+        toast: None,
+        pending: None,
+        root: root.clone(),
     };
+    let mut covers = CoverCache::new(&creator, &cx.m);
     let cfg = SystemCfg::load(&at(root.as_deref(), SYSTEM_CFG)).ok();
     let buttons = cfg
         .as_ref()
@@ -523,15 +650,24 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut build = |id: ScreenId, cx: &mut Cx| screens::build(id, cx);
     let mut stack = Stack::new(build(options.screen, &mut cx));
     let mut connected = false;
+    let mut generation = cx.library.generation();
     let mut frames = Frames::new();
 
     loop {
         let now = Instant::now();
-        let timeout = if repeat.holding() {
+        let mut timeout = if repeat.holding() {
             repeat.wait_ms(now)
         } else {
             1000
         };
+        // Covers being decoded: look for them once a frame.
+        if !covers.idle() {
+            timeout = timeout.min(16);
+        }
+        if let Some(t) = &cx.toast {
+            let left = t.until.saturating_duration_since(now).as_millis() as u32;
+            timeout = timeout.min(left.max(1));
+        }
         let mut pressed = None;
         if let Some(event) = idle_wait(&mut pump, timeout) {
             match &event {
@@ -565,6 +701,24 @@ pub fn run(options: Options) -> Result<(), String> {
         if status.poll(Instant::now()) {
             stack.top().touch();
         }
+        if let Some(error) = cx.daemon.take_error() {
+            log::warn!("archr-playerd: {error}");
+            cx.say(cx.t("player.toast.play_failed"));
+        }
+        if cx.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
+            cx.toast = None;
+            stack.top().touch();
+        } else if cx.toast.is_some() && pressed.is_some() {
+            stack.top().touch();
+        }
+        if cx.library.generation() != generation {
+            generation = cx.library.generation();
+            covers.clear();
+            stack.top().touch();
+        }
+        if covers.poll() {
+            stack.top().touch();
+        }
         if stack.top().dirty() {
             let began = Instant::now();
             let mut frame = Frame {
@@ -572,6 +726,7 @@ pub fn run(options: Options) -> Result<(), String> {
                 text: &mut text,
                 shapes: &mut shapes,
                 status: &status,
+                covers: &mut covers,
                 boxes: None,
             };
             crate::chrome::background(&mut frame, &cx)?;
