@@ -1,4 +1,4 @@
-//! The visualizer (`media.js`, S08e): what plays, drawn by one of the ten
+//! The visualizer (`media.js`, S08e): what plays, drawn by one of the eleven
 //! styles from the real spectrum of what the speakers play, over the
 //! cover's wash, with the song and the style below. L1/R1 change the
 //! style, X shows the lyrics, Y the clock and the date, START pauses, B
@@ -69,7 +69,7 @@ fn tpx(m: &Metrics, reference: f32) -> u16 {
 struct Texts {
     title: String,
     artist: String,
-    /// "1/10 · Barras e Ondas".
+    /// "1/11 · Barras e Ondas".
     badge: String,
     /// The clock overlay, made once a second.
     second: u64,
@@ -138,6 +138,9 @@ impl Visualizer {
             v.source = Source::Frozen;
             v.bands = bands;
             v.peaks = bands;
+            // The mock-up's style: "4/10 · Espectro".
+            v.style = Style::Spectrum;
+            v.make_badge(cx);
             return v;
         }
         Self::with_source(cx, Capture::start())
@@ -169,9 +172,14 @@ impl Visualizer {
             texts: Texts::default(),
             wash: Wash::default(),
         };
-        v.badge(cx);
+        v.make_badge(cx);
         v.observe(cx);
         v
+    }
+
+    /// The style's badge ("4/11 · Espectro").
+    pub fn badge(&self) -> &str {
+        &self.texts.badge
     }
 
     pub fn style(&self) -> Style {
@@ -228,8 +236,13 @@ impl Visualizer {
         }
     }
 
-    fn badge(&mut self, cx: &Cx) {
-        self.texts.badge = format!("{}/10 · {}", self.style.number(), cx.t(self.style.key()));
+    fn make_badge(&mut self, cx: &Cx) {
+        self.texts.badge = format!(
+            "{}/{} · {}",
+            self.style.number(),
+            Style::ALL.len(),
+            cx.t(self.style.key())
+        );
     }
 
     /// A new song: its texts, the generator's tempo, its lyrics.
@@ -499,7 +512,7 @@ impl Screen for Visualizer {
         match b {
             Button::L | Button::R => {
                 self.style = self.style.step(if b == Button::L { -1 } else { 1 });
-                self.badge(cx);
+                self.make_badge(cx);
                 Nav::Stay
             }
             Button::X => {

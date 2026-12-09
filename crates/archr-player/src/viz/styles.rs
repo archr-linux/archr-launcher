@@ -1,11 +1,13 @@
-//! The ten visualizer styles (F052-F061), with KPlayer's names and looks
-//! (`screensaver.h`, `ss_viz_*`), driven by the bands and peaks they are
-//! given instead of KPlayer's synthetic ones.
+//! The visualizer styles: KPlayer's ten (F052-F061), with its names and
+//! looks (`screensaver.h`, `ss_viz_*`), plus the mock-up's plain spectrum
+//! at position 4 (S08e, "4/10 · Espectro"), all driven by the bands and
+//! peaks they are given instead of KPlayer's synthetic ones.
 //!
 //! KPlayer drew on a 640x480 screen; the styles keep its numbers in that
 //! space and a [`View`] maps them onto the screen behind the controls.
 //! Style 1 is the mock-up's spectrum (S08e: 28 bars, blue to pink, round
-//! tops) with KPlayer's floating peak caps, ribbons and sparks.
+//! tops) with KPlayer's floating peak caps, ribbons and sparks; style 4,
+//! Espectro, is those bars alone, as the mock-up draws them.
 //!
 //! Every shape of a frame goes into one vertex buffer (kept between
 //! frames, so drawing allocates nothing once it has grown) and reaches
@@ -23,6 +25,7 @@ pub enum Style {
     Bars,
     Alchemy,
     Pulse,
+    Spectrum,
     Plenitude,
     Cosmos,
     NeonTunnel,
@@ -33,11 +36,13 @@ pub enum Style {
 }
 
 impl Style {
-    /// KPlayer's order (`ss_viz_labels`, 1 to 10).
-    pub const ALL: [Style; 10] = [
+    /// KPlayer's order (`ss_viz_labels`, 1 to 10) with the mock-up's
+    /// Espectro fourth (S08e).
+    pub const ALL: [Style; 11] = [
         Style::Bars,
         Style::Alchemy,
         Style::Pulse,
+        Style::Spectrum,
         Style::Plenitude,
         Style::Cosmos,
         Style::NeonTunnel,
@@ -47,12 +52,12 @@ impl Style {
         Style::SpiralGalaxy,
     ];
 
-    /// 1 to 10.
+    /// 1 to [`Style::ALL`]'s length.
     pub fn number(self) -> usize {
         Self::ALL.iter().position(|s| *s == self).unwrap_or(0) + 1
     }
 
-    /// The style `step` places away, round the ten.
+    /// The style `step` places away, round them all.
     pub fn step(self, step: i32) -> Style {
         let at = (self.number() as i32 - 1 + step).rem_euclid(Self::ALL.len() as i32);
         Self::ALL[at as usize]
@@ -62,6 +67,7 @@ impl Style {
     pub fn key(self) -> &'static str {
         match self {
             Style::Bars => "player.viz.bars",
+            Style::Spectrum => "player.viz.spectrum",
             Style::Alchemy => "player.viz.alchemy",
             Style::Pulse => "player.viz.pulse",
             Style::Plenitude => "player.viz.plenitude",
@@ -75,7 +81,7 @@ impl Style {
     }
 }
 
-/// Bars of style 1: the mock-up's 28.
+/// Bars of styles 1 and 4: the mock-up's 28.
 pub const BARS: usize = 28;
 
 /// Draws `style` for the stage `area` (the mock-up's spectrum box; the
@@ -91,32 +97,8 @@ pub fn draw(
 ) -> Result<(), String> {
     INK.with(|ink| {
         let mut ink = ink.borrow_mut();
-        ink.clear();
         let (w, _) = f.size();
-        let backdrop = Rect::new(0, 0, w, area.bottom().max(1) as u32);
-        let clip = if style == Style::Bars { area } else { backdrop };
-        let view = View::new(backdrop);
-        let levels = Levels::of(bands);
-        let d = Draw {
-            ink: &mut ink,
-            v: view,
-            b: bands,
-            p: peaks,
-            l: levels,
-            t,
-        };
-        match style {
-            Style::Bars => bars_waves(d, area),
-            Style::Alchemy => alchemy(d),
-            Style::Pulse => pulse(d),
-            Style::Plenitude => plenitude(d),
-            Style::Cosmos => cosmos(d),
-            Style::NeonTunnel => tunnel(d),
-            Style::MatrixRain => matrix(d),
-            Style::Flame => flame(d),
-            Style::Prism3d => prism(d),
-            Style::SpiralGalaxy => galaxy(d),
-        }
+        let clip = fill(&mut ink, style, area, w, bands, peaks, t);
         f.canvas.set_clip_rect(Some(clip));
         let drawn = f
             .canvas
@@ -124,6 +106,64 @@ pub fn draw(
         f.canvas.set_clip_rect(None);
         drawn
     })
+}
+
+/// The vertices `style` would draw for this stage on a screen `w` wide
+/// (what [`draw`] sends to the GPU; tests).
+pub fn shapes(
+    style: Style,
+    area: Rect,
+    w: u32,
+    bands: &[f32; BANDS],
+    peaks: &[f32; BANDS],
+    t: f32,
+) -> usize {
+    INK.with(|ink| {
+        let mut ink = ink.borrow_mut();
+        fill(&mut ink, style, area, w, bands, peaks, t);
+        ink.vertices.len()
+    })
+}
+
+/// One frame of `style` into `ink`; the clip it is drawn under.
+fn fill(
+    ink: &mut Ink,
+    style: Style,
+    area: Rect,
+    w: u32,
+    bands: &[f32; BANDS],
+    peaks: &[f32; BANDS],
+    t: f32,
+) -> Rect {
+    ink.clear();
+    let backdrop = Rect::new(0, 0, w.max(1), area.bottom().max(1) as u32);
+    let view = View::new(backdrop);
+    let levels = Levels::of(bands);
+    let d = Draw {
+        ink,
+        v: view,
+        b: bands,
+        p: peaks,
+        l: levels,
+        t,
+    };
+    match style {
+        Style::Bars => bars_waves(d, area),
+        Style::Spectrum => spectrum_bars(d.ink, bands, peaks, area, false),
+        Style::Alchemy => alchemy(d),
+        Style::Pulse => pulse(d),
+        Style::Plenitude => plenitude(d),
+        Style::Cosmos => cosmos(d),
+        Style::NeonTunnel => tunnel(d),
+        Style::MatrixRain => matrix(d),
+        Style::Flame => flame(d),
+        Style::Prism3d => prism(d),
+        Style::SpiralGalaxy => galaxy(d),
+    }
+    match style {
+        Style::Bars | Style::Spectrum => area,
+        _ => backdrop,
+    }
 }
 
 thread_local! {
@@ -537,7 +577,17 @@ fn bars_waves(d: Draw, area: Rect) {
         let a = (1. - cycle) * (130. + l.mid * 110.);
         ink.disc((sx, sy), 2. * u, hsv(hue0 + fi * 14., 0.9, 1., a));
     }
-    // The bars (`.spec`: 4 px side padding is the caller's; gap 5).
+    spectrum_bars(ink, b, p, area, true);
+}
+
+/// The mock-up's bars (`.spec`: 4 px side padding is the caller's; gap 5)
+/// in `area`, with KPlayer's floating peak caps when `caps`.
+fn spectrum_bars(ink: &mut Ink, b: &[f32; BANDS], p: &[f32; BANDS], area: Rect, caps: bool) {
+    let (ax, ay) = (area.x() as f32, area.y() as f32);
+    let (aw, ah) = (area.width() as f32, area.height() as f32);
+    // Mock-up px (600 wide at 640x480).
+    let u = aw / 600.;
+    let bottom = ay + ah;
     let gap = 5. * u;
     let bw = (aw - gap * (BARS as f32 - 1.)) / BARS as f32;
     let (rt, rb) = (4. * u, 2. * u);
@@ -545,11 +595,11 @@ fn bars_waves(d: Draw, area: Rect) {
     for i in 0..BARS {
         let range = bar_bands(i);
         let v = b[range.clone()].iter().fold(0f32, |a, x| a.max(*x));
-        let peak = p[range].iter().fold(0f32, |a, x| a.max(*x));
         let x = ax + i as f32 * (bw + gap);
         bar(ink, x, bw, bottom, v.clamp(0., 1.) * ah, (rt, rb));
         // KPlayer's floating cap, while the peak stays above the bar.
-        if peak > v + 0.02 {
+        let peak = p[range].iter().fold(0f32, |a, x| a.max(*x));
+        if caps && peak > v + 0.02 {
             let y = bottom - peak.min(1.) * ah - cap - 2. * u;
             ink.rect(x, y.max(ay), bw, cap, rgba(255, 255, 255, 225.));
         }

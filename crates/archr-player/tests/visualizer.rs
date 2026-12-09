@@ -32,26 +32,91 @@ fn cx_playing(playing: bool) -> Cx {
 }
 
 #[test]
-fn l1_r1_cycle_ten_styles() {
+fn l1_r1_cycle_all_styles() {
     let mut cx = cx_playing(true);
     let mut v = Visualizer::with_source(&mut cx, None);
     assert_eq!(v.id(), ScreenId::S08e);
     assert_eq!(v.style(), Style::Bars, "opens on the first style");
     let mut seen = vec![v.style()];
-    for _ in 0..9 {
+    for _ in 1..Style::ALL.len() {
         assert!(matches!(v.input(Button::R, &mut cx), Nav::Stay));
         seen.push(v.style());
     }
-    assert_eq!(seen, Style::ALL.to_vec(), "R1 walks the ten in order");
+    assert_eq!(seen, Style::ALL.to_vec(), "R1 walks them all in order");
     v.input(Button::R, &mut cx);
     assert_eq!(v.style(), Style::Bars, "and wraps");
     v.input(Button::L, &mut cx);
     assert_eq!(v.style(), Style::SpiralGalaxy, "L1 goes back");
-    assert_eq!(Style::SpiralGalaxy.number(), 10);
+    assert_eq!(Style::SpiralGalaxy.number(), Style::ALL.len());
     assert!(
         cx.daemon.sent().is_empty(),
         "L1/R1 change the style, not the track: {:?}",
         cx.daemon.sent()
+    );
+}
+
+#[test]
+fn style_four_is_the_plain_spectrum() {
+    // The mock-up's "4/10 · Espectro": the plain bars at position 4, and
+    // KPlayer's ten kept in their order around it.
+    assert_eq!(Style::ALL[3], Style::Spectrum);
+    assert_eq!(Style::Spectrum.number(), 4);
+    assert_eq!(Style::Spectrum.key(), "player.viz.spectrum");
+    let kplayer: Vec<Style> = Style::ALL
+        .iter()
+        .copied()
+        .filter(|s| *s != Style::Spectrum)
+        .collect();
+    assert_eq!(
+        kplayer,
+        [
+            Style::Bars,
+            Style::Alchemy,
+            Style::Pulse,
+            Style::Plenitude,
+            Style::Cosmos,
+            Style::NeonTunnel,
+            Style::MatrixRain,
+            Style::Flame,
+            Style::Prism3d,
+            Style::SpiralGalaxy,
+        ]
+    );
+}
+
+#[test]
+fn spectrum_draws_bars_only() {
+    use archr_player::viz::styles::shapes;
+    use sdl2::rect::Rect;
+    let area = Rect::new(20, 40, 600, 300);
+    let silent = [0f32; BANDS];
+    // Nothing plays: the plain spectrum draws nothing (no ribbons, no
+    // sparks), where Barras e Ondas still moves.
+    assert_eq!(shapes(Style::Spectrum, area, 640, &silent, &silent, 1.0), 0);
+    assert!(shapes(Style::Bars, area, 640, &silent, &silent, 1.0) > 0);
+    // Every band up: 28 bars, peaks at the bars (no floating caps), and
+    // fewer triangles than Barras e Ondas for the same bands.
+    let full = [0.8f32; BANDS];
+    let plain = shapes(Style::Spectrum, area, 640, &full, &full, 1.0);
+    assert!(plain > 0);
+    assert!(plain < shapes(Style::Bars, area, 640, &full, &full, 1.0));
+    // Peaks above the bars draw no caps either.
+    let high = [1.0f32; BANDS];
+    assert_eq!(shapes(Style::Spectrum, area, 640, &full, &high, 1.0), plain);
+}
+
+#[test]
+fn capture_fixture_opens_on_spectrum() {
+    use archr_player::screens::Open;
+    let mut cx = cx_playing(true);
+    cx.pending = Some(Open::Bands(Box::new([0.5; BANDS])));
+    let v = Visualizer::new(&mut cx);
+    assert_eq!(v.source(), Source::Frozen);
+    assert_eq!(v.style(), Style::Spectrum, "the mock-up's style");
+    assert_eq!(
+        v.badge(),
+        format!("4/{} · Espectro", Style::ALL.len()),
+        "the badge names it"
     );
 }
 
