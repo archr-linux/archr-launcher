@@ -47,6 +47,15 @@ impl App {
     pub fn at_root(&self) -> bool {
         matches!(self.screen, Screen::Systems | Screen::Home { .. })
     }
+    /// Collections the screen in view reads, which the launcher builds only
+    /// when asked: the shelves' Favorites shelf and tab (#91).
+    pub fn wanted_collections(&self) -> &'static [&'static str] {
+        if matches!(self.backdrop().0, Screen::Home { .. }) {
+            &["@favorites"]
+        } else {
+            &[]
+        }
+    }
     /// Back to the screen the launcher rests on, forgetting the way here.
     pub fn go_root(&mut self) {
         self.screen = self.root();

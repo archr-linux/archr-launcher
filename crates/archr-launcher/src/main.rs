@@ -1189,6 +1189,9 @@ fn run(
             }
             dirty = true;
         }
+        for collection in app.wanted_collections() {
+            library.ensure(collection);
+        }
         if let Screen::Games { system, folder } = &app.screen {
             library.ensure(system);
             ui.loading = library.loading(system);

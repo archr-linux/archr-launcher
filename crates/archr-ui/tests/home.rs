@@ -293,3 +293,14 @@ fn last_system_at_power_on_opens_its_list_on_shelves_and_its_row_on_a_list() {
     assert_eq!(list.screen, Screen::Systems);
     assert_eq!(list.cursor, gba);
 }
+
+/// #91: the Favorites shelf and tab read the @favorites collection, which the
+/// launcher builds only when asked; the shelves ask for it, a list does not.
+#[test]
+fn the_shelves_ask_for_the_favorites_collection() {
+    let app = shelves();
+    assert_eq!(app.wanted_collections(), &["@favorites"]);
+    let mut list = App::new(5);
+    list.set_view(&Theme::builtin().view("lista"));
+    assert!(list.wanted_collections().is_empty());
+}
