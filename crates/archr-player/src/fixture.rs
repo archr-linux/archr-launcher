@@ -316,6 +316,65 @@ fn entry(
     }
 }
 
+/// S21's lists (`tools.js`, s21-playlists), newest first: name, songs of
+/// SONGS at the start (the mosaic), songs in all, length in seconds.
+const PLAYLISTS: [(&str, &[usize], usize, u32); 4] = [
+    ("Domingo no parque", &[0, 1, 5, 6], 18, 3840),
+    ("Viagem para Ouro Preto", &[2, 3, 7, 8], 32, 7800),
+    ("Para estudar", &[4, 9, 10], 24, 5880),
+    ("Samba de sábado", &[7, 9], 15, 3120),
+];
+
+/// Writes [`PLAYLISTS`] in `music/playlists`: the library's songs first,
+/// then songs that are not on the card, their lengths in `#EXTINF` so the
+/// list adds up to the mock-up's.
+fn playlists(music: &Path, entries: &[Entry]) -> Result<(), String> {
+    let dir = music.join(
+        crate::playlists::DIR
+            .rsplit('/')
+            .next()
+            .unwrap_or("playlists"),
+    );
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let now = std::time::SystemTime::now();
+    for (age, (name, songs, count, total)) in PLAYLISTS.iter().enumerate() {
+        let mut text = String::from("#EXTM3U\n");
+        let mut left = *total;
+        for &n in *songs {
+            let e = &entries[n];
+            let secs = e.duration.unwrap_or(0);
+            left = left.saturating_sub(secs);
+            let rel = e.path.strip_prefix(music).map_err(|e| e.to_string())?;
+            text.push_str(&format!(
+                "#EXTINF:{secs},{}\n../{}\n",
+                e.title,
+                rel.display()
+            ));
+        }
+        let rest = count - songs.len();
+        for i in 0..rest {
+            // The last one takes what the even share leaves.
+            let share = left / rest as u32;
+            let secs = if i + 1 == rest {
+                left - share * (rest as u32 - 1)
+            } else {
+                share
+            };
+            text.push_str(&format!(
+                "#EXTINF:{secs},Faixa {i}\n../Coleção/{name}/{i:02}.flac\n"
+            ));
+        }
+        let path = dir.join(format!("{name}.m3u"));
+        std::fs::write(&path, text).map_err(io)?;
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|f| f.set_modified(now - std::time::Duration::from_secs(60 * age as u64)))
+            .map_err(io)?;
+    }
+    Ok(())
+}
+
 impl Mockups {
     pub fn create() -> Result<Self, String> {
         let root = std::env::temp_dir().join(format!("arch-player-fixture-{}", std::process::id()));
@@ -421,6 +480,7 @@ impl Mockups {
         sized(&peixe, 6_000_000)?;
         cover(&peixe.with_extension("png"), "peixe", 256, 256)?;
         std::fs::write(peixe.with_extension("lrc"), PEIXE_LRC).map_err(io)?;
+        playlists(&music, &entries)?;
         let playing = entries[0].path.clone();
         Ok(Mockups {
             root,

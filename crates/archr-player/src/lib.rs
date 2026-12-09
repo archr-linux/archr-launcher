@@ -7,6 +7,7 @@ pub mod fixture;
 pub mod layout;
 pub mod library;
 pub mod nav;
+pub mod playlists;
 pub mod screens;
 pub mod settings;
 pub mod viz;

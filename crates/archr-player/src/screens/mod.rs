@@ -14,6 +14,7 @@ pub mod library;
 pub mod music;
 pub mod options;
 pub mod pickers;
+pub mod playlists;
 mod queue;
 pub(crate) mod search;
 pub mod ui;
@@ -45,6 +46,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S08g,
     ScreenId::S10b,
     ScreenId::S10c,
+    ScreenId::S21,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -81,6 +83,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S08g => Box::new(pickers::SleepTimer::new(cx)),
         S10b => options::Options::open(cx, options::Section::Video),
         S10c => options::Options::open(cx, options::Section::Music),
+        S21 => Box::new(playlists::Playlists::new(cx)),
         other => {
             log::warn!("Arch Player: screen {} is not built yet", other.code());
             Box::new(Songs::new(cx, S07a))
@@ -249,45 +252,11 @@ pub fn command(cx: &mut Cx, cmd: Command) {
 
 /// F044: a local `.m3u`/`.m3u8` as a music queue: its lines that name an
 /// audio file on this device (relative to the list or absolute) that
-/// exists; URLs, video and missing files are left out.
+/// exists ([`crate::playlists::load`]); URLs, video and missing files are
+/// left out.
 pub fn playlist_items(list: &Path) -> Vec<Item> {
-    use std::io::Read;
-    /// A list is a few lines of text; a bigger file is read up to this.
-    const MAX_LIST: u64 = 256 * 1024;
-    let mut bytes = Vec::new();
-    if std::fs::File::open(list)
-        .and_then(|f| f.take(MAX_LIST).read_to_end(&mut bytes))
-        .is_err()
-    {
-        return Vec::new();
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    let dir = list.parent().unwrap_or(Path::new("/"));
-    let mut items = Vec::new();
-    for line in text.lines() {
-        let line = line.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() || line.starts_with('#') || line.contains("://") {
-            continue;
-        }
-        let path = Path::new(line);
-        let path = if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            dir.join(path)
-        };
-        if crate::library::kind_of(&path) != Some(MediaKind::Audio) || !path.is_file() {
-            continue;
-        }
-        items.push(Item {
-            path: path.to_string_lossy().into_owned(),
-            title: None,
-            artist: None,
-            album: None,
-        });
-        if items.len() >= MAX_QUEUE {
-            break;
-        }
-    }
+    let mut items = crate::playlists::load(list).unwrap_or_default();
+    items.retain(|i| !crate::playlists::missing(i));
     items
 }
 

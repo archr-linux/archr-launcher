@@ -8,8 +8,8 @@
 //!
 //! Rows whose screens come with plan 3 (Protetor de tela, Configurações
 //! gerais) are shown and open nothing yet (`paridade.md` lists them as
-//! todo). "Salvar fila como playlist" opens the name keyboard; Task 14
-//! saves the list.
+//! todo). "Salvar fila como playlist" opens the name keyboard and saves
+//! the queue under the name typed; "Carregar playlist salva" opens S21.
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style, title_style, white};
 use crate::layout::Class;
@@ -167,7 +167,7 @@ pub struct Options {
     scroll: Scroll,
     /// The name keyboard of "Salvar fila como playlist".
     naming: Option<Keyboard>,
-    /// The last name typed and confirmed (Task 14 saves the queue).
+    /// The last name typed and confirmed (the queue was saved under it).
     named: Option<String>,
     /// "Apagar tela": the screen is black until a button; the level to
     /// set back then (read before turning it down).
@@ -310,6 +310,33 @@ impl Options {
                 log::warn!("Arch Player: resume: {e}");
                 cx.say(cx.t("player.toast.play_failed"));
                 Nav::Stay
+            }
+        }
+    }
+
+    /// F043: the daemon's queue as `<name>.m3u` in the playlists folder
+    /// (S21 lists it); a toast says how it went.
+    fn save_queue(&mut self, cx: &mut Cx, name: &str) {
+        let items = cx.daemon.queue().to_vec();
+        if items.is_empty() {
+            cx.say(cx.t("player.music.queue_empty"));
+            return;
+        }
+        let dir = cx.at(crate::playlists::DIR);
+        match crate::playlists::save_in(&dir, name, &items) {
+            Ok(file) => {
+                let shown = file
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                cx.say(
+                    cx.i18n
+                        .format("player.toast.playlist_saved", &[("name", &shown)]),
+                );
+            }
+            Err(e) => {
+                log::warn!("Arch Player: save playlist {name:?}: {e}");
+                cx.say(cx.t("player.toast.playlist_save_failed"));
             }
         }
     }
@@ -703,9 +730,9 @@ impl Screen for Options {
                     if let Some(name) = kb.handle(b) {
                         let name = name.trim().to_owned();
                         if !name.is_empty() {
-                            log::info!("Arch Player: queue to be saved as {name:?}");
-                            self.named = Some(name);
                             self.naming = None;
+                            self.save_queue(cx, &name);
+                            self.named = Some(name);
                         }
                     }
                 }

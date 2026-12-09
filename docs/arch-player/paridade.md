@@ -20,7 +20,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F012 | Busca por teclado virtual na Biblioteca (S07, S23). | S07,S23 | todo |  |
 | F013 | Player de música com abas Letras / Fila / Pasta (S08). | S08 | todo |  |
 | F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | todo |  |
-| F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3), Carregar playlist salva (S21, Task 14). |
+| F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3). Carregar playlist salva opens S21 since Task 14 (PC only). |
 | F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | todo |  |
 | F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | todo |  |
 | F018 | Seletor de provedor da aba +18 (PornHub / XVideos) (S12) (!). | S12 | todo |  |
@@ -33,7 +33,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F025 | Casa Smart: lista, configuração do dispositivo, teclado de código, QR (S18). | S18 | todo |  |
 | F026 | Wi-Fi Transfer com QR, PIN e lista de recebidos (S19). | S19 | todo |  |
 | F027 | Diagnóstico do Sistema e Backup/Restauração (S20). | S20 | todo |  |
-| F028 | Playlists salvas (S21). | S21 | todo |  |
+| F028 | Playlists salvas (S21). | S21 | todo | 2026-12-09 (plan 2, Task 14, PC only): S21 lists /storage/roms/music/playlists (A plays, Y deletes after a question); console check pending. |
 | F029 | Modal de PIN de 4 direções (S22). | S22 | todo |  |
 | F030 | Teclados virtuais por tela (S23). | S23 | todo |  |
 | F031 | Mini-Player global com 3 painéis: Player, Rádio, Tuya (S24) (!). | S24 | todo |  |
@@ -48,7 +48,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F040 | Repetição em 3 estados (off, faixa, fila). | - | todo |  |
 | F041 | Aleatório sem repetição por ciclo. | - | todo |  |
 | F042 | Favoritos por hash do caminho (até 2048) e visão "Minhas favoritas". | - | todo |  |
-| F043 | Salvar fila como `.m3u` em `playlists/` e carregar playlists salvas, apagar playlist. | - | todo |  |
+| F043 | Salvar fila como `.m3u` em `playlists/` e carregar playlists salvas, apagar playlist. | - | todo | 2026-12-09 (plan 2, Task 14, PC only): S10c saves the queue under the typed name (atomic write, relative paths), loads through S21, deletes there; console check pending. |
 | F044 | Abrir `.m3u/.m3u8` local pela Biblioteca e pelo gerenciador (só caminhos locais de áudio). | - | todo |  |
 | F045 | Timer de sono (7 valores) com ação Pausar ou Desligar console. | - | todo |  |
 | F046 | Equalizador por presets (18 do VLC 3, 10 bandas) aplicado ao player. | - | todo |  |
