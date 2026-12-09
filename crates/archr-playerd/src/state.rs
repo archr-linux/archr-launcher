@@ -234,10 +234,9 @@ impl<E: Engine, P: Power> Player<E, P> {
                 self.snap.speed = speed;
             }
             Command::SetEq { preset } => {
-                if preset != "flat" {
-                    return Err(format!("unknown equalizer preset {preset:?}"));
-                }
-                self.engine.set_af("eq", None);
+                let filter = crate::eq::filter(&preset)
+                    .ok_or_else(|| format!("unknown equalizer preset {preset:?}"))?;
+                self.engine.set_af("eq", filter.as_deref());
                 self.snap.eq = preset;
             }
             Command::SetSleep { minutes, action } => {

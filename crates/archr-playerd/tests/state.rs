@@ -349,3 +349,40 @@ fn load_saves_resume_of_the_video_it_replaces() {
     ));
     assert_eq!(ResumeStore::load(&path).video_at("/v/a.mp4"), Some(120.0));
 }
+
+#[test]
+fn set_eq_applies_preset_filter() {
+    let (e, _, mut pl, now) = player("eq");
+    ok(pl.handle(
+        C1,
+        Command::SetEq {
+            preset: "rock".into(),
+        },
+        now,
+    ));
+    assert!(
+        e.calls()
+            .iter()
+            .any(|c| c.starts_with("af eq lavfi=[equalizer=f=31:")),
+        "{:?}",
+        e.calls()
+    );
+    assert_eq!(pl.snapshot().eq, "rock");
+    ok(pl.handle(
+        C1,
+        Command::SetEq {
+            preset: "flat".into(),
+        },
+        now,
+    ));
+    assert!(e.calls().contains(&"af eq none".to_string()));
+    let r = pl.handle(
+        C1,
+        Command::SetEq {
+            preset: "nope".into(),
+        },
+        now,
+    );
+    assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+    assert_eq!(pl.snapshot().eq, "flat");
+}
