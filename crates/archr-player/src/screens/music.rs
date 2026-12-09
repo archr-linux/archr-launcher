@@ -367,6 +367,8 @@ pub struct MusicScreen {
     track: Option<PathBuf>,
     /// The song's size on disk, for the bitrate estimate.
     size: Option<u64>,
+    /// Bits per sample the song's file stores (S08a's "24 bit").
+    depth: Option<u8>,
     lyrics: Option<Lyrics>,
     /// Whether the lyrics of `track` were looked for (they are, the first
     /// time the Letras tab shows).
@@ -400,6 +402,7 @@ impl MusicScreen {
             tab: MusicTab::NowPlaying,
             track: None,
             size: None,
+            depth: None,
             lyrics: None,
             looked: false,
             lyric_line: None,
@@ -528,6 +531,8 @@ impl MusicScreen {
             self.size = path
                 .and_then(|p| std::fs::metadata(p).ok())
                 .map(|m| m.len());
+            // Once a song: its headers, a few KB (FLAC's STREAMINFO).
+            self.depth = path.and_then(crate::library::tags::bit_depth);
             self.lyrics = None;
             self.looked = false;
             self.lyric_line = None;
@@ -601,6 +606,7 @@ impl MusicScreen {
             cx,
             self.track.as_deref(),
             self.shown.audio.as_ref(),
+            self.depth,
             self.size,
             self.shown.dur,
         );
@@ -624,13 +630,14 @@ fn progress_of(snap: Option<&Snapshot>, bar_w: i32) -> Progress {
     }
 }
 
-/// F038: the format in capitals, the rate, the bit depth (else the
-/// bitrate, estimated from the size and length while mpv has not said it)
-/// and the channels.
+/// F038: the format in capitals, the rate, the file's bit depth (else
+/// the bitrate, estimated from the size and length while mpv has not said
+/// it) and the channels.
 fn pills(
     cx: &Cx,
     path: Option<&Path>,
     audio: Option<&AudioInfo>,
+    depth: Option<u8>,
     size: Option<u64>,
     dur: Option<u32>,
 ) -> Vec<String> {
@@ -650,14 +657,10 @@ fn pills(
         };
         out.push(cx.i18n.format("player.audio.khz", &[("value", &khz)]));
     }
-    // The bit depth (S08a's "16 bit") when the daemon knows it. A float
-    // format is what a lossy decoder (MP3, AAC, Vorbis, Opus) gives, not
-    // the file's depth: those show the bitrate.
-    if let Some(depth) = audio
-        .filter(|a| !a.float)
-        .and_then(|a| a.bits)
-        .filter(|b| *b > 0)
-    {
+    // The depth the file stores (S08a's "16 bit"), never the decoder's
+    // (`AudioInfo::bits`: FFmpeg gives s32 for a 24-bit FLAC, float for
+    // lossy formats). Lossy files have none: they show the bitrate.
+    if let Some(depth) = depth {
         out.push(
             cx.i18n
                 .format("player.audio.bits", &[("value", &depth.to_string())]),

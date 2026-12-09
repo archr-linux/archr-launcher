@@ -460,3 +460,27 @@ fn old_index_format_shows_at_once_then_rereads_tags() {
     let text = fs::read_to_string(&file).unwrap();
     assert!(text.contains("\"format\":2"), "{text}");
 }
+
+#[test]
+fn bit_depth_is_the_files() {
+    use archr_player::fixture::flac_header;
+    use archr_player::library::tags::bit_depth;
+    // The fixtures: a 16-bit FLAC and WAV; lossy files have no depth.
+    assert_eq!(bit_depth(&fixtures().join("tagged.flac")), Some(16));
+    assert_eq!(bit_depth(&fixtures().join("tagged.wav")), Some(16));
+    for lossy in ["id3v23.mp3", "tagged.ogg", "tagged.opus"] {
+        assert_eq!(bit_depth(&fixtures().join(lossy)), None, "{lossy}");
+    }
+    // A 24-bit FLAC (what FFmpeg decodes as s32) reads 24.
+    let dir = tempfile::tempdir().unwrap();
+    let flac24 = dir.path().join("hi-res.flac");
+    let mut bytes = flac_header(96_000, 2, 24, 96_000 * 60);
+    bytes.resize(bytes.len() + 4096, 0);
+    fs::write(&flac24, bytes).unwrap();
+    assert_eq!(bit_depth(&flac24), Some(24));
+    // Missing or not audio: none, and no panic.
+    assert_eq!(bit_depth(&dir.path().join("missing.flac")), None);
+    let junk = dir.path().join("junk.flac");
+    fs::write(&junk, b"not a flac at all").unwrap();
+    assert_eq!(bit_depth(&junk), None);
+}

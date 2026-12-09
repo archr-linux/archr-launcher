@@ -301,6 +301,37 @@ fn sized(path: &Path, len: u64) -> Result<(), String> {
         .map_err(io)
 }
 
+/// The start of a FLAC file: the marker and its STREAMINFO block (the last
+/// metadata block), for `rate` Hz, `channels`, `bits` per sample and
+/// `samples` per channel. What follows it is not read for the properties.
+pub fn flac_header(rate: u32, channels: u8, bits: u8, samples: u64) -> Vec<u8> {
+    let mut out = Vec::with_capacity(42);
+    out.extend_from_slice(b"fLaC");
+    // Last block, type 0 (STREAMINFO), 34 bytes.
+    out.extend_from_slice(&[0x80, 0, 0, 34]);
+    // Block sizes 4096..4096, frame sizes unknown.
+    out.extend_from_slice(&[0x10, 0x00, 0x10, 0x00, 0, 0, 0, 0, 0, 0]);
+    let packed: u64 = (u64::from(rate) & 0xF_FFFF) << 44
+        | (u64::from(channels.clamp(1, 8)) - 1) << 41
+        | (u64::from(bits.clamp(4, 32)) - 1) << 36
+        | (samples & 0xF_FFFF_FFFF);
+    out.extend_from_slice(&packed.to_be_bytes());
+    // The MD5 of the audio: unknown.
+    out.extend_from_slice(&[0; 16]);
+    out
+}
+
+/// Writes a 16-bit stereo 44,1 kHz [`flac_header`] at the start of the
+/// (sparse) file at `path`, its size kept.
+fn flac_start(path: &Path, samples: u64) -> Result<(), String> {
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|mut f| f.write_all(&flac_header(44_100, 2, 16, samples)))
+        .map_err(io)
+}
+
 fn cover(path: &Path, key: &str, w: u32, h: u32) -> Result<(), String> {
     paint(key, w, h).save(path).map_err(|e| e.to_string())
 }
@@ -407,6 +438,8 @@ impl Mockups {
             let path = dir.join(&name);
             // Águas de Março is S07f's 24,1 MB file.
             sized(&path, if n == 0 { 25_270_682 } else { 9_000_000 })?;
+            // A CD's FLAC headers: S08a's "16 bit" is the file's depth.
+            flac_start(&path, 44_100 * u64::from(*secs))?;
             if *key != "clube" {
                 cover(&path.with_extension("png"), key, 256, 256)?;
             }
@@ -581,7 +614,8 @@ impl Mockups {
             rate: 44_100,
             channels: 2,
             bitrate: Some(921_000),
-            // S08a's "16 bit".
+            // What FFmpeg decodes it to; S08a's "16 bit" is the file's
+            // (Mockups::create writes its FLAC headers).
             bits: Some(16),
             float: false,
         });

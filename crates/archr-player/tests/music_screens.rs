@@ -342,9 +342,17 @@ fn caps_line_has_album_and_year_from_library() {
 
 #[test]
 fn third_pill_is_bit_depth_else_kbps() {
+    use archr_player::fixture::flac_header;
     use archr_player_proto::AudioInfo;
-    let path = PathBuf::from("/m/elis/aguas.flac");
-    let mut cx = cx_playing(&path, 81., 1);
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, bits: u8| {
+        let path = dir.path().join(name);
+        let mut bytes = flac_header(44_100, 2, bits, 44_100 * 212);
+        bytes.resize(bytes.len() + 4096, 0);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let (flac16, flac24) = (write("cd.flac", 16), write("hi-res.flac", 24));
     let audio = |bits: Option<u8>, float: bool| AudioInfo {
         codec: "flac".into(),
         rate: 44_100,
@@ -353,18 +361,25 @@ fn third_pill_is_bit_depth_else_kbps() {
         bits,
         float,
     };
-    let mut pills_with = |a: AudioInfo| {
+    let pills_with = |path: &Path, a: AudioInfo| {
+        let mut cx = cx_playing(path, 81., 1);
         cx.now_playing.as_mut().unwrap().audio = Some(a);
         MusicScreen::new(&mut cx, MusicTab::NowPlaying)
             .pills()
             .to_vec()
     };
     assert_eq!(
-        pills_with(audio(Some(16), false)),
+        pills_with(&flac16, audio(Some(16), false)),
         ["FLAC", "44,1 kHz", "16 bit", "Estéreo"]
     );
-    assert_eq!(pills_with(audio(Some(24), false))[2], "24 bit");
-    // Unknown depth, or the float a lossy decoder gives: the bitrate.
-    assert_eq!(pills_with(audio(None, false))[2], "921 kbps");
-    assert_eq!(pills_with(audio(Some(32), true))[2], "921 kbps");
+    // FFmpeg decodes a 24-bit FLAC as s32: the pill is the file's depth.
+    assert_eq!(pills_with(&flac24, audio(Some(32), false))[2], "24 bit");
+    assert_eq!(pills_with(&flac24, audio(None, false))[2], "24 bit");
+    // A file with no depth of its own (lossy, or not readable): the
+    // bitrate, whatever the decoder's samples are.
+    let mp3 = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/id3v23.mp3");
+    assert_eq!(pills_with(&mp3, audio(Some(16), false))[2], "921 kbps");
+    assert_eq!(pills_with(&mp3, audio(Some(32), true))[2], "921 kbps");
+    let gone = dir.path().join("gone.flac");
+    assert_eq!(pills_with(&gone, audio(Some(16), false))[2], "921 kbps");
 }

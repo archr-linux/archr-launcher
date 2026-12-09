@@ -140,6 +140,44 @@ pub fn read_tags(path: &Path) -> Tags {
     tags
 }
 
+/// Formats whose files carry a sample depth of their own (FLAC, WAV,
+/// ALAC in M4A, AIFF, WavPack, Monkey's Audio). Lossy ones (MP3, AAC,
+/// Vorbis, Opus) have none: their decoders give float samples.
+const DEPTH: [&str; 7] = ["flac", "wav", "m4a", "aif", "aiff", "wv", "ape"];
+
+/// Bits per sample the file stores (its STREAMINFO, `fmt ` chunk, ALAC
+/// atom ...), not what a decoder turns it into: FFmpeg decodes a 24-bit
+/// FLAC as s32. None for lossy formats and files lofty cannot read; reads
+/// the headers only (no tags, no pictures) within the read budget.
+pub fn bit_depth(path: &Path) -> Option<u8> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !DEPTH.contains(&ext.as_str()) {
+        return None;
+    }
+    let mut file = File::open(path).ok()?;
+    let budget = READ_BUDGET + id3v2_size(&mut file).unwrap_or(0);
+    file.seek(SeekFrom::Start(0)).ok()?;
+    let reader = BufReader::with_capacity(
+        READ_CHUNK,
+        Budget {
+            file,
+            pos: 0,
+            left: budget,
+            holes: Vec::new(),
+        },
+    );
+    let probe = match FileType::from_path(path) {
+        Some(ty) => Probe::with_file_type(reader, ty),
+        None => Probe::new(reader),
+    };
+    let options = ParseOptions::new()
+        .read_tags(false)
+        .read_cover_art(false)
+        .read_properties(true);
+    let file = probe.options(options).guess_file_type().ok()?.read().ok()?;
+    file.properties().bit_depth().filter(|b| *b > 0)
+}
+
 /// A genre as a name: ID3's numbers ("13", "(13)") become the ID3v1
 /// list's names; anything else is kept.
 fn genre_name(genre: String) -> String {
