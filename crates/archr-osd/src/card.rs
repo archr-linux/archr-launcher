@@ -325,6 +325,17 @@ fn glyph_font<'a>(primary: &'a FontArc, ch: char) -> &'a FontArc {
     }
 }
 
+/// `ch` has a real glyph in `font` or the CJK fallback.
+#[cfg(test)]
+pub(crate) fn has_glyph(font: &FontArc, ch: char) -> bool {
+    let face = glyph_font(font, ch);
+    let id = face.glyph_id(ch);
+    id.0 != 0
+        && face
+            .outline_glyph(id.with_scale(scale(face, 17.0)))
+            .is_some()
+}
+
 /// CSS pixels to the font's scale.
 fn scale(font: &FontArc, px: f32) -> PxScale {
     font.pt_to_px_scale(px * 0.75).unwrap_or(PxScale::from(px))

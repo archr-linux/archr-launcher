@@ -121,6 +121,9 @@ impl Look {
                 // The launcher's notices at 0.6, the OSD's veil at 0.45.
                 p.veil = [c[0], c[1], c[2], (f32::from(c[3]) * 0.75).round() as u8];
             }
+            // A translucent colour is seen over the surface, as the
+            // launcher draws it.
+            let surface = rgb(p.card);
             for (key, slot) in [
                 ("danger", &mut p.danger),
                 ("warning", &mut p.warning),
@@ -133,7 +136,7 @@ impl Look {
                 ("badge", &mut p.track),
             ] {
                 if let Some(c) = get(key) {
-                    *slot = rgb(c);
+                    *slot = mix(surface, rgb(c), f32::from(c[3]) / 255.0);
                 }
             }
             if get("danger").is_some() || get("surface").is_some() {
@@ -268,6 +271,21 @@ mod tests {
         assert_eq!(l.radius, Some(0.05));
         let odd = Look::parse("[osd]\nstyle = \"blob\"\nposition = 3\nradius = 2\n");
         assert_eq!(odd.level, Level::default());
+    }
+
+    #[test]
+    fn a_translucent_colour_is_seen_over_the_surface() {
+        // Ellegance's text_secondary is #EBEBF59E: the launcher draws it
+        // over its surface, so the cards (and the mini-player) do too.
+        let look = Look::parse(
+            "[colors]\nsurface = \"#16161C\"\ntext_secondary = \"#EBEBF59E\"\ntext = \"#F5F5F7\"\n",
+        );
+        let p = look.palette;
+        assert_eq!(
+            p.body,
+            mix([0x16, 0x16, 0x1C], [0xEB, 0xEB, 0xF5], 158.0 / 255.0)
+        );
+        assert_eq!(p.text, [0xF5, 0xF5, 0xF7]);
     }
 
     #[test]

@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 ab_glyph = "0.2"
+archr-player-proto = { path = "../archr-player-proto" }
 toml = "0.8"
 libc = "0.2"
 resvg = { version = "0.45", default-features = false }

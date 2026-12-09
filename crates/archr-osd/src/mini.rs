@@ -1,0 +1,1576 @@
+//! Arch Player's mini-player card (S24a, F136): L3+R3 over anything opens
+//! it, the pads are grabbed while it is up, and it drives archr-playerd.
+//! `Mini` is the panel's state and keys, `Controller` opens and closes it
+//! (and owns the grab), `view` and `render` draw it as the mock-up does.
+use crate::card::{self, Assets, MIN_TEXT};
+use crate::pads::{Device, PadKey, Pads};
+use crate::player_link::Link;
+use archr_player_proto::{Command, Repeat, Reply, Snapshot};
+use resvg::tiny_skia as sk;
+use std::time::{Duration, Instant};
+
+/// The card closes (and the pads are let go) after this long with no key.
+pub const IDLE: Duration = Duration::from_secs(30);
+/// How often the open card asks the daemon for its state.
+pub const REFRESH: Duration = Duration::from_secs(1);
+/// How long a toast stays in the header.
+pub const TOAST: Duration = Duration::from_secs(2);
+/// Left/Right on Volume (F136: 10 % steps, 10-100 %).
+pub const VOLUME_STEP: u8 = 10;
+const VOLUME_MIN: u8 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Panel {
+    Player,
+    Radio,
+    Tuya,
+}
+
+/// The Player panel's rows (F136).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MiniRow {
+    PlayPause,
+    Next,
+    Prev,
+    Volume,
+    Shuffle,
+    Repeat,
+    RadioMenu,
+    TuyaMenu,
+    Hide,
+}
+
+/// The rows in the mock-up's order (s24a).
+const ORDER: [MiniRow; 9] = [
+    MiniRow::PlayPause,
+    MiniRow::Volume,
+    MiniRow::Next,
+    MiniRow::Prev,
+    MiniRow::Shuffle,
+    MiniRow::Repeat,
+    MiniRow::RadioMenu,
+    MiniRow::TuyaMenu,
+    MiniRow::Hide,
+];
+
+/// What plan 3's Radio and Tuya panels register: the rows they add to the
+/// Player panel (`RadioMenu`, `TuyaMenu`). Until one does, those rows and
+/// their tabs are not shown.
+pub trait PanelProvider {
+    fn rows(&self) -> &[MiniRow];
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MiniAction {
+    Send(Command),
+    Close,
+    Panel(Panel),
+    None,
+}
+
+pub struct Mini {
+    pub panel: Panel,
+    /// Index into `rows()`.
+    pub row: usize,
+    pub snapshot: Option<Snapshot>,
+    pub toast: Option<(String, Instant)>,
+    providers: Vec<Box<dyn PanelProvider>>,
+}
+
+impl Mini {
+    pub fn new(snapshot: Option<Snapshot>) -> Self {
+        Self {
+            panel: Panel::Player,
+            row: 0,
+            snapshot,
+            toast: None,
+            providers: Vec::new(),
+        }
+    }
+
+    // The hook plan 3's Radio and Tuya panels use.
+    #[allow(dead_code)]
+    pub fn register(&mut self, provider: Box<dyn PanelProvider>) {
+        self.providers.push(provider);
+    }
+
+    fn provided(&self, row: MiniRow) -> bool {
+        self.providers.iter().any(|p| p.rows().contains(&row))
+    }
+
+    /// The Player panel's rows shown now.
+    pub fn rows(&self) -> Vec<MiniRow> {
+        ORDER
+            .into_iter()
+            .filter(|&r| !matches!(r, MiniRow::RadioMenu | MiniRow::TuyaMenu) || self.provided(r))
+            .collect()
+    }
+
+    /// The tabs: Player, then the panels a provider registered.
+    pub fn panels(&self) -> Vec<Panel> {
+        let mut out = vec![Panel::Player];
+        if self.provided(MiniRow::RadioMenu) {
+            out.push(Panel::Radio);
+        }
+        if self.provided(MiniRow::TuyaMenu) {
+            out.push(Panel::Tuya);
+        }
+        out
+    }
+
+    pub fn input(&mut self, k: PadKey) -> MiniAction {
+        if self.panel != Panel::Player {
+            // Plan 3 draws and drives these panels; B comes back.
+            return match k {
+                PadKey::L3R3 => MiniAction::Close,
+                PadKey::B => {
+                    self.panel = Panel::Player;
+                    MiniAction::Panel(Panel::Player)
+                }
+                _ => MiniAction::None,
+            };
+        }
+        let rows = self.rows();
+        self.row = self.row.min(rows.len() - 1);
+        let row = rows[self.row];
+        match k {
+            PadKey::L3R3 | PadKey::B => MiniAction::Close,
+            PadKey::Up => {
+                self.row = self.row.saturating_sub(1);
+                MiniAction::None
+            }
+            PadKey::Down => {
+                self.row = (self.row + 1).min(rows.len() - 1);
+                MiniAction::None
+            }
+            PadKey::L2 => MiniAction::Send(Command::Prev),
+            PadKey::R2 => MiniAction::Send(Command::Next),
+            PadKey::Left | PadKey::Right => {
+                let up = k == PadKey::Right;
+                match row {
+                    MiniRow::Volume => self.volume(up),
+                    MiniRow::Shuffle => self.shuffle(),
+                    MiniRow::Repeat => self.repeat(up),
+                    // KPlayer: Left/Right change the track on the other rows.
+                    _ => MiniAction::Send(if up { Command::Next } else { Command::Prev }),
+                }
+            }
+            PadKey::A | PadKey::Start => match row {
+                MiniRow::PlayPause => {
+                    if let Some(s) = &mut self.snapshot {
+                        s.playing = !s.playing;
+                    }
+                    MiniAction::Send(Command::Toggle)
+                }
+                MiniRow::Next => MiniAction::Send(Command::Next),
+                MiniRow::Prev => MiniAction::Send(Command::Prev),
+                MiniRow::Volume => MiniAction::None,
+                MiniRow::Shuffle => self.shuffle(),
+                MiniRow::Repeat => self.repeat(true),
+                MiniRow::RadioMenu => {
+                    self.panel = Panel::Radio;
+                    MiniAction::Panel(Panel::Radio)
+                }
+                MiniRow::TuyaMenu => {
+                    self.panel = Panel::Tuya;
+                    MiniAction::Panel(Panel::Tuya)
+                }
+                MiniRow::Hide => MiniAction::Close,
+            },
+        }
+    }
+
+    fn snapshot(&mut self) -> &mut Snapshot {
+        self.snapshot.get_or_insert_with(Snapshot::default)
+    }
+
+    /// The player's own volume, never the system's.
+    fn volume(&mut self, up: bool) -> MiniAction {
+        let s = self.snapshot();
+        let v = s.volume.min(100);
+        let next = if up {
+            (v / VOLUME_STEP + 1) * VOLUME_STEP
+        } else {
+            (v.div_ceil(VOLUME_STEP)).saturating_sub(1) * VOLUME_STEP
+        }
+        .clamp(VOLUME_MIN, 100);
+        if next == s.volume {
+            return MiniAction::None;
+        }
+        s.volume = next;
+        MiniAction::Send(Command::SetVolume { percent: next })
+    }
+
+    fn shuffle(&mut self) -> MiniAction {
+        let s = self.snapshot();
+        s.shuffle = !s.shuffle;
+        MiniAction::Send(Command::SetShuffle { on: s.shuffle })
+    }
+
+    /// Off, track, queue (KPlayer's order), both ways.
+    fn repeat(&mut self, up: bool) -> MiniAction {
+        const CYCLE: [Repeat; 3] = [Repeat::Off, Repeat::One, Repeat::All];
+        let s = self.snapshot();
+        let at = CYCLE.iter().position(|&r| r == s.repeat).unwrap_or(0);
+        s.repeat = CYCLE[if up { (at + 1) % 3 } else { (at + 2) % 3 }];
+        MiniAction::Send(Command::SetRepeat { mode: s.repeat })
+    }
+}
+
+/// The header's clock, battery and Wi-Fi.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub clock: String,
+    pub battery: Option<u8>,
+    pub wifi: bool,
+}
+
+impl Status {
+    pub fn read() -> Self {
+        Self {
+            clock: clock(),
+            battery: battery(),
+            wifi: wifi(),
+        }
+    }
+}
+
+fn clock() -> String {
+    // SAFETY: time and localtime_r only write the given structs.
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&now, &mut tm).is_null() {
+            return String::new();
+        }
+        format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+    }
+}
+
+fn battery() -> Option<u8> {
+    let read = |path: std::path::PathBuf| std::fs::read_to_string(path).ok();
+    std::fs::read_dir("/sys/class/power_supply")
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| read(p.join("type")).is_some_and(|t| t.trim() == "Battery"))
+        .and_then(|p| read(p.join("capacity")))
+        .and_then(|c| c.trim().parse::<u8>().ok())
+        .map(|c| c.min(100))
+}
+
+fn wifi() -> bool {
+    std::fs::read_dir("/sys/class/net").is_ok_and(|dir| {
+        dir.flatten().any(|e| {
+            let p = e.path();
+            p.join("wireless").is_dir()
+                && std::fs::read_to_string(p.join("operstate")).is_ok_and(|s| s.trim() == "up")
+        })
+    })
+}
+
+/// Opens and closes the card and holds the grab: every way out releases
+/// it (B, Hide, L3+R3, `IDLE` with no key, the daemon not answering, a pad
+/// lost, the controller dropped with the pads).
+pub struct Controller<D: Device, L: Link> {
+    pub pads: Pads<D>,
+    connect: Box<dyn FnMut() -> Result<L, String>>,
+    link: Option<L>,
+    pub mini: Option<Mini>,
+    pub status: Status,
+    read_status: fn() -> Status,
+    last_input: Instant,
+    refreshed: Instant,
+    dirty: bool,
+}
+
+impl<D: Device, L: Link> Controller<D, L> {
+    pub fn new(pads: Pads<D>, connect: Box<dyn FnMut() -> Result<L, String>>) -> Self {
+        let now = Instant::now();
+        Self {
+            pads,
+            connect,
+            link: None,
+            mini: None,
+            status: Status::default(),
+            read_status: Status::read,
+            last_input: now,
+            refreshed: now,
+            dirty: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_status(mut self, read: fn() -> Status) -> Self {
+        self.read_status = read;
+        self
+    }
+
+    #[cfg(test)]
+    pub fn is_open(&self) -> bool {
+        self.mini.is_some()
+    }
+
+    /// The card changed since the last call (opened, closed or redrawn).
+    pub fn take_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.dirty)
+    }
+
+    /// The pads' fds were readable.
+    pub fn pads_ready(&mut self, now: Instant) {
+        let keys = self.pads.read();
+        if self.pads.take_lost() {
+            self.close("a pad went away or refused the grab");
+        }
+        self.handle(&keys, now);
+    }
+
+    pub fn handle(&mut self, keys: &[PadKey], now: Instant) {
+        for &k in keys {
+            let Some(mini) = &mut self.mini else {
+                if k == PadKey::L3R3 {
+                    self.open(now);
+                }
+                continue;
+            };
+            self.last_input = now;
+            self.dirty = true;
+            match mini.input(k) {
+                MiniAction::Close => {
+                    self.close("closed by the user");
+                    return;
+                }
+                MiniAction::Send(cmd) => self.send(cmd, now),
+                MiniAction::Panel(_) | MiniAction::None => {}
+            }
+        }
+    }
+
+    fn open(&mut self, now: Instant) {
+        let mut link = match (self.connect)() {
+            Ok(link) => link,
+            Err(e) => {
+                eprintln!("archr-osd: mini-player: daemon unreachable: {e}");
+                return;
+            }
+        };
+        let snapshot = match link.state() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("archr-osd: mini-player: daemon unreachable: {e}");
+                return;
+            }
+        };
+        self.mini = Some(Mini::new(Some(snapshot)));
+        self.link = Some(link);
+        self.status = (self.read_status)();
+        (self.last_input, self.refreshed, self.dirty) = (now, now, true);
+        eprintln!("archr-osd: mini-player open, pads grab");
+        if let Err(e) = self.pads.grab(true) {
+            self.close(&format!("grab failed: {e}"));
+        }
+    }
+
+    /// Takes the card away and releases the pads; safe to call at any time.
+    pub fn close(&mut self, why: &str) {
+        let was_open = self.mini.take().is_some();
+        self.link = None;
+        let had_grab = self.pads.grabbed();
+        let released = self.pads.grab(false);
+        if was_open || had_grab {
+            self.dirty = true;
+            match released {
+                Ok(()) => eprintln!("archr-osd: mini-player closed ({why}), pads ungrab"),
+                Err(e) => eprintln!("archr-osd: mini-player closed ({why}), pads ungrab: {e}"),
+            }
+        }
+    }
+
+    fn send(&mut self, cmd: Command, now: Instant) {
+        let Some(link) = &mut self.link else {
+            return;
+        };
+        match link.call(cmd) {
+            Ok(Reply::Err { error, .. }) => {
+                if let Some(mini) = &mut self.mini {
+                    mini.toast = Some((error, now));
+                }
+            }
+            Ok(_) => self.refresh(now),
+            Err(e) => self.close(&format!("daemon unreachable: {e}")),
+        }
+    }
+
+    fn refresh(&mut self, now: Instant) {
+        let Some(link) = &mut self.link else {
+            return;
+        };
+        match link.state() {
+            Ok(s) => {
+                if let Some(mini) = &mut self.mini {
+                    mini.snapshot = Some(s);
+                }
+                self.status = (self.read_status)();
+                self.refreshed = now;
+                self.dirty = true;
+            }
+            Err(e) => self.close(&format!("daemon unreachable: {e}")),
+        }
+    }
+
+    /// Time-driven closing and refreshing; how long the loop may sleep.
+    pub fn tick(&mut self, now: Instant) -> Option<Duration> {
+        self.mini.as_ref()?;
+        if now.saturating_duration_since(self.last_input) >= IDLE {
+            self.close("no key for 30 s");
+            return None;
+        }
+        if now.saturating_duration_since(self.refreshed) >= REFRESH {
+            self.refresh(now);
+        }
+        let mini = self.mini.as_mut()?;
+        let mut next = (IDLE - now.saturating_duration_since(self.last_input))
+            .min(REFRESH.saturating_sub(now.saturating_duration_since(self.refreshed)));
+        if let Some((_, at)) = mini.toast {
+            let age = now.saturating_duration_since(at);
+            if age >= TOAST {
+                mini.toast = None;
+                self.dirty = true;
+            } else {
+                next = next.min(TOAST - age);
+            }
+        }
+        Some(next.max(Duration::from_millis(1)))
+    }
+}
+
+// ---------------------------------------------------------------- drawing
+
+/// Lucide (ISC), the icons the mock-up draws (as themes/default/icons).
+mod icons {
+    macro_rules! lucide {
+        ($name:ident, $body:literal) => {
+            pub const $name: &str = concat!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">",
+                $body,
+                "</svg>"
+            );
+        };
+    }
+    lucide!(MUSIC, "<path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>");
+    lucide!(RADIO, "<path d=\"M16.247 7.761a6 6 0 0 1 0 8.478\"/><path d=\"M19.075 4.933a10 10 0 0 1 0 14.134\"/><path d=\"M4.925 19.067a10 10 0 0 1 0-14.134\"/><path d=\"M7.753 16.239a6 6 0 0 1 0-8.478\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>");
+    lucide!(HOUSE, "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>");
+    lucide!(PAUSE, "<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/>");
+    lucide!(PLAY, "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>");
+    lucide!(SKIP_FORWARD, "<path d=\"M21 4v16\"/><path d=\"M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z\"/>");
+    lucide!(SKIP_BACK, "<path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/><path d=\"M3 20V4\"/>");
+    lucide!(SHUFFLE, "<path d=\"m18 14 4 4-4 4\"/><path d=\"m18 2 4 4-4 4\"/><path d=\"M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22\"/><path d=\"M2 6h1.972a4 4 0 0 1 3.6 2.2\"/><path d=\"M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45\"/>");
+    lucide!(REPEAT, "<path d=\"m17 2 4 4-4 4\"/><path d=\"M3 11v-1a4 4 0 0 1 4-4h14\"/><path d=\"m7 22-4-4 4-4\"/><path d=\"M21 13v1a4 4 0 0 1-4 4H3\"/>");
+    lucide!(EYE, "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>");
+    pub const VOLUME: &str = include_str!("../../../themes/default/icons/volume-2.svg");
+    pub const WIFI: &str = include_str!("../../../themes/default/icons/wifi.svg");
+    pub const WIFI_OFF: &str = include_str!("../../../themes/default/icons/wifi-off.svg");
+    pub const LEFT: &str = include_str!("../../../themes/default/icons/chevron-left.svg");
+    pub const RIGHT: &str = include_str!("../../../themes/default/icons/chevron-right.svg");
+    pub const LEFT_RIGHT: &str = include_str!("../../../themes/default/icons/arrow-left-right.svg");
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Trail {
+    None,
+    Stepper(String),
+    Toggle(bool),
+    Value(String),
+    Chevron,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowView {
+    pub icon: &'static str,
+    pub label: String,
+    pub trail: Trail,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Glyph {
+    /// A face button; the first hint's is lit.
+    Button(char, bool),
+    Icon(&'static str),
+    Keys(&'static str, &'static str),
+}
+
+/// Everything the card shows, in words: drawn again only when it changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub tabs: Vec<(&'static str, String)>,
+    pub active: usize,
+    pub status: Status,
+    pub toast: Option<String>,
+    pub title: String,
+    pub artist: String,
+    /// Elapsed, "-remaining" (empty when live) and how far, 0 to 1.
+    pub times: Option<(String, String, f32)>,
+    pub rows: Vec<RowView>,
+    pub focus: usize,
+    pub hints: Vec<(Glyph, String)>,
+}
+
+fn time(secs: f64) -> String {
+    let t = secs.max(0.0) as u64;
+    let (h, m, s) = (t / 3600, t / 60 % 60, t % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
+    let tr = |key: &str, en: &str| assets.tr(key, en, &[]);
+    let tabs = mini
+        .panels()
+        .into_iter()
+        .map(|p| match p {
+            Panel::Player => (icons::MUSIC, tr("player.mini.player", "Player")),
+            Panel::Radio => (icons::RADIO, tr("player.mini.radio", "Radio")),
+            Panel::Tuya => (icons::HOUSE, tr("player.mini.home", "Home")),
+        })
+        .collect();
+    let active = mini
+        .panels()
+        .iter()
+        .position(|&p| p == mini.panel)
+        .unwrap_or(0);
+    let snapshot = mini.snapshot.clone().unwrap_or_default();
+    let (title, artist) = match &snapshot.item {
+        Some(item) => (
+            item.title.clone().unwrap_or_else(|| {
+                std::path::Path::new(&item.path)
+                    .file_stem()
+                    .map_or_else(|| item.path.clone(), |s| s.to_string_lossy().into_owned())
+            }),
+            item.artist.clone().unwrap_or_default(),
+        ),
+        None => (tr("player.mini.idle", "Nothing playing"), String::new()),
+    };
+    let times = snapshot.item.as_ref().map(|_| match snapshot.dur {
+        Some(dur) if dur > 0.0 => (
+            time(snapshot.pos),
+            format!("-{}", time(dur - snapshot.pos)),
+            (snapshot.pos / dur).clamp(0.0, 1.0) as f32,
+        ),
+        _ => (time(snapshot.pos), String::new(), 0.0),
+    });
+    let rows = mini
+        .rows()
+        .into_iter()
+        .map(|row| match row {
+            MiniRow::PlayPause if snapshot.playing => RowView {
+                icon: icons::PAUSE,
+                label: tr("player.mini.pause", "Pause"),
+                trail: Trail::None,
+            },
+            MiniRow::PlayPause => RowView {
+                icon: icons::PLAY,
+                label: tr("player.mini.play", "Play"),
+                trail: Trail::None,
+            },
+            MiniRow::Volume => RowView {
+                icon: icons::VOLUME,
+                label: tr("player.mini.volume", "Volume"),
+                trail: Trail::Stepper(format!("{}%", snapshot.volume)),
+            },
+            MiniRow::Next => RowView {
+                icon: icons::SKIP_FORWARD,
+                label: tr("player.mini.next", "Next"),
+                trail: Trail::None,
+            },
+            MiniRow::Prev => RowView {
+                icon: icons::SKIP_BACK,
+                label: tr("player.mini.prev", "Previous"),
+                trail: Trail::None,
+            },
+            MiniRow::Shuffle => RowView {
+                icon: icons::SHUFFLE,
+                label: tr("player.mini.shuffle", "Shuffle"),
+                trail: Trail::Toggle(snapshot.shuffle),
+            },
+            MiniRow::Repeat => RowView {
+                icon: icons::REPEAT,
+                label: tr("player.mini.repeat", "Repeat"),
+                trail: Trail::Value(match snapshot.repeat {
+                    Repeat::Off => tr("player.mini.repeat_off", "Off"),
+                    Repeat::One => tr("player.mini.repeat_one", "Track"),
+                    Repeat::All => tr("player.mini.repeat_all", "Queue"),
+                }),
+            },
+            MiniRow::RadioMenu => RowView {
+                icon: icons::RADIO,
+                label: tr("player.mini.radio_menu", "Radio"),
+                trail: Trail::Chevron,
+            },
+            MiniRow::TuyaMenu => RowView {
+                icon: icons::HOUSE,
+                label: tr("player.mini.home_menu", "Smart Home"),
+                trail: Trail::Chevron,
+            },
+            MiniRow::Hide => RowView {
+                icon: icons::EYE,
+                label: tr("player.mini.hide", "Hide"),
+                trail: Trail::None,
+            },
+        })
+        .collect();
+    View {
+        tabs,
+        active,
+        status: status.clone(),
+        toast: mini.toast.as_ref().map(|t| t.0.clone()),
+        title,
+        artist,
+        times,
+        rows,
+        focus: mini.row,
+        hints: vec![
+            (Glyph::Button('A', true), tr("player.mini.hint_ok", "OK")),
+            (
+                Glyph::Icon(icons::LEFT_RIGHT),
+                tr("player.mini.volume", "Volume"),
+            ),
+            (
+                Glyph::Keys("L2", "R2"),
+                tr("player.mini.hint_track", "Track"),
+            ),
+            (Glyph::Button('B', false), tr("player.mini.hide", "Hide")),
+        ],
+    }
+}
+
+const WHITE: [u8; 3] = [255, 255, 255];
+
+fn stroke(
+    out: &mut sk::Pixmap,
+    rect: (f32, f32, f32, f32),
+    r: f32,
+    color: [u8; 3],
+    alpha: u8,
+    w: f32,
+) {
+    let path = crate::pill::rounded_rect(rect, r);
+    let stroke = sk::Stroke {
+        width: w,
+        ..Default::default()
+    };
+    out.stroke_path(
+        &path,
+        &card::paint(color, alpha),
+        &stroke,
+        sk::Transform::identity(),
+        None,
+    );
+}
+
+/// The CSS line box's baseline: `px` text centred in a `line` tall box.
+fn baseline(top: f32, line: f32, px: f32) -> f32 {
+    top + (line - 1.21 * px) / 2.0 + 0.97 * px
+}
+
+fn ellipsize(font: &ab_glyph::FontArc, px: f32, text: &str, max: f32) -> String {
+    if card::width(font, px, text) <= max {
+        return text.to_owned();
+    }
+    let mut out: String = text.to_owned();
+    while !out.is_empty() {
+        out.pop();
+        let candidate = format!("{}…", out.trim_end());
+        if card::width(font, px, &candidate) <= max {
+            return candidate;
+        }
+    }
+    String::new()
+}
+
+fn glass(out: &mut sk::Pixmap, rect: (f32, f32, f32, f32), r: f32, s: f32) {
+    card::rounded(out, rect, r, &card::paint(WHITE, 0x14));
+    let (x, y, w, h) = rect;
+    stroke(
+        out,
+        (x + s / 2.0, y + s / 2.0, w - s, h - s),
+        r,
+        WHITE,
+        0x1F,
+        s,
+    );
+}
+
+fn icon_at(out: &mut sk::Pixmap, svg: &str, color: [u8; 3], size: f32, (x, y): (f32, f32)) {
+    card::icon(
+        out,
+        svg,
+        color,
+        size.round().max(1.0) as u32,
+        (x.round() as i32, y.round() as i32),
+    );
+}
+
+/// The card over a `width` x `height` output, as s24a: 576x372 of the
+/// 640x480 reference (460 tall on square screens), scaled like the
+/// launcher, over a light veil.
+pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::Pixmap {
+    let mut out = sk::Pixmap::new(width.max(1), height.max(1)).expect("surface size");
+    out.fill(sk::Color::from_rgba8(0, 0, 0, 0x40));
+    let Some((regular, semibold)) = assets.fonts() else {
+        return out;
+    };
+    let p = assets.palette;
+    let (text_c, text2, muted) = (p.text, p.body, p.muted);
+    let (w, h) = (width as f32, height as f32);
+    let s = (w / 640.0).min(h / 480.0).max(0.5);
+    let square = w / h < 1.2;
+    let px = |v: f32| (v * s).max(MIN_TEXT);
+    let (cw, ch) = (576.0 * s, if square { 460.0 } else { 372.0 } * s);
+    let (x0, y0) = (((w - cw) / 2.0).round(), ((h - ch) / 2.0).round());
+
+    // The card: a soft shadow, the theme's surface, a thin light edge.
+    for i in 1..=6 {
+        let e = i as f32 * 3.0 * s;
+        card::rounded(
+            &mut out,
+            (x0 - e, y0 - e + 18.0 * s, cw + 2.0 * e, ch + 2.0 * e),
+            28.0 * s + e,
+            &card::paint([0, 0, 0], 0x12),
+        );
+    }
+    card::rounded(
+        &mut out,
+        (x0, y0, cw, ch),
+        28.0 * s,
+        &card::paint([p.card[0], p.card[1], p.card[2]], p.card[3]),
+    );
+    stroke(
+        &mut out,
+        (x0 + s / 2.0, y0 + s / 2.0, cw - s, ch - s),
+        28.0 * s,
+        WHITE,
+        0x2E,
+        s,
+    );
+
+    let (ix, iy, iw) = (x0 + 12.0 * s, y0 + 12.0 * s, cw - 24.0 * s);
+
+    // Header: the tabs on the left, the clock capsule on the right.
+    let tab_px = px(15.0);
+    let tab_ws: Vec<f32> = view
+        .tabs
+        .iter()
+        .map(|(_, label)| (12.0 + 15.0 + 6.0 + 12.0) * s + card::width(semibold, tab_px, label))
+        .collect();
+    let tabs_w = 6.0 * s + tab_ws.iter().sum::<f32>() + 2.0 * s * (tab_ws.len().max(1) - 1) as f32;
+    glass(&mut out, (ix, iy, tabs_w, 34.0 * s), 17.0 * s, s);
+    let mut tx = ix + 3.0 * s;
+    for (n, ((svg, label), tw)) in view.tabs.iter().zip(&tab_ws).enumerate() {
+        let on = n == view.active;
+        if on {
+            card::rounded(
+                &mut out,
+                (tx, iy + 4.0 * s, *tw, 26.0 * s),
+                13.0 * s,
+                &card::paint(WHITE, 0x29),
+            );
+        }
+        let color = if on { text_c } else { text2 };
+        icon_at(
+            &mut out,
+            svg,
+            color,
+            15.0 * s,
+            (tx + 12.0 * s, iy + 9.5 * s),
+        );
+        card::text(
+            &mut out,
+            semibold,
+            tab_px,
+            (tx + 33.0 * s, baseline(iy + 4.0 * s, 26.0 * s, tab_px)),
+            color,
+            label,
+        );
+        tx += tw + 2.0 * s;
+    }
+    let st = &view.status;
+    let clock_w = card::width(semibold, tab_px, &st.clock);
+    let pct = st.battery.map(|b| format!("{b}%"));
+    let pct_w = pct
+        .as_deref()
+        .map_or(0.0, |t| card::width(semibold, tab_px, t));
+    let mut status_w = (12.0 + 16.0 + 9.0 + 12.0) * s + clock_w;
+    if pct.is_some() {
+        status_w += (9.0 + 22.0 + 8.0) * s + pct_w;
+    }
+    let sx = ix + iw - status_w;
+    let sy = iy + 2.0 * s;
+    glass(&mut out, (sx, sy, status_w, 30.0 * s), 15.0 * s, s);
+    let wifi = if st.wifi {
+        icons::WIFI
+    } else {
+        icons::WIFI_OFF
+    };
+    icon_at(
+        &mut out,
+        wifi,
+        text_c,
+        16.0 * s,
+        (sx + 12.0 * s, sy + 7.0 * s),
+    );
+    let line = baseline(sy, 30.0 * s, tab_px);
+    let mut cx = sx + (12.0 + 16.0 + 9.0) * s;
+    card::text(&mut out, semibold, tab_px, (cx, line), text_c, &st.clock);
+    cx += clock_w + 9.0 * s;
+    if let (Some(level), Some(pct)) = (st.battery, &pct) {
+        let by = sy + 9.5 * s;
+        stroke(
+            &mut out,
+            (cx + 0.75 * s, by + 0.75 * s, 20.5 * s, 9.5 * s),
+            3.0 * s,
+            text_c,
+            255,
+            1.5 * s,
+        );
+        let fill = 16.0 * s * f32::from(level) / 100.0;
+        if fill > 0.5 {
+            card::rounded(
+                &mut out,
+                (cx + 3.0 * s, by + 3.0 * s, fill, 5.0 * s),
+                s,
+                &card::paint(text_c, 255),
+            );
+        }
+        card::rounded(
+            &mut out,
+            (cx + 22.0 * s, by + 3.5 * s, 2.0 * s, 4.0 * s),
+            s,
+            &card::paint(text_c, 255),
+        );
+        card::text(
+            &mut out,
+            semibold,
+            tab_px,
+            (cx + 30.0 * s, line),
+            text_c,
+            pct,
+        );
+    }
+    if let Some(toast) = &view.toast {
+        let left = ix + tabs_w + 10.0 * s;
+        let room = sx - 10.0 * s - left;
+        let toast_px = px(14.0);
+        let toast = ellipsize(regular, toast_px, toast, room);
+        let tw = card::width(regular, toast_px, &toast);
+        card::text(
+            &mut out,
+            regular,
+            toast_px,
+            (left + (room - tw) / 2.0, baseline(iy, 34.0 * s, toast_px)),
+            text_c,
+            &toast,
+        );
+    }
+
+    // Body: what plays on the left, the rows on the right.
+    let by = iy + 44.0 * s;
+    let body_h = ch - (24.0 + 34.0 + 34.0 + 20.0) * s;
+    let cover_h = if square { 180.0 } else { 150.0 } * s;
+    let col = 180.0 * s;
+    card::rounded(
+        &mut out,
+        (ix, by, col, cover_h),
+        16.0 * s,
+        &card::paint(p.accent, 0x30),
+    );
+    let art = 64.0 * s;
+    icon_at(
+        &mut out,
+        icons::MUSIC,
+        p.accent,
+        art,
+        (ix + (col - art) / 2.0, by + (cover_h - art) / 2.0),
+    );
+    let mut top = by + cover_h + 5.0 * s;
+    let title_px = px(18.0);
+    let title = ellipsize(semibold, title_px, &view.title, col);
+    card::text(
+        &mut out,
+        semibold,
+        title_px,
+        (ix, baseline(top, 23.76 * s, title_px)),
+        text_c,
+        &title,
+    );
+    top += (23.76 + 5.0) * s;
+    let sub_px = px(15.0);
+    let artist = ellipsize(regular, sub_px, &view.artist, col);
+    card::text(
+        &mut out,
+        regular,
+        sub_px,
+        (ix, baseline(top, 19.8 * s, sub_px)),
+        text2,
+        &artist,
+    );
+    top += (19.8 + 5.0) * s;
+    if let Some((elapsed, left, done)) = &view.times {
+        card::rounded(
+            &mut out,
+            (ix, top, col, 6.0 * s),
+            3.0 * s,
+            &card::paint(WHITE, 0x2E),
+        );
+        if *done > 0.0 {
+            card::rounded(
+                &mut out,
+                (ix, top, (col * done).max(6.0 * s), 6.0 * s),
+                3.0 * s,
+                &card::paint(text_c, 255),
+            );
+        }
+        top += 11.0 * s;
+        let time_px = px(14.0);
+        let line = baseline(top, 17.5 * s, time_px);
+        card::text(&mut out, regular, time_px, (ix, line), text2, elapsed);
+        let lw = card::width(regular, time_px, left);
+        card::text(
+            &mut out,
+            regular,
+            time_px,
+            (ix + col - lw, line),
+            text2,
+            left,
+        );
+    }
+
+    let lx = ix + 194.0 * s;
+    let lw = iw - 194.0 * s;
+    let visible = (((body_h + 2.0 * s) / (40.0 * s)).floor() as usize).max(1);
+    let first = view.focus.saturating_sub(visible - 1);
+    let row_px = px(16.0);
+    let value_px = px(15.0);
+    for (n, row) in view.rows.iter().enumerate().skip(first).take(visible) {
+        let ry = by + (n - first) as f32 * 40.0 * s;
+        let focused = n == view.focus;
+        if focused {
+            card::rounded(
+                &mut out,
+                (lx, ry, lw, 38.0 * s),
+                12.0 * s,
+                &card::paint(WHITE, 0x2E),
+            );
+            stroke(
+                &mut out,
+                (lx - s, ry - s, lw + 2.0 * s, 40.0 * s),
+                13.0 * s,
+                text_c,
+                0xEB,
+                2.0 * s,
+            );
+        }
+        icon_at(
+            &mut out,
+            row.icon,
+            text2,
+            19.0 * s,
+            (lx + 12.0 * s, ry + 9.5 * s),
+        );
+        let right = lx + lw - 12.0 * s;
+        let mid = ry + 19.0 * s;
+        let trail_w = match &row.trail {
+            Trail::None => 0.0,
+            Trail::Stepper(v) => {
+                let vw = card::width(regular, value_px, v);
+                let chev = 14.0 * s;
+                icon_at(
+                    &mut out,
+                    icons::RIGHT,
+                    text2,
+                    chev,
+                    (right - chev, mid - chev / 2.0),
+                );
+                let vx = right - chev - 6.0 * s - vw;
+                card::text(
+                    &mut out,
+                    regular,
+                    value_px,
+                    (vx, baseline(ry, 38.0 * s, value_px)),
+                    text_c,
+                    v,
+                );
+                icon_at(
+                    &mut out,
+                    icons::LEFT,
+                    text2,
+                    chev,
+                    (vx - 6.0 * s - chev, mid - chev / 2.0),
+                );
+                vw + 2.0 * chev + 12.0 * s
+            }
+            Trail::Toggle(on) => {
+                let (tx, ty) = (right - 40.0 * s, mid - 12.0 * s);
+                let (bg, alpha) = if *on { (p.success, 255) } else { (WHITE, 0x29) };
+                card::rounded(
+                    &mut out,
+                    (tx, ty, 40.0 * s, 24.0 * s),
+                    12.0 * s,
+                    &card::paint(bg, alpha),
+                );
+                let knob = tx + if *on { 18.0 } else { 2.0 } * s;
+                card::rounded(
+                    &mut out,
+                    (knob, ty + 2.0 * s, 20.0 * s, 20.0 * s),
+                    10.0 * s,
+                    &card::paint(WHITE, 255),
+                );
+                40.0 * s
+            }
+            Trail::Value(v) => {
+                let vw = card::width(regular, value_px, v);
+                card::text(
+                    &mut out,
+                    regular,
+                    value_px,
+                    (right - vw, baseline(ry, 38.0 * s, value_px)),
+                    text2,
+                    v,
+                );
+                vw
+            }
+            Trail::Chevron => {
+                let chev = 16.0 * s;
+                icon_at(
+                    &mut out,
+                    icons::RIGHT,
+                    muted,
+                    chev,
+                    (right - chev, mid - chev / 2.0),
+                );
+                chev
+            }
+        };
+        let font = if focused { semibold } else { regular };
+        let label_x = lx + 43.0 * s;
+        let room = right - trail_w - 12.0 * s - label_x;
+        let label = ellipsize(font, row_px, &row.label, room);
+        card::text(
+            &mut out,
+            font,
+            row_px,
+            (label_x, baseline(ry, 38.0 * s, row_px)),
+            text_c,
+            &label,
+        );
+    }
+
+    // Footer: the hints capsule on the right.
+    let hint_px = px(15.0);
+    let key_px = px(14.0);
+    let glyph_w = |g: &Glyph| match g {
+        Glyph::Button(..) | Glyph::Icon(_) => 22.0 * s,
+        Glyph::Keys(a, b) => {
+            let k = |t: &str| (card::width(semibold, key_px, t) + 10.0 * s).max(26.0 * s);
+            k(a) + 6.0 * s + k(b)
+        }
+    };
+    let items: Vec<f32> = view
+        .hints
+        .iter()
+        .map(|(g, label)| glyph_w(g) + 6.0 * s + card::width(regular, hint_px, label))
+        .collect();
+    let hints_w = 18.0 * s + items.iter().sum::<f32>() + 12.0 * s * (items.len().max(1) - 1) as f32;
+    let (hx, hy) = (ix + iw - hints_w, y0 + ch - 46.0 * s);
+    glass(&mut out, (hx, hy, hints_w, 34.0 * s), 17.0 * s, s);
+    let mid = hy + 17.0 * s;
+    let mut x = hx + 6.0 * s;
+    for (n, ((glyph, label), item)) in view.hints.iter().zip(&items).enumerate() {
+        match glyph {
+            Glyph::Button(letter, lit) => {
+                let (bg, alpha, fg) = if *lit {
+                    (text_c, 255, [0, 0, 0])
+                } else {
+                    (WHITE, 0x38, text_c)
+                };
+                card::rounded(
+                    &mut out,
+                    (x, mid - 11.0 * s, 22.0 * s, 22.0 * s),
+                    11.0 * s,
+                    &card::paint(bg, alpha),
+                );
+                let letter = letter.to_string();
+                let lw = card::width(semibold, key_px, &letter);
+                card::text(
+                    &mut out,
+                    semibold,
+                    key_px,
+                    (
+                        x + 11.0 * s - lw / 2.0,
+                        baseline(mid - 11.0 * s, 22.0 * s, key_px),
+                    ),
+                    fg,
+                    &letter,
+                );
+            }
+            Glyph::Icon(svg) => {
+                card::rounded(
+                    &mut out,
+                    (x, mid - 11.0 * s, 22.0 * s, 22.0 * s),
+                    11.0 * s,
+                    &card::paint(WHITE, 0x38),
+                );
+                icon_at(
+                    &mut out,
+                    svg,
+                    text_c,
+                    15.0 * s,
+                    (x + 3.5 * s, mid - 7.5 * s),
+                );
+            }
+            Glyph::Keys(a, b) => {
+                let mut kx = x;
+                for t in [a, b] {
+                    let kw = (card::width(semibold, key_px, t) + 10.0 * s).max(26.0 * s);
+                    card::rounded(
+                        &mut out,
+                        (kx, mid - 10.0 * s, kw, 20.0 * s),
+                        6.0 * s,
+                        &card::paint(WHITE, 0x33),
+                    );
+                    let tw = card::width(semibold, key_px, t);
+                    card::text(
+                        &mut out,
+                        semibold,
+                        key_px,
+                        (
+                            kx + (kw - tw) / 2.0,
+                            baseline(mid - 10.0 * s, 20.0 * s, key_px),
+                        ),
+                        text_c,
+                        t,
+                    );
+                    kx += kw + 6.0 * s;
+                }
+            }
+        }
+        let gw = glyph_w(glyph);
+        let color = if n == 0 { text_c } else { text2 };
+        card::text(
+            &mut out,
+            regular,
+            hint_px,
+            (x + gw + 6.0 * s, baseline(hy, 34.0 * s, hint_px)),
+            color,
+            label,
+        );
+        x += item + 12.0 * s;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pads::fake::{key, pad, Fake, Log};
+    use archr_player_proto::Item;
+    use std::{cell::RefCell, rc::Rc};
+
+    const BTN_SOUTH: u16 = 0x130;
+    const BTN_THUMBL: u16 = 0x13d;
+    const BTN_THUMBR: u16 = 0x13e;
+
+    fn playing() -> Snapshot {
+        Snapshot {
+            kind: Some(archr_player_proto::Kind::Music),
+            playing: true,
+            queue_len: 12,
+            item: Some(Item {
+                path: "/storage/roms/music/aguas.flac".into(),
+                title: Some("Águas de Março".into()),
+                artist: Some("Elis Regina e Tom Jobim".into()),
+                album: None,
+            }),
+            pos: 81.0,
+            dur: Some(212.0),
+            volume: 70,
+            shuffle: true,
+            repeat: Repeat::All,
+            ..Snapshot::default()
+        }
+    }
+
+    /// A daemon double: answers with its snapshot until told it is gone.
+    #[derive(Clone)]
+    struct FakeLink {
+        gone: Rc<RefCell<bool>>,
+        sent: Rc<RefCell<Vec<Command>>>,
+    }
+    impl Link for FakeLink {
+        fn call(&mut self, cmd: Command) -> Result<Reply, String> {
+            if *self.gone.borrow() {
+                return Err("connection reset".into());
+            }
+            self.sent.borrow_mut().push(cmd.clone());
+            Ok(match cmd {
+                Command::GetState => Reply::State {
+                    id: 1,
+                    state: playing(),
+                },
+                _ => Reply::Ok { id: 1 },
+            })
+        }
+    }
+
+    fn status() -> Status {
+        Status {
+            clock: "14:32".into(),
+            battery: Some(87),
+            wifi: true,
+        }
+    }
+
+    struct Rig {
+        ctl: Controller<Fake, FakeLink>,
+        log: Log,
+        script:
+            Rc<RefCell<std::collections::VecDeque<std::io::Result<Vec<crate::pads::RawEvent>>>>>,
+        link: FakeLink,
+    }
+
+    fn rig() -> Rig {
+        let log = Log::default();
+        let (dev, script) = pad("pad0", &log);
+        let link = FakeLink {
+            gone: Rc::default(),
+            sent: Rc::default(),
+        };
+        let handed = link.clone();
+        let ctl = Controller::new(
+            Pads::with(vec![(1, dev)]),
+            Box::new(move || Ok(handed.clone())),
+        )
+        .with_status(status);
+        Rig {
+            ctl,
+            log,
+            script,
+            link,
+        }
+    }
+
+    /// Presses L3+R3 and lets them go: the card is open and the pad grabbed.
+    fn open(r: &mut Rig, now: Instant) {
+        r.script.borrow_mut().push_back(Ok(vec![
+            key(0, BTN_THUMBL, 1),
+            key(30, BTN_THUMBR, 1),
+            key(200, BTN_THUMBL, 0),
+            key(210, BTN_THUMBR, 0),
+        ]));
+        r.ctl.pads_ready(now);
+        assert!(r.ctl.is_open());
+        assert!(r.ctl.pads.grabbed());
+    }
+
+    #[test]
+    fn b_closes_and_requests_ungrab() {
+        let mut m = Mini::new(Some(playing()));
+        assert_eq!(m.input(PadKey::B), MiniAction::Close);
+        assert_eq!(m.input(PadKey::L3R3), MiniAction::Close);
+        let mut r = rig();
+        let now = Instant::now();
+        open(&mut r, now);
+        r.script
+            .borrow_mut()
+            .push_back(Ok(vec![key(1000, BTN_SOUTH, 1), key(1100, BTN_SOUTH, 0)]));
+        r.ctl.pads_ready(now);
+        assert!(!r.ctl.is_open());
+        assert!(!r.ctl.pads.grabbed());
+        assert_eq!(*r.log.borrow(), ["pad0 grab", "pad0 ungrab"]);
+    }
+
+    #[test]
+    fn hide_row_and_the_chord_again_close_too() {
+        let mut m = Mini::new(Some(playing()));
+        let hide = m.rows().iter().position(|&r| r == MiniRow::Hide).unwrap();
+        for _ in 0..hide {
+            m.input(PadKey::Down);
+        }
+        assert_eq!(m.input(PadKey::A), MiniAction::Close);
+        let mut r = rig();
+        let now = Instant::now();
+        open(&mut r, now);
+        r.ctl.handle(&[PadKey::L3R3], now);
+        assert!(!r.ctl.is_open() && !r.ctl.pads.grabbed());
+        assert_eq!(*r.log.borrow(), ["pad0 grab", "pad0 ungrab"]);
+    }
+
+    #[test]
+    fn idle_30_s_closes() {
+        let mut r = rig();
+        let t0 = Instant::now();
+        open(&mut r, t0);
+        r.ctl.handle(&[PadKey::Down], t0 + Duration::from_secs(10));
+        // 30 s after the last key, not after opening.
+        assert!(r.ctl.tick(t0 + Duration::from_secs(39)).is_some());
+        assert!(r.ctl.is_open());
+        assert_eq!(r.ctl.tick(t0 + Duration::from_secs(40)), None);
+        assert!(!r.ctl.is_open());
+        assert!(!r.ctl.pads.grabbed());
+        assert_eq!(*r.log.borrow(), ["pad0 grab", "pad0 ungrab"]);
+    }
+
+    #[test]
+    fn daemon_gone_closes_and_ungrabs() {
+        let mut r = rig();
+        let t0 = Instant::now();
+        open(&mut r, t0);
+        *r.link.gone.borrow_mut() = true;
+        r.ctl.tick(t0 + REFRESH);
+        assert!(!r.ctl.is_open());
+        assert!(!r.ctl.pads.grabbed());
+        assert_eq!(*r.log.borrow(), ["pad0 grab", "pad0 ungrab"]);
+        // A command that finds it gone does the same.
+        *r.link.gone.borrow_mut() = false;
+        open(&mut r, t0);
+        *r.link.gone.borrow_mut() = true;
+        r.ctl.handle(&[PadKey::R2], t0);
+        assert!(!r.ctl.is_open() && !r.ctl.pads.grabbed());
+        // No daemon at all: the chord opens nothing and grabs nothing.
+        let mut r = rig();
+        *r.link.gone.borrow_mut() = true;
+        r.ctl.handle(&[PadKey::L3R3], t0);
+        assert!(!r.ctl.is_open());
+        assert!(r.log.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_pad_lost_while_open_closes_and_ungrabs() {
+        let mut r = rig();
+        let t0 = Instant::now();
+        open(&mut r, t0);
+        r.script
+            .borrow_mut()
+            .push_back(Err(std::io::Error::from_raw_os_error(libc::ENODEV)));
+        r.ctl.pads_ready(t0);
+        assert!(!r.ctl.is_open() && !r.ctl.pads.grabbed());
+        assert_eq!(*r.log.borrow(), ["pad0 grab", "pad0 ungrab"]);
+    }
+
+    #[test]
+    fn dropping_the_controller_ungrabs() {
+        let mut r = rig();
+        open(&mut r, Instant::now());
+        let log = r.log.clone();
+        drop(r);
+        assert_eq!(*log.borrow(), ["pad0 grab", "pad0 ungrab"]);
+    }
+
+    #[test]
+    fn left_right_on_volume_steps_10() {
+        let mut m = Mini::new(Some(playing()));
+        let volume = m.rows().iter().position(|&r| r == MiniRow::Volume).unwrap();
+        m.row = volume;
+        let set = |percent| MiniAction::Send(Command::SetVolume { percent });
+        assert_eq!(m.input(PadKey::Right), set(80));
+        assert_eq!(m.input(PadKey::Left), set(70));
+        assert_eq!(m.input(PadKey::Left), set(60));
+        m.snapshot.as_mut().unwrap().volume = 75;
+        assert_eq!(m.input(PadKey::Right), set(80));
+        m.snapshot.as_mut().unwrap().volume = 75;
+        assert_eq!(m.input(PadKey::Left), set(70));
+        m.snapshot.as_mut().unwrap().volume = 100;
+        assert_eq!(m.input(PadKey::Right), MiniAction::None);
+        m.snapshot.as_mut().unwrap().volume = 10;
+        assert_eq!(m.input(PadKey::Left), MiniAction::None);
+        // The other rows: Left/Right change the track, L2/R2 always do.
+        m.row = 0;
+        assert_eq!(m.input(PadKey::Right), MiniAction::Send(Command::Next));
+        assert_eq!(m.input(PadKey::L2), MiniAction::Send(Command::Prev));
+    }
+
+    #[test]
+    fn rows_without_provider_hidden() {
+        struct Radio;
+        impl PanelProvider for Radio {
+            fn rows(&self) -> &[MiniRow] {
+                &[MiniRow::RadioMenu]
+            }
+        }
+        let mut m = Mini::new(None);
+        use MiniRow::*;
+        assert_eq!(
+            m.rows(),
+            [PlayPause, Volume, Next, Prev, Shuffle, Repeat, Hide]
+        );
+        assert_eq!(m.panels(), [Panel::Player]);
+        m.register(Box::new(Radio));
+        assert_eq!(
+            m.rows(),
+            [PlayPause, Volume, Next, Prev, Shuffle, Repeat, RadioMenu, Hide]
+        );
+        assert_eq!(m.panels(), [Panel::Player, Panel::Radio]);
+        m.row = 6;
+        assert_eq!(m.input(PadKey::A), MiniAction::Panel(Panel::Radio));
+        assert_eq!(m.input(PadKey::B), MiniAction::Panel(Panel::Player));
+    }
+
+    #[test]
+    fn rows_act_on_the_player() {
+        let mut m = Mini::new(Some(playing()));
+        assert_eq!(m.input(PadKey::A), MiniAction::Send(Command::Toggle));
+        assert!(!m.snapshot.as_ref().unwrap().playing);
+        m.row = 4;
+        assert_eq!(
+            m.input(PadKey::A),
+            MiniAction::Send(Command::SetShuffle { on: false })
+        );
+        m.row = 5;
+        assert_eq!(
+            m.input(PadKey::Right),
+            MiniAction::Send(Command::SetRepeat { mode: Repeat::Off })
+        );
+        assert_eq!(
+            m.input(PadKey::Left),
+            MiniAction::Send(Command::SetRepeat { mode: Repeat::All })
+        );
+        m.input(PadKey::Down);
+        m.input(PadKey::Down);
+        assert_eq!(m.rows()[m.row], MiniRow::Hide);
+        m.input(PadKey::Up);
+        assert_eq!(m.rows()[m.row], MiniRow::Repeat);
+        // A command reaches the daemon and the state is asked again.
+        let mut r = rig();
+        open(&mut r, Instant::now());
+        r.ctl.handle(&[PadKey::R2], Instant::now());
+        assert_eq!(
+            r.link
+                .sent
+                .borrow()
+                .iter()
+                .filter(|c| **c == Command::Next)
+                .count(),
+            1
+        );
+        assert!(r.ctl.is_open());
+    }
+
+    fn assets(language: &str) -> Assets {
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("archr-osd-mini-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("system.cfg");
+        std::fs::write(&config, format!("system.language={language}\n")).unwrap();
+        Assets::load(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+            &config,
+        )
+    }
+
+    #[test]
+    fn the_view_follows_the_snapshot_and_the_language() {
+        let a = assets("pt_BR");
+        let mut m = Mini::new(Some(playing()));
+        m.row = 1;
+        let v = view(&m, &status(), &a);
+        assert_eq!(v.tabs.len(), 1);
+        assert_eq!(v.title, "Águas de Março");
+        assert_eq!(v.times, Some(("1:21".into(), "-2:11".into(), 81.0 / 212.0)));
+        let labels: Vec<&str> = v.rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Pausar",
+                "Volume",
+                "Próxima",
+                "Anterior",
+                "Aleatório",
+                "Repetir",
+                "Ocultar"
+            ]
+        );
+        assert_eq!(v.rows[1].trail, Trail::Stepper("70%".into()));
+        assert_eq!(v.rows[4].trail, Trail::Toggle(true));
+        assert_eq!(v.rows[5].trail, Trail::Value("Fila".into()));
+        let hints: Vec<&str> = v.hints.iter().map(|h| h.1.as_str()).collect();
+        assert_eq!(hints, ["OK", "Volume", "Faixa", "Ocultar"]);
+        let idle = view(&Mini::new(None), &status(), &a);
+        assert_eq!((idle.title.as_str(), idle.times), ("Nada tocando", None));
+    }
+
+    #[test]
+    fn mini_strings_have_glyphs_in_every_language() {
+        let mut missing = Vec::new();
+        for language in ["en", "es", "de", "ru", "zh_CN", "pt_BR"] {
+            let a = assets(language);
+            let (regular, semibold) = a.fonts().unwrap();
+            let m = Mini::new(Some(playing()));
+            let v = view(&m, &status(), &a);
+            let mut texts: Vec<String> = v.rows.iter().map(|r| r.label.clone()).collect();
+            texts.extend(v.hints.iter().map(|h| h.1.clone()));
+            texts.extend(v.tabs.iter().map(|t| t.1.clone()));
+            texts.push(view(&Mini::new(None), &status(), &a).title);
+            for repeat in [
+                "player.mini.repeat_off",
+                "player.mini.repeat_one",
+                "player.mini.repeat_all",
+                "player.mini.radio",
+                "player.mini.home",
+                "player.mini.radio_menu",
+                "player.mini.home_menu",
+                "player.mini.play",
+            ] {
+                let t = a.tr(repeat, "", &[]);
+                assert!(!t.is_empty(), "{language}: {repeat} missing");
+                texts.push(t);
+            }
+            for text in texts {
+                for font in [regular, semibold] {
+                    for ch in text.chars().filter(|c| !c.is_whitespace()) {
+                        if !card::has_glyph(font, ch) {
+                            missing.push(format!("{language}: {ch} in {text}"));
+                        }
+                    }
+                }
+            }
+        }
+        missing.dedup();
+        assert!(missing.is_empty(), "no glyph: {missing:?}");
+    }
+
+    #[test]
+    fn the_card_is_drawn_centered_at_every_size() {
+        let a = assets("pt_BR");
+        let mut m = Mini::new(Some(playing()));
+        m.row = 1;
+        let v = view(&m, &status(), &a);
+        for (w, h) in [(640, 480), (720, 720), (1024, 768), (480, 320)] {
+            let frame = render(&v, &a, (w, h));
+            // The veil in a corner, the card's surface in the middle.
+            assert_eq!(frame.pixel(1, 1).unwrap().alpha(), 0x40);
+            assert!(
+                frame.pixel(w / 2, h / 2).unwrap().alpha() >= 0xE0,
+                "{w}x{h}"
+            );
+        }
+        if let Some(dir) = std::env::var_os("ARCHR_OSD_CAPTURE_DIR") {
+            let mut a = assets("pt_BR");
+            // The launcher's default theme (Ellegance) as it hands it over.
+            a.restyle(&crate::look::Look::parse(
+                "[colors]\nsurface = \"#16161C\"\ntext = \"#F5F5F7\"\ntext_secondary = \"#EBEBF59E\"\n\
+                 muted = \"#8E8E93\"\naccent = \"#0A84FF\"\nsuccess = \"#30D158\"\n",
+            ));
+            let v = view(&m, &status(), &a);
+            for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+                render(&v, &a, (w, h))
+                    .save_png(
+                        std::path::Path::new(&dir).join(format!("s24a-mini-player-{w}x{h}.png")),
+                    )
+                    .unwrap();
+            }
+        }
+    }
+}

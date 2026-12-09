@@ -1,7 +1,8 @@
-//! The wlr-layer-shell surfaces: mapped only while the pill or the battery
-//! card is visible.
+//! The wlr-layer-shell surfaces: mapped only while the pill, the battery
+//! card or the mini-player is visible.
 use crate::card::{self, Assets, Card};
 use crate::look::{self, Edge, Look};
+use crate::mini::{self, Mini, Status, View};
 use crate::pill::{self, Geometry, Painter, Timeline};
 use crate::proto::{Alert, Icon, Message, Prepare, Support};
 use smithay_client_toolkit::reexports::client::{
@@ -52,6 +53,17 @@ struct CardShown {
     size: (u32, u32),
 }
 
+/// The mini-player card (S24a): its own full-screen surface, so a battery
+/// card never takes it away while the pads are grabbed; drawn only when
+/// what it shows changes.
+struct MiniShown {
+    layer: LayerSurface,
+    configured: bool,
+    view: View,
+    drawn: bool,
+    size: (u32, u32),
+}
+
 /// Remote support's pill: what it shows, drawn once per change.
 struct SupportShown {
     layer: LayerSurface,
@@ -80,6 +92,8 @@ pub struct Overlay {
     watch: look::Watch,
     support: Option<SupportShown>,
     support_pool: Option<SlotPool>,
+    mini: Option<MiniShown>,
+    mini_pool: Option<SlotPool>,
 }
 
 impl Overlay {
@@ -104,6 +118,8 @@ impl Overlay {
             watch: look::Watch::new(look::PATH),
             support: None,
             support_pool: None,
+            mini: None,
+            mini_pool: None,
         })
     }
 
@@ -276,6 +292,81 @@ impl Overlay {
         Some(next)
     }
 
+    /// The mini-player as the card is now; `None` takes it away (and frees
+    /// its buffers: it is up only while someone uses it).
+    pub fn show_mini(&mut self, state: Option<(&Mini, &Status)>, qh: &QueueHandle<Self>) {
+        let Some((card, status)) = state else {
+            self.mini = None;
+            self.mini_pool = None;
+            return;
+        };
+        if self.mini.is_none() {
+            self.restyle();
+        }
+        let view = mini::view(card, status, &self.assets);
+        if let Some(shown) = &mut self.mini {
+            if shown.view != view {
+                (shown.view, shown.drawn) = (view, false);
+            }
+            return;
+        }
+        let (w, h) = self.output_size();
+        let surface = self.compositor.create_surface(qh);
+        if let Ok(region) = Region::new(&self.compositor) {
+            surface.set_input_region(Some(region.wl_region()));
+        }
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some("archr-osd-mini"),
+            None,
+        );
+        layer.set_size(w as u32, h as u32);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        layer.set_exclusive_zone(-1);
+        layer.commit();
+        self.mini = Some(MiniShown {
+            layer,
+            configured: false,
+            view,
+            drawn: false,
+            size: (w.max(1) as u32, h.max(1) as u32),
+        });
+    }
+
+    fn mini_tick(&mut self) {
+        let Some(shown) = self.mini.as_mut().filter(|s| s.configured && !s.drawn) else {
+            return;
+        };
+        let frame = mini::render(&shown.view, &self.assets, shown.size);
+        let (w, h) = shown.size;
+        let pool = match &mut self.mini_pool {
+            Some(pool) => pool,
+            None => match SlotPool::new(frame.data().len(), &self.shm) {
+                Ok(pool) => self.mini_pool.insert(pool),
+                Err(e) => {
+                    eprintln!("archr-osd: shm pool: {e}");
+                    return;
+                }
+            },
+        };
+        let Ok((buffer, canvas)) =
+            pool.create_buffer(w as i32, h as i32, w as i32 * 4, wl_shm::Format::Argb8888)
+        else {
+            return;
+        };
+        for (dst, src) in canvas.chunks_exact_mut(4).zip(frame.data().chunks_exact(4)) {
+            dst.copy_from_slice(&[src[2], src[1], src[0], src[3]]);
+        }
+        let surface = shown.layer.wl_surface();
+        surface.damage_buffer(0, 0, w as i32, h as i32);
+        if buffer.attach_to(surface).is_ok() {
+            shown.layer.commit();
+            shown.drawn = true;
+        }
+    }
+
     /// The screen before a game; `None` takes it away (it fades).
     pub fn show_prepare(&mut self, prepare: Option<Prepare>, qh: &QueueHandle<Self>) {
         match prepare {
@@ -393,6 +484,7 @@ impl Overlay {
         let card = self.card_tick();
         let pill = self.pill_tick();
         let support = self.support_tick();
+        self.mini_tick();
         [card, pill, support].into_iter().flatten().min()
     }
 
@@ -458,6 +550,10 @@ impl LayerShellHandler for Overlay {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         if self.card.as_ref().is_some_and(|c| &c.layer == layer) {
             self.card = None;
+        } else if self.mini.as_ref().is_some_and(|m| &m.layer == layer) {
+            // The controller still holds the card: it comes back at its next
+            // refresh (1 s), and closes by itself after 30 s with no key.
+            self.mini = None;
         } else if self.support.as_ref().is_some_and(|s| &s.layer == layer) {
             self.support = None;
         } else {
@@ -480,6 +576,10 @@ impl LayerShellHandler for Overlay {
             shown.configured = true;
         }
         if let Some(shown) = self.support.as_mut().filter(|s| &s.layer == layer) {
+            shown.configured = true;
+            shown.drawn = false;
+        }
+        if let Some(shown) = self.mini.as_mut().filter(|s| &s.layer == layer) {
             shown.configured = true;
             shown.drawn = false;
         }
