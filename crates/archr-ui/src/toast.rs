@@ -194,6 +194,10 @@ impl Toasts {
     pub fn shown(&self) -> &[Shown] {
         &self.shown
     }
+    /// Cards shown and waiting, as "2+0" (the black box's).
+    pub fn counts(&self) -> String {
+        format!("{}+{}", self.shown.len(), self.waiting.len())
+    }
 }
 
 #[cfg(test)]

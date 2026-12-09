@@ -510,6 +510,7 @@ impl<'a> CoverCache<'a> {
                                 thumb.height,
                             )
                             .map_err(|error| error.to_string())?;
+                        crate::blackbox::made(thumb.width, thumb.height);
                         texture
                             .update(None, &thumb.rgba, thumb.width as usize * 4)
                             .map_err(|error| error.to_string())?;
@@ -550,6 +551,25 @@ impl<'a> CoverCache<'a> {
 
     /// Forget decoded covers, including "no cover" results, after art changed
     /// on disk. Thumbnails on disk are keyed by source mtime and stay valid.
+    /// Pictures kept, their decoded KiB and those still loading, as
+    /// "12/3400K/p2" (the black box's).
+    pub fn stats(&self) -> String {
+        let bytes: u64 = self
+            .textures
+            .iter()
+            .filter_map(|(_, t)| t.as_ref())
+            .map(|t| {
+                let q = t.query();
+                u64::from(q.width) * u64::from(q.height) * 4
+            })
+            .sum();
+        format!(
+            "{}/{}K/p{}",
+            self.textures.len(),
+            bytes >> 10,
+            self.pending.len()
+        )
+    }
     /// Nothing asked for is still loading.
     pub fn idle(&self) -> bool {
         self.pending.is_empty()

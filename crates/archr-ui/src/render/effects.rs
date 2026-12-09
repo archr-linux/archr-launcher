@@ -98,6 +98,7 @@ impl<'t> Ui<'_, 't> {
             .creator?
             .create_texture_target(PixelFormatEnum::ARGB8888, w.max(1), h.max(1))
             .ok()?;
+        crate::blackbox::count(&texture);
         texture.set_blend_mode(BlendMode::Blend);
         // Drawn 1:1 it reads the same; scaled (a slide, a blur) it stays smooth.
         texture.set_scale_mode(sdl2::render::ScaleMode::Linear);

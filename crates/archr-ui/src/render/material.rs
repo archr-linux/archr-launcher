@@ -38,6 +38,17 @@ pub(super) struct Materials<'t> {
     pub behind: Option<Behind>,
 }
 
+impl Materials<'_> {
+    /// "blurs 2 layer 1" (the black box's).
+    pub(super) fn stats(&self) -> String {
+        format!(
+            "blurs {} layer {}",
+            self.blurs.len(),
+            u8::from(self.layer.is_some())
+        )
+    }
+}
+
 /// Halvings that blur by about `px` screen pixels: each one averages 2×2.
 pub(super) fn halvings(px: f32) -> u32 {
     (px.max(1.).log2().round() as u32).clamp(1, 6)

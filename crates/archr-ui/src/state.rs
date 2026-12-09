@@ -100,6 +100,24 @@ pub enum Screen {
 }
 
 impl Screen {
+    /// The screen's name without its place in it (the black box's).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Screen::Systems => "Systems",
+            Screen::Home { .. } => "Home",
+            Screen::StartHub { .. } => "StartHub",
+            Screen::Games { .. } => "Games",
+            Screen::Search { .. } => "Search",
+            Screen::QuickMenu { .. } => "QuickMenu",
+            Screen::Details { .. } => "Details",
+            Screen::Achievements { .. } => "Achievements",
+            Screen::Saves { .. } => "Saves",
+            Screen::Shots { .. } => "Shots",
+            Screen::Shot { .. } => "Shot",
+            Screen::Switcher => "Switcher",
+            Screen::Resume => "Resume",
+        }
+    }
     /// A system's or a collection's whole list.
     pub fn games(system: impl Into<String>) -> Self {
         Self::Games {

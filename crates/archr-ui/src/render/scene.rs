@@ -1956,6 +1956,7 @@ impl<'t> Ui<'_, 't> {
                     image.height(),
                 )
                 .ok()?;
+            crate::blackbox::count(&texture);
             texture
                 .update(None, image.as_raw(), image.width() as usize * 4)
                 .ok()?;

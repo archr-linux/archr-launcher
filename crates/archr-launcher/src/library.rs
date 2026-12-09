@@ -58,6 +58,21 @@ pub struct Library {
     pub overview_seq: u64,
 }
 impl Library {
+    /// What it holds, as "systems 124 lists 3 games 812 ..." (the black box's).
+    pub fn stats(&self) -> String {
+        format!(
+            "systems {} lists {} games {} origins {} members {} apps {} favs {} recent {} writes {}",
+            self.overview.systems.len(),
+            self.games.len(),
+            self.games.values().map(Vec::len).sum::<usize>(),
+            self.origins.values().map(Vec::len).sum::<usize>(),
+            self.members.len(),
+            self.apps.len(),
+            self.store.favorites_len(),
+            self.store.recent_len(),
+            self.pending_writes
+        )
+    }
     /// Only the overview and (on a cold start) system names are read here.
     pub fn initial(paths: Paths) -> Self {
         Self::initial_traced(paths, StartupTrace::default())

@@ -23,6 +23,7 @@ use archr_launcher::{
 };
 use archr_ui::{
     apps::{Effect as AppEffect, Session},
+    blackbox::{BlackBox, Note},
     controllers::Controllers,
     covers::CoverCache,
     i18n::I18n,
@@ -461,6 +462,7 @@ fn run(
     // A flag a launcher that died left behind pauses nothing, but goes too.
     let mut hotkeys_paused = false;
     pause_hotkeys(&paths, false);
+    let mut blackbox = BlackBox::new(Instant::now());
     loop {
         // A successful power request owns the screen until the OS stops us.
         // Store is already flushed; no more input, scans, scripts or handoffs.
@@ -1344,6 +1346,76 @@ fn run(
         }
         #[cfg(test)]
         observe(&app, &library, deferred.as_ref());
+        // The black box: what the launcher holds while its memory is high.
+        let now = Instant::now();
+        blackbox.place(
+            now,
+            if settings.active {
+                "Settings"
+            } else if ui.app.is_some() {
+                "App"
+            } else if ui.lobby.is_some() {
+                "Netplay"
+            } else if moonlight.active {
+                "Moonlight"
+            } else {
+                app.screen.kind()
+            },
+        );
+        if let Some((verdict, mem)) = blackbox.due(now) {
+            use archr_ui::blackbox::{self, Verdict};
+            use std::sync::atomic::Ordering::Relaxed;
+            if verdict == Verdict::Crossed {
+                log::warn!(
+                    "blackbox: launcher {} | {} | up {} s, launcher {} s",
+                    env!("CARGO_PKG_VERSION"),
+                    gl_driver(),
+                    std::fs::read_to_string("/proc/uptime")
+                        .ok()
+                        .and_then(|up| Some(up.split('.').next()?.to_owned()))
+                        .unwrap_or_default(),
+                    began.elapsed().as_secs()
+                );
+            }
+            let textures = (
+                blackbox::TEXTURES.load(Relaxed),
+                blackbox::TEXTURE_BYTES.load(Relaxed),
+            );
+            let theme_name = ui.theme_dir.as_deref().and_then(|d| d.file_name());
+            let state = &settings.state;
+            log::warn!(
+                "blackbox{}: {} | {:?}{} theme {} view {} | covers {} shots {} logos {} badges {} thumbs {} pictures {} app {} {} copies {} asked {} | ui {} | video {} | library {} | modules {} items {} images {} | settings values {} store {} | last {}",
+                if verdict == Verdict::Ended { " end" } else { "" },
+                blackbox::head(mem, blackbox::heap_kib(), textures),
+                app.screen,
+                if settings.active {
+                    format!(" settings {:?}", state.page())
+                } else {
+                    String::new()
+                },
+                theme_name.map_or(std::borrow::Cow::Borrowed("-"), |n| n.to_string_lossy()),
+                theme.active_view,
+                covers.stats(),
+                shots.stats(),
+                logos.stats(),
+                badges.stats(),
+                thumbs.stats(),
+                pictures.stats(),
+                app_covers.stats(),
+                app_shots.stats(),
+                app_copies.len(),
+                app_asked.len(),
+                ui.cache_stats(),
+                preview.stats(),
+                library.stats(),
+                app.modules.modules.len(),
+                app.modules.items.values().map(Vec::len).sum::<usize>(),
+                state.modules.images.len(),
+                state.values.len(),
+                state.store.cards.iter().map(Vec::len).sum::<usize>(),
+                blackbox.recent.take(now)
+            );
+        }
         let mut button = None;
         let mut close_requested = false;
         if let Some(driver) = &mut script {
@@ -1390,6 +1462,7 @@ fn run(
                 .min(settings.wait_ms())
                 // A text that slides or rolls (a theme's) moves again then.
                 .min(ui.wake_ms(now))
+                .min(blackbox.wait_ms(now))
         };
         // A held button keeps SDL's own (1 ms) wait: its release and repeats
         // stay exactly as before. Otherwise the idle wait below.
@@ -1514,6 +1587,7 @@ fn run(
             notice::dismiss(&mut ui.banner);
             ui.snap_animations();
             audio.wake();
+            blackbox.recent.push(Instant::now(), Note::Press(button));
             let before = (app.screen.clone(), app.cursor);
             // A button before the list is back: the user goes their own way.
             returning = None;
@@ -2124,6 +2198,34 @@ fn init_logging() {
     static LOGGER: Stderr = Stderr;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
+    }
+}
+
+/// The GL renderer and its version ("Mali-G31 | OpenGL ES 3.2 v1.g29p1…";
+/// panfrost names itself in both), for the black box's first line.
+fn gl_driver() -> String {
+    type GetString = unsafe extern "C" fn(u32) -> *const std::ffi::c_char;
+    // SAFETY: SDL is initialised; the renderer's GL context is current on
+    // this (the only drawing) thread, and glGetString returns static strings
+    // or null.
+    unsafe {
+        let get = sdl2::sys::SDL_GL_GetProcAddress(c"glGetString".as_ptr());
+        if get.is_null() {
+            return "GL ?".into();
+        }
+        let get: GetString = std::mem::transmute(get);
+        let text = |name: u32| {
+            let text = get(name);
+            if text.is_null() {
+                "?".into()
+            } else {
+                std::ffi::CStr::from_ptr(text)
+                    .to_string_lossy()
+                    .into_owned()
+            }
+        };
+        // GL_RENDERER, GL_VERSION.
+        format!("{} | {}", text(0x1F01), text(0x1F02))
     }
 }
 

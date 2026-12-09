@@ -807,12 +807,19 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     }
     /// The caches' sizes, for a soak test: what may grow as a session goes.
     pub fn cache_stats(&self) -> String {
+        let (badges, icons, svgs) = self.text.as_ref().map_or((0, 0, 0), TextCache::pictures);
+        let covers =
+            |c: Option<&crate::covers::CoverCache<'_>>| c.map_or_else(|| "-".into(), |c| c.stats());
         format!(
-            "texts {} ({} KiB) | motions {} | {}",
+            "texts {} ({} KiB) badges {badges} icons {icons} svgs {svgs} | motions {} toasts {} | art {} store {} | {} | {}",
             self.text.as_ref().map_or(0, TextCache::kept),
             self.text.as_ref().map_or(0, TextCache::kept_bytes) >> 10,
             self.motions.len(),
-            self.scene_cache.stats()
+            self.toasts.counts(),
+            covers(self.art.as_ref().map(SystemArt::covers)),
+            covers(self.store_art.as_ref()),
+            self.scene_cache.stats(),
+            self.materials.stats()
         )
     }
     /// The console pictures the screens asked for have all loaded: a

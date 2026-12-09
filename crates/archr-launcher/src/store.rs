@@ -50,6 +50,12 @@ pub struct Place {
 }
 
 impl Store {
+    pub fn favorites_len(&self) -> usize {
+        self.favorites.len()
+    }
+    pub fn recent_len(&self) -> usize {
+        self.recent.len()
+    }
     /// Invalid data is nonfatal to browsing, but disables saving this snapshot.
     pub fn load(dir: &Path) -> Self {
         let path = dir.join("store.toml");
