@@ -336,3 +336,5 @@ module.exports = [
     }),
   },
 ];
+// Shared with screens/spotify.js.
+Object.assign(module.exports, { qr, QR_CSS, MINI_CSS, GAME_BG, miniCard });

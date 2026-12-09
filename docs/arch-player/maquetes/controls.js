@@ -71,4 +71,22 @@ module.exports = {
   mini: { A: 'OK', B: 'Ocultar', LR: 'Volume', L2R2: 'Faixa', L3R3: 'Fechar', UD: 'Escolher' },
   miniRadio: { A: 'Tocar', B: 'Voltar', LR: 'Filtro', L2R2: 'Estação', UD: 'Escolher' },
   miniTuya: { A: 'Ligar', B: 'Voltar', Y: 'Atualizar', UD: 'Escolher' },
+  // Spotify (plan 3, screens/spotify.js). Same roles as the local library and
+  // player: A confirms, B goes back, L1/R1 tabs or tracks, START pauses,
+  // SELECT options; Y opens the Spotify library or search, X the player.
+  spOff: { A: 'Configurar', B: 'Voltar', Y: 'Saiba mais', L1R1: 'Abas', SELECT: 'Opções' },
+  spSetup: { A: 'Continuar', B: 'Voltar', Y: 'Termos do Spotify' },
+  spKeyQr: { A: 'Novo PIN', B: 'Voltar', Y: 'Digitar aqui' },
+  spKeyKb: { A: 'Digitar', B: 'Voltar', X: 'Apagar', START: 'Salvar', DPAD: 'Mover' },
+  spDone: { A: 'Continuar', B: 'Fechar' },
+  spWait: { B: 'Voltar', X: 'Renomear', Y: 'Biblioteca', SELECT: 'Opções' },
+  spMusic: { START: 'Pausar', A: 'Pausar', L1R1: 'Faixa', LR: '±10 s', X: 'Fila', Y: 'Biblioteca', B: 'Voltar', SELECT: 'Opções' },
+  spLib: { A: 'Abrir', B: 'Voltar', X: 'Player', Y: 'Buscar', L1R1: 'Abas', START: 'Pausar', SELECT: 'Opções' },
+  spList: { A: 'Tocar', B: 'Voltar', X: 'Player', Y: 'Aleatório', L1R1: 'Abas', START: 'Pausar', SELECT: 'Opções' },
+  spSearch: { A: 'Digitar', B: 'Voltar', X: 'Apagar', R1: 'Limpar', START: 'Buscar', DPAD: 'Mover' },
+  spLink: { A: 'Novo PIN', B: 'Agora não', L1R1: 'Abas' },
+  spPremium: { A: 'Outra chave', B: 'Voltar' },
+  spBadKey: { A: 'Enviar de novo', B: 'Voltar', Y: 'Digitar aqui' },
+  spOffline: { A: 'Tentar de novo', B: 'Voltar', L1R1: 'Abas' },
+  spElsewhere: { A: 'Tocar aqui', B: 'Voltar', Y: 'Biblioteca', L1R1: 'Abas' },
 };

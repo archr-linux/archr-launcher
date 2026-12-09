@@ -27,6 +27,7 @@ const SCREENS = [
   ...require('./screens/media'),
   ...require('./screens/online'),
   ...require('./screens/tools'),
+  ...require('./screens/spotify'),
 ];
 
 function labelled(s) {

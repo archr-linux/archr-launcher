@@ -422,3 +422,5 @@ module.exports = [
     }),
   },
 ];
+// Shared with screens/spotify.js.
+Object.assign(module.exports, { LIB_TABS, LIB_CSS, PLAYER_CSS, TRANS, SONGS, songRow });

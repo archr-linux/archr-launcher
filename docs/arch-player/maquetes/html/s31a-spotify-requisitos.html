@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>s31a-spotify-requisitos</title>
+<link rel="stylesheet" href="../tokens.css">
+<script>document.documentElement.classList.add(innerWidth / innerHeight < 1.2 ? 'sq' : 'c')</script>
+<style>
+.spm{display:inline-block;border-radius:50%;border:2rem dashed #FFFFFFB3;flex:none}
+.spat{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;font-weight:700;letter-spacing:-.01em;color:#fff;flex:none;white-space:nowrap}
+.spat.big{gap:10rem;font-size:22rem}
+.spc{border-radius:8rem !important}
+.mos{display:grid;grid-template-columns:1fr 1fr;border-radius:8rem;overflow:hidden;flex:none;box-shadow:0 12rem 30rem #000A}
+.mos .cover{width:100% !important;height:100% !important;border-radius:0;box-shadow:none}
+.r .mos{box-shadow:none}
+.spin{width:22rem;height:22rem;border-radius:50%;border:3rem solid #FFFFFF2E;border-top-color:var(--accent);flex:none}
+.stp{display:flex;align-items:center;justify-content:center;gap:8rem;flex:none;margin-bottom:12rem}
+.stp .st{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;font-weight:600;color:var(--text2);white-space:nowrap}
+.stp .st b{width:22rem;height:22rem;border-radius:50%;background:#FFFFFF1F;display:inline-flex;align-items:center;justify-content:center;font-size:14rem;font-weight:700;flex:none}
+.stp .st.on{color:var(--text)}
+.stp .st.on b{background:var(--accent);color:#fff}
+.stp .st.done b{background:var(--success);color:#fff}
+.stp .sl{width:18rem;height:2rem;border-radius:1rem;background:#FFFFFF29;flex:none}
+.note{display:flex;align-items:center;gap:8rem;font-size:14rem;color:var(--text2)}
+.note svg{font-size:16rem}
+/* With Spotify the library has 8 tabs: each tab loses 4 px of side padding so
+   the capsule and its L1/R1 keys still fit 640 px. */
+.tabs .tb{padding:0 8rem}
+
+.su{flex:1;min-height:0;display:grid;grid-template-columns:200rem minmax(0,1fr);gap:18rem;align-items:center}
+.su .hero{display:flex;flex-direction:column;gap:8rem;min-width:0}
+.su .group .r{min-height:50rem}
+.su .acts{display:flex;justify-content:flex-end;margin-top:10rem}
+.sq .su{grid-template-columns:minmax(0,1fr);align-content:center;gap:14rem}
+</style></head>
+<body class=""><div class="bg bleed"></div><div class="app"><div class="layer" style="position:absolute;inset:0;display:flex;flex-direction:column"><header class="top"><span class="crumb glass"><svg class="i " viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><span>Biblioteca</span></span><span class="ttl nw">Configurar Spotify</span><div class="status glass"><svg class="i " viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg><span class="nw">14:32</span><span class="bat"><span class="batt"><i style="width:86%"></i></span><span>87%</span></span></div></header><main class="main " style=""><div class="stp"><span class="st on"><b>1</b><span>Requisitos</span></span><i class="sl"></i><span class="st"><b>2</b><span>Chave</span></span><i class="sl"></i><span class="st"><b>3</b><span>Baixar</span></span><i class="sl"></i><span class="st"><b>4</b><span>Pronto</span></span></div><div class="su"><div class="hero"><span class="spat big"><span class="spm" style="width:40rem;height:40rem"></span><span>Spotify</span></span><span class="h1">Antes de começar</span><span class="sub">Leva uns 5 minutos e só precisa ser feito uma vez.</span></div><div class="col-f"><div class="group"><div class="r two "><span class="tile-ic" style="background:#FF9F0A"><svg class="i " viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></span><div class="tw"><span class="t ell">Spotify Premium</span><span class="s ell">Na conta que vai criar a chave</span></div></div><div class="r two "><span class="tile-ic" style="background:#0A84FF"><svg class="i " viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span><div class="tw"><span class="t ell">Celular ou computador</span><span class="s ell">Para criar a chave no site do Spotify</span></div></div><div class="r two "><span class="tile-ic" style="background:#30B0C7"><svg class="i " viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg></span><div class="tw"><span class="t ell">Mesma rede Wi-Fi</span><span class="s ell">Console e celular na mesma rede</span></div></div><div class="r two "><span class="tile-ic" style="background:#30D158"><svg class="i " viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></span><div class="tw"><span class="t ell">Download do Spotify</span><span class="s ell">O console baixa direto do Spotify</span></div></div></div><div class="acts"><span class="btn pri focus">Continuar<svg class="i " viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div></div></div></main><footer class="foot"><div class="hints glass"><span class="hint" data-btn="A"><span class="btn-g lit">A</span><span>Continuar</span></span><span class="hint" data-btn="Y"><span class="btn-g">Y</span><span>Termos do Spotify</span></span><span class="hint" data-btn="B"><span class="btn-g">B</span><span>Voltar</span></span></div></footer></div></div></body></html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>s30a-spotify-nao-configurado</title>
+<link rel="stylesheet" href="../tokens.css">
+<script>document.documentElement.classList.add(innerWidth / innerHeight < 1.2 ? 'sq' : 'c')</script>
+<style>
+.spm{display:inline-block;border-radius:50%;border:2rem dashed #FFFFFFB3;flex:none}
+.spat{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;font-weight:700;letter-spacing:-.01em;color:#fff;flex:none;white-space:nowrap}
+.spat.big{gap:10rem;font-size:22rem}
+.spc{border-radius:8rem !important}
+.mos{display:grid;grid-template-columns:1fr 1fr;border-radius:8rem;overflow:hidden;flex:none;box-shadow:0 12rem 30rem #000A}
+.mos .cover{width:100% !important;height:100% !important;border-radius:0;box-shadow:none}
+.r .mos{box-shadow:none}
+.spin{width:22rem;height:22rem;border-radius:50%;border:3rem solid #FFFFFF2E;border-top-color:var(--accent);flex:none}
+.stp{display:flex;align-items:center;justify-content:center;gap:8rem;flex:none;margin-bottom:12rem}
+.stp .st{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;font-weight:600;color:var(--text2);white-space:nowrap}
+.stp .st b{width:22rem;height:22rem;border-radius:50%;background:#FFFFFF1F;display:inline-flex;align-items:center;justify-content:center;font-size:14rem;font-weight:700;flex:none}
+.stp .st.on{color:var(--text)}
+.stp .st.on b{background:var(--accent);color:#fff}
+.stp .st.done b{background:var(--success);color:#fff}
+.stp .sl{width:18rem;height:2rem;border-radius:1rem;background:#FFFFFF29;flex:none}
+.note{display:flex;align-items:center;gap:8rem;font-size:14rem;color:var(--text2)}
+.note svg{font-size:16rem}
+/* With Spotify the library has 8 tabs: each tab loses 4 px of side padding so
+   the capsule and its L1/R1 keys still fit 640 px. */
+.tabs .tb{padding:0 8rem}
+
+.lib{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 196rem;gap:16rem}
+.lib .list{min-height:0}
+.lib .r .cover{border-radius:8rem;box-shadow:none}
+.side{display:flex;flex-direction:column;gap:6rem;min-width:0}
+.side .cover{width:196rem !important;height:196rem !important;border-radius:16rem}
+.side .h2{margin-top:6rem}
+.sq .lib{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.sq .side{order:-1;flex-direction:row;align-items:center;gap:14rem}
+.sq .side .cover{width:120rem !important;height:120rem !important}
+.sq .side .h2{margin-top:0}
+.grid.fit{flex:1}
+
+.emp{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.emp .box{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8rem;max-width:440rem}
+.emp .btn{margin-top:6rem}
+.emp .row-f{justify-content:center}
+</style></head>
+<body class=""><div class="bg bleed"></div><div class="app"><div class="layer" style="position:absolute;inset:0;display:flex;flex-direction:column"><header class="top"><span class="crumb glass"><svg class="i " viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><span>Início</span></span><span class="ttl nw">Biblioteca</span><div class="status glass"><svg class="i " viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg><span class="nw">14:32</span><span class="bat"><span class="batt"><i style="width:86%"></i></span><span>87%</span></span></div></header><main class="main " style=""><div class="tabwrap"><span class="key">L1</span><div class="tabs glass"><span class="tb"><span>Músicas</span></span><span class="tb"><span>Vídeos</span></span><span class="tb"><span>Artistas</span></span><span class="tb"><span>Álbuns</span></span><span class="tb"><span>Pastas</span></span><span class="tb"><span>Favoritas</span></span><span class="tb on"><span>Spotify</span></span><span class="tb"><svg class="i " viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span></div><span class="key">R1</span></div><div class="emp"><div class="box"><span class="spat big"><span class="spm" style="width:40rem;height:40rem"></span><span>Spotify</span></span><span class="h1">Sua conta do Spotify no console</span><span class="sub">Toque suas músicas pelo Arch Player e controle pelo console ou pelo celular.</span><div class="row-f"><span class="pill" style="background:#FF9F0A29;color:#FFB340">Não configurado</span><span class="pill"><svg class="i " viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg>Precisa do Premium</span></div><span class="btn pri focus"><svg class="i " viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>Configurar</span></div></div></main><footer class="foot"><div class="hints glass"><span class="hint" data-btn="A"><span class="btn-g lit">A</span><span>Configurar</span></span><span class="hint" data-btn="Y"><span class="btn-g">Y</span><span>Saiba mais</span></span><span class="hint" data-btn="B"><span class="btn-g">B</span><span>Voltar</span></span></div></footer></div></div></body></html>
