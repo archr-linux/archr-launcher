@@ -10,3 +10,4 @@ pub mod resume;
 pub mod server;
 pub mod sleep;
 pub mod state;
+pub mod tracks;

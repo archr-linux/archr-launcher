@@ -48,6 +48,14 @@ fn every_command() -> Vec<Command> {
             aspect: Aspect::Fill,
         },
         Command::CycleTrack { track: Track::Sub },
+        Command::SetTrack {
+            track: Track::Audio,
+            track_id: Some(2),
+        },
+        Command::SetTrack {
+            track: Track::Sub,
+            track_id: None,
+        },
         Command::AbLoop,
         Command::Overlay {
             path: "/dev/shm/archr-player-osd".into(),
@@ -125,6 +133,8 @@ fn snapshot_live_has_no_dur() {
         eq: "flat".into(),
         sleep_left: None,
         audio: None,
+        video: None,
+        tracks: Vec::new(),
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
@@ -146,4 +156,55 @@ fn socket_path_uses_xdg_runtime_dir() {
         std::path::PathBuf::from("/run/archr-playerd.sock")
     );
     let _ = std::fs::remove_dir(&dir);
+}
+
+#[test]
+fn snapshot_from_older_daemon_decodes_without_tracks() {
+    // A state line as Tasks 2-14's daemon wrote it: no video, no tracks.
+    let line = r#"{"event":"state","kind":"video","playing":true,"index":0,"queue_len":1,"item":{"path":"/v.mkv"},"pos":3.0,"dur":60.0,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":null}"#;
+    match decode_event(line).unwrap() {
+        Event::State(s) => {
+            assert_eq!(s.video, None);
+            assert!(s.tracks.is_empty());
+            assert_eq!(s.dur, Some(60.0));
+        }
+        e => panic!("{e:?}"),
+    }
+}
+
+#[test]
+fn snapshot_with_tracks_round_trips() {
+    let snap = Snapshot {
+        kind: Some(Kind::Video),
+        item: Some(item("/v.mkv")),
+        video: Some(VideoInfo {
+            codec: "h264".into(),
+            w: 1280,
+            h: 720,
+        }),
+        tracks: vec![
+            TrackInfo {
+                track: Track::Audio,
+                id: 1,
+                title: None,
+                lang: Some("por".into()),
+                channels: Some(2),
+                selected: true,
+            },
+            TrackInfo {
+                track: Track::Sub,
+                id: 1,
+                title: Some("Forced".into()),
+                lang: Some("eng".into()),
+                channels: None,
+                selected: false,
+            },
+        ],
+        ..Snapshot::default()
+    };
+    let line = encode(&Event::State(snap.clone()));
+    match decode_event(&line).unwrap() {
+        Event::State(s) => assert_eq!(s, snap),
+        e => panic!("{e:?}"),
+    }
 }

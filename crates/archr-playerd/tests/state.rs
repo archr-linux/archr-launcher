@@ -386,3 +386,84 @@ fn set_eq_applies_preset_filter() {
     assert!(matches!(r, Reply::Err { .. }), "{r:?}");
     assert_eq!(pl.snapshot().eq, "flat");
 }
+
+fn tracks_event() -> EngineEvent {
+    use archr_player_proto::{Track, TrackInfo, VideoInfo};
+    EngineEvent::Tracks {
+        video: Some(VideoInfo {
+            codec: "h264".into(),
+            w: 1280,
+            h: 720,
+        }),
+        tracks: vec![TrackInfo {
+            track: Track::Sub,
+            id: 1,
+            title: None,
+            lang: Some("por".into()),
+            channels: None,
+            selected: true,
+        }],
+    }
+}
+
+#[test]
+fn tracks_reach_the_snapshot_and_clear_on_the_next_file() {
+    let (e, _, mut pl, now) = player("tracks");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mkv", "/v/b.mkv"]), now));
+    pl.tick(now);
+    e.push(tracks_event());
+    let ev = pl.tick(now + Duration::from_millis(10));
+    let s = pl.snapshot();
+    assert_eq!(s.video.as_ref().map(|v| (v.w, v.h)), Some((1280, 720)));
+    assert_eq!(s.tracks.len(), 1);
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::State(s) if s.tracks.len() == 1)),
+        "{ev:?}"
+    );
+    ok(pl.handle(C1, Command::Next, now + Duration::from_millis(20)));
+    let s = pl.snapshot();
+    assert_eq!(s.video, None);
+    assert!(s.tracks.is_empty());
+}
+
+#[test]
+fn set_track_reaches_the_engine() {
+    use archr_player_proto::Track;
+    let (e, _, mut pl, now) = player("settrack");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mkv"]), now));
+    ok(pl.handle(
+        C1,
+        Command::SetTrack {
+            track: Track::Audio,
+            track_id: Some(2),
+        },
+        now,
+    ));
+    ok(pl.handle(
+        C1,
+        Command::SetTrack {
+            track: Track::Sub,
+            track_id: None,
+        },
+        now,
+    ));
+    let calls = e.calls();
+    assert!(calls.contains(&"track Audio 2".to_string()), "{calls:?}");
+    assert!(calls.contains(&"track Sub no".to_string()), "{calls:?}");
+}
+
+#[test]
+fn a_queue_with_nothing_playable_ends() {
+    // F080: the app leaves the video when nothing is left to play.
+    let (e, _, mut pl, now) = player("nothingplays");
+    e.fail("/v/gone.mkv");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/gone.mkv"]), now));
+    let ev = pl.tick(now);
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Error { .. })),
+        "{ev:?}"
+    );
+    assert!(ev.contains(&Event::Ended), "{ev:?}");
+    assert!(!pl.snapshot().playing);
+}

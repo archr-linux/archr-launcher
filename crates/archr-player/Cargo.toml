@@ -24,6 +24,9 @@ libc = "0.2"
 # (libpulse and libpulse-simple are in the image and on the PC).
 libpulse-binding = { version = "2.30", default-features = false }
 libpulse-simple-binding = { version = "2.29", default-features = false }
+# The video's controls on a wlr-layer-shell surface above mpv's window
+# (spike-video.md, overlay = layer), as archr-osd draws over games.
+smithay-client-toolkit = { version = "0.19", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

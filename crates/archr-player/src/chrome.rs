@@ -124,15 +124,8 @@ fn status(f: &mut Frame, cx: &Cx) -> Result<(), String> {
     let wifi = f.status.wifi;
     let percent = battery.map(|b| format!("{}%", b.percent));
     let clock_w = f.measure(&clock, st) as i32;
-    let pct_w = percent.as_deref().map_or(0, |p| f.measure(p, st) as i32);
     let (batt_w, batt_h) = (m.px(22.), m.px(11.));
-    let mut w = m.px(12.) * 2 + clock_w;
-    if wifi != archr_ui::status::Radio::Off {
-        w += icon + gap;
-    }
-    if battery.is_some() {
-        w += gap + batt_w + m.px(4.) + m.px(8.) + pct_w;
-    }
+    let w = status_width(f, cx);
     let h = m.status_h;
     let mid = m.top_h / 2;
     let right = m.w as i32 - m.pad;
@@ -188,6 +181,31 @@ fn status(f: &mut Frame, cx: &Cx) -> Result<(), String> {
         label(f, &p, st, x, mid)?;
     }
     Ok(())
+}
+
+/// The status capsule's width (Wi-Fi, clock, battery).
+fn status_width(f: &mut Frame, cx: &Cx) -> i32 {
+    let m = &cx.m;
+    let st = style(Face::Semibold, m.hint_px, cx.theme.text);
+    let (icon, gap) = (m.px(16.), m.px(9.));
+    let clock = f.status.clock.clone();
+    let battery = f.status.battery;
+    let clock_w = f.measure(&clock, st) as i32;
+    let pct_w = battery.map_or(0, |b| f.measure(&format!("{}%", b.percent), st) as i32);
+    let mut w = m.px(12.) * 2 + clock_w;
+    if f.status.wifi != archr_ui::status::Radio::Off {
+        w += icon + gap;
+    }
+    if battery.is_some() {
+        w += gap + m.px(22.) + m.px(4.) + m.px(8.) + pct_w;
+    }
+    w
+}
+
+/// The left edge of the status capsule (what the top bar's texts must
+/// stop before).
+pub fn status_left(f: &mut Frame, cx: &Cx) -> i32 {
+    cx.m.w as i32 - cx.m.pad - status_width(f, cx)
 }
 
 /// One tab: a label, or an icon alone (search).

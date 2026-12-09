@@ -227,6 +227,15 @@ impl Options {
         self.named.as_deref()
     }
 
+    /// The value a row shows at its right (empty for toggles and rows
+    /// that open something).
+    pub fn value_of(&self, cx: &Cx, opt: Opt) -> String {
+        match self.right(cx, opt, false) {
+            Right::Value(v) | Right::Stepper(v) | Right::Go(Some(v)) => v,
+            Right::Toggle(_) | Right::Go(None) => String::new(),
+        }
+    }
+
     /// Whether the screen is off ("Apagar tela").
     pub fn pocket(&self) -> bool {
         self.pocket.is_some()
@@ -497,8 +506,14 @@ impl Options {
                 };
                 Right::Value(sleep_label(cx, minutes))
             }
-            // The tracks' names come with the video player (S09d, S09e).
-            Opt::AudioTrack | Opt::Subtitles => Right::Value(String::new()),
+            // What plays, as the video's pickers name it (S09d, S09e);
+            // nothing while the daemon lists no tracks.
+            Opt::AudioTrack => Right::Value(
+                crate::screens::video::selected_track(cx, Track::Audio).unwrap_or_default(),
+            ),
+            Opt::Subtitles => Right::Value(
+                crate::screens::video::selected_track(cx, Track::Sub).unwrap_or_default(),
+            ),
             Opt::Eq => Right::Go(Some(eq_name(cx, &s.eq))),
             _ => Right::Go(None),
         }

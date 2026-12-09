@@ -21,6 +21,7 @@ enum Art {
     Duo,
     Film,
     Scene,
+    Space,
 }
 
 fn art(key: &str) -> ([u32; 3], Art) {
@@ -51,6 +52,7 @@ fn art(key: &str) -> ([u32; 3], Art) {
         "praia" => ([0x03396C, 0xF9C74F, 0x6497B1], Scene),
         "show" => ([0x10002B, 0xE0AAFF, 0x7B2CBF], Scene),
         "aula" => ([0x1D3557, 0xF1FAEE, 0xE63946], Scene),
+        "nasa" => ([0x000814, 0x003566, 0xFFC300], Space),
         _ => ([0x0E3B43, 0xF2C14E, 0x1F7A8C], Sun),
     }
 }
@@ -79,7 +81,7 @@ fn disc(x: f32, y: f32, cx: f32, cy: f32, r: f32, soft: f32) -> f32 {
 }
 
 /// One cover, `w`x`h`, in the manner of `lib.js` `artBg`.
-fn paint(key: &str, w: u32, h: u32) -> image::RgbaImage {
+pub(crate) fn paint(key: &str, w: u32, h: u32) -> image::RgbaImage {
     let ([b, f, t], kind) = art(key);
     let (b, f, t) = (rgb(b), rgb(f), rgb(t));
     image::RgbaImage::from_fn(w, h, |px, py| {
@@ -124,6 +126,16 @@ fn paint(key: &str, w: u32, h: u32) -> image::RgbaImage {
                     mix(mix(b, f, 0.6), b, (y - 0.5) * 2.)
                 };
                 mix(base, t, disc(x * aspect, y, 0.72 * aspect, 0.3, 0.0, 0.2))
+            }
+            Art::Space => {
+                // A planet rising at the bottom left, a gold star, two
+                // white ones (`space`).
+                let ax = x * aspect;
+                let base = mix(b, f, disc(ax, y, 0.3 * aspect, 1.2, 0.45 * aspect, 0.004));
+                let base = mix(base, t, disc(ax, y, 0.8 * aspect, 0.2, 0.012, 0.02) * 0.55);
+                let white = [255., 255., 255.];
+                let base = mix(base, white, disc(ax, y, 0.2 * aspect, 0.3, 0.006, 0.004));
+                mix(base, white, disc(ax, y, 0.6 * aspect, 0.5, 0.005, 0.004))
             }
         };
         image::Rgba([c[0] as u8, c[1] as u8, c[2] as u8, 255])
@@ -521,6 +533,9 @@ impl Mockups {
         ) {
             self.music(cx, id);
         }
+        if id.video() {
+            self.video(cx, id);
+        }
         // The choices S08f, S08g, S10b and S10c show.
         cx.settings = crate::settings::Settings {
             eq: "rock".into(),
@@ -531,6 +546,7 @@ impl Mockups {
                 archr_player_proto::Repeat::Off
             },
             sleep_minutes: if id == ScreenId::S08g { 30 } else { 0 },
+            locked: id == ScreenId::S09g,
             ..crate::settings::Settings::default()
         };
         cx.pending = match id {
@@ -603,6 +619,119 @@ impl Mockups {
     }
 }
 
+impl Mockups {
+    /// The video as S09a-S09g show it (`media.js`, videoScreen): Trilha
+    /// Serra do Cipó at 12:08 of 35:39, Metropolis with its subtitles
+    /// (S09d), the show with its audio tracks (S09e), NASA TV live (S09f).
+    fn video(&self, cx: &mut Cx, id: ScreenId) {
+        use archr_player_proto::{Track, TrackInfo, VideoInfo};
+        let videos = self.root.join("storage/roms/videos");
+        let track =
+            |track, id, lang: Option<&str>, title: Option<&str>, channels, selected| TrackInfo {
+                track,
+                id,
+                title: title.map(Into::into),
+                lang: lang.map(Into::into),
+                channels,
+                selected,
+            };
+        let item = |file: &str, title: &str, artist: Option<&str>, album: Option<&str>| Item {
+            path: videos.join(file).to_string_lossy().into_owned(),
+            title: Some(title.into()),
+            artist: artist.map(Into::into),
+            album: album.map(Into::into),
+        };
+        let mut snap = Snapshot {
+            kind: Some(Kind::Video),
+            playing: true,
+            queue_len: 1,
+            item: Some(item(
+                "Trilha Serra do Cipó.mkv",
+                "Trilha Serra do Cipó",
+                None,
+                None,
+            )),
+            pos: 728.,
+            dur: Some(2139.),
+            video: Some(VideoInfo {
+                codec: "h264".into(),
+                w: 1280,
+                h: 720,
+            }),
+            tracks: vec![track(Track::Audio, 1, Some("por"), None, Some(2), true)],
+            ..Snapshot::default()
+        };
+        match id {
+            ScreenId::S09d => {
+                snap.item = Some(item(
+                    "Metropolis (1927).mp4",
+                    "Metropolis",
+                    Some("Internet Archive"),
+                    Some("1927"),
+                ));
+                (snap.pos, snap.dur) = (1060., Some(8880.));
+                snap.tracks = vec![
+                    track(Track::Audio, 1, None, None, Some(2), true),
+                    track(Track::Sub, 1, Some("por"), None, None, true),
+                    track(Track::Sub, 2, Some("eng"), None, None, false),
+                    track(Track::Sub, 3, Some("spa"), None, None, false),
+                ];
+            }
+            ScreenId::S09e => {
+                snap.item = Some(item(
+                    "Show em Ouro Preto.mp4",
+                    "Show em Ouro Preto",
+                    None,
+                    None,
+                ));
+                (snap.pos, snap.dur) = (2650., Some(4360.));
+                snap.video = Some(VideoInfo {
+                    codec: "hevc".into(),
+                    w: 1920,
+                    h: 1080,
+                });
+                snap.tracks = vec![
+                    track(Track::Audio, 1, Some("por"), None, Some(2), true),
+                    track(Track::Audio, 2, Some("por"), None, Some(6), false),
+                    track(
+                        Track::Audio,
+                        3,
+                        Some("por"),
+                        Some("Comentário"),
+                        Some(2),
+                        false,
+                    ),
+                ];
+            }
+            ScreenId::S09f => {
+                snap.kind = Some(Kind::Stream);
+                snap.item = Some(Item {
+                    path: "nasa-tv.m3u8".into(),
+                    title: Some("NASA TV".into()),
+                    artist: Some("Agora: ISS Live".into()),
+                    album: Some("14:00 – 16:00".into()),
+                });
+                (snap.pos, snap.dur) = (42., None);
+                snap.tracks.clear();
+            }
+            _ => {}
+        }
+        cx.now_playing = Some(snap);
+    }
+}
+
+/// The art the mock-up of a video screen shows behind its controls (the
+/// captures paint it where mpv's picture would be).
+pub fn video_art(id: ScreenId) -> Option<&'static str> {
+    match id {
+        ScreenId::S09a | ScreenId::S09b | ScreenId::S09c | ScreenId::S09g => Some("serra"),
+        ScreenId::S09d => Some("metropolis"),
+        ScreenId::S09e => Some("show"),
+        ScreenId::S09f => Some("nasa"),
+        _ => None,
+    }
+}
+
 impl Drop for Mockups {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
@@ -640,6 +769,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S08c => &[Button::Down, Button::Down],
         // The key "f".
         ScreenId::S07i => &[Button::Down, Button::Right, Button::Right, Button::Right],
+        // S09b and S09c: the line below the one set.
+        ScreenId::S09b | ScreenId::S09c => &[Button::Down],
         _ => &[],
     }
 }

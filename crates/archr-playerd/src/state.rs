@@ -245,6 +245,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             }
             Command::SetAspect { aspect } => self.engine.set_aspect(aspect),
             Command::CycleTrack { track } => self.engine.cycle(track),
+            Command::SetTrack { track, track_id } => self.engine.set_track(track, track_id),
             Command::AbLoop => self.engine.ab_loop(),
             Command::Overlay {
                 path,
@@ -288,6 +289,13 @@ impl<E: Engine, P: Power> Player<E, P> {
                 EngineEvent::AudioInfo(a) => {
                     self.snap.audio = Some(a);
                     self.changed = true;
+                }
+                EngineEvent::Tracks { video, tracks } => {
+                    if self.snap.video != video || self.snap.tracks != tracks {
+                        self.snap.video = video;
+                        self.snap.tracks = tracks;
+                        self.changed = true;
+                    }
                 }
                 EngineEvent::EndOfFile { error } => self.end_of_file(error, now),
                 EngineEvent::Idle => {}
@@ -393,6 +401,8 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.snap.pos = at;
                     self.snap.dur = None;
                     self.snap.audio = None;
+                    self.snap.video = None;
+                    self.snap.tracks.clear();
                     self.changed = true;
                     return;
                 }
@@ -401,7 +411,11 @@ impl<E: Engine, P: Power> Player<E, P> {
                     q.mark_missing(i);
                     // by_user: repeat-one must not retry the missing item.
                     if q.advance(repeat, shuffle, true).is_none() {
-                        return self.halt(now);
+                        // Nothing left to play: the app leaves the video
+                        // (F080) as at the end of the queue.
+                        self.halt(now);
+                        self.pending.push(Event::Ended);
+                        return;
                     }
                     at = 0.0;
                 }

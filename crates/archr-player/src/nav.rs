@@ -107,6 +107,12 @@ impl ScreenId {
         }
     }
 
+    /// The video player's screens (S09a-S09g).
+    pub fn video(self) -> bool {
+        use ScreenId::*;
+        matches!(self, S09a | S09b | S09c | S09d | S09e | S09f | S09g)
+    }
+
     /// `s07a`, `S07A` or a mock-up slug.
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.to_ascii_lowercase();
@@ -176,6 +182,12 @@ pub trait Screen {
     fn trigger(&mut self, _t: Trigger, _cx: &mut Cx) -> Nav {
         Nav::Stay
     }
+    /// The video player's screens (S09): what they draw goes to the
+    /// controls layer above mpv's window. `Some(shown)` once their timers
+    /// ran at `now` (auto-hide); None for every other screen.
+    fn layer(&mut self, _cx: &Cx, _now: std::time::Instant) -> Option<bool> {
+        None
+    }
 }
 
 /// Most screens open at once. A push on a full stack replaces the top, so
@@ -209,6 +221,25 @@ impl Stack {
 
     pub fn top_id(&self) -> ScreenId {
         self.screens.last().expect("the root never leaves").id()
+    }
+
+    /// A video screen is open (at the top or under another screen): what
+    /// the app draws goes to the layer above mpv's window.
+    pub fn over_video(&self) -> bool {
+        self.screens.iter().any(|s| s.id().video())
+    }
+
+    /// Leaves the video (its playback ended or failed, the daemon went
+    /// away): every screen down to the one it was opened from. The root
+    /// stays.
+    pub fn leave_video(&mut self) {
+        let Some(at) = self.screens.iter().position(|s| s.id().video()) else {
+            return;
+        };
+        while self.screens.len() > at.max(1) {
+            self.screens.pop();
+        }
+        self.top().touch();
     }
 
     /// A button for the top screen; false when the app should exit.

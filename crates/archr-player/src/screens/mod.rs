@@ -18,6 +18,7 @@ pub mod playlists;
 mod queue;
 pub(crate) mod search;
 pub mod ui;
+pub mod video;
 pub mod visualizer;
 
 pub use folders::{Folder, Places};
@@ -44,6 +45,13 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S08e,
     ScreenId::S08f,
     ScreenId::S08g,
+    ScreenId::S09a,
+    ScreenId::S09b,
+    ScreenId::S09c,
+    ScreenId::S09d,
+    ScreenId::S09e,
+    ScreenId::S09f,
+    ScreenId::S09g,
     ScreenId::S10b,
     ScreenId::S10c,
     ScreenId::S21,
@@ -84,10 +92,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10b => options::Options::open(cx, options::Section::Video),
         S10c => options::Options::open(cx, options::Section::Music),
         S21 => Box::new(playlists::Playlists::new(cx)),
-        other => {
-            log::warn!("Arch Player: screen {} is not built yet", other.code());
-            Box::new(Songs::new(cx, S07a))
-        }
+        S09a | S09b | S09c | S09d | S09e | S09f | S09g => Box::new(video::VideoScreen::new(cx, id)),
     }
 }
 
@@ -222,14 +227,29 @@ pub fn load(cx: &mut Cx, kind: Kind, items: Vec<Item>, start: usize) -> bool {
     if items.is_empty() {
         return false;
     }
+    // F077: a video watched before goes on where it stopped (the daemon's
+    // history), and a toast says from where.
+    let at = match (kind, items.get(start)) {
+        (Kind::Video, Some(item)) => {
+            archr_playerd::resume::ResumeStore::load(&cx.at(library::RESUME_PATH))
+                .video_at(&item.path)
+        }
+        _ => None,
+    };
     let sent = cx.daemon.send(Command::Load {
         kind,
         items,
         start,
-        at: None,
+        at,
     });
     match sent {
-        Ok(()) => true,
+        Ok(()) => {
+            if let Some(at) = at {
+                let time = ui::duration(at.max(0.) as u32);
+                cx.say(cx.i18n.format("player.video.resume", &[("time", &time)]));
+            }
+            true
+        }
         Err(error) => {
             log::warn!("Arch Player: load: {error}");
             let key = if cx.daemon.connected() {

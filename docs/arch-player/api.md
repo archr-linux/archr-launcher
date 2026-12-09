@@ -45,6 +45,8 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 {"id":19,"cmd":"set_aspect","aspect":"fill"}
 {"id":20,"cmd":"cycle_track","track":"sub"}
 {"id":21,"cmd":"ab_loop"}
+{"id":30,"cmd":"set_track","track":"audio","track_id":2}
+{"id":31,"cmd":"set_track","track":"sub","track_id":null}
 {"id":22,"cmd":"overlay","path":"/dev/shm/archr-player-osd","x":0,"y":345,"w":640,"h":134,"stride":2560}
 {"id":23,"cmd":"overlay_clear"}
 {"id":24,"cmd":"get_state"}
@@ -65,6 +67,13 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 ```
 
 - `dur` null = live stream. `sleep_left`: minutes left, null when off.
+- `video` (video only, absent otherwise and from older daemons):
+  `{"codec":"h264","w":1280,"h":720}`, mpv's codec name, 0 while unknown.
+- `tracks` (absent when empty and from older daemons): audio and subtitle
+  tracks in mpv's order, at most 32: `{"track":"audio","id":1,"lang":"por",
+  "channels":2,"selected":true}`; `title`, `lang` and `channels` (audio)
+  only when known. `set_track` takes an `id` from here (`track_id` null
+  turns subtitles off); `cycle_track` still cycles.
 
 ## Events
 
@@ -78,3 +87,5 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 
 - `position` comes at most 4 times per second while playing.
 - `error` is followed by the queue moving to the next playable item.
+- `ended`: nothing is left to play, at the end of the queue and also when
+  no item of it could be opened (the app leaves the video then).

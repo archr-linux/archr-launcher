@@ -36,6 +36,7 @@ const CODEC: u64 = 3;
 const RATE: u64 = 4;
 const CHANNELS: u64 = 5;
 const BITRATE: u64 = 6;
+const TRACKS: u64 = 7;
 
 pub struct Mpv {
     h: *mut ffi::mpv_handle,
@@ -49,6 +50,8 @@ pub struct Mpv {
     moved: bool,
     audio: AudioInfo,
     audio_changed: bool,
+    /// The last `track-list` read (JSON text), to report it once changed.
+    tracks: Option<String>,
 }
 
 fn cstr(s: &str) -> Result<CString, String> {
@@ -80,6 +83,7 @@ impl Mpv {
                 bitrate: None,
             },
             audio_changed: false,
+            tracks: None,
         }
     }
 
@@ -119,6 +123,9 @@ impl Mpv {
                 ffi::MPV_FORMAT_INT64,
             ),
             (BITRATE, "audio-bitrate", ffi::MPV_FORMAT_DOUBLE),
+            // A node; as a string mpv prints it as JSON. It changes when a
+            // file opens and when a track is chosen.
+            (TRACKS, "track-list", ffi::MPV_FORMAT_STRING),
         ] {
             let n = cstr(name)?;
             // SAFETY: live handle, NUL-terminated name.
@@ -227,6 +234,14 @@ impl Mpv {
                 self.audio_changed |= v != self.audio.channels;
                 self.audio.channels = v;
             }
+            TRACKS => {
+                let s = (!none)
+                    .then(|| unsafe { CStr::from_ptr(*(p.data as *const *const std::ffi::c_char)) })
+                    .map(|s| s.to_string_lossy().into_owned());
+                if s.is_some() {
+                    self.tracks = s;
+                }
+            }
             BITRATE => {
                 // Changes continuously on VBR files; reported with the rest.
                 self.audio.bitrate = f64v().map(|b| b.max(0.0) as u32);
@@ -310,6 +325,15 @@ impl Engine for Mpv {
         self.command(&["cycle", prop]);
     }
 
+    fn set_track(&mut self, track: Track, id: Option<i64>) {
+        let prop = match track {
+            Track::Audio => "aid",
+            Track::Sub => "sid",
+        };
+        let value = id.map_or_else(|| "no".to_owned(), |i| i.to_string());
+        self.set_prop(prop, &value);
+    }
+
     fn ab_loop(&mut self) {
         self.command(&["ab-loop"]);
     }
@@ -376,6 +400,10 @@ impl Engine for Mpv {
             if let Some(pos) = self.pos {
                 out.push(EngineEvent::Position { pos, dur: self.dur });
             }
+        }
+        if let Some(json) = self.tracks.take() {
+            let (video, tracks) = crate::tracks::parse(&json);
+            out.push(EngineEvent::Tracks { video, tracks });
         }
         if self.audio_changed && self.audio.rate > 0 {
             self.audio_changed = false;

@@ -1,7 +1,7 @@
 //! What the state machine needs from the player backend (libmpv in
 //! production, `fake::FakeEngine` in tests).
 
-use archr_player_proto::{Aspect, AudioInfo, Item, Kind, Track};
+use archr_player_proto::{Aspect, AudioInfo, Item, Kind, Track, TrackInfo, VideoInfo};
 use std::time::Duration;
 
 /// An image composited over the video (mpv `overlay-add`).
@@ -22,6 +22,11 @@ pub enum EngineEvent {
         dur: Option<f64>,
     },
     AudioInfo(AudioInfo),
+    /// The tracks changed (a file opened, a track chosen).
+    Tracks {
+        video: Option<VideoInfo>,
+        tracks: Vec<TrackInfo>,
+    },
     /// The current file ended; `error` when it could not be played.
     EndOfFile {
         error: Option<String>,
@@ -40,6 +45,8 @@ pub trait Engine {
     fn set_af(&mut self, label: &str, filter: Option<&str>);
     fn set_aspect(&mut self, aspect: Aspect);
     fn cycle(&mut self, track: Track);
+    /// One track by id; None turns it off.
+    fn set_track(&mut self, track: Track, id: Option<i64>);
     fn ab_loop(&mut self);
     fn overlay(&mut self, o: Option<&OverlaySpec>);
     fn poll(&mut self, timeout: Duration) -> Vec<EngineEvent>;
@@ -116,6 +123,10 @@ pub mod fake {
         }
         fn cycle(&mut self, track: Track) {
             self.call(format!("cycle {track:?}"));
+        }
+        fn set_track(&mut self, track: Track, id: Option<i64>) {
+            let id = id.map_or("no".into(), |i| i.to_string());
+            self.call(format!("track {track:?} {id}"));
         }
         fn ab_loop(&mut self) {
             self.call("ab_loop".into());

@@ -1,6 +1,7 @@
 //! On a console only: `mpv_live --ignored` with archr-playerd's media in
 //! $ARCHR_PLAYER_MEDIA (default /storage/arch-player-test): cover.flac (a
 //! FLAC with an embedded picture) and h264-480p.mp4. Speaker muted first.
+//! The video cases need the session (WAYLAND_DISPLAY, XDG_RUNTIME_DIR).
 
 use archr_player_proto::{Item, Kind};
 use archr_playerd::engine::Engine;
@@ -79,4 +80,88 @@ fn eq_preset_applies() {
     assert!(af.contains("@eq"), "af = {af}");
     m.set_af("eq", None);
     assert!(!m.get_string("af").unwrap_or_default().contains("@eq"));
+}
+
+/// The overlay mpv composites (`overlay-add`, Command::Overlay): a bar in
+/// /dev/shm shown over a playing video and taken away, the video playing
+/// on throughout. The app draws its controls on a layer instead
+/// (spike-video.md, overlay = layer); this keeps the daemon's command
+/// honest.
+#[test]
+#[ignore]
+fn video_with_overlay_shows_and_clears() {
+    use archr_playerd::engine::OverlaySpec;
+    let (mut m, _) = engine();
+    m.open(&media("h264-480p.mp4"), Kind::Video, 0.0).unwrap();
+    run(&mut m, 2);
+    let (w, h) = (640u32, 120u32);
+    let path = "/dev/shm/archr-player-osd-test";
+    // Opaque white, premultiplied BGRA.
+    std::fs::write(path, vec![0xFFu8; (w * h * 4) as usize]).unwrap();
+    let spec = OverlaySpec {
+        path: path.into(),
+        x: 0,
+        y: 0,
+        w,
+        h,
+        stride: w * 4,
+    };
+    let before: f64 = m.get_string("time-pos").unwrap().parse().unwrap();
+    m.overlay(Some(&spec));
+    run(&mut m, 2);
+    m.overlay(None);
+    run(&mut m, 2);
+    let after: f64 = m.get_string("time-pos").unwrap().parse().unwrap();
+    let _ = std::fs::remove_file(path);
+    assert!(
+        after - before >= 3.0,
+        "the video stalled: {before} -> {after}"
+    );
+    assert_eq!(m.get_string("vo-configured").as_deref(), Some("yes"));
+}
+
+/// F072: the first press marks A, the second B, the third clears both.
+#[test]
+#[ignore]
+fn ab_loop_sets_both_points() {
+    let (mut m, _) = engine();
+    m.open(&media("h264-480p.mp4"), Kind::Video, 0.0).unwrap();
+    run(&mut m, 2);
+    m.ab_loop();
+    run(&mut m, 2);
+    m.ab_loop();
+    run(&mut m, 0);
+    let a = m.get_string("ab-loop-a").unwrap_or_default();
+    let b = m.get_string("ab-loop-b").unwrap_or_default();
+    assert!(a.parse::<f64>().is_ok(), "ab-loop-a = {a}");
+    assert!(b.parse::<f64>().is_ok(), "ab-loop-b = {b}");
+    assert!(b.parse::<f64>().unwrap() > a.parse::<f64>().unwrap());
+    m.ab_loop();
+    run(&mut m, 0);
+    assert_eq!(m.get_string("ab-loop-a").as_deref(), Some("no"));
+}
+
+/// The tracks reach the engine's events: a video reports its size and
+/// at least its audio track.
+#[test]
+#[ignore]
+fn video_reports_tracks() {
+    use archr_playerd::engine::EngineEvent;
+    let (mut m, _) = engine();
+    m.open(&media("h264-480p.mp4"), Kind::Video, 0.0).unwrap();
+    let end = Instant::now() + Duration::from_secs(4);
+    let mut seen = None;
+    while Instant::now() < end && seen.is_none() {
+        for e in m.poll(Duration::from_millis(100)) {
+            if let EngineEvent::Tracks { video, tracks } = e {
+                if video.is_some() {
+                    seen = Some((video, tracks));
+                }
+            }
+        }
+    }
+    let (video, tracks) = seen.expect("no track list");
+    let video = video.unwrap();
+    assert!(video.w > 0 && video.h > 0, "{video:?}");
+    assert!(!tracks.is_empty(), "{tracks:?}");
 }

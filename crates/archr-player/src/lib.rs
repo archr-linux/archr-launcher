@@ -10,4 +10,5 @@ pub mod nav;
 pub mod playlists;
 pub mod screens;
 pub mod settings;
+pub mod video;
 pub mod viz;

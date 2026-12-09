@@ -487,6 +487,25 @@ fn theme(
     look.apply(&theme)
 }
 
+/// What the daemon said that moves the screens: an error is a toast (the
+/// video's own over a video), and nothing left to play leaves the video
+/// for the screen it was opened from (F080). Called once a loop.
+pub fn follow_daemon(stack: &mut Stack, cx: &mut Cx) {
+    if let Some(error) = cx.daemon.take_error() {
+        log::warn!("archr-playerd: {error}");
+        let key = if stack.over_video() {
+            "player.video.failed"
+        } else {
+            "player.toast.play_failed"
+        };
+        cx.say(cx.t(key));
+        stack.top().touch();
+    }
+    if cx.daemon.take_ended() && stack.over_video() {
+        stack.leave_video();
+    }
+}
+
 /// The data a capture shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fixture {
@@ -583,6 +602,24 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
                 screen.input(*b, &mut cx);
             }
         }
+        let poster = match crate::fixture::video_art(job.id) {
+            Some(key) if job.fixture == Fixture::Mockups => {
+                let mut img = crate::fixture::paint(key, job.w, job.h);
+                let surface = sdl2::surface::Surface::from_data(
+                    img.as_mut(),
+                    job.w,
+                    job.h,
+                    job.w * 4,
+                    sdl2::pixels::PixelFormatEnum::ABGR8888,
+                )?;
+                Some(
+                    creator
+                        .create_texture_from_surface(&surface)
+                        .map_err(|e| e.to_string())?,
+                )
+            }
+            _ => None,
+        };
         let mut boxes = Vec::new();
         // Draw, wait for the covers asked for, draw again.
         let until = Instant::now() + Duration::from_secs(5);
@@ -597,7 +634,11 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
                     covers: &mut covers,
                     boxes: Some(&mut boxes),
                 };
-                crate::chrome::background(&mut frame, &cx)?;
+                match &poster {
+                    // Where mpv's picture would be: the mock-up's art.
+                    Some(art) => frame.canvas.copy(art, None, None)?,
+                    None => crate::chrome::background(&mut frame, &cx)?,
+                }
                 screen.draw(&mut frame, &cx)?;
             }
             if covers.idle() || Instant::now() >= until {
@@ -795,6 +836,7 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut generation = cx.library.generation();
     let mut frames = Frames::new();
     let mut triggers = Triggers::default();
+    let mut video = VideoLayer::default();
 
     loop {
         let now = Instant::now();
@@ -852,6 +894,8 @@ pub fn run(options: Options) -> Result<(), String> {
             connected = cx.daemon.connected();
             if !connected {
                 cx.now_playing = None;
+                // mpv went with the daemon.
+                stack.leave_video();
             } else {
                 // The app's choices reach the daemon on every (re)connect:
                 // a restarted daemon starts from its defaults.
@@ -866,10 +910,7 @@ pub fn run(options: Options) -> Result<(), String> {
         if status.poll(Instant::now()) {
             stack.top().touch();
         }
-        if let Some(error) = cx.daemon.take_error() {
-            log::warn!("archr-playerd: {error}");
-            cx.say(cx.t("player.toast.play_failed"));
-        }
+        follow_daemon(&mut stack, &mut cx);
         if cx.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
             cx.toast = None;
             stack.top().touch();
@@ -884,6 +925,71 @@ pub fn run(options: Options) -> Result<(), String> {
         if covers.poll() {
             stack.top().touch();
         }
+        if stack.over_video() && video.layer.is_none() && !video.failed {
+            match crate::video::LayerSink::connect() {
+                Ok(sink) => video.layer = Some(crate::video::Layer::new(Box::new(sink))),
+                Err(e) => {
+                    // The PC's compositor, mostly: the controls go to the window.
+                    log::warn!("Arch Player: controls layer: {e}");
+                    video.failed = true;
+                }
+            }
+        }
+        if let (true, Some(layer)) = (stack.over_video(), video.layer.as_mut()) {
+            // mpv's window covers the app's: it shows black under it
+            // while the video starts and ends, never a stale screen.
+            if !video.blanked {
+                canvas.set_draw_color(sdl2::pixels::Color::RGB(0, 0, 0));
+                canvas.clear();
+                canvas.present();
+                video.blanked = true;
+            }
+            let began = Instant::now();
+            let top = stack.top();
+            let shown = top.layer(&cx, began);
+            let visible = shown.unwrap_or(true);
+            let dirty = top.dirty();
+            let target = &mut video.target;
+            let drawn = layer.update(visible, dirty, |pixels| {
+                let target = match target {
+                    Some(t) => t,
+                    None => target.insert(crate::video::controls::Target::new(&creator, w, h)?),
+                };
+                target.render(&mut canvas, pixels, |c| {
+                    let mut frame = Frame {
+                        canvas: c,
+                        text: &mut text,
+                        shapes: &mut shapes,
+                        status: &status,
+                        covers: &mut covers,
+                        boxes: None,
+                    };
+                    // A screen over the video (Options) covers it whole.
+                    if shown.is_none() {
+                        crate::chrome::background(&mut frame, &cx)?;
+                    }
+                    top.draw(&mut frame, &cx)
+                })
+            });
+            match drawn {
+                Ok(()) => {
+                    if visible && dirty {
+                        frames.add(began.elapsed().as_secs_f32() * 1000.);
+                    }
+                }
+                Err(e) => {
+                    log::warn!("Arch Player: controls layer: {e}");
+                    video.layer = None;
+                    video.failed = true;
+                    stack.top().touch();
+                }
+            }
+            continue;
+        }
+        if let Some(layer) = video.layer.as_mut() {
+            layer.hide();
+        }
+        video.blanked = false;
         if stack.top().dirty() {
             let began = Instant::now();
             let mut frame = Frame {
@@ -900,6 +1006,18 @@ pub fn run(options: Options) -> Result<(), String> {
             frames.add(began.elapsed().as_secs_f32() * 1000.);
         }
     }
+}
+
+/// The video's controls layer as the loop keeps it: made the first time a
+/// video opens, kept for the next one (its surface unmapped between).
+#[derive(Default)]
+struct VideoLayer<'t> {
+    layer: Option<crate::video::Layer>,
+    target: Option<crate::video::controls::Target<'t>>,
+    /// No layer to be had (no wlr-layer-shell): draw in the window.
+    failed: bool,
+    /// The window was cleared to black under mpv's.
+    blanked: bool,
 }
 
 /// L2 and R2 (no launcher action, so not a `Button`): a fresh press of

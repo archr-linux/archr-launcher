@@ -31,6 +31,8 @@ pub struct DaemonLink {
     /// Bumped on every queue announced.
     queue_rev: u64,
     error: Option<String>,
+    /// `Event::Ended` arrived and was not taken yet.
+    ended: bool,
     /// Commands kept instead of sent ([`DaemonLink::recording`]).
     log: Option<Vec<Command>>,
 }
@@ -61,6 +63,7 @@ impl DaemonLink {
             queue: Vec::new(),
             queue_rev: 0,
             error: None,
+            ended: false,
             log: None,
         }
     }
@@ -76,6 +79,7 @@ impl DaemonLink {
             queue: Vec::new(),
             queue_rev: 0,
             error: None,
+            ended: false,
             log: None,
         }
     }
@@ -135,6 +139,7 @@ impl DaemonLink {
                     self.queue.clear();
                     self.queue_rev += 1;
                     self.cmd = None;
+                    self.ended = false;
                     changed = false;
                 }
                 Err(TryRecvError::Empty) => break,
@@ -177,6 +182,11 @@ impl DaemonLink {
         self.apply(event)
     }
 
+    /// The daemon said nothing is left to play (`Event::Ended`), once.
+    pub fn take_ended(&mut self) -> bool {
+        std::mem::take(&mut self.ended)
+    }
+
     /// The last error event (a file that would not play), once.
     pub fn take_error(&mut self) -> Option<String> {
         self.error.take()
@@ -211,7 +221,10 @@ impl DaemonLink {
                 self.queue_rev += 1;
                 changed
             }
-            Event::Ended => false,
+            Event::Ended => {
+                self.ended = true;
+                false
+            }
             Event::Error { message } => {
                 self.error = Some(message);
                 false

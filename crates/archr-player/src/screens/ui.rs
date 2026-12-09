@@ -221,6 +221,8 @@ pub enum Trail {
     /// S08f and S08g draw it (their pages have no `.chk` rule; the video
     /// pickers' accent check is `VIDEO_CSS`'s).
     Check,
+    /// The video pickers' check (`VIDEO_CSS`, `.chk`: the accent).
+    CheckAccent,
 }
 
 /// One list row (`.r`): its texts and parts.
@@ -340,12 +342,17 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             let w = bars(f, cx, right, mid, 3)?;
             right -= w + gap;
         }
-        Trail::Check => {
+        Trail::Check | Trail::CheckAccent => {
             let i = m.px(18.);
+            let ink = if row.trail == Trail::Check {
+                cx.theme.text
+            } else {
+                cx.theme.highlight_bg
+            };
             f.icon(
                 Glyph::Check,
                 Rect::new(right - i, mid - i / 2, i as u32, i as u32),
-                cx.theme.text,
+                ink,
             )?;
             right -= i + gap;
         }

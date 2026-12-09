@@ -16,6 +16,9 @@ pub use client::{Client, Events};
 pub const MAX_LINE: usize = 1024 * 1024;
 /// Most items one queue holds; the library scan's limit (F032).
 pub const MAX_QUEUE: usize = 4096;
+/// Most audio and subtitle tracks a snapshot lists (a file with more keeps
+/// the first ones).
+pub const MAX_TRACKS: usize = 32;
 
 /// `$XDG_RUNTIME_DIR/archr-playerd.sock`, or `/run/archr-playerd.sock`.
 pub fn socket_path() -> PathBuf {
@@ -139,6 +142,12 @@ pub enum Command {
     CycleTrack {
         track: Track,
     },
+    /// One track by its id (`TrackInfo::id`); None turns it off. Not
+    /// `id`: that is the request's own (flattened).
+    SetTrack {
+        track: Track,
+        track_id: Option<i64>,
+    },
     AbLoop,
     Overlay {
         path: String,
@@ -160,6 +169,9 @@ pub struct Request {
     pub cmd: Command,
 }
 
+// A message is built once per change and sent at once: a boxed snapshot
+// would buy nothing.
+#[allow(clippy::large_enum_variant)]
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(tag = "reply", rename_all = "snake_case")]
 pub enum Reply {
@@ -175,6 +187,32 @@ pub struct AudioInfo {
     pub rate: u32,
     pub channels: u8,
     pub bitrate: Option<u32>,
+}
+
+/// The picture of what plays (F067): its codec (mpv's name: h264, hevc
+/// ...) and size, 0 while unknown.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct VideoInfo {
+    pub codec: String,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// One audio or subtitle track of what plays (F069, F070).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct TrackInfo {
+    pub track: Track,
+    /// What [`Command::SetTrack`] takes.
+    pub id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// As the file says it (ISO 639: "por", "en" ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// Audio only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u8>,
+    pub selected: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -194,6 +232,13 @@ pub struct Snapshot {
     pub eq: String,
     pub sleep_left: Option<u32>,
     pub audio: Option<AudioInfo>,
+    /// Video only; absent from older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<VideoInfo>,
+    /// Audio and subtitle tracks (at most [`MAX_TRACKS`]); absent from
+    /// older daemons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TrackInfo>,
 }
 
 impl Default for Snapshot {
@@ -213,10 +258,13 @@ impl Default for Snapshot {
             eq: "flat".into(),
             sleep_left: None,
             audio: None,
+            video: None,
+            tracks: Vec::new(),
         }
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
