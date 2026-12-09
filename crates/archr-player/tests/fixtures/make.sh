@@ -31,6 +31,11 @@ pad() { printf '%s' "$1"; head -c $(($2 - ${#1})) /dev/zero; }
 ff -f lavfi -i "anoisesrc=d=2:c=pink:r=22050:a=0.2:s=1" -i cover.tmp.png \
    -map 0:a -map 1:v -c:v copy -disposition:v attached_pic -ac 1 -sample_fmt s16 \
    -c:a flac "${tags[@]}" tagged.flac
+# M4A with a cover atom (covr), for the embedded cover reader (F034); in
+# its own folder so the scan tests keep their file counts.
+mkdir -p covers
+ff "${noise[@]}" -i cover.tmp.png -map 0:a -map 1:v -c:v copy -disposition:v attached_pic \
+   -ac 1 -c:a aac -b:a 64k "${tags[@]}" covers/cover.m4a
 rm -f cover.tmp.png
 ff "${noise[@]}" -ac 1 -c:a libvorbis -b:a 64k "${tags[@]}" tagged.ogg
 ff "${noise[@]}" -ac 1 -c:a aac -b:a 64k "${tags[@]}" tagged.m4a

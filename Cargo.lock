@@ -124,6 +124,7 @@ dependencies = [
  "archr-config",
  "archr-player-proto",
  "archr-ui",
+ "image",
  "libc",
  "lofty",
  "log",

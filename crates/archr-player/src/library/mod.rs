@@ -2,7 +2,10 @@
 //! and the index the library screens list. The index is loaded from disk
 //! at start, so the cached library shows at once, and a scan at low
 //! priority (`nice 10`) refreshes it: at app start and on Y (refresh).
+pub mod covers;
+pub mod favorites;
 pub mod index;
+pub mod lrc;
 pub mod scan;
 pub mod tags;
 
