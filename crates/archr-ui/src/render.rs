@@ -3967,7 +3967,11 @@ impl PreparedText<'_> {
 /// Settings fall back to when a theme font cannot fit a word.
 const DEFAULT_FONT: &str = "fonts/Inter-Regular.ttf";
 
-fn font_paths(theme: &Theme, root: Option<&Path>, default: &Path) -> crate::text::FacePaths {
+pub(crate) fn font_paths(
+    theme: &Theme,
+    root: Option<&Path>,
+    default: &Path,
+) -> crate::text::FacePaths {
     let defaults = |mono: bool| {
         let names = if mono {
             [

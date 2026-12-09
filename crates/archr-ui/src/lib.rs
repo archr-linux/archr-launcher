@@ -46,6 +46,7 @@ mod text;
 
 pub mod apps;
 pub mod keyboard;
+pub mod kit;
 pub mod modules;
 pub mod moonlight;
 pub mod settings;

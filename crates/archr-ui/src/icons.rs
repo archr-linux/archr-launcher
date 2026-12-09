@@ -10,7 +10,7 @@ pub const DEFAULT_ICONS_DIR: &str = "/usr/share/archr-launcher/themes/default/ic
 macro_rules! glyphs {
     ($($variant:ident => $file:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-        pub(crate) enum Glyph { $($variant),+ }
+        pub enum Glyph { $($variant),+ }
         impl Glyph {
             fn file(self) -> &'static str {
                 match self { $(Self::$variant => $file),+ }

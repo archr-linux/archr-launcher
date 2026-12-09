@@ -103,7 +103,7 @@ impl Hinting {
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub(crate) enum Face {
+pub enum Face {
     Regular,
     Semibold,
     Mono,
@@ -129,9 +129,9 @@ impl Face {
     }
 }
 /// One list of font files per `Face`, in its order.
-pub(crate) type FacePaths = [Vec<PathBuf>; 6];
+pub type FacePaths = [Vec<PathBuf>; 6];
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Style {
+pub struct Style {
     pub face: Face,
     pub size: u16,
     pub color: Rgba,
@@ -712,7 +712,7 @@ pub struct PreparedText<'font> {
 unsafe impl Send for PreparedText<'_> {}
 
 impl<'font> PreparedText<'font> {
-    pub(crate) fn new(ttf: &'font Sdl2TtfContext, paths: FacePaths, trace: StartupTrace) -> Self {
+    pub fn new(ttf: &'font Sdl2TtfContext, paths: FacePaths, trace: StartupTrace) -> Self {
         let mut fonts = Fonts::new(ttf, paths);
         fonts.startup = trace;
         Self {
@@ -773,7 +773,7 @@ impl<'font> PreparedText<'font> {
     }
 }
 
-pub(crate) struct TextCache<'font, 'texture> {
+pub struct TextCache<'font, 'texture> {
     startup: StartupTrace,
     first_rasterization: StartupTrace,
     fonts: Fonts<'font>,

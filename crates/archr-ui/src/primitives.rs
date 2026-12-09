@@ -345,7 +345,7 @@ enum Key {
 }
 /// Per-renderer bounded LRU for panels and cover meshes. Evicted meshes
 /// donate their Vec allocations to the next moving-pill mesh.
-pub(crate) struct Geometry {
+pub struct Geometry {
     meshes: VecDeque<(Key, Mesh)>,
     /// The theme's style: every radius times `corners`, borders `border` pixels.
     corners: f32,
