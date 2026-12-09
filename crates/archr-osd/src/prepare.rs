@@ -330,8 +330,12 @@ mod tests {
     use std::path::Path;
 
     fn assets(language: &str) -> Assets {
+        // One folder per call: tests run in parallel and two of them
+        // writing the same system.cfg let one read it half written.
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "archr-osd-prepare-{}-{language}",
+            "archr-osd-prepare-{}-{n}-{language}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
