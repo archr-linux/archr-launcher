@@ -205,8 +205,11 @@ pub(crate) fn rasterize(svg: &str, size: u32) -> Result<Surface<'static>, String
 pub(crate) fn rasterize_picture(svg: &[u8], side: u32) -> Result<image::RgbaImage, String> {
     let rw = RWops::from_bytes(svg)?;
     let dimension = i32::try_from(side).map_err(|e| e.to_string())?;
-    // 0 for the height keeps the aspect ratio.
-    let raw = unsafe { IMG_LoadSizedSVG_RW(rw.raw(), dimension, 0) };
+    // Both sides given, SDL_image keeps the aspect ratio and fits the
+    // drawing in the square. Only the width (height 0) let a tall, thin
+    // drawing grow without end: a 10 by 2000 strip at 1024 across was
+    // 1024 by 204800 pixels, 800 MiB.
+    let raw = unsafe { IMG_LoadSizedSVG_RW(rw.raw(), dimension, dimension) };
     if raw.is_null() {
         return Err(sdl2::get_error());
     }

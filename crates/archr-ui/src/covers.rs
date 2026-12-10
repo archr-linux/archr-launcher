@@ -683,6 +683,31 @@ mod tests {
         assert_eq!(&thumb.rgba[..4], &[255, 0, 0, 255]);
     }
 
+    /// A tall, thin drawing (Canvas's gradient strip is 10 by 2000) is
+    /// drawn `SVG_SIDE` on its longer side: drawn that wide instead, the
+    /// strip took 1024 by 204800 pixels, 800 MiB on a 1 GB console.
+    #[test]
+    fn a_tall_drawing_stays_within_the_drawing_side() {
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("strip").with_extension("svg");
+        fs::write(
+            &svg,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 100" width="10mm" height="100mm"><rect width="10" height="100" fill="#000000"/></svg>"##,
+        )
+        .unwrap();
+        let drawn = decode(&svg, 16384, 16384).unwrap();
+        assert_eq!(
+            drawn.height(),
+            SVG_SIDE,
+            "{}x{}",
+            drawn.width(),
+            drawn.height()
+        );
+        assert!(drawn.width() <= SVG_SIDE / 10 + 1, "{}", drawn.width());
+        let thumb = load_thumbnail(&dir.path().join("cache"), &svg, 200, 200).unwrap();
+        assert!(thumb.width.max(thumb.height) <= 200);
+    }
+
     #[test]
     fn pixel_art_grows_by_whole_multiples_without_smoothing() {
         let dir = tempfile::tempdir().unwrap();
