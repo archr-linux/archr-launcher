@@ -1,9 +1,11 @@
 //! archr-player [--screen <id>] [--window WxH]
+//! archr-player --open <file>
 //! archr-player --capture <id> --size WxH --out <png>
 //! archr-player --list
 //! archr-player --thumb <audio> --side <px> --out <png>
 //!
-//! `--screen` opens on that screen (start_archplayer.sh, later with a file);
+//! `--screen` opens on that screen; `--open` plays a file and opens on the
+//! music (S08a) or video (S09a) player (start_archplayer.sh FILE);
 //! `--capture` draws one screen off-screen with fixture data and writes its
 //! PNG (tools/arch-player/compare.sh). ARCH_PLAYER_FRAMES=1 logs ms/frame.
 //! `--thumb` writes the cover of a song at most `px` a side for the
@@ -37,6 +39,7 @@ fn main_() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let (mut start, mut capture, mut wanted, mut out) = (None, None, None, None);
     let (mut thumb, mut side) = (None, None);
+    let mut open: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -45,6 +48,7 @@ fn main_() -> Result<(), String> {
             "--size" | "--window" => wanted = Some(size(&value()?)?),
             "--out" => out = Some(PathBuf::from(value()?)),
             "--thumb" => thumb = Some(PathBuf::from(value()?)),
+            "--open" => open = Some(PathBuf::from(value()?)),
             "--side" => {
                 let text = value()?;
                 side = Some(
@@ -63,7 +67,7 @@ fn main_() -> Result<(), String> {
                 return Ok(());
             }
             "-h" | "--help" => {
-                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>");
+                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>");
                 return Ok(());
             }
             other => return Err(format!("unknown argument {other:?}")),
@@ -90,9 +94,24 @@ fn main_() -> Result<(), String> {
         }])?;
         return Ok(());
     }
+    let open = match open {
+        None => None,
+        Some(path) => {
+            use archr_player::library::{scan::kind_of, MediaKind};
+            use archr_player_proto::Kind;
+            let (kind, screen) = match kind_of(&path) {
+                Some(MediaKind::Audio) => (Kind::Music, ScreenId::S08a),
+                Some(MediaKind::Video) => (Kind::Video, ScreenId::S09a),
+                _ => return Err(format!("{}: not a song or a video", path.display())),
+            };
+            start = start.or(Some(screen));
+            Some((kind, path))
+        }
+    };
     app::run(Options {
         screen: start.unwrap_or(ScreenId::S07a),
         window: wanted,
+        open,
     })
 }
 

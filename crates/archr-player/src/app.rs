@@ -792,6 +792,9 @@ pub struct Options {
     pub screen: ScreenId,
     /// A window of this size instead of the whole screen (PC).
     pub window: Option<(u32, u32)>,
+    /// A file to play at once (`start_archplayer.sh FILE`): the app sends
+    /// the Load itself, so it owns a video as when picked in the library.
+    pub open: Option<(archr_player_proto::Kind, PathBuf)>,
 }
 
 /// ms per frame, logged as p50/p95 every 10 s (ARCH_PLAYER_FRAMES=1).
@@ -967,6 +970,21 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut status = Status::new(root.as_deref(), Instant::now());
     status.start();
     let mut build = |id: ScreenId, cx: &mut Cx| screens::build(id, cx);
+    if let Some((kind, path)) = &options.open {
+        // The link connects on its own thread; a Load sent before it is
+        // up would be refused as "not running".
+        let until = Instant::now() + Duration::from_secs(3);
+        while !cx.daemon.connected() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let item = archr_player_proto::Item {
+            path: path.to_string_lossy().into_owned(),
+            title: None,
+            artist: None,
+            album: None,
+        };
+        screens::load(&mut cx, *kind, vec![item], 0);
+    }
     let mut stack = Stack::new(build(options.screen, &mut cx));
     let mut connected = false;
     let mut generation = cx.library.generation();
