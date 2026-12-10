@@ -2,9 +2,12 @@
 # Arch Player's playback daemon: libmpv, the queue, resume, equalizer and
 # sleep timer, served on $XDG_RUNTIME_DIR/archr-playerd.sock. A system unit
 # beside archr-launcher-session: the image has no systemd user manager.
+# Started by sway, never the other way round: a Requires=sway pulled by
+# archr.target brought sway up ~7 s into the boot, before the autostart had
+# bound the GPU driver's libraries, and sway (then the launcher) came up on
+# Mesa's software EGL: "Could not initialize EGL" in a loop on an R36S.
 [Unit]
 Description=Arch Player playback daemon
-Requires=sway.service
 After=sway.service
 PartOf=sway.service
 RequiresMountsFor=/storage
@@ -24,4 +27,4 @@ RestartSec=1
 MemoryMax=256M
 
 [Install]
-WantedBy=archr.target
+WantedBy=sway.service
