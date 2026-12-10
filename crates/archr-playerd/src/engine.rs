@@ -54,6 +54,10 @@ pub trait Engine {
     fn poll(&mut self, timeout: Duration) -> Vec<EngineEvent>;
     /// Frees the backend (idle release); the next open brings it back.
     fn shutdown(&mut self);
+    /// Gives back what closed files left (the heap's free pages, code
+    /// pages no longer in use). Called a moment after a file closes and
+    /// after `shutdown`.
+    fn release_memory(&mut self);
 }
 
 #[cfg(any(test, feature = "fake"))]
@@ -146,6 +150,9 @@ pub mod fake {
             let mut l = self.0.lock().unwrap();
             l.shutdowns += 1;
             l.calls.push("shutdown".into());
+        }
+        fn release_memory(&mut self) {
+            self.call("release_memory".into());
         }
     }
 }

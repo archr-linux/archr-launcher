@@ -3,6 +3,7 @@
 pub mod engine;
 pub mod eq;
 pub mod gpu;
+pub mod mem;
 #[cfg(feature = "mpv")]
 pub mod mpv;
 pub mod queue;

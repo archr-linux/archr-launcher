@@ -61,6 +61,8 @@ pub struct Mpv {
     tracks: Option<String>,
     /// mpv `slang`, restored after an idle release.
     slang: String,
+    /// A video is open: its code stays resident (release_memory).
+    video_open: bool,
 }
 
 fn cstr(s: &str) -> Result<CString, String> {
@@ -96,6 +98,7 @@ impl Mpv {
             audio_changed: false,
             tracks: None,
             slang: String::new(),
+            video_open: false,
         }
     }
 
@@ -287,6 +290,7 @@ impl Engine for Mpv {
         }
         self.ensure()?;
         let music = kind == Kind::Music;
+        self.video_open = !music;
         self.set_prop("vid", if music { "no" } else { "auto" });
         self.set_prop("audio-display", if music { "no" } else { "embedded-first" });
         let hwdec = if music { "no" } else { self.hwdec };
@@ -306,6 +310,7 @@ impl Engine for Mpv {
     }
 
     fn stop(&mut self) {
+        self.video_open = false;
         self.command(&["stop"]);
     }
 
@@ -451,6 +456,19 @@ impl Engine for Mpv {
             // SAFETY: live handle, not used afterwards.
             unsafe { ffi::mpv_terminate_destroy(self.h) };
             self.h = ptr::null_mut();
+        }
+        self.video_open = false;
+    }
+
+    fn release_memory(&mut self) {
+        crate::mem::trim();
+        // Code the last file needed and the next may not: the GPU driver's
+        // and the video decoders' after a video, libmpv's own setup; what
+        // plays faults its pages back from the page cache. Not under a
+        // video: its decoder and GPU driver run hot, a fault there is a
+        // late frame.
+        if !self.video_open {
+            crate::mem::drop_code();
         }
     }
 }

@@ -52,6 +52,11 @@ pub const BACKLIGHT_MIN: u8 = 10;
 
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 const IDLE_RELEASE: Duration = Duration::from_secs(120);
+/// After a file closes, how long before its memory is given back: mpv
+/// frees the old file's buffers on its own threads after the switch, and
+/// the next file is playing steadily by then (a video starts in ~2.5 s on
+/// the RK3326; a release inside that start cost it ~100 ms on .14).
+const RELEASE_AFTER: Duration = Duration::from_secs(5);
 /// At most 4 position events per second.
 const POS_EVERY: Duration = Duration::from_millis(250);
 pub const SPEED_MIN: f32 = 0.5;
@@ -79,6 +84,8 @@ pub struct Player<E: Engine, P: Power> {
     /// The position moved since the last resume save.
     dirty: bool,
     last_pos_event: Option<Instant>,
+    /// When to give back what the last closed file left (follow-up n).
+    release_at: Option<Instant>,
     /// A State event is due.
     changed: bool,
     pending: Vec<Event>,
@@ -105,6 +112,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             last_save: now,
             dirty: false,
             last_pos_event: None,
+            release_at: None,
             changed: false,
             pending: Vec::new(),
             seed,
@@ -362,6 +370,12 @@ impl<E: Engine, P: Power> Player<E, P> {
         {
             self.engine.shutdown();
             self.live = false;
+            self.release_at = None;
+            self.engine.release_memory();
+        }
+        if self.release_at.is_some_and(|t| now >= t) {
+            self.release_at = None;
+            self.engine.release_memory();
         }
         if self.changed {
             self.changed = false;
@@ -433,6 +447,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                 Ok(()) => {
                     self.open = true;
                     self.stopped_at = None;
+                    self.release_at = Some(now + RELEASE_AFTER);
                     self.snap.playing = true;
                     self.snap.stopped = false;
                     self.snap.index = i;
@@ -474,6 +489,7 @@ impl<E: Engine, P: Power> Player<E, P> {
         if self.open {
             self.engine.stop();
             self.open = false;
+            self.release_at = Some(now + RELEASE_AFTER);
         }
         if self.stopped_at.is_none() {
             self.stopped_at = Some(now);

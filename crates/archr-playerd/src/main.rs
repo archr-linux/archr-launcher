@@ -38,6 +38,7 @@ fn resume_path() -> std::path::PathBuf {
 fn serve() -> Result<(), String> {
     use archr_playerd::{gpu, mpv::Mpv, resume::ResumeStore, state::*};
     use std::path::Path;
+    archr_playerd::mem::tune();
     let mut store = ResumeStore::load(&resume_path());
     store.drop_missing(|p| !p.starts_with('/') || Path::new(p).exists());
     let compat = std::fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default();

@@ -553,3 +553,37 @@ fn load_sets_the_subtitle_languages_before_opening() {
         .count();
     assert_eq!(n, 1, "{:?}", e.calls());
 }
+
+fn releases(e: &FakeEngine) -> usize {
+    e.calls().iter().filter(|c| *c == "release_memory").count()
+}
+
+/// Follow-up (n): what a closed file leaves in the heap goes back once the
+/// next one plays steadily (5 s: a video starts in ~2.5 s on the RK3326,
+/// and a release during that start cost it ~100 ms), after a stop, and
+/// right after the idle release; never again while nothing changes.
+#[test]
+fn memory_goes_back_after_each_file_and_the_idle_release() {
+    let (e, _, mut pl, now) = player("release");
+    let at = |s: u64| now + Duration::from_millis(s);
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), now));
+    pl.tick(at(4_900));
+    assert_eq!(releases(&e), 0, "not while the file may still be starting");
+    pl.tick(at(5_100));
+    assert_eq!(releases(&e), 1);
+    for s in 6..30 {
+        pl.tick(at(s * 1_000));
+    }
+    assert_eq!(releases(&e), 1, "nothing changed");
+    ok(pl.handle(C1, Command::Next, at(30_000)));
+    pl.tick(at(35_100));
+    assert_eq!(releases(&e), 2, "track change");
+    ok(pl.handle(C1, Command::Stop, at(40_000)));
+    pl.tick(at(45_100));
+    assert_eq!(releases(&e), 3, "stop");
+    // Idle release: the engine first, then its memory.
+    pl.tick(at(40_000 + 121_000));
+    let calls = e.calls();
+    let n = calls.len();
+    assert_eq!(&calls[n - 2..], ["shutdown", "release_memory"], "{calls:?}");
+}

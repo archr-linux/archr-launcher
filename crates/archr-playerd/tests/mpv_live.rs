@@ -1,6 +1,7 @@
 //! On a console only: `mpv_live --ignored` with archr-playerd's media in
 //! $ARCHR_PLAYER_MEDIA (default /storage/arch-player-test): cover.flac (a
-//! FLAC with an embedded picture), h264-480p.mp4 and tracks-480p.mkv (two
+//! FLAC with an embedded picture), big-cover-24.flac (a 24-bit FLAC with a
+//! 3000x3000 cover), h264-480p.mp4 and tracks-480p.mkv (two
 //! audio tracks, a Portuguese subtitle not flagged default). Speaker muted
 //! first.
 //! The video cases need the session (WAYLAND_DISPLAY, XDG_RUNTIME_DIR).
@@ -216,4 +217,94 @@ fn subtitle_in_the_user_language_is_picked() {
     m.set_sub_langs("en-US,en,eng");
     let sid = sid_after_open(&mut m, &media("tracks-480p.mkv"));
     assert_eq!(sid, None, "a por subtitle with no default flag for en_US");
+}
+
+/// Follow-up (n): opens `name`, plays `secs`, then gives back what the
+/// file before it left, as the daemon does after each change.
+fn play_then_release(m: &mut Mpv, name: &str, kind: Kind, secs: u64) {
+    m.open(&media(name), kind, 0.0).unwrap();
+    run(m, secs);
+    m.release_memory();
+}
+
+fn rss_mib() -> (u64, u64, u64) {
+    let (rss, anon, file) = archr_playerd::mem::rss_kib().expect("/proc/self/status");
+    (rss / 1024, anon / 1024, file / 1024)
+}
+
+/// Follow-up (n): track changes do not pile up in the heap (on .10 the
+/// daemon grew from 60 to 98 MB in 6 min of music). Every song of the
+/// media folder (ARCHR_PLAYER_SONGS, default /storage/ap-mem) 3 s each,
+/// three times over: the heap ends near where the first song left it
+/// (.14, 14 songs: with glibc's defaults 19 MiB anon after the first song,
+/// 46 after one round and there on; tuned, 25 and flat).
+#[test]
+#[ignore]
+fn track_changes_keep_the_heap_flat() {
+    archr_playerd::mem::tune();
+    let dir = std::env::var("ARCHR_PLAYER_SONGS").unwrap_or("/storage/ap-mem".into());
+    let mut songs: Vec<String> = std::fs::read_dir(&dir)
+        .expect("songs folder")
+        .filter_map(|e| e.ok().map(|e| e.path().to_string_lossy().into_owned()))
+        .filter(|p| p.ends_with(".flac") || p.ends_with(".mp3"))
+        .collect();
+    songs.sort();
+    assert!(songs.len() >= 4, "{dir}: {songs:?}");
+    let (mut m, _) = engine();
+    let mut first = None;
+    let mut rounds = Vec::new();
+    for _ in 0..3 {
+        for path in &songs {
+            let item = Item {
+                path: path.clone(),
+                title: None,
+                artist: None,
+                album: None,
+            };
+            m.open(&item, Kind::Music, 0.0).unwrap();
+            run(&mut m, 3);
+            m.release_memory();
+            first.get_or_insert_with(rss_mib);
+        }
+        rounds.push(rss_mib());
+    }
+    let first = first.unwrap();
+    eprintln!("music: first song {first:?}, rounds {rounds:?} (rss, anon, file MiB)");
+    for r in &rounds {
+        assert!(r.1 <= first.1 + 8, "anon grew: {first:?} -> {rounds:?}");
+    }
+}
+
+/// Follow-up (n): after a video, music runs in what it ran in before it
+/// (on .10, ~140 MB for as long as music played), and the idle release
+/// gives the rest back.
+#[test]
+#[ignore]
+fn memory_comes_back_after_a_video_and_when_idle() {
+    archr_playerd::mem::tune();
+    let (mut m, _) = engine();
+    for _ in 0..3 {
+        play_then_release(&mut m, "cover.flac", Kind::Music, 2);
+    }
+    let music = rss_mib();
+    m.open(&media("h264-480p.mp4"), Kind::Video, 0.0).unwrap();
+    run(&mut m, 8);
+    let video = rss_mib();
+    m.stop();
+    play_then_release(&mut m, "cover.flac", Kind::Music, 3);
+    run(&mut m, 3);
+    let after = rss_mib();
+    m.stop();
+    run(&mut m, 1);
+    m.shutdown();
+    m.release_memory();
+    let idle = rss_mib();
+    eprintln!(
+        "music {music:?} video {video:?} music after {after:?} idle {idle:?} (rss, anon, file MiB)"
+    );
+    assert!(
+        after.0 <= music.0 + 6,
+        "music after a video: {music:?} -> {after:?}"
+    );
+    assert!(idle.0 < music.0, "idle kept {idle:?} (music {music:?})");
 }
