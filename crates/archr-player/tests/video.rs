@@ -682,3 +682,22 @@ fn scrims_hold_their_strength_behind_the_controls() {
     // The times row (y 350) gets more than half the bottom's strength.
     assert!(alpha_at(&bottom, 350.) > 0xE6 as f32 * 0.6);
 }
+
+#[test]
+fn load_sends_the_app_language_for_subtitles() {
+    // F070/q: the daemon picks a subtitle in the user's language (else the
+    // file's default or forced one); the app tells it which language.
+    let mut cx = Cx::fixture(640, 480);
+    cx.daemon = DaemonLink::recording();
+    let item = video_item("/storage/roms/videos/a.mkv");
+    assert!(archr_player::screens::load(
+        &mut cx,
+        Kind::Video,
+        vec![item],
+        0
+    ));
+    match cx.daemon.sent().last() {
+        Some(Command::Load { lang, .. }) => assert_eq!(lang.as_deref(), Some("pt_BR")),
+        c => panic!("{c:?}"),
+    }
+}

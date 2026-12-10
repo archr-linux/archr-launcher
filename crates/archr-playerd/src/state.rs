@@ -145,9 +145,13 @@ impl<E: Engine, P: Power> Player<E, P> {
                 items,
                 start,
                 at,
+                lang,
             } => {
                 if items.is_empty() {
                     return Err("nothing to play".into());
+                }
+                if let Some(langs) = lang.as_deref().and_then(crate::tracks::sub_langs) {
+                    self.engine.set_sub_langs(&langs);
                 }
                 if self.open {
                     self.save_resume(now);

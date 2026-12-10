@@ -332,6 +332,7 @@ impl Options {
             items: vec![item],
             start: 0,
             at: Some(pos),
+            lang: Some(cx.i18n.language().to_owned()),
         });
         match sent {
             Ok(()) => crate::screens::open(if kind == Kind::Video {

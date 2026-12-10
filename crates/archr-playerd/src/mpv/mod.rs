@@ -13,7 +13,7 @@ use std::time::Duration;
 /// docs/arch-player/spike-video.md), music never opens one. gpu-context
 /// stays auto: that picked waylandvk on libmali and wayland (GL) on
 /// panfrost, the contexts measured.
-const OPTIONS: [(&str, &str); 13] = [
+const OPTIONS: [(&str, &str); 16] = [
     ("ao", "pipewire"),
     ("vo", "gpu"),
     ("fullscreen", "yes"),
@@ -27,6 +27,12 @@ const OPTIONS: [(&str, &str); 13] = [
     ("cache", "yes"),
     ("demuxer-max-bytes", "8MiB"),
     ("demuxer-max-back-bytes", "2MiB"),
+    // Subtitles (follow-up q): a track in the user's language (`slang`,
+    // from the app), even under audio in that language; else the file's
+    // default or forced track; else none. mpv's defaults today, pinned.
+    ("subs-with-matching-audio", "yes"),
+    ("subs-fallback", "default"),
+    ("subs-fallback-forced", "yes"),
 ];
 
 // Observed properties (reply_userdata).
@@ -53,6 +59,8 @@ pub struct Mpv {
     audio_changed: bool,
     /// The last `track-list` read (JSON text), to report it once changed.
     tracks: Option<String>,
+    /// mpv `slang`, restored after an idle release.
+    slang: String,
 }
 
 fn cstr(s: &str) -> Result<CString, String> {
@@ -87,6 +95,7 @@ impl Mpv {
             },
             audio_changed: false,
             tracks: None,
+            slang: String::new(),
         }
     }
 
@@ -138,6 +147,10 @@ impl Mpv {
         }
         self.set_prop("volume", &self.volume.to_string());
         self.set_prop("speed", &self.speed.to_string());
+        if !self.slang.is_empty() {
+            let slang = self.slang.clone();
+            self.set_prop("slang", &slang);
+        }
         for i in 0..self.af.len() {
             let spec = format!("@{}:{}", self.af[i].0, self.af[i].1);
             self.command(&["af", "add", &spec]);
@@ -352,6 +365,11 @@ impl Engine for Mpv {
 
     fn ab_loop(&mut self) {
         self.command(&["ab-loop"]);
+    }
+
+    fn set_sub_langs(&mut self, langs: &str) {
+        self.slang = langs.to_owned();
+        self.set_prop("slang", langs);
     }
 
     fn overlay(&mut self, o: Option<&OverlaySpec>) {

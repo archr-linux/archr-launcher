@@ -72,3 +72,40 @@ pub fn parse(json: &str) -> (Option<VideoInfo>, Vec<TrackInfo>) {
     }
     (video, tracks)
 }
+
+/// ISO 639-2 codes (bibliographic first, then terminology when they
+/// differ) of the launcher's languages; files tag tracks with either.
+const ISO639_2: [(&str, &str); 8] = [
+    ("pt", "por"),
+    ("en", "eng"),
+    ("es", "spa"),
+    ("de", "ger,deu"),
+    ("fr", "fre,fra"),
+    ("it", "ita"),
+    ("ru", "rus"),
+    ("zh", "chi,zho"),
+];
+
+/// mpv's `slang` for the app's language ("pt_BR", a LANG value): the
+/// region tag, the ISO 639-1 code and the 639-2 ones ("pt-BR,pt,por").
+/// None for anything that is not a plain language code.
+pub fn sub_langs(locale: &str) -> Option<String> {
+    let locale = locale.split(['.', '@']).next().unwrap_or("");
+    let mut parts = locale.split(['_', '-']);
+    let lang = parts.next()?.to_ascii_lowercase();
+    let region = parts.next();
+    let plain =
+        |s: &str| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_alphabetic());
+    if !plain(&lang) || region.is_some_and(|r| !plain(r)) || parts.next().is_some() {
+        return None;
+    }
+    let mut out = Vec::new();
+    if let Some(r) = region {
+        out.push(format!("{lang}-{}", r.to_ascii_uppercase()));
+    }
+    out.push(lang.clone());
+    if let Some((_, long)) = ISO639_2.iter().find(|(short, _)| *short == lang) {
+        out.push((*long).to_owned());
+    }
+    Some(out.join(","))
+}

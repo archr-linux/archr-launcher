@@ -16,6 +16,7 @@ fn every_command() -> Vec<Command> {
             items: vec![item("/a.flac"), item("/b.mp3")],
             start: 1,
             at: Some(12.5),
+            lang: Some("pt_BR".into()),
         },
         Command::Play,
         Command::Pause,
@@ -321,5 +322,28 @@ fn stopped_is_optional_on_the_wire() {
     match decode_event(old).unwrap() {
         Event::State(s) => assert!(!s.stopped),
         e => panic!("{e:?}"),
+    }
+}
+
+#[test]
+fn load_carries_the_app_language_optionally() {
+    let load = Command::Load {
+        kind: Kind::Video,
+        items: vec![item("/v.mkv")],
+        start: 0,
+        at: None,
+        lang: Some("pt_BR".into()),
+    };
+    let line = encode(&Request {
+        id: 1,
+        cmd: load.clone(),
+    });
+    assert!(line.contains(r#""lang":"pt_BR""#), "{line}");
+    assert_eq!(decode_request(&line).unwrap().cmd, load);
+    // An older app's Load: no language, the daemon keeps what it had.
+    let old = r#"{"id":1,"cmd":"load","kind":"video","items":[{"path":"/v.mkv"}],"start":0}"#;
+    match decode_request(old).unwrap().cmd {
+        Command::Load { lang, .. } => assert_eq!(lang, None),
+        c => panic!("{c:?}"),
     }
 }

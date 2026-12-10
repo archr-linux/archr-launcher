@@ -243,6 +243,7 @@ pub fn load(cx: &mut Cx, kind: Kind, items: Vec<Item>, start: usize) -> bool {
         items,
         start,
         at,
+        lang: Some(cx.i18n.language().to_owned()),
     });
     match sent {
         Ok(()) => {

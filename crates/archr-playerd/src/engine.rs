@@ -48,6 +48,8 @@ pub trait Engine {
     /// One track by id; None turns it off.
     fn set_track(&mut self, track: Track, id: Option<i64>);
     fn ab_loop(&mut self);
+    /// Subtitle languages to pick from on the next open (mpv `slang`).
+    fn set_sub_langs(&mut self, langs: &str);
     fn overlay(&mut self, o: Option<&OverlaySpec>);
     fn poll(&mut self, timeout: Duration) -> Vec<EngineEvent>;
     /// Frees the backend (idle release); the next open brings it back.
@@ -130,6 +132,9 @@ pub mod fake {
         }
         fn ab_loop(&mut self) {
             self.call("ab_loop".into());
+        }
+        fn set_sub_langs(&mut self, langs: &str) {
+            self.call(format!("sub_langs {langs}"));
         }
         fn overlay(&mut self, o: Option<&OverlaySpec>) {
             self.call(format!("overlay {}", o.map_or("none", |o| o.path.as_str())));

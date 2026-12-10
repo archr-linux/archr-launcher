@@ -47,3 +47,23 @@ fn parse_skips_cover_art_and_bounds_the_list() {
     assert_eq!(tracks.len(), MAX_TRACKS);
     assert_eq!(parse("not json").1.len(), 0);
 }
+
+#[test]
+fn sub_langs_follow_the_app_language() {
+    use archr_playerd::tracks::sub_langs;
+    // mpv's slang: the region tag, the ISO 639-1 code and the 639-2 ones
+    // (B and T) files carry ("por" in the .10 test MKV).
+    assert_eq!(sub_langs("pt_BR").as_deref(), Some("pt-BR,pt,por"));
+    assert_eq!(sub_langs("en_US").as_deref(), Some("en-US,en,eng"));
+    assert_eq!(sub_langs("en").as_deref(), Some("en,eng"));
+    assert_eq!(sub_langs("es_ES").as_deref(), Some("es-ES,es,spa"));
+    assert_eq!(sub_langs("de_DE").as_deref(), Some("de-DE,de,ger,deu"));
+    assert_eq!(sub_langs("fr_FR").as_deref(), Some("fr-FR,fr,fre,fra"));
+    assert_eq!(sub_langs("zh_CN").as_deref(), Some("zh-CN,zh,chi,zho"));
+    assert_eq!(sub_langs("ru_RU").as_deref(), Some("ru-RU,ru,rus"));
+    assert_eq!(sub_langs("it_IT").as_deref(), Some("it-IT,it,ita"));
+    // pt_BR.UTF-8 (a LANG value) and junk.
+    assert_eq!(sub_langs("pt_BR.UTF-8").as_deref(), Some("pt-BR,pt,por"));
+    assert_eq!(sub_langs(""), None);
+    assert_eq!(sub_langs("x,y"), None);
+}

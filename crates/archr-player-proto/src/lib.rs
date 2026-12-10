@@ -90,6 +90,11 @@ pub enum Command {
         start: usize,
         #[serde(default)]
         at: Option<f64>,
+        /// The app's language ("pt_BR"): the daemon picks a subtitle in
+        /// it, else the file's default or forced one. None (older apps)
+        /// keeps what the daemon had.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lang: Option<String>,
     },
     Play,
     Pause,

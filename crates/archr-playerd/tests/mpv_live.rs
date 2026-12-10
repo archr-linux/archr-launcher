@@ -1,6 +1,8 @@
 //! On a console only: `mpv_live --ignored` with archr-playerd's media in
 //! $ARCHR_PLAYER_MEDIA (default /storage/arch-player-test): cover.flac (a
-//! FLAC with an embedded picture) and h264-480p.mp4. Speaker muted first.
+//! FLAC with an embedded picture), h264-480p.mp4 and tracks-480p.mkv (two
+//! audio tracks, a Portuguese subtitle not flagged default). Speaker muted
+//! first.
 //! The video cases need the session (WAYLAND_DISPLAY, XDG_RUNTIME_DIR).
 
 use archr_player_proto::{Item, Kind};
@@ -187,4 +189,31 @@ fn flac_reports_bit_depth() {
     let a = audio.expect("no AudioInfo with a bit depth");
     assert!(matches!(a.bits, Some(16 | 24 | 32)), "{a:?}");
     assert!(!a.float, "{a:?}");
+}
+
+/// The subtitle mpv picked by itself once `item` opened (None: off).
+fn sid_after_open(m: &mut Mpv, item: &Item) -> Option<String> {
+    m.open(item, Kind::Video, 0.0).unwrap();
+    let end = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < end && m.get_string("time-pos").is_none() {
+        run(m, 0);
+    }
+    run(m, 1);
+    m.get_string("current-tracks/sub/id")
+}
+
+/// Follow-up (q): tracks-480p.mkv (audio por default + eng, one subtitle
+/// por without the default flag, as on .10) shows its subtitle to a
+/// Portuguese user and none to an English one.
+#[test]
+#[ignore]
+fn subtitle_in_the_user_language_is_picked() {
+    let (mut m, _) = engine();
+    m.set_sub_langs("pt-BR,pt,por");
+    let sid = sid_after_open(&mut m, &media("tracks-480p.mkv"));
+    assert!(sid.is_some(), "no subtitle picked for pt_BR");
+    m.stop();
+    m.set_sub_langs("en-US,en,eng");
+    let sid = sid_after_open(&mut m, &media("tracks-480p.mkv"));
+    assert_eq!(sid, None, "a por subtitle with no default flag for en_US");
 }

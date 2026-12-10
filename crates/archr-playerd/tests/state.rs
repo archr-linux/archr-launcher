@@ -39,6 +39,7 @@ fn load(kind: Kind, paths: &[&str]) -> Command {
         items: paths.iter().map(|p| item(p)).collect(),
         start: 0,
         at: None,
+        lang: None,
     }
 }
 
@@ -526,4 +527,29 @@ fn snapshot_tells_stopped_from_paused() {
     assert!(!pl.snapshot().stopped);
     pl.client_gone(C1);
     assert!(pl.snapshot().stopped);
+}
+
+#[test]
+fn load_sets_the_subtitle_languages_before_opening() {
+    let (e, _, mut pl, now) = player("langs");
+    let load = |lang: Option<&str>| Command::Load {
+        kind: Kind::Video,
+        items: vec![item("/v/a.mkv")],
+        start: 0,
+        at: Some(0.0),
+        lang: lang.map(Into::into),
+    };
+    ok(pl.handle(C1, load(Some("pt_BR")), now));
+    let calls = e.calls();
+    let langs = calls.iter().position(|c| c == "sub_langs pt-BR,pt,por");
+    let open = calls.iter().position(|c| c.starts_with("open /v/a.mkv"));
+    assert!(langs.is_some() && langs < open, "{calls:?}");
+    // An older app sends none: the engine keeps what it had.
+    ok(pl.handle(C1, load(None), now));
+    let n = e
+        .calls()
+        .iter()
+        .filter(|c| c.starts_with("sub_langs"))
+        .count();
+    assert_eq!(n, 1, "{:?}", e.calls());
 }
