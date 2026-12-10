@@ -273,6 +273,11 @@ pub struct Snapshot {
     /// older daemons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<TrackInfo>,
+    /// Nothing is open (stopped, the queue ran out, a video's app went):
+    /// `item` is only what played last. Paused is not stopped. Older
+    /// daemons never send it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 impl Default for Snapshot {
@@ -294,6 +299,7 @@ impl Default for Snapshot {
             audio: None,
             video: None,
             tracks: Vec::new(),
+            stopped: false,
         }
     }
 }

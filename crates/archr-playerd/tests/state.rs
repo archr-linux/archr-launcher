@@ -504,3 +504,26 @@ fn pocket_restored_when_its_client_goes() {
     pl.client_gone(C2);
     assert_eq!(*light.0.lock().unwrap(), [60, 10]);
 }
+
+#[test]
+fn snapshot_tells_stopped_from_paused() {
+    let (e, _, mut pl, now) = player("stopped");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), now));
+    assert!(!pl.snapshot().stopped);
+    // Paused: the file is still open, the mini chip still shows it.
+    ok(pl.handle(C1, Command::Pause, now));
+    assert!(!pl.snapshot().stopped);
+    ok(pl.handle(C1, Command::Stop, now));
+    assert!(pl.snapshot().stopped);
+    ok(pl.handle(C1, Command::Play, now));
+    assert!(!pl.snapshot().stopped);
+    // The queue ran out.
+    e.push(EngineEvent::EndOfFile { error: None });
+    pl.tick(now + Duration::from_millis(100));
+    assert!(pl.snapshot().stopped);
+    // A video whose app went away.
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mp4"]), now));
+    assert!(!pl.snapshot().stopped);
+    pl.client_gone(C1);
+    assert!(pl.snapshot().stopped);
+}

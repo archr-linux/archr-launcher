@@ -430,6 +430,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.open = true;
                     self.stopped_at = None;
                     self.snap.playing = true;
+                    self.snap.stopped = false;
                     self.snap.index = i;
                     self.snap.item = Some(item.clone());
                     self.snap.pos = at;
@@ -474,6 +475,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             self.stopped_at = Some(now);
         }
         self.snap.playing = false;
+        self.snap.stopped = true;
         self.changed = true;
     }
 

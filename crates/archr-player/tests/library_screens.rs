@@ -467,3 +467,30 @@ fn side_and_album_lines_show_genre_and_year() {
     let album = Album::new(&mut cx);
     assert_eq!(album.detail(&cx), "MPB · 1972 · 2 faixas");
 }
+
+#[test]
+fn footer_chip_only_while_something_is_open() {
+    use archr_player::chrome::chip_item;
+    use archr_player_proto::{Item, Snapshot};
+    let mut cx = cx_with(Vec::new());
+    assert!(chip_item(&cx).is_none(), "nothing loaded");
+    let item = Item {
+        path: "/storage/roms/music/a.flac".into(),
+        title: Some("A".into()),
+        artist: None,
+        album: None,
+    };
+    cx.now_playing = Some(Snapshot {
+        kind: Some(Kind::Music),
+        playing: true,
+        item: Some(item.clone()),
+        ..Snapshot::default()
+    });
+    assert_eq!(chip_item(&cx), Some(&item), "playing");
+    cx.now_playing.as_mut().unwrap().playing = false;
+    assert_eq!(chip_item(&cx), Some(&item), "paused");
+    // Stopped (S07a on .10 showed a bench video the daemon had stopped):
+    // the mock-up's footer has no chip when nothing plays.
+    cx.now_playing.as_mut().unwrap().stopped = true;
+    assert_eq!(chip_item(&cx), None, "stopped");
+}

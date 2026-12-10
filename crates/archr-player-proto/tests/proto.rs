@@ -137,9 +137,11 @@ fn snapshot_live_has_no_dur() {
         audio: None,
         video: None,
         tracks: Vec::new(),
+        stopped: false,
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
+    assert!(!line.contains("stopped"), "{line}");
     match decode_event(&line).unwrap() {
         Event::State(s) => assert_eq!(s, snap),
         e => panic!("{e:?}"),
@@ -302,4 +304,22 @@ fn pocket_line_is_stable() {
     assert_eq!(encode(&req), "{\"id\":7,\"cmd\":\"pocket\",\"level\":60}\n");
     let off = decode_request("{\"id\":8,\"cmd\":\"pocket\",\"level\":null}").unwrap();
     assert_eq!(off.cmd, Command::Pocket { level: None });
+}
+
+#[test]
+fn stopped_is_optional_on_the_wire() {
+    let stopped = Event::State(Snapshot {
+        item: Some(item("/a.flac")),
+        stopped: true,
+        ..Snapshot::default()
+    });
+    let line = encode(&stopped);
+    assert!(line.contains(r#""stopped":true"#), "{line}");
+    assert_eq!(decode_event(&line).unwrap(), stopped);
+    // An older daemon's line: not known to be stopped.
+    let old = r#"{"event":"state","kind":"music","playing":false,"index":0,"queue_len":1,"item":{"path":"/a.mp3"},"pos":3.0,"dur":60.0,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":null}"#;
+    match decode_event(old).unwrap() {
+        Event::State(s) => assert!(!s.stopped),
+        e => panic!("{e:?}"),
+    }
 }

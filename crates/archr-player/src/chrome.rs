@@ -413,12 +413,7 @@ pub fn footer_with(
     }
     let right = m.w as i32 - m.px(12.);
     let left = right - w;
-    if let Some(item) = cx
-        .now_playing
-        .as_ref()
-        .and_then(|s| s.item.as_ref())
-        .filter(|_| chip)
-    {
+    if let Some(item) = chip_item(cx).filter(|_| chip) {
         now_playing(f, cx, item, mid, left - m.px(8.))?;
     }
     if hints.is_empty() {
@@ -441,6 +436,15 @@ pub fn footer_with(
         x += tw;
     }
     Ok(())
+}
+
+/// What the footer's chip shows: the open item, playing or paused; none
+/// once the daemon stopped (the mock-ups' footer has no chip then).
+pub fn chip_item(cx: &Cx) -> Option<&archr_player_proto::Item> {
+    cx.now_playing
+        .as_ref()
+        .filter(|s| !s.stopped)
+        .and_then(|s| s.item.as_ref())
 }
 
 /// The chip of what plays (`.foot .np`): art, bars, title; never past `limit`.
