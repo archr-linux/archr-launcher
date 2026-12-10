@@ -380,3 +380,37 @@ sample right after a track change (before the daemon's 5 s release).
 - Not measured: .14 with panfrost (switching the driver needs a reboot,
   not done with nobody at home); S24a's card over a game (needs L3+R3 and
   the player's archr-osd); the eleven visualizer styles one by one.
+
+## 0.14.2: the app gives its cover memory back (2026-12-10)
+
+Fix (a3a94455): `archr_player::tune_memory()` (the daemon's `mem::tune`,
+fixed mmap and trim thresholds at 128 KiB) first thing in `main`, and
+`covers::decode_job` (the cover thread's job) calls `malloc_trim(0)`
+after each decode. Test `tests/cover_memory.rs`: 12 JPEG covers of
+1000-2400 px decoded three times on a thread of their own; on the PC the
+anon RSS goes 13 -> 39 MiB with both calls as no-ops (fails, limit
++16) and passes with them. Package
+`arch-player-0.git20261210T123749.a3a9445-1` (ap-pkg pin e898c5555e),
+`/home/douglas/archr-build/tmp/pkg-ap0142-rk3326/out/` and
+`.../pkg-ap0142-rk3562/out/`, installed with `pacman -U` on .14 and .16.
+
+App open on S08a for 20 min with music, `next` every 30 s (three laps of
+the 14 songs, t7/t8 with 3000x3000 covers;
+`tools/arch-player/app-rss-timeline-console.sh`,
+`raw/rss-timeline-14-0142.txt`, `raw/rss-timeline-16-0142.txt`), and the
+fast laps (`raw/app-rss-0142.txt`):
+
+| | .14 0.14.1 | .14 0.14.2 | .16 0.14.1 | .16 0.14.2 |
+|---|---|---|---|---|
+| app, min 0-5 | 54-60 | 53-59 | 76-85 | 58-68 |
+| app at t7/t8 | 73-90 | 74 (min 6), then back | 93-115 | 70-73 |
+| app, min 8-20 | **90 flat** | **62-64 flat** (from min 14) | **114-115 flat** | **70-73 flat** (73 from min 14) |
+| fast laps (14 songs every 6 s), after 3 laps: rss / anon | 88-90 / 42-44 | 59-60 / 13-14 | 99-101 / 44-46 | 67-68 / 15 |
+| daemon | 32-34 | 28-29 (55-56 at t7/t8 opens) | 33-34 | 28-29 (55-56) |
+
+- The anon part is back where the `GLIBC_TUNABLES` run had it (12-16 MB);
+  the build and the build with the tunables on top read the same.
+- .14 sits inside the reference (~55-70); .16 settles at 73 MB, 3 over:
+  its file-backed part is 52-55 MB against .14's 45-46 (1024x768: the GPU
+  driver's and the Large class cover cache's budget, 24 MB against 12),
+  the anon part is the same 13-15 MB. Flat from min 14 to 20.

@@ -1,0 +1,24 @@
+# app-rss-timeline-console.sh on .14, arch-player 0.14.2 (a3a94455) installed, 2026-12-10, MB
+fresh daemon idle: daemon=34
+min=0 app=open daemon=23 app_rss=53 osd=4 playing=true/all/0 memavail=566 temp=61
+min=1 app=open daemon=29 app_rss=55 osd=4 playing=true/all/2 memavail=553 temp=62
+min=2 app=open daemon=29 app_rss=56 osd=4 playing=true/all/4 memavail=552 temp=61
+min=3 app=open daemon=29 app_rss=57 osd=4 playing=true/all/6 memavail=564 temp=61
+min=4 app=open daemon=28 app_rss=58 osd=4 playing=true/all/8 memavail=556 temp=61
+min=5 app=open daemon=28 app_rss=59 osd=4 playing=true/all/10 memavail=554 temp=62
+min=6 app=open daemon=55 app_rss=74 osd=4 playing=true/all/12 memavail=529 temp=66
+min=7 app=open daemon=34 app_rss=61 osd=4 playing=true/all/0 memavail=538 temp=60
+min=8 app=open daemon=29 app_rss=62 osd=4 playing=true/all/2 memavail=552 temp=62
+min=9 app=open daemon=29 app_rss=62 osd=4 playing=true/all/4 memavail=534 temp=61
+min=10 app=open daemon=28 app_rss=62 osd=4 playing=true/all/6 memavail=542 temp=62
+min=11 app=open daemon=28 app_rss=63 osd=4 playing=true/all/8 memavail=550 temp=63
+min=12 app=open daemon=28 app_rss=63 osd=4 playing=true/all/10 memavail=551 temp=61
+min=13 app=open daemon=55 app_rss=64 osd=4 playing=true/all/12 memavail=521 temp=62
+min=14 app=open daemon=34 app_rss=64 osd=4 playing=true/all/0 memavail=571 temp=62
+min=15 app=open daemon=29 app_rss=64 osd=4 playing=true/all/2 memavail=544 temp=61
+min=16 app=open daemon=29 app_rss=64 osd=4 playing=true/all/4 memavail=536 temp=61
+min=17 app=open daemon=28 app_rss=64 osd=4 playing=true/all/6 memavail=551 temp=62
+min=18 app=open daemon=28 app_rss=64 osd=4 playing=true/all/8 memavail=537 temp=61
+min=19 app=open daemon=28 app_rss=64 osd=4 playing=true/all/10 memavail=560 temp=61
+min=20 app=open daemon=55 app_rss=64 osd=4 playing=true/all/12 memavail=515 temp=62
+daemon NRestarts=0 pid_now=276678

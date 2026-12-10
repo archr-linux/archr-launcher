@@ -1,0 +1,31 @@
+# app-rss-console.sh, 2026-12-10, arch-player 0.14.2 (a3a94455): 'default' is now the build itself (mem::tune + malloc_trim), 'tuned' adds GLIBC_TUNABLES on top. MB.
+## .14
+mpv t7.flac rss=416 anon=60 file=356
+archr-playerd t7.flac rss=28 anon=24 file=4
+mpv t1.flac rss=133 anon=57 file=75
+archr-playerd t1.flac rss=22 anon=17 file=4
+default start rss=53 anon=10 file=42
+default lap1 rss=58 anon=11 file=46
+default lap2 rss=58 anon=12 file=46
+default lap3 rss=59 anon=13 file=45
+default +30s rss=60 anon=14 file=46
+tuned start rss=53 anon=10 file=42
+tuned lap1 rss=58 anon=12 file=46
+tuned lap2 rss=58 anon=12 file=46
+tuned lap3 rss=59 anon=13 file=45
+tuned +30s rss=60 anon=14 file=46
+## .16
+mpv t7.flac rss=427 anon=60 file=367
+archr-playerd t7.flac rss=28 anon=24 file=4
+mpv t1.flac rss=138 anon=57 file=81
+archr-playerd t1.flac rss=22 anon=17 file=4
+default start rss=57 anon=12 file=45
+default lap1 rss=67 anon=13 file=53
+default lap2 rss=67 anon=14 file=52
+default lap3 rss=67 anon=15 file=52
+default +30s rss=68 anon=15 file=52
+tuned start rss=57 anon=12 file=45
+tuned lap1 rss=67 anon=13 file=53
+tuned lap2 rss=67 anon=14 file=53
+tuned lap3 rss=67 anon=15 file=52
+tuned +30s rss=69 anon=15 file=53
