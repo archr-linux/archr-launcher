@@ -977,11 +977,13 @@ pub fn run(options: Options) -> Result<(), String> {
         while !cx.daemon.connected() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
+        // Its tags, as the library would hand them (headers only, bounded).
+        let tags = crate::library::tags::read_tags(path);
         let item = archr_player_proto::Item {
             path: path.to_string_lossy().into_owned(),
-            title: None,
-            artist: None,
-            album: None,
+            title: Some(tags.title),
+            artist: tags.artist,
+            album: tags.album,
         };
         screens::load(&mut cx, *kind, vec![item], 0);
     }
