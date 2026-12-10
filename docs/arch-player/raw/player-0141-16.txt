@@ -1,0 +1,16 @@
+# bench-player.sh 16 3, arch-player 0.14.1 (83d76230) installed by pacman, .16 RK3562, 2026-12-10
+16 archr-playerd mp3-320k start_ms=153 cpu_pct=3 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@2016MHz temp=59C
+16 archr-playerd flac start_ms=161 cpu_pct=3 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=59C
+16 archr-playerd h264-480p start_ms=1351 cpu_pct=47 rss_mb=150 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1200MHz temp=64C
+16 archr-playerd h264-720p start_ms=1428 cpu_pct=65 rss_mb=179 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@2016MHz temp=67C
+16 archr-playerd h265-720p start_ms=1380 cpu_pct=123 rss_mb=175 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@2016MHz temp=71C
+16 archr-playerd mp3-320k start_ms=151 cpu_pct=3 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=61C
+16 archr-playerd flac start_ms=158 cpu_pct=3 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1800MHz temp=61C
+16 archr-playerd h264-480p start_ms=1382 cpu_pct=47 rss_mb=148 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@2016MHz temp=66C
+16 archr-playerd h264-720p start_ms=1413 cpu_pct=65 rss_mb=178 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@2016MHz temp=69C
+16 archr-playerd h265-720p start_ms=1462 cpu_pct=123 rss_mb=175 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@2016MHz temp=72C
+16 archr-playerd mp3-320k start_ms=162 cpu_pct=3 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1416MHz temp=62C
+16 archr-playerd flac start_ms=167 cpu_pct=3 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@2016MHz temp=62C
+16 archr-playerd h264-480p start_ms=1349 cpu_pct=47 rss_mb=149 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1200MHz temp=67C
+16 archr-playerd h264-720p start_ms=1442 cpu_pct=65 rss_mb=179 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@2016MHz temp=70C
+16 archr-playerd h265-720p start_ms=1397 cpu_pct=123 rss_mb=176 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1200MHz temp=72C

@@ -1,0 +1,28 @@
+# The installed app 0.14.1 per screen (ARCH_PLAYER_FRAMES=1, 20 s each, started by script,
+# window_ms = launch to the window in sway's tree; cpu over seconds 10-20; frames = the two
+# 10 s windows the app logged). 2026-12-10.
+## .14 (R36S Soysauce, RK3326, libmali, 640x480)
+S07a window_ms=668 app_cpu_pct=0 app_rss_mb=52 frames=[] temp=60C
+S08a window_ms=773 app_cpu_pct=2 app_rss_mb=56 frames=[36 in 10 s, p50 5.8 ms, p95 9.7 ms;34 in 10 s, p50 5.1 ms, p95 9.0 ms;] temp=61C
+S08e window_ms=827 app_cpu_pct=16 app_rss_mb=55 frames=[289 in 10 s, p50 3.8 ms, p95 6.7 ms;292 in 10 s, p50 3.8 ms, p95 6.1 ms;] temp=63C
+S09a window_ms=508 app_cpu_pct=1 app_rss_mb=58 frames=[] temp=78C
+S10c window_ms=681 app_cpu_pct=2 app_rss_mb=53 frames=[38 in 10 s, p50 6.4 ms, p95 9.5 ms;34 in 10 s, p50 6.4 ms, p95 8.3 ms;] temp=61C
+## .14 A/B, interleaved: old = the follow-up app (862dd2d), new = 0.14.1 (83d76230)
+S08a-old window_ms=768 app_cpu_pct=3 app_rss_mb=56 frames=[37 in 10 s, p50 5.2 ms, p95 8.8 ms;34 in 10 s, p50 6.5 ms, p95 8.9 ms;]
+S08a-new window_ms=733 app_cpu_pct=3 app_rss_mb=56 frames=[37 in 10 s, p50 5.7 ms, p95 8.7 ms;34 in 10 s, p50 5.9 ms, p95 9.7 ms;]
+S07a-old window_ms=631 app_cpu_pct=0 app_rss_mb=52 frames=[]
+S07a-new window_ms=637 app_cpu_pct=0 app_rss_mb=51 frames=[]
+S08a-old window_ms=754 app_cpu_pct=2 app_rss_mb=56 frames=[37 in 10 s, p50 5.6 ms, p95 9.1 ms;34 in 10 s, p50 5.1 ms, p95 8.1 ms;]
+S08a-new window_ms=732 app_cpu_pct=3 app_rss_mb=56 frames=[37 in 10 s, p50 6.0 ms, p95 9.4 ms;34 in 10 s, p50 5.1 ms, p95 8.9 ms;]
+S07a-old window_ms=632 app_cpu_pct=0 app_rss_mb=52 frames=[]
+S07a-new window_ms=685 app_cpu_pct=0 app_rss_mb=52 frames=[]
+S08a-old window_ms=733 app_cpu_pct=3 app_rss_mb=56 frames=[37 in 10 s, p50 5.7 ms, p95 9.7 ms;33 in 10 s, p50 6.2 ms, p95 8.9 ms;]
+S08a-new window_ms=688 app_cpu_pct=3 app_rss_mb=56 frames=[37 in 10 s, p50 6.2 ms, p95 10.3 ms;34 in 10 s, p50 6.0 ms, p95 9.2 ms;]
+S07a-old window_ms=654 app_cpu_pct=0 app_rss_mb=52 frames=[]
+S07a-new window_ms=638 app_cpu_pct=0 app_rss_mb=52 frames=[]
+## .16 (RG43V PRO, RK3562, 1024x768)
+S07a window_ms=456 app_cpu_pct=0 app_rss_mb=55 frames=[] temp=66C
+S08a window_ms=493 app_cpu_pct=1 app_rss_mb=61 frames=[37 in 10 s, p50 2.3 ms, p95 4.5 ms;34 in 10 s, p50 2.2 ms, p95 4.5 ms;] temp=66C
+S08e window_ms=540 app_cpu_pct=8 app_rss_mb=59 frames=[293 in 10 s, p50 1.7 ms, p95 2.3 ms;294 in 10 s, p50 1.7 ms, p95 2.2 ms;] temp=67C
+S09a window_ms=370 app_cpu_pct=0 app_rss_mb=72 frames=[] temp=75C
+S10c window_ms=504 app_cpu_pct=1 app_rss_mb=56 frames=[37 in 10 s, p50 2.6 ms, p95 3.4 ms;34 in 10 s, p50 2.6 ms, p95 2.9 ms;] temp=66C

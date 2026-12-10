@@ -281,3 +281,102 @@ shows "Legenda de teste" with the controls hidden; the daemon reports
 `{"track":"sub","id":1,"lang":"por","selected":true}`. With the controls
 shown the dock covers the bottom band where mpv draws the subtitle.
 
+
+## 0.14.1 on .14 and .16 (Task 18 step 5, 2026-12-10)
+
+Package `arch-player-0.git20261210T095347.83d7623-1` (83d76230, the unit
+in `sway.service.wants`), built for RK3326 and RK3562 with each tree's
+toolchain and sysroot (`cargo build --locked --release`, `package.mk`'s
+features), packed by `gen-pacman-repo` from the `feat/arch-player-pkg`
+worktree (pin 51656f37a6): `/home/douglas/archr-build/tmp/pkg-ap0141-rk3326/out/`
+and `.../pkg-ap0141-rk3562/out/`. Installed with `pacman -U` on .14 (R36S
+Soysauce, RK3326, libmali, 640x480; it had 862dd2d) and .16 (RG43V PRO,
+RK3562, 1024x768; first install). Both: mpv rev 4, archr-osd from the
+launcher 0.13.2 package (no player card). Speaker muted for every run.
+
+### Daemon against the baseline (median of 3)
+
+`bench-player.sh 14 3` / `16 3` (`raw/player-0141-14.txt`,
+`raw/player-0141-16.txt`) against `baseline.md` (08/12). On .16 mpv was
+measured again this morning (`raw/baseline-mpv-16-20261210.txt`).
+
+| Case | .14 mpv (base) | .14 archr-playerd | .16 mpv (base / today) | .16 archr-playerd |
+|---|---|---|---|---|
+| mp3-320k start_ms | 1238 | **286** | 675 / 674 | **153** |
+| mp3-320k cpu / rss | 13 / 55 | **8 / 23** | 6 / 56 | **3 / 23** |
+| flac start_ms | 1173 | **272** | 658 / 636 | **161** |
+| flac cpu / rss | 13 / 54 | **8 / 22** | 6 / 56 | **3 / 22** |
+| h264-480p start_ms | 3271 | **2597** | 1893 / 1850 | **1351** |
+| h264-480p cpu / rss | 91 / 153 | **89 / 142** | 51 / 159 (today 15-52) | 47 / 149 |
+| h264-720p start_ms | 3216 | **2614** | 1898 / 1827 | **1428** |
+| h264-720p cpu / rss | 115 / 181 | 115 / **172** | 67 / 188 (stalls) | 65 / 179 |
+| h265-720p start_ms | 3909 | **2631** | 1921 / 1898 | **1397** |
+| h265-720p cpu / rss | 286 / 198 | **275 / 190** | 32 / 182 (stalls; today 91) | 123 / 175 |
+
+Every daemon run kept time (tpos 30 after 30 s). The .16 h265-720p CPU
+(123 %) is above mpv's numbers only because mpv does not keep time there:
+its 720p runs play 6-19 s of video in 30 s of wall clock (time-pos read
+over mpv's IPC, 4 runs of h265 and 1 of h264-720p; 480p kept time at
+52 % CPU), as `baseline.md` already suspected ("looks like playback
+stalling"). Not a row worse than the baseline. The daemon still exposes
+no drop counters.
+
+### The app per screen
+
+`raw/screens-0141.txt` (`tools/arch-player/screens-console.sh`), same method as .10 (`ARCH_PLAYER_FRAMES=1`, 20 s
+per screen, started by script; window = launch to the window in sway's
+tree). .10 is the Task-18 app on another R36S, for reference.
+
+| Screen | .10 window_ms | .14 window_ms | .16 window_ms | .14 / .16 app cpu | .14 / .16 app rss | .14 ms/frame p50 / p95 | .16 ms/frame p50 / p95 |
+|---|---|---|---|---|---|---|---|
+| S07a (idle) | 584 | 668 | 456 | 0 / 0 | 52 / 55 | - (nothing redrawn) | - |
+| S08a (FLAC) | 658-681 | 773 | 493 | 2 / 1 | 56 / 61 | 5.1-5.8 / 9.0-9.7 | 2.2-2.3 / 4.5 |
+| S08e (style 1) | 764 | 827 | 540 | 16 / 8 | 55 / 59 | 3.8 / 6.1-6.7 | 1.7 / 2.2-2.3 |
+| S09a (MKV) | 460 | 508 | 370 | 1 / 0 | 58 / 72 | - (controls hid at 3 s) | - |
+| S10c | 619 | 681 | 504 | 2 / 1 | 53 / 56 | 6.4 / 8.3-9.5 | 2.6 / 2.9-3.4 |
+
+The .14 windows are 50-100 ms slower than .10's; interleaved on .14, the
+follow-up app (862dd2d) and 0.14.1 are equal (S08a 733-768 vs 688-733 ms,
+S07a 631-654 vs 637-685 ms): the console, not the build. S09a's ms/frame
+needs the controls shown (a button): in the owner's checklist with the
+other ten visualizer styles.
+
+### RSS over time (music, app open 20 min, then closed 20 min)
+
+`raw/rss-timeline-14-0141.txt`, `raw/rss-timeline-16-0141.txt` (`tools/arch-player/rss-timeline-console.sh`): the
+installed daemon restarted, the 14 songs of `/storage/ap-mem` on repeat
+(t7/t8: 7.6 MB FLACs with 3000x3000 covers), `next` every 60 s, each
+sample right after a track change (before the daemon's 5 s release).
+
+| Moment | .14 daemon | .14 app | .16 daemon | .16 app | archr-osd |
+|---|---|---|---|---|---|
+| fresh daemon, idle | 36 | - | 37 | - | 4 |
+| music, app open, min 0-5 | 23-33 | 54-60 | 23-34 | 76-85 | 4 |
+| t7/t8 just opened | 55-61 | 73-90 | 55-61 | 93-115 | 4 |
+| music, app open, min 8-19 | 32-34 (55-60 at t7/t8) | **90 flat** | 33-34 (55-60 at t7/t8) | **114-115 flat** | 4 |
+| music, app closed, min 20-39 | 32-34 (55-61 at t7/t8) | - | 33-34 (55-61 at t7/t8) | - | 4 |
+| MemAvailable | 531-601 | | 484-512 | | |
+
+- The daemon is flat over 40 min and goes back to 32-34 MB after each
+  large file (t7 alone: 28 MB 20 s after the open, where mpv takes
+  416-427 MB on the same file: `raw/app-rss-0141.txt`). No restart
+  (NRestarts 0).
+- **Worse than the reference: the app's memory.** It climbs at track
+  changes until the covers of the queue have been decoded (.14 54 -> 90,
+  .16 76 -> 115) and stays there, against .10's 55-59 flat (three songs).
+  Bounded (flat for 12 min and three more laps), but not returned. Cause,
+  checked (`raw/app-rss-0141.txt`, `tools/arch-player/app-rss-console.sh`, the 14 songs changed every 6 s for
+  three laps): glibc's dynamic mmap threshold again, as the daemon's
+  follow-up (n). The cover thread's decode buffers stay in its malloc
+  arena: anon 42-45 MB with the defaults; with the daemon's fixed
+  thresholds (`GLIBC_TUNABLES` mmap and trim at 128 KiB) anon stays
+  12-16 MB and RSS 57-60 (.14) / 68-70 (.16). One big cover alone does
+  not do it (t7 then t1: 54-58 MB). Not fixed here (stop rule):
+  proposal, the daemon's `mem::tune` at the app's start too, and a
+  `malloc_trim(0)` after each decode in the covers thread.
+- The app ignored a first SIGTERM once on .14 (a `pkill -x archr-player`
+  while the daemon was being restarted; the next `kill`, under a minute later, ended
+  it in under 3 s); not reproduced in 25 other kills of these runs.
+- Not measured: .14 with panfrost (switching the driver needs a reboot,
+  not done with nobody at home); S24a's card over a game (needs L3+R3 and
+  the player's archr-osd); the eleven visualizer styles one by one.

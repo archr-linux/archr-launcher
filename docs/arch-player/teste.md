@@ -5,13 +5,33 @@ installed by hand, the entry appears only for whoever copies it, and
 `repo-stable` gets nothing until Douglas asks for a test update (then the
 changelog rule in `CLAUDE.md` applies).
 
-## Install (RK3326 today; RK3562 when its packages are built)
+## Install (RK3326 and RK3562)
 
 Packages (built from `feat/arch-player`, see `medidas-plano2.md`):
 `arch-player-*.pkg.tar.zst` (the app, the daemon, `start_archplayer.sh`,
-`archr-playerd.service` enabled in `archr.target`), `mpv-*` rev 4 (with
+`archr-playerd.service` linked in `sway.service.wants`: it starts with
+sway and never brings sway up, since 0.14.1), `mpv-*` rev 4 (with
 libmpv, which the daemon needs) and, for the mini-player card over games,
 `archr-osd` from the launcher at the same revision.
+
+Today's build, 0.14.1 (83d76230), 2026-12-10:
+`/home/douglas/archr-build/tmp/pkg-ap0141-rk3326/out/` and
+`/home/douglas/archr-build/tmp/pkg-ap0141-rk3562/out/`
+(`arch-player-0.git20261210T095347.83d7623-1-aarch64.pkg.tar.zst`); the
+matching `archr-osd` binary is `/storage/ap/archr-osd-0141` on .14 and .16.
+
+### State of the test consoles (2026-12-10)
+
+| Console | arch-player | mpv | archr-osd | Back to before |
+|---|---|---|---|---|
+| .14 R36S Soysauce (libmali) | 0.14.1 by `pacman -U` (was 862dd2d) | rev 4 | launcher 0.13.2's (no player card) | `pacman -R arch-player`, or the previous build: `pacman -U /storage/ap/arch-player-0.git20261210T040022.862dd2d-1-aarch64.pkg.tar.zst`; replaced files in `/storage/ap/backup-0141/` |
+| .16 RG43V PRO (RK3562) | 0.14.1 by `pacman -U` (first install) | rev 4 | launcher 0.13.2's (no player card) | `pacman -R arch-player` |
+
+Checklist row 20 (the card over a game) needs the player's `archr-osd`:
+`cp /usr/bin/archr-osd /storage/ap-backup/archr-osd` then
+`install -m755 /storage/ap/archr-osd-0141 /usr/bin/archr-osd` and restart
+it as below; back: `install -m755 /storage/ap-backup/archr-osd /usr/bin/archr-osd`
+(or `pacman -S archr-launcher`).
 
 ```sh
 # on the console, as root, with the packages in /storage/ap
@@ -36,6 +56,9 @@ saved in `/storage/roms/music/playlists/`; player data in
 
 ## Rollback
 
+`pacman -R arch-player` takes the app, the daemon, its unit and the
+`sway.service.wants` link away; the rest below only if it was done.
+
 ```sh
 systemctl stop archr-playerd
 pacman -R --noconfirm arch-player
@@ -54,8 +77,11 @@ rm -rf /storage/.config/arch-player   # optional: index, settings, resume
 # binaries in /storage/ap-backup/archr-player{,d}.030bae7):
 #   /storage/ap-mem/ (test songs), /storage/ap/bench-media/ (was
 #   /storage/roms/mplayer/bench/), /storage/arch-player-test/, /storage/ap/
-# and on .16 (nothing installed): /storage/ap/, /storage/ap-mem/,
-#   /storage/arch-player-test/
+# and on .16: /storage/ap/, /storage/ap-mem/, /storage/arch-player-test/
+# 0.14.1 measures (2026-12-10): bench-player.sh copies the bench media to
+#   /storage/roms/mplayer/bench/ (removed again on .14, where
+#   /storage/ap/bench-media/ keeps them; still there on .16); scripts and
+#   logs in /storage/ap/ (screens.sh, timeline.sh, timeline-0141*.out)
 ```
 
 ## Checklist (a person with the console in hand)

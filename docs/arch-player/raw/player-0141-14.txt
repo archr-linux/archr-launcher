@@ -1,0 +1,16 @@
+# bench-player.sh 14 3, arch-player 0.14.1 (83d76230) installed by pacman, .14 libmali, 2026-12-10
+14 archr-playerd mp3-320k start_ms=506 cpu_pct=8 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=55C
+14 archr-playerd flac start_ms=274 cpu_pct=7 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=55C
+14 archr-playerd h264-480p start_ms=2881 cpu_pct=89 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=63C
+14 archr-playerd h264-720p start_ms=2900 cpu_pct=115 rss_mb=172 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=67C
+14 archr-playerd h265-720p start_ms=2607 cpu_pct=270 rss_mb=190 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1200MHz temp=73C
+14 archr-playerd mp3-320k start_ms=267 cpu_pct=8 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=62C
+14 archr-playerd flac start_ms=271 cpu_pct=8 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=57C
+14 archr-playerd h264-480p start_ms=2581 cpu_pct=89 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=65C
+14 archr-playerd h264-720p start_ms=2597 cpu_pct=115 rss_mb=172 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=70C
+14 archr-playerd h265-720p start_ms=2631 cpu_pct=275 rss_mb=190 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1008MHz temp=70C
+14 archr-playerd mp3-320k start_ms=286 cpu_pct=8 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1416MHz temp=60C
+14 archr-playerd flac start_ms=272 cpu_pct=8 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=59C
+14 archr-playerd h264-480p start_ms=2597 cpu_pct=89 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1200MHz temp=66C
+14 archr-playerd h264-720p start_ms=2614 cpu_pct=115 rss_mb=172 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=70C
+14 archr-playerd h265-720p start_ms=2735 cpu_pct=280 rss_mb=168 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1008MHz temp=71C

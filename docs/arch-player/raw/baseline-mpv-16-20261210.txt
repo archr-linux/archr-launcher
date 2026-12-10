@@ -1,0 +1,23 @@
+# bench-baseline.sh 16 3 mpv, rerun the same morning (2026-12-10) beside player-0141-16.txt
+16 mpv mp3-320k start_ms=712 cpu_pct=6 rss_mb=56 drops=0 hwdec=none vo=none cpu=ondemand@2016MHz pid_cmd=
+16 mpv flac start_ms=637 cpu_pct=6 rss_mb=56 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+16 mpv h264-480p start_ms=1842 cpu_pct=15 rss_mb=158 drops=0 hwdec=no vo=gpu cpu=ondemand@1608MHz pid_cmd=
+16 mpv h264-720p start_ms=1799 cpu_pct=28 rss_mb=187 drops=34 hwdec=no vo=gpu cpu=ondemand@2016MHz pid_cmd=
+16 mpv h265-720p start_ms=1924 cpu_pct=91 rss_mb=183 drops=76 hwdec=no vo=gpu cpu=ondemand@1200MHz pid_cmd=
+16 mpv mp3-320k start_ms=674 cpu_pct=6 rss_mb=56 drops=0 hwdec=none vo=none cpu=ondemand@2016MHz pid_cmd=
+16 mpv flac start_ms=623 cpu_pct=6 rss_mb=55 drops=0 hwdec=none vo=none cpu=ondemand@1800MHz pid_cmd=
+16 mpv h264-480p start_ms=1850 cpu_pct=41 rss_mb=173 drops=0 hwdec=no vo=gpu cpu=ondemand@1200MHz pid_cmd=
+16 mpv h264-720p start_ms=1836 cpu_pct=15 rss_mb=187 drops=18 hwdec=no vo=gpu cpu=ondemand@2016MHz pid_cmd=
+16 mpv h265-720p start_ms=1898 cpu_pct=127 rss_mb=184 drops=115 hwdec=no vo=gpu cpu=ondemand@1608MHz pid_cmd=
+16 mpv mp3-320k start_ms=648 cpu_pct=6 rss_mb=56 drops=0 hwdec=none vo=none cpu=ondemand@2016MHz pid_cmd=
+16 mpv flac start_ms=636 cpu_pct=6 rss_mb=56 drops=0 hwdec=none vo=none cpu=ondemand@1200MHz pid_cmd=
+16 mpv h264-480p start_ms=1882 cpu_pct=52 rss_mb=158 drops=0 hwdec=no vo=gpu cpu=ondemand@2016MHz pid_cmd=
+16 mpv h264-720p start_ms=1827 cpu_pct=68 rss_mb=188 drops=94 hwdec=no vo=gpu cpu=ondemand@2016MHz pid_cmd=
+16 mpv h265-720p start_ms=1857 cpu_pct=71 rss_mb=183 drops=55 hwdec=no vo=gpu cpu=ondemand@1200MHz pid_cmd=
+# mpv's time-pos over 30 s of wall clock (start_mplayer.sh, the same media; tools: time-pos, frame-drop-count, decoder-frame-drop-count over mpv's IPC)
+h265-720p mpv cpu_pct=54 tpos 1.3->13.7 vo_drops=50 dec_drops=0
+h265-720p mpv cpu_pct=71 tpos 1.3->17.8 vo_drops=66 dec_drops=0
+h265-720p mpv cpu_pct=25 tpos 1.3->6.8 vo_drops=23 dec_drops=0
+h265-720p mpv cpu_pct=80 tpos 1.3->20.1 vo_drops=75 dec_drops=0
+h264-720p mpv cpu_pct=17 tpos 1.3->8.3 vo_drops=25 dec_drops=0
+h264-480p mpv cpu_pct=52 tpos 1.3->31.3 vo_drops=0 dec_drops=0

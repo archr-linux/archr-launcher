@@ -1,0 +1,43 @@
+# timeline.sh on .16, arch-player 0.14.1 (83d76230) installed, 2026-12-10: the installed daemon restarted, the 14 songs of /storage/ap-mem on repeat all (t7/t8 carry 3000x3000 covers), next every 60 s, app on S08a min 0-19, closed min 20-39; each sample right after a track change; MB
+fresh daemon idle: daemon=37
+min=0 app=open daemon=23 app_rss=76 osd=4 playing=true/all/0 memavail=484 temp=66
+min=1 app=open daemon=29 app_rss=80 osd=4 playing=true/all/2 memavail=502 temp=66
+min=2 app=open daemon=34 app_rss=81 osd=4 playing=true/all/4 memavail=499 temp=66
+min=3 app=open daemon=33 app_rss=83 osd=4 playing=true/all/6 memavail=492 temp=65
+min=4 app=open daemon=32 app_rss=84 osd=4 playing=true/all/8 memavail=502 temp=65
+min=5 app=open daemon=33 app_rss=85 osd=4 playing=true/all/10 memavail=512 temp=65
+min=6 app=open daemon=60 app_rss=93 osd=4 playing=true/all/12 memavail=485 temp=66
+min=7 app=open daemon=55 app_rss=97 osd=4 playing=true/all/13 memavail=497 temp=67
+min=8 app=open daemon=34 app_rss=115 osd=4 playing=true/all/0 memavail=491 temp=64
+min=9 app=open daemon=34 app_rss=114 osd=4 playing=true/all/2 memavail=498 temp=64
+min=10 app=open daemon=34 app_rss=114 osd=4 playing=true/all/4 memavail=493 temp=64
+min=11 app=open daemon=33 app_rss=115 osd=4 playing=true/all/6 memavail=500 temp=64
+min=12 app=open daemon=33 app_rss=115 osd=4 playing=true/all/8 memavail=493 temp=64
+min=13 app=open daemon=33 app_rss=115 osd=4 playing=true/all/10 memavail=494 temp=63
+min=14 app=open daemon=60 app_rss=115 osd=4 playing=true/all/12 memavail=467 temp=65
+min=15 app=open daemon=55 app_rss=115 osd=4 playing=true/all/13 memavail=474 temp=63
+min=16 app=open daemon=34 app_rss=115 osd=4 playing=true/all/0 memavail=494 temp=63
+min=17 app=open daemon=34 app_rss=115 osd=4 playing=true/all/2 memavail=505 temp=62
+min=18 app=open daemon=34 app_rss=115 osd=4 playing=true/all/4 memavail=489 temp=62
+min=19 app=open daemon=33 app_rss=115 osd=4 playing=true/all/6 memavail=486 temp=63
+min=20 app=closed daemon=33 app_rss=- osd=4 playing=true/all/8 memavail=547 temp=62
+min=21 app=closed daemon=33 app_rss=- osd=4 playing=true/all/10 memavail=528 temp=61
+min=22 app=closed daemon=60 app_rss=- osd=4 playing=true/all/12 memavail=509 temp=63
+min=23 app=closed daemon=56 app_rss=- osd=4 playing=true/all/13 memavail=522 temp=62
+min=24 app=closed daemon=34 app_rss=- osd=4 playing=true/all/0 memavail=531 temp=62
+min=25 app=closed daemon=34 app_rss=- osd=4 playing=true/all/2 memavail=536 temp=63
+min=26 app=closed daemon=34 app_rss=- osd=4 playing=true/all/4 memavail=531 temp=62
+min=27 app=closed daemon=34 app_rss=- osd=4 playing=true/all/6 memavail=532 temp=61
+min=28 app=closed daemon=33 app_rss=- osd=4 playing=true/all/8 memavail=541 temp=62
+min=29 app=closed daemon=33 app_rss=- osd=4 playing=true/all/10 memavail=522 temp=63
+min=30 app=closed daemon=61 app_rss=- osd=4 playing=true/all/12 memavail=516 temp=62
+min=31 app=closed daemon=56 app_rss=- osd=4 playing=true/all/13 memavail=511 temp=61
+min=32 app=closed daemon=34 app_rss=- osd=4 playing=true/all/0 memavail=533 temp=61
+min=33 app=closed daemon=34 app_rss=- osd=4 playing=true/all/2 memavail=522 temp=61
+min=34 app=closed daemon=34 app_rss=- osd=4 playing=true/all/4 memavail=541 temp=61
+min=35 app=closed daemon=34 app_rss=- osd=4 playing=true/all/6 memavail=521 temp=61
+min=36 app=closed daemon=33 app_rss=- osd=4 playing=true/all/8 memavail=522 temp=61
+min=37 app=closed daemon=33 app_rss=- osd=4 playing=true/all/10 memavail=537 temp=61
+min=38 app=closed daemon=61 app_rss=- osd=4 playing=true/all/12 memavail=516 temp=63
+min=39 app=closed daemon=56 app_rss=- osd=4 playing=true/all/13 memavail=506 temp=62
+daemon NRestarts=0 pid_now=633975
