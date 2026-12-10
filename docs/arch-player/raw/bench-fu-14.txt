@@ -1,0 +1,62 @@
+# bench-player.sh 14 3, Task-18 daemon (030bae7), 2026-12-10
+14 archr-playerd mp3-320k start_ms=305 cpu_pct=8 rss_mb=51 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1296MHz temp=53C
+14 archr-playerd h264-480p start_ms=2582 cpu_pct=89 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=65C
+14 archr-playerd h264-720p start_ms=2905 cpu_pct=115 rss_mb=185 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=69C
+14 archr-playerd mp3-320k start_ms=317 cpu_pct=8 rss_mb=51 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=59C
+14 archr-playerd h264-480p start_ms=2370 cpu_pct=90 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=66C
+14 archr-playerd h264-720p start_ms=2620 cpu_pct=116 rss_mb=185 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=71C
+14 archr-playerd mp3-320k start_ms=312 cpu_pct=8 rss_mb=51 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=60C
+14 archr-playerd h264-480p start_ms=2603 cpu_pct=88 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=67C
+14 archr-playerd h264-720p start_ms=2693 cpu_pct=116 rss_mb=186 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@816MHz temp=70C
+# same, follow-up daemon (8c0b9ae: release at 2 s)
+14 archr-playerd mp3-320k start_ms=376 cpu_pct=8 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=60C
+14 archr-playerd h264-480p start_ms=2607 cpu_pct=88 rss_mb=129 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=72C
+14 archr-playerd h264-720p start_ms=2671 cpu_pct=118 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=72C
+14 archr-playerd mp3-320k start_ms=303 cpu_pct=8 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=60C
+14 archr-playerd h264-480p start_ms=2716 cpu_pct=89 rss_mb=127 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=69C
+14 archr-playerd h264-720p start_ms=2784 cpu_pct=116 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=72C
+14 archr-playerd mp3-320k start_ms=308 cpu_pct=8 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=61C
+14 archr-playerd h264-480p start_ms=2534 cpu_pct=88 rss_mb=126 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=68C
+14 archr-playerd h264-720p start_ms=2823 cpu_pct=117 rss_mb=158 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=73C
+# interleaved old/new (8c0b9ae), 3 pairs
+old 14 archr-playerd h264-720p start_ms=2717 cpu_pct=116 rss_mb=185 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1296MHz temp=70C
+old 14 archr-playerd h264-480p start_ms=2570 cpu_pct=88 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=70C
+new 14 archr-playerd h264-720p start_ms=2639 cpu_pct=118 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@816MHz temp=73C
+new 14 archr-playerd h264-480p start_ms=2690 cpu_pct=88 rss_mb=127 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=73C
+old 14 archr-playerd h264-720p start_ms=2657 cpu_pct=121 rss_mb=185 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@816MHz temp=72C
+old 14 archr-playerd h264-480p start_ms=2508 cpu_pct=89 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=70C
+new 14 archr-playerd h264-720p start_ms=2594 cpu_pct=117 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=73C
+new 14 archr-playerd h264-480p start_ms=2600 cpu_pct=89 rss_mb=127 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=70C
+old 14 archr-playerd h264-720p start_ms=2649 cpu_pct=120 rss_mb=186 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=72C
+old 14 archr-playerd h264-480p start_ms=2450 cpu_pct=89 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=71C
+new 14 archr-playerd h264-720p start_ms=2662 cpu_pct=117 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=73C
+new 14 archr-playerd h264-480p start_ms=2644 cpu_pct=89 rss_mb=128 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=71C
+dc5dca6dd879bb1833fd585aa66ac8f0  /usr/bin/archr-playerd
+# interleaved old/new3 (862dd2d: release at 5 s, no code drop under video)
+old 14 archr-playerd h264-720p start_ms=1737 cpu_pct=118 rss_mb=185 drops=n/a tpos=29 playing=true video=h264_1280x720 cpu=ondemand@816MHz temp=74C
+old 14 archr-playerd h264-480p start_ms=2572 cpu_pct=88 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1008MHz temp=70C
+new 14 archr-playerd h264-720p start_ms=2791 cpu_pct=121 rss_mb=172 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=72C
+new 14 archr-playerd h264-480p start_ms=2727 cpu_pct=89 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=72C
+old 14 archr-playerd h264-720p start_ms=2790 cpu_pct=123 rss_mb=186 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@816MHz temp=72C
+old 14 archr-playerd h264-480p start_ms=2718 cpu_pct=89 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1200MHz temp=73C
+new 14 archr-playerd h264-720p start_ms=2642 cpu_pct=123 rss_mb=172 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=72C
+new 14 archr-playerd h264-480p start_ms=2724 cpu_pct=89 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=70C
+old 14 archr-playerd h264-720p start_ms=2766 cpu_pct=124 rss_mb=186 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=72C
+old 14 archr-playerd h264-480p start_ms=2583 cpu_pct=88 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=72C
+new 14 archr-playerd h264-720p start_ms=2798 cpu_pct=123 rss_mb=172 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1008MHz temp=72C
+new 14 archr-playerd h264-480p start_ms=2752 cpu_pct=88 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1200MHz temp=72C
+f5449eeb3010b420242e58321e758f9b  /usr/bin/archr-playerd
+# 4-way rotation, h264-480p: old, no tune, 1 MiB threshold, 862dd2d (round 3 of 862dd2d killed by a system OOM: the launcher at 637 MB)
+old 14 archr-playerd h264-480p start_ms=2657 cpu_pct=88 rss_mb=157 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1200MHz temp=68C
+notune 14 archr-playerd h264-480p start_ms=2639 cpu_pct=89 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=69C
+t1m 14 archr-playerd h264-480p start_ms=2611 cpu_pct=89 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=70C
+new3 14 archr-playerd h264-480p start_ms=2602 cpu_pct=88 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=70C
+old 14 archr-playerd h264-480p start_ms=2620 cpu_pct=89 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=71C
+notune 14 archr-playerd h264-480p start_ms=2595 cpu_pct=90 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=70C
+t1m 14 archr-playerd h264-480p start_ms=2595 cpu_pct=89 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=71C
+new3 14 archr-playerd h264-480p start_ms=2566 cpu_pct=93 rss_mb=142 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1008MHz temp=82C
+old 14 archr-playerd h264-480p start_ms=2644 cpu_pct=89 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=69C
+notune 14 archr-playerd h264-480p start_ms=2515 cpu_pct=89 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=70C
+t1m 14 archr-playerd h264-480p start_ms=2533 cpu_pct=89 rss_mb=143 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=70C
+new3 14 archr-playerd h264-480p error=daemon-exited
+f5449eeb3010b420242e58321e758f9b  /usr/bin/archr-playerd

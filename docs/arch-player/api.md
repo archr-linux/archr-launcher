@@ -24,7 +24,7 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 ## Commands
 
 ```
-{"id":1,"cmd":"load","kind":"music","items":[{"path":"/storage/roms/music/a.flac","title":"A","artist":"B","album":"C"}],"start":0,"at":null}
+{"id":1,"cmd":"load","kind":"music","items":[{"path":"/storage/roms/music/a.flac","title":"A","artist":"B","album":"C"}],"start":0,"at":null,"lang":"pt_BR"}
 {"id":2,"cmd":"play"}
 {"id":3,"cmd":"pause"}
 {"id":4,"cmd":"toggle"}
@@ -74,6 +74,12 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
   "channels":2,"selected":true}`; `title`, `lang` and `channels` (audio)
   only when known. `set_track` takes an `id` from here (`track_id` null
   turns subtitles off); `cycle_track` still cycles.
+- `stopped` (absent when false and from older daemons): nothing is open
+  (`stop`, the queue ran out, a video's owner went); `item` is then only
+  what played last. Paused is `playing` false without `stopped`.
+- `load`'s `lang` (optional): the app's language (`pt_BR`). The daemon
+  picks a subtitle in it (mpv `slang` `pt-BR,pt,por`), else the file's
+  default or forced one, else none; absent keeps the last one sent.
 
 ## Events
 

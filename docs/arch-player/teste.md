@@ -50,6 +50,12 @@ rm -rf /storage/.config/arch-player   # optional: index, settings, resume
 #   /storage/roms/music/{Elis & Tom/, big-cover-24.flac}
 #   /storage/roms/videos/tracks-480p.mkv, /storage/roms/mplayer/bench/
 #   /storage/arch-player-test/, /storage/ap/, /storage/ap-backup/
+# Follow-ups n-q on .14 (package 862dd2d installed; backups of the Task-18
+# binaries in /storage/ap-backup/archr-player{,d}.030bae7):
+#   /storage/ap-mem/ (test songs), /storage/ap/bench-media/ (was
+#   /storage/roms/mplayer/bench/), /storage/arch-player-test/, /storage/ap/
+# and on .16 (nothing installed): /storage/ap/, /storage/ap-mem/,
+#   /storage/arch-player-test/
 ```
 
 ## Checklist (a person with the console in hand)

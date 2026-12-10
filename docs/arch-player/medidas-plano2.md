@@ -119,6 +119,8 @@ closed for 20 min; the daemon had played the S09a video just before) and
   or let the daemon exit when idle (systemd restarts it on the next
   socket use, a socket-activated unit) so a played video never stays
   resident.
+- Fixed by follow-up (n) (862dd2d): see "Follow-ups n-q" below
+  (.14: music 23-33 MB flat over 20 min, 33-46 after a video, 20 idle).
 
 ### Cover thumbnail for the mini-player card (`archr-player --thumb`)
 
@@ -167,3 +169,115 @@ not measured (needs the card open, a person).
 - S10c: matches (values differ only by state: shuffle off, EQ off).
 - Not captured (need buttons): S07b-i, S08b-d, S08f-g, S09b-g, S10b,
   S21, S21b-c, S24a over a game.
+
+## Follow-ups n-q (.14 and .16, 2026-12-09/10)
+
+Package: `arch-player-0.git20261210T040022.862dd2d-1` (RK3326), in
+`/home/douglas/archr-build/tmp/pkg-ap-fu3-rk3326/out/`, from
+`feat/arch-player` at 862dd2d (binaries built with the distribution's
+RK3326 toolchain and sysroot, `cargo build --locked --release`, same
+features as `package.mk`; packed by `scripts/repo/gen-pacman-repo` from
+the `feat/arch-player-pkg` worktree, pin 862dd2d). Installed on .14.
+Speaker muted for every run.
+
+### (n) The daemon's memory (.14, R36S Soysauce, libmali)
+
+Cause: glibc's dynamic mmap threshold. After the first large block is
+freed it rises (up to 32 MiB), and from then on mpv's demuxer caches,
+cover art and frames come from the malloc arenas of the threads each
+file starts, and stay there. Not the daemon's own state (snapshot,
+queue, observers: all bounded or drained).
+
+glibc variants under the Task-18 daemon, 14 songs, a track every 10 s,
+5 min (`raw/rss-malloc-variants-14.txt`; GLIBC_TUNABLES / MALLOC_ARENA_MAX):
+
+| Variant | RSS after 1 min | after 5 min |
+|---|---|---|
+| glibc defaults | 59 | 82, rising |
+| one arena | 62 | 63 |
+| mmap + trim threshold fixed at 128 KiB | 55 | 57 (53-57) |
+| both | 62 | 62 |
+
+Fix (862dd2d): the fixed thresholds at start (`mem::tune`), and
+`Engine::release_memory` 5 s after a file opens or closes and right after
+the idle release: `malloc_trim(0)`, then, unless a video is open,
+`MADV_DONTNEED` on the read-only executable file mappings (clean page
+cache, faulted back as needed; never RELRO or writable mappings).
+
+One daemon process, the 14 songs on repeat, `next` every 20 s for 20 min,
+then a 30 s video (h264-480p), music 5 min, stop, idle 3 min
+(`full.sh`; `raw/rss-timeline-14-before.txt`, `raw/rss-timeline-14-after.txt`).
+MB, RSS (anon / file):
+
+| Moment | Task-18 daemon (030bae7) | follow-up daemon (862dd2d) | target |
+|---|---|---|---|
+| fresh, idle | 36 (12 / 23) | 36 (12 / 23) | |
+| music, 1 min | 59 (26 / 32) | 28 (20 / 7) | |
+| music, 5-20 min | 79-80 (46-47 / 33), flat after a jump at 4-5 min | 23-33 (16-26 / 6-8), flat | <= mpv's 54-55, flat |
+| video playing | 179 (94 / 84) | 135 (60 / 74) | |
+| music after the video, 5 min | 138-148 (80-91 / 57) | 33-46 (26-37 / 6-8) | <= 54-55 |
+| stopped, 30-60 s | 135 (79 / 55) | 25 (23 / 1) | |
+| after the 120 s idle release | 135 (79 / 55) | 20 (19 / 0) | <= ~40 |
+
+The Task-18 daemon on .14 jumps where the 3000x3000-cover songs play and
+stays; on .10, with real albums, it was still rising at 98 MB.
+
+Speed (`bench-player.sh 14`, `raw/bench-fu-14.txt`; never slower):
+
+| Case | start_ms old / new | cpu_pct old / new | rss_mb old / new |
+|---|---|---|---|
+| mp3-320k (median of 3) | 312 / 308 | 8 / 8 | 51 / 23 |
+| h264-480p (4-way rotation, rounds 1-2) | 2657, 2620 / 2602, 2566 | 88-89 / 88-93 | 157 / 143 |
+| h264-720p (interleaved, median of 3) | 2766 / 2791 | 123 / 123 | 186 / 172 |
+
+Interleaved old-then-new pairs first showed 480p ~120 ms slower; a
+release 2 s after the open fell inside the video's start (~2.5 s), so it
+moved to 5 s and skips the code pages under a video; the 4-way rotation
+(old, no tune, 1 MiB threshold, new) then put the new daemon at or below
+the old one. Round 3 of that run lost the new daemon to a system OOM
+(below).
+
+Console tests: `mpv_live --ignored` 10 passed on .16 (RK3562) with the
+final build, `track_changes_keep_the_heap_flat` and
+`memory_comes_back_after_a_video_and_when_idle` also on .14 with the
+release-at-2 s build, where a build with `mem` turned into no-ops failed
+both (anon 19 -> 46 MiB; music after a video 131 MB against 58).
+
+Not ours, seen on .14 at 00:58: another session switched the launcher's
+theme to `archr-linux-archr-theme-canvas` and restarted
+`archr-launcher-session`; the launcher then reaches 640-780 MB within
+30 s of every start and the kernel's OOM killer takes other processes
+(archr-playerd at 00:58:30 and 00:59:47, sshd sessions), in a loop.
+Moving the bench media out of `/storage/roms/mplayer` did not change it.
+The S07a/S09a captures and the last tests ran on .16 because of it.
+
+### (o) S07a's chip when nothing plays
+
+`Snapshot.stopped` (optional on the wire) set when the daemon halts, and
+the footer's chip shows the item only while it is open (playing or
+paused). `raw/captures-fu/S07a-16-stopped.png` (.16, 1024x768, the
+daemon stopped after a video whose app went away, `"stopped":true`):
+footer as the mock-up's empty-library state, no chip.
+
+### (p) S09a's scrims
+
+Our bands were already `.vtop`/`.vbot`'s numbers (sampled on the .10
+capture: 40 % at y 62 down to 13 % at y 100, the bottom 59 % at y 410),
+but a 16:9 video between black bars only meets their weak half, where
+the times and the progress bar sit. Each band now holds its full alpha
+over the half next to the edge and fades over the other.
+`raw/captures-fu/S09a-16-paused.png` (bright colour bars, paused: the
+title over a black band, times, progress and dock over a dark band) and
+`raw/captures-fu/s09a-fixture-640x480.png` against
+`maquetes/png/s09a-video-640x480.png`.
+
+### (q) Subtitles by default
+
+Ruling: a track in the app's language, even under audio in that
+language; else the file's default or forced track; else none (S09d's
+mock-up picks Português). `raw/captures-fu/S09-16-subtitle.png`:
+tracks-480p.mkv (por audio default, por subtitle not flagged default)
+shows "Legenda de teste" with the controls hidden; the daemon reports
+`{"track":"sub","id":1,"lang":"por","selected":true}`. With the controls
+shown the dock covers the bottom band where mpv draws the subtitle.
+
