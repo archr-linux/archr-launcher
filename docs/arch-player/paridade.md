@@ -16,10 +16,10 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F008 | Novidades da versão, uma vez por versão, com rolagem (S05). | S05 | todo |  |
 | F009 | Início com 6 cards (estilo Original), saudação reativa ao clima, mini-player e card de clima grande, invertíveis (S06). | S06 | todo |  |
 | F010 | Início redesenhado com 8 cards para os 4 temas secretos (S06). | S06 | replaced | spec: system themes (the 4 secret layouts were theme styles) |
-| F011 | Biblioteca de Músicas e Vídeos: vista automática em cache, vista Locais, vista Pasta, favoritas, filtro Todos/Músicas/Vídeos (S07). | S07 | todo |  |
-| F012 | Busca por teclado virtual na Biblioteca (S07, S23). | S07,S23 | todo |  |
-| F013 | Player de música com abas Letras / Fila / Pasta (S08). | S08 | todo |  |
-| F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | todo |  |
+| F011 | Biblioteca de Músicas e Vídeos: vista automática em cache, vista Locais, vista Pasta, favoritas, filtro Todos/Músicas/Vídeos (S07). | S07 | doing | 2026-12-09 .10 (Task 18): S07a lists roms/music (a subfolder included) with covers and the side card; capture matches the mock-up layout; the rest needs the owner's checklist (teste.md). |
+| F012 | Busca por teclado virtual na Biblioteca (S07, S23). | S07,S23 | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F013 | Player de música com abas Letras / Fila / Pasta (S08). | S08 | doing | 2026-12-09 .10 (Task 18): S08a (start_archplayer.sh FILE): cover, album · year, title, artist, pills, progress; capture matches the mock-up; the rest needs the owner's checklist (teste.md). |
+| F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | doing | 2026-12-09 .10 (Task 18): S09a over a playing MKV: top bar, progress and dock drawn on the layer over mpv's window (capture), hidden again after ~3 s; the rest needs the owner's checklist (teste.md). |
 | F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3). Carregar playlist salva opens S21 since Task 14 (PC only). |
 | F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | todo |  |
 | F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | todo |  |
@@ -33,59 +33,59 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F025 | Casa Smart: lista, configuração do dispositivo, teclado de código, QR (S18). | S18 | todo |  |
 | F026 | Wi-Fi Transfer com QR, PIN e lista de recebidos (S19). | S19 | todo |  |
 | F027 | Diagnóstico do Sistema e Backup/Restauração (S20). | S20 | todo |  |
-| F028 | Playlists salvas (S21). | S21 | todo | 2026-12-09 (plan 2, Task 14, PC only): S21 lists /storage/roms/music/playlists (A plays, Y deletes after a question); console check pending. |
+| F028 | Playlists salvas (S21). | S21 | doing | 2026-12-09 (plan 2, Task 14, PC only): S21 lists /storage/roms/music/playlists (A plays, Y deletes after a question); console check pending. 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F029 | Modal de PIN de 4 direções (S22). | S22 | todo |  |
 | F030 | Teclados virtuais por tela (S23). | S23 | todo |  |
-| F031 | Mini-Player global com 3 painéis: Player, Rádio, Tuya (S24) (!). | S24 | todo |  |
-| F032 | Varredura de mídia em segundo plano (7 raízes, profundidade 8, >= 50 KB, 4096 itens). | - | todo |  |
-| F033 | Extensões de áudio: mp3, flac, ogg, wav, m4a, aac, opus; de vídeo: mp4, mkv, avi, mov, webm, m4v, mpg, mpeg, ts, flv, wmv. | - | todo |  |
-| F034 | Tags ID3v2.2/2.3/2.4 e ID3v1; capa embutida APIC/PIC; letra USLT/ULT em UTF-8/Latin-1/UTF-16. | - | todo |  |
-| F035 | Título/artista/álbum por metadados do player para formatos sem ID3. | - | todo |  |
-| F036 | Capa externa por nome do arquivo e por `cover/folder/front` (.jpg/.png), com prioridade sobre a embutida. | - | todo |  |
-| F037 | Letras `.lrc` com multi-marcas e `[offset:]`, destaque da linha atual, letras "plain" roláveis. | - | todo |  |
-| F038 | Taxa de amostragem, canais, bitrate (com estimativa por tamanho) e formato em maiúsculas. | - | todo |  |
-| F039 | Fila automática da pasta, reordenar (L2/R2) e remover item (Y). | - | todo |  |
-| F040 | Repetição em 3 estados (off, faixa, fila). | - | todo |  |
-| F041 | Aleatório sem repetição por ciclo. | - | todo |  |
-| F042 | Favoritos por hash do caminho (até 2048) e visão "Minhas favoritas". | - | todo |  |
-| F043 | Salvar fila como `.m3u` em `playlists/` e carregar playlists salvas, apagar playlist. | - | todo | 2026-12-09 (plan 2, Task 14, PC only): S10c saves the queue under the typed name (atomic write, relative paths), loads through S21, deletes there; console check pending. |
-| F044 | Abrir `.m3u/.m3u8` local pela Biblioteca e pelo gerenciador (só caminhos locais de áudio). | - | todo |  |
-| F045 | Timer de sono (7 valores) com ação Pausar ou Desligar console. | - | todo |  |
-| F046 | Equalizador por presets (18 do VLC 3, 10 bandas) aplicado ao player. | - | todo |  |
-| F047 | Velocidade 0.5x a 2.0x persistente. | - | todo |  |
-| F048 | Retomar última mídia (`resume.cfg`, gravada a cada 10 s e ao parar). | - | todo |  |
-| F049 | Aba Pasta do player: navegação de pastas do áudio, tocar e subir nível. | - | todo |  |
-| F050 | Avanço automático ao fim da faixa respeitando aleatório e repetição. | - | todo |  |
+| F031 | Mini-Player global com 3 painéis: Player, Rádio, Tuya (S24) (!). | S24 | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F032 | Varredura de mídia em segundo plano (7 raízes, profundidade 8, >= 50 KB, 4096 itens). | - | doing | 2026-12-09 .10 (Task 18): the scan listed the songs under roms/music, a subfolder included; the rest needs the owner's checklist (teste.md). |
+| F033 | Extensões de áudio: mp3, flac, ogg, wav, m4a, aac, opus; de vídeo: mp4, mkv, avi, mov, webm, m4v, mpg, mpeg, ts, flv, wmv. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F034 | Tags ID3v2.2/2.3/2.4 e ID3v1; capa embutida APIC/PIC; letra USLT/ULT em UTF-8/Latin-1/UTF-16. | - | doing | 2026-12-09 .10 (Task 18): FLAC Vorbis tags with an embedded picture and MP3 ID3v2 tags shown; USLT/ULT not checked; the rest needs the owner's checklist (teste.md). |
+| F035 | Título/artista/álbum por metadados do player para formatos sem ID3. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F036 | Capa externa por nome do arquivo e por `cover/folder/front` (.jpg/.png), com prioridade sobre a embutida. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F037 | Letras `.lrc` com multi-marcas e `[offset:]`, destaque da linha atual, letras "plain" roláveis. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F038 | Taxa de amostragem, canais, bitrate (com estimativa por tamanho) e formato em maiúsculas. | - | done | 2026-12-09 .10 (Task 18): S08a shows FLAC · 44,1 kHz · 16 bit · Mono for a 16-bit FLAC (mpv_live flac_reports_bit_depth passed). |
+| F039 | Fila automática da pasta, reordenar (L2/R2) e remover item (Y). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F040 | Repetição em 3 estados (off, faixa, fila). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F041 | Aleatório sem repetição por ciclo. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F042 | Favoritos por hash do caminho (até 2048) e visão "Minhas favoritas". | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F043 | Salvar fila como `.m3u` em `playlists/` e carregar playlists salvas, apagar playlist. | - | doing | 2026-12-09 (plan 2, Task 14, PC only): S10c saves the queue under the typed name (atomic write, relative paths), loads through S21, deletes there; console check pending. 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F044 | Abrir `.m3u/.m3u8` local pela Biblioteca e pelo gerenciador (só caminhos locais de áudio). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F045 | Timer de sono (7 valores) com ação Pausar ou Desligar console. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F046 | Equalizador por presets (18 do VLC 3, 10 bandas) aplicado ao player. | - | doing | 2026-12-09 .10 (Task 18): mpv_live eq_preset_applies passed (preset reaches mpv); audible check pending; the rest needs the owner's checklist (teste.md). |
+| F047 | Velocidade 0.5x a 2.0x persistente. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F048 | Retomar última mídia (`resume.cfg`, gravada a cada 10 s e ao parar). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F049 | Aba Pasta do player: navegação de pastas do áudio, tocar e subir nível. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F050 | Avanço automático ao fim da faixa respeitando aleatório e repetição. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F051 | Gerador de espectro sintético com batida (seed pelo título) e pico com decaimento. | - | todo |  |
-| F052 | Visualizador 1: Barras e Ondas. | - | todo |  |
-| F053 | Visualizador 2: Alquimia. | - | todo |  |
-| F054 | Visualizador 3: Bateria / Pulso. | - | todo |  |
-| F055 | Visualizador 4: Plenitude. | - | todo |  |
-| F056 | Visualizador 5: Ambience / Cosmos. | - | todo |  |
-| F057 | Visualizador 6: Túnel Neon. | - | todo |  |
-| F058 | Visualizador 7: Chuva Matrix. | - | todo |  |
-| F059 | Visualizador 8: Chama / Fogo. | - | todo |  |
-| F060 | Visualizador 9: Prisma 3D. | - | todo |  |
-| F061 | Visualizador 10: Galáxia Espiral. | - | todo |  |
-| F062 | Modo Auto (troca a cada 18 s) e troca ao vivo com L1/R1. | - | todo |  |
+| F052 | Visualizador 1: Barras e Ondas. | - | doing | 2026-12-09 .10 (Task 18): style 1 moves with the real audio on S08e (p95 5.8 ms); the other styles need L1/R1; the rest needs the owner's checklist (teste.md). |
+| F053 | Visualizador 2: Alquimia. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F054 | Visualizador 3: Bateria / Pulso. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F055 | Visualizador 4: Plenitude. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F056 | Visualizador 5: Ambience / Cosmos. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F057 | Visualizador 6: Túnel Neon. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F058 | Visualizador 7: Chuva Matrix. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F059 | Visualizador 8: Chama / Fogo. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F060 | Visualizador 9: Prisma 3D. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F061 | Visualizador 10: Galáxia Espiral. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F062 | Modo Auto (troca a cada 18 s) e troca ao vivo com L1/R1. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F063 | Relógio, data por extenso e selo de clima sobre o protetor. | - | todo |  |
 | F064 | Letras sincronizadas sobre o protetor. | - | todo |  |
 | F065 | Ativação por ociosidade (Desativado, 30 s, 60 s, 2 min, 5 min) só com áudio/rádio tocando. | - | todo |  |
 | F066 | Início manual do protetor pelas Opções. | - | todo |  |
-| F067 | Reprodução de vídeo com decodificação por callbacks, escalonada ao dispositivo (teto 1080p). | - | todo |  |
-| F068 | Aspecto: original, preencher com corte, esticar. | - | todo |  |
-| F069 | Faixa de áudio: ciclar faixas. | - | todo |  |
-| F070 | Legenda: ciclar faixas. | - | todo |  |
-| F071 | Velocidade na dock e nas Opções. | - | todo |  |
-| F072 | Loop A-B. | - | todo |  |
-| F073 | Bloquear/desbloquear controles do vídeo. | - | todo |  |
-| F074 | Brilho pela dock (passos de 20%). | - | todo |  |
-| F075 | Busca ±10 s (D-pad) e ±30 s (L2/R2), com toast. | - | todo |  |
-| F076 | OSD com ocultar/mostrar, auto-ocultar em ~3 s, fixo se pausado, relógio e bateria. | - | todo |  |
-| F077 | Histórico "Continuar assistindo" (32 vídeos, zera aos 95%, retoma a partir de 5 s). | - | todo |  |
-| F078 | Troca de mídia anterior/próxima na fila de vídeo (L1/R1) e, no IPTV, de canal/episódio. | - | todo |  |
-| F079 | Modo "Apagar tela" (áudio continua, qualquer tecla religa). | - | todo |  |
-| F080 | Falha de reprodução: aviso e retorno à tela de origem (Rádio, Notícias, IPTV, Início). | - | todo |  |
+| F067 | Reprodução de vídeo com decodificação por callbacks, escalonada ao dispositivo (teto 1080p). | - | done | 2026-12-09 .10 (Task 18): the daemon played H.264 480p/720p and H.265 720p full screen through libmpv, 3 runs each (bench-player.sh). |
+| F068 | Aspecto: original, preencher com corte, esticar. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F069 | Faixa de áudio: ciclar faixas. | - | doing | 2026-12-09 .10 (Task 18): mpv_live video_reports_tracks passed; the picker needs a person; the rest needs the owner's checklist (teste.md). |
+| F070 | Legenda: ciclar faixas. | - | doing | 2026-12-09 .10 (Task 18): mpv_live video_reports_tracks passed; the picker needs a person; the rest needs the owner's checklist (teste.md). |
+| F071 | Velocidade na dock e nas Opções. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F072 | Loop A-B. | - | doing | 2026-12-09 .10 (Task 18): mpv_live ab_loop_sets_both_points passed; the dock needs a person; the rest needs the owner's checklist (teste.md). |
+| F073 | Bloquear/desbloquear controles do vídeo. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F074 | Brilho pela dock (passos de 20%). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F075 | Busca ±10 s (D-pad) e ±30 s (L2/R2), com toast. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F076 | OSD com ocultar/mostrar, auto-ocultar em ~3 s, fixo se pausado, relógio e bateria. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F077 | Histórico "Continuar assistindo" (32 vídeos, zera aos 95%, retoma a partir de 5 s). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F078 | Troca de mídia anterior/próxima na fila de vídeo (L1/R1) e, no IPTV, de canal/episódio. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F079 | Modo "Apagar tela" (áudio continua, qualquer tecla religa). | - | doing | 2026-12-09 .10 (Task 18): a client armed with Pocket and killed with SIGKILL: the daemon set the backlight back (archr-levels 5 -> 73); SIGTERM/SIGINT/panic restores passed (tests/pocket.rs) on the console; the rest needs the owner's checklist (teste.md). |
+| F080 | Falha de reprodução: aviso e retorno à tela de origem (Rádio, Notícias, IPTV, Início). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F081 | Radio-Browser: país regional por idioma (BR, US, ES, RU, FR, DE). | - | todo |  |
 | F082 | Radio-Browser: Brasil fixo, Mais ouvidas, Pop, Rock, Notícias. | - | todo |  |
 | F083 | Registro do clique `/json/url/<uuid>`. | - | todo |  |
@@ -141,19 +141,19 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F133 | Executar `.sh`/ELF com ou sem Mini-Player, ou abrir no editor (!). | - | todo |  |
 | F134 | Tocar mídia pelo gerenciador e voltar a ele ao parar. | - | todo |  |
 | F135 | Mini-Player de portas via handoff (`.bg-launch.json`, saída 43, `bg_audio.py`) (!). | - | todo |  |
-| F136 | Overlay nos jogos (L3+R3): painel Player (9 linhas) (!). | - | todo |  |
+| F136 | Overlay nos jogos (L3+R3): painel Player (9 linhas) (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F137 | Overlay: painel Rádio (filtros TODAS/FAVORITAS/USUÁRIO/BRASIL) (!). | - | todo |  |
 | F138 | Overlay: painel Tuya (!). | - | todo |  |
-| F139 | Leitura de L3/R3/A/B/START/L2/R2 por `evdev` com mapeamento SDL e debounce (!). | - | todo |  |
+| F139 | Leitura de L3/R3/A/B/START/L2/R2 por `evdev` com mapeamento SDL e debounce (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F140 | Injeção no sistema inteiro e remoção reversível, com reinício (!). | - | replaced | spec: packaging; mini-player in archr-osd |
 | F141 | Silenciar a música de fundo do EmulationStation (não existe no Arch R) (!). | - | todo |  |
 | F142 | Atualizador GitHub: manifesto, release, SHA-256, preservação de dados, reinício, reinstalar com confirmação (!). | - | replaced | spec: updates come with the system (repo-stable) |
 | F143 | Wi-Fi Transfer (servidor, QR, PIN, 6 categorias, 26 extensões, 512 MiB). | - | todo |  |
 | F144 | Diagnóstico (áudio, IP, SSID, bateria, CPU, discos, mini-player) e teste de som. | - | todo |  |
 | F145 | Backup e restauração de 12 arquivos e 3 pastas em `.zip`. | - | todo |  |
-| F146 | Brilho da tela (10-100%) pelas Opções e pela dock. | - | todo |  |
+| F146 | Brilho da tela (10-100%) pelas Opções e pela dock. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F147 | Bateria e relógio na barra, espaço livre. | - | todo |  |
-| F148 | Saída de áudio configurável (alsa, pulse, amem) com cadeia de fallback; PipeWire no Arch R (!). | - | todo |  |
+| F148 | Saída de áudio configurável (alsa, pulse, amem) com cadeia de fallback; PipeWire no Arch R (!). | - | done | 2026-12-09 .10 (Task 18): audio through ao=pipewire: the daemon's stream seen in pipewire-pulse for every case (bench-player.sh), volume and mute by wpctl. |
 | F149 | Detecção do Arch R, tema padrão Oceano Profundo, caminhos `/storage/roms` (!). [Arch Player: default theme is the system's] | - | todo |  |
 | F150 | Modo janela de desenvolvimento (`KPLAYER_WINDOWED`) e prévias por linha de comando `--preview-*`. | - | todo |  |
 | F151 | 14 temas públicos (nomes, paletas e estilo Original). | - | replaced | spec: system themes replace KPlayer themes (Douglas, 08/12) |
@@ -180,9 +180,9 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | S04 | Tutorial de comandos (modo 12) | S04 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S05 | Novidades da versão (modo 14) | S05 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S06 | Início / Dashboard (modo 3) | S06 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S07 | Biblioteca "Músicas e Vídeos" (modo 0) e sub-vistas | S07 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S08 | Reprodutor de música (modo 4) | S08 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S09 | Reprodutor de vídeo (modo 1), inclui IPTV, notícias em vídeo e vídeo de arquivos | S09 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S07 | Biblioteca "Músicas e Vídeos" (modo 0) e sub-vistas | S07 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 .10 (Task 18): S07a capture on the console beside the mock-up (only the mini chip differs, see medidas-plano2.md); the rest needs the owner's checklist (teste.md). |
+| S08 | Reprodutor de música (modo 4) | S08 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 .10 (Task 18): S08a, S08e and S10c captures on the console beside the mock-ups; the rest needs the owner's checklist (teste.md). |
+| S09 | Reprodutor de vídeo (modo 1), inclui IPTV, notícias em vídeo e vídeo de arquivos | S09 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 .10 (Task 18): S09a capture on the console: controls on the layer over the video; the rest needs the owner's checklist (teste.md). |
 | S10 | Opções (modo 2) — 9 seções | S10 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE); todo (plan 3): rows Protetor de tela and Configurações gerais of S10b/S10c open nothing until S10h/S10a exist |
 | S11 | Rádio Online (modo 7) | S11 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S12 | IPTV (modo 8) — 5 vistas e 5 fontes | S12 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
@@ -194,10 +194,10 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | S18 | Casa Smart (modo 20) — 4 vistas | S18 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S19 | Wi-Fi Transfer (modo 17) | S19 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S20 | Diagnóstico e Backup (modo 18) | S20 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S21 | Playlists salvas (modo 19) | S21 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S21 | Playlists salvas (modo 19) | S21 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | S22 | Modal de PIN +18 (sobreposição, não é modo) | S22 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S23 | Teclado virtual de busca (da Biblioteca) e demais teclados | S23 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S24 | Mini-Player global (overlay L3+R3), fora do app | S24 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S24 | Mini-Player global (overlay L3+R3), fora do app | S24 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 
 ## Inventory
 

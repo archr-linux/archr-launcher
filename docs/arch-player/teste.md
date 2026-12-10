@@ -1,0 +1,87 @@
+# Arch Player: test edition (plan 2)
+
+For the owner and testers. Nothing here reaches users: the package is
+installed by hand, the entry appears only for whoever copies it, and
+`repo-stable` gets nothing until Douglas asks for a test update (then the
+changelog rule in `CLAUDE.md` applies).
+
+## Install (RK3326 today; RK3562 when its packages are built)
+
+Packages (built from `feat/arch-player`, see `medidas-plano2.md`):
+`arch-player-*.pkg.tar.zst` (the app, the daemon, `start_archplayer.sh`,
+`archr-playerd.service` enabled in `archr.target`), `mpv-*` rev 4 (with
+libmpv, which the daemon needs) and, for the mini-player card over games,
+`archr-osd` from the launcher at the same revision.
+
+```sh
+# on the console, as root, with the packages in /storage/ap
+mkdir -p /storage/ap-backup
+cp /usr/bin/archr-osd /storage/ap-backup/archr-osd
+pacman -Q mpv > /storage/ap-backup/mpv.version
+pacman -U --noconfirm /storage/ap/mpv-*.pkg.tar.zst /storage/ap/arch-player-*.pkg.tar.zst
+install -m755 /storage/ap/archr-osd /usr/bin/archr-osd
+s=$(ls /var/run/0-runtime-dir/sway-ipc.*.sock | head -n 1); pkill -x archr-osd; SWAYSOCK="$s" swaymsg exec archr-osd
+systemctl start archr-playerd
+```
+
+Opt-in entry: `cp "/usr/share/arch-player/Arch Player (teste).sh" /storage/roms/ports/`
+then refresh the game list. Delete that file to remove the entry.
+`start_archplayer.sh FILE` opens straight on the music (S08a) or video
+(S09a) player with FILE loaded.
+
+Media: songs in `/storage/roms/music` (subfolders, `.lrc` beside a song,
+`cover.jpg` in a folder), videos in `/storage/roms/videos`. Playlists are
+saved in `/storage/roms/music/playlists/`; player data in
+`/storage/.config/arch-player/`.
+
+## Rollback
+
+```sh
+systemctl stop archr-playerd
+pacman -R --noconfirm arch-player
+install -m755 /storage/ap-backup/archr-osd /usr/bin/archr-osd
+s=$(ls /var/run/0-runtime-dir/sway-ipc.*.sock | head -n 1); pkill -x archr-osd; SWAYSOCK="$s" swaymsg exec archr-osd
+# mpv rev 4 only adds libmpv; to go back to rev 3 anyway:
+#   pacman -U /var/cache/pacman/pkg/mpv-<version in mpv.version>*.pkg.tar.zst
+#   (or `pacman -S mpv` from repo-stable)
+rm -f "/storage/roms/ports/Arch Player (teste).sh"
+rm -rf /storage/.config/arch-player   # optional: index, settings, resume
+# Test media copied for Task 18 on .10 (remove when done):
+#   /storage/roms/music/{Elis & Tom/, big-cover-24.flac}
+#   /storage/roms/videos/tracks-480p.mkv, /storage/roms/mplayer/bench/
+#   /storage/arch-player-test/, /storage/ap/, /storage/ap-backup/
+```
+
+## Checklist (a person with the console in hand)
+
+Mute first if others are around; turn the sound up for the EQ row. Note
+the console (.14 libmali, .14 panfrost, .16, ...) beside each row; a row
+seen working becomes `done` in `paridade.md` with "2026-MM-DD <console>:
+<what was seen>".
+
+| # | Rows | What to do | Seen working when |
+|---|---|---|---|
+| 1 | F011, F032, S07 | Open the entry; walk the tabs with L1/R1 (Início, Álbuns, Artistas, Gêneros, Pastas, Músicas, Busca) | each tab lists the library; Pastas opens Locais, then folders |
+| 2 | F012 | Busca: type with the on-screen keyboard (numbers, ç, Limpar) | results follow the typed text |
+| 3 | F034-F036, F038 | Play a FLAC with tags and a cover, an MP3 with ID3 art, a folder with `cover.jpg` | title/artist/album, cover, "FLAC · 16 bit · 44,1 kHz" pills (24-bit file reads 24 bit) |
+| 4 | F013, F037, S08 | Music player: Letras (a `.lrc` with timestamps), Fila, Pasta tabs | the current lyric line lights up; queue and folder tabs work |
+| 5 | F039, F040, F041, F050 | Queue: move with L2/R2, remove with Y; shuffle; repeat off/track/queue; let a track end | order changes; next track follows shuffle/repeat |
+| 6 | F042 | Favourite a song (star), open "Minhas favoritas" | it is listed; survives a restart |
+| 7 | F046, S08f | Options › Música › Equalizador: try Rock, then Flat, with sound on | the sound changes audibly |
+| 8 | F045, S08g | Sleep timer 5 min, action Pausar | playback pauses after 5 min |
+| 9 | F048 | Play a song, close the app at 1:00, reboot, open it | "Continuar" resumes near 1:00 |
+| 10 | F028, F043, F044, S21 | Save the queue as a playlist; save again with the same name (asks "Substituir?"); load it from Playlists; delete it (asks) | the `.m3u` is in `roms/music/playlists/`; questions appear as the mock-ups s21b/s21c |
+| 11 | F049 | Pasta tab: enter and leave folders, play from one | plays; B goes up a level |
+| 12 | F052-F062, S08e | Visualizer: walk the 11 styles with L1/R1, then Auto | each style moves with the music; Auto changes every 18 s |
+| 13 | F014, F067, F075, F076, S09 | Play a video: controls show and hide after ~3 s, stay while paused; D-pad ±10 s, L2/R2 ±30 s | the overlay draws over the picture; seeks toast |
+| 14 | F068, F069, F070, F071, F072 | Dock: Aspecto (3), Áudio, Legendas (a file with 2 tracks), Velocidade, A-B | each picker opens and acts |
+| 15 | F073, F074, F146 | Lock (X) then only X/SELECT work; brightness from the dock and from Options | lock holds; brightness steps |
+| 16 | F077, F078 | Leave a video at 2:00, open it again; L1/R1 in a folder of videos | resumes ("Continuando de 2:00"); previous/next video |
+| 17 | F079 | Options › Música › Apagar tela: screen black, music on, any key wakes | backlight back to the level before |
+| 18 | F079 (crash) | In pocket mode, close the app with the exit hotkey | backlight back (the app or the daemon sets it) |
+| 19 | F080 | Play a broken file (rename a `.txt` to `.mp4`) | a toast, back to the library |
+| 20 | F031, F136, F139, S24 | Music playing, open a game (RetroArch, a standalone, a port); press L3+R3 | the card shows (cover, title), A/B/D-pad/L2/R2 act, B closes, the game gets no presses meanwhile |
+| 21 | F148 | Music with headphones and the speaker; volume keys | sound on PipeWire, volume pill shows |
+
+Measures that need nobody (bench, RSS, captures) are in
+`medidas-plano2.md`; `tools/arch-player/bench-player.sh HOST` repeats them.

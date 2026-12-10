@@ -1,0 +1,16 @@
+# bench-player.sh 10, 2026-12-09, arch-player c530d7c (daemon unchanged since 2323ee2c). Music: first run; video: re-run with the held connection, at=0 and cool-down (see ledger).
+10 archr-playerd mp3-320k start_ms=311 cpu_pct=7 rss_mb=51 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=63C
+10 archr-playerd flac start_ms=330 cpu_pct=7 rss_mb=50 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=61C
+10 archr-playerd mp3-320k start_ms=313 cpu_pct=7 rss_mb=51 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1296MHz temp=61C
+10 archr-playerd flac start_ms=296 cpu_pct=7 rss_mb=50 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=61C
+10 archr-playerd mp3-320k start_ms=371 cpu_pct=7 rss_mb=51 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1008MHz temp=59C
+10 archr-playerd flac start_ms=305 cpu_pct=7 rss_mb=50 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1296MHz temp=58C
+10 archr-playerd h264-480p start_ms=2294 cpu_pct=77 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1296MHz temp=68C
+10 archr-playerd h264-720p start_ms=2068 cpu_pct=101 rss_mb=185 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=70C
+10 archr-playerd h265-720p start_ms=2398 cpu_pct=213 rss_mb=180 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1008MHz temp=71C
+10 archr-playerd h264-480p start_ms=2287 cpu_pct=77 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=68C
+10 archr-playerd h264-720p start_ms=2310 cpu_pct=100 rss_mb=186 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1200MHz temp=69C
+10 archr-playerd h265-720p start_ms=2344 cpu_pct=215 rss_mb=181 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1008MHz temp=71C
+10 archr-playerd h264-480p start_ms=2024 cpu_pct=78 rss_mb=156 drops=n/a tpos=30 playing=true video=h264_854x480 cpu=ondemand@1416MHz temp=68C
+10 archr-playerd h264-720p start_ms=2334 cpu_pct=100 rss_mb=186 drops=n/a tpos=30 playing=true video=h264_1280x720 cpu=ondemand@1416MHz temp=70C
+10 archr-playerd h265-720p start_ms=2458 cpu_pct=216 rss_mb=181 drops=n/a tpos=30 playing=true video=hevc_1280x720 cpu=ondemand@1296MHz temp=72C

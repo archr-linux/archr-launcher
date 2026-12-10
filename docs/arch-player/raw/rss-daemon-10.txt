@@ -1,0 +1,23 @@
+fresh idle daemon=36
+music t=30s daemon=60
+music t=60s daemon=72
+music t=90s daemon=75
+music t=120s daemon=75
+music t=150s daemon=80
+music t=180s daemon=82
+music t=210s daemon=79
+music t=240s daemon=81
+music t=270s daemon=89
+music t=300s daemon=95
+music t=330s daemon=95
+music t=360s daemon=98
+video t=20s daemon=188
+music-after-video t=30s daemon=147
+music-after-video t=60s daemon=134
+music-after-video t=90s daemon=147
+music-after-video t=120s daemon=147
+music-after-video t=150s daemon=144
+music-after-video t=180s daemon=145
+stopped t=60s daemon=143
+stopped t=130s daemon=143
+end
