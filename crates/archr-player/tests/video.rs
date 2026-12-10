@@ -5,7 +5,7 @@ use archr_player::app::{follow_daemon, Cx, Frame};
 use archr_player::daemon::DaemonLink;
 use archr_player::nav::{Button, Hint, Nav, Screen, ScreenId, Stack, Trigger};
 use archr_player::screens::options::{Opt, Options, Section};
-use archr_player::screens::video::{Action, Pick, VideoScreen, DOCK, HIDE_AFTER};
+use archr_player::screens::video::{scrims, Action, Pick, VideoScreen, DOCK, HIDE_AFTER};
 use archr_player::video::{ControlsFrame, ControlsSink, Layer};
 use archr_player_proto::{
     Aspect, Command, Event, Item, Kind, Snapshot, Track, TrackInfo, VideoInfo,
@@ -647,4 +647,38 @@ fn layer_sink_shows_and_hides() {
     std::thread::sleep(Duration::from_millis(300));
     sink.show(&frame).unwrap();
     sink.hide();
+}
+
+/// The alpha of a band of (y, alpha) stops at `y`, linear between stops.
+fn alpha_at(stops: &[(f32, u8)], y: f32) -> f32 {
+    for w in stops.windows(2) {
+        let ((y0, a0), (y1, a1)) = (w[0], w[1]);
+        if (y0..=y1).contains(&y) && y1 > y0 {
+            return a0 as f32 + (a1 as f32 - a0 as f32) * (y - y0) / (y1 - y0);
+        }
+    }
+    0.
+}
+
+#[test]
+fn scrims_hold_their_strength_behind_the_controls() {
+    // 640x480, as on .10 where the bands were faint over a bright picture
+    // (a 16:9 video lands between black bars, under the bands' weak half).
+    let [top, bottom] = scrims(480., 120., 200.);
+    // `.vtop`/`.vbot`'s extents and end alphas.
+    assert_eq!((top[0], top[top.len() - 1]), ((0., 0xCC), (120., 0)));
+    assert_eq!(
+        (bottom[0], bottom[bottom.len() - 1]),
+        ((280., 0), (480., 0xE6))
+    );
+    // Full strength over the title (top 60 px) and behind the dock and the
+    // footer (bottom 100 px), not a straight ramp through them.
+    for y in [0., 30., 60.] {
+        assert_eq!(alpha_at(&top, y), 0xCC as f32, "top y={y}");
+    }
+    for y in [380., 420., 480.] {
+        assert_eq!(alpha_at(&bottom, y), 0xE6 as f32, "bottom y={y}");
+    }
+    // The times row (y 350) gets more than half the bottom's strength.
+    assert!(alpha_at(&bottom, 350.) > 0xE6 as f32 * 0.6);
 }

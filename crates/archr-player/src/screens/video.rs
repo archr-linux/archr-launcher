@@ -708,11 +708,10 @@ impl VideoScreen {
     fn draw_gradients(&self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
         let m = &cx.m;
         let (w, h) = (m.w as f32, m.h as f32);
-        let top = m.px(120.) as f32;
-        let bottom = m.px(200.) as f32;
-        // `.vtop` #000000CC down to nothing, `.vbot` nothing down to #000000E6.
-        shade(f, (0., top), (0xCC, 0), w)?;
-        shade(f, (h - bottom, h), (0, 0xE6), w)
+        for band in scrims(h, m.px(120.) as f32, m.px(200.) as f32) {
+            shade(f, &band, w)?;
+        }
+        Ok(())
     }
 
     fn draw_header(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
@@ -985,16 +984,36 @@ fn tpx(m: &crate::layout::Metrics, reference: f32) -> u16 {
     ((reference * m.scale - 0.01).ceil() as u16).max(1)
 }
 
-/// A black band from `y0` to `y1` whose alpha goes from `a0` to `a1`.
-fn shade(f: &mut Frame, (y0, y1): (f32, f32), (a0, a1): (u8, u8), w: f32) -> Result<(), String> {
-    let v = |x: f32, y: f32, a: u8| Vertex {
+/// How much of each band keeps its full alpha before it fades.
+const SCRIM_HOLD: f32 = 0.5;
+
+/// The black bands behind the controls, top then bottom, as (y, alpha)
+/// stops for a screen `h` tall: `.vtop` (#000000CC, `top` tall) and
+/// `.vbot` (#000000E6, `bottom` tall), each holding its full alpha over
+/// the half next to the edge (title; dock and footer) and fading over the
+/// other. The mock-up's straight ramps read as faint over a bright
+/// picture, the more so with a 16:9 video between black bars, where the
+/// picture only meets their weak half (S09a on .10).
+pub fn scrims(h: f32, top: f32, bottom: f32) -> [[(f32, u8); 3]; 2] {
+    [
+        [(0., 0xCC), (top * SCRIM_HOLD, 0xCC), (top, 0)],
+        [(h - bottom, 0), (h - bottom * SCRIM_HOLD, 0xE6), (h, 0xE6)],
+    ]
+}
+
+/// A full-width black band through `stops` (y, alpha), linear between them.
+fn shade(f: &mut Frame, stops: &[(f32, u8)], w: f32) -> Result<(), String> {
+    let v = |x: f32, (y, a): (f32, u8)| Vertex {
         position: FPoint::new(x, y),
         color: Color::RGBA(0, 0, 0, a),
         tex_coord: FPoint::new(0., 0.),
     };
-    let quad = [v(0., y0, a0), v(w, y0, a0), v(0., y1, a1), v(w, y1, a1)];
-    f.canvas
-        .render_geometry(&quad, None, [0i32, 1, 2, 2, 1, 3].as_slice())
+    for pair in stops.windows(2) {
+        let quad = [v(0., pair[0]), v(w, pair[0]), v(0., pair[1]), v(w, pair[1])];
+        f.canvas
+            .render_geometry(&quad, None, [0i32, 1, 2, 2, 1, 3].as_slice())?;
+    }
+    Ok(())
 }
 
 /// Elapsed and remaining whole seconds of `snap` (none when live).
