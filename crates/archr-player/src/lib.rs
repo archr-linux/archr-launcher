@@ -12,3 +12,12 @@ pub mod screens;
 pub mod settings;
 pub mod video;
 pub mod viz;
+
+/// Once, at the start of `main`, before any thread: the daemon's glibc
+/// settings (follow-up n) for the app too. With glibc's defaults the
+/// cover thread's decode buffers stay in its malloc arena after the
+/// first big free (0.14.1 on .14: 54 -> 90 MB over a queue's covers, kept);
+/// fixed thresholds give them back (57-60 MB).
+pub fn tune_memory() {
+    archr_playerd::mem::tune();
+}

@@ -124,6 +124,17 @@ pub fn write_thumbnail(audio: &Path, side: u32, out: &Path) -> io::Result<bool> 
     written.map(|()| true)
 }
 
+/// The cover thread's job: the cover of `audio` fitted in `max_side` and
+/// its palette, then the heap's free pages back to the kernel
+/// (`malloc_trim`): a decode allocates the whole picture (up to
+/// [`MAX_DECODE_ALLOC`]) and frees it at once.
+pub fn decode_job(audio: &Path, max_side: u32) -> (Option<image::RgbaImage>, Option<Palette>) {
+    let image = cover_image(audio, max_side);
+    let palette = image.as_ref().and_then(palette);
+    archr_playerd::mem::trim();
+    (image, palette)
+}
+
 /// Finds and decodes in one pass (the worker's job): an embedded picture
 /// is read once.
 fn cover_image(audio: &Path, max_side: u32) -> Option<image::RgbaImage> {
@@ -523,8 +534,7 @@ impl<'a, T> CoverCache<'a, T> {
                             q = signal.wait(q).unwrap_or_else(|e| e.into_inner());
                         }
                     };
-                    let image = cover_image(&key.0, key.1);
-                    let palette = image.as_ref().and_then(palette);
+                    let (image, palette) = decode_job(&key.0, key.1);
                     let sent = done.send(Done {
                         key,
                         generation,
