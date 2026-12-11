@@ -346,10 +346,13 @@ impl SpotifyPlayer {
         self.close_rename()
     }
 
-    /// Task 8 brings the library (S33a, S33d).
+    /// The account's library (S33a), or linking it (S33d).
     fn library(cx: &mut Cx) -> Nav {
-        cx.say(cx.t("player.soon"));
-        Nav::Stay
+        if spotify::webapi::linked(&root(cx)) {
+            Nav::Replace(ScreenId::S33a)
+        } else {
+            Nav::Replace(ScreenId::S33d)
+        }
     }
 }
 

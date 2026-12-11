@@ -477,8 +477,16 @@ fn spotify_commands_on_the_wire() {
         (
             Command::SpotifyPlay {
                 uri: "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".into(),
+                then: Vec::new(),
             },
             r#"{"id":1,"cmd":"spotify_play","uri":"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"}"#,
+        ),
+        (
+            Command::SpotifyPlay {
+                uri: "spotify:track:2JRo0gjbX4GrCqBYdRohoo".into(),
+                then: vec!["spotify:track:4aawyAB9vmqN3uQ7FjRGTy".into()],
+            },
+            r#"{"id":1,"cmd":"spotify_play","uri":"spotify:track:2JRo0gjbX4GrCqBYdRohoo","then":["spotify:track:4aawyAB9vmqN3uQ7FjRGTy"]}"#,
         ),
         (Command::SpotifyHere, r#"{"id":1,"cmd":"spotify_here"}"#),
         (
@@ -704,5 +712,29 @@ fn game_and_keep_playing_commands_on_the_wire() {
         let req = Request { id: 1, cmd };
         assert_eq!(encode(&req), format!("{wire}\n"));
         assert_eq!(decode_request(wire).unwrap(), req);
+    }
+}
+
+#[test]
+fn spotify_play_then_takes_only_tracks() {
+    use archr_player_proto::MAX_SPOTIFY_THEN;
+    assert_eq!(MAX_SPOTIFY_THEN, 50);
+    let t = "spotify:track:2JRo0gjbX4GrCqBYdRohoo";
+    let line =
+        |then: &str| format!(r#"{{"id":1,"cmd":"spotify_play","uri":"{t}","then":[{then}]}}"#);
+    let ok: Vec<String> = (0..MAX_SPOTIFY_THEN).map(|_| format!("\"{t}\"")).collect();
+    assert!(decode_request(&line(&ok.join(","))).is_ok());
+    let over: Vec<String> = (0..=MAX_SPOTIFY_THEN).map(|_| format!("\"{t}\"")).collect();
+    assert!(
+        decode_request(&line(&over.join(","))).is_err(),
+        "more than 50"
+    );
+    for bad in [
+        "\"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M\"",
+        "\"spotify:album:4aawyAB9vmqN3uQ7FjRGTy\"",
+        "\"/storage/roms/music/a.flac\"",
+        "\"spotify:track:x/../y\"",
+    ] {
+        assert!(decode_request(&line(bad)).is_err(), "{bad}");
     }
 }

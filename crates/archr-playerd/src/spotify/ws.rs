@@ -87,7 +87,13 @@ pub fn to_soloist(command: &Command, snap: &Snapshot) -> Vec<Out> {
                 ],
             }
         }
-        Command::SpotifyPlay { uri } => vec![cmd_with("play", "uri", json!(uri))],
+        Command::SpotifyPlay { uri, then } => std::iter::once(cmd_with("play", "uri", json!(uri)))
+            .chain(
+                then.iter()
+                    .take(archr_player_proto::MAX_SPOTIFY_THEN)
+                    .map(|t| cmd_with("add_to_queue", "uri", json!(t))),
+            )
+            .collect(),
         Command::SpotifyHere => vec![cmd("activate")],
         _ => Vec::new(),
     }

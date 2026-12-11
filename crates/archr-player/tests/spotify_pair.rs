@@ -478,3 +478,35 @@ fn nothing_logged() {
     let shown = format!("{:?}", s);
     assert!(!shown.contains(&pin), "Debug shows the PIN: {shown}");
 }
+
+#[test]
+fn client_id_page_sends_the_phone_to_the_login() {
+    use archr_player::spotify::pair::Next;
+    capture_log();
+    let next: Next = Box::new(|id: &str| {
+        format!("https://accounts.spotify.com/authorize?client_id={id}&response_type=code")
+    });
+    let mut s =
+        PairServer::start_with_next(Form::ClientId, "pt_BR", local(PAGE_LIFETIME), Some(next))
+            .unwrap();
+    // The page tells what to add to the app first.
+    let (_, page) = get(s.addr, "/");
+    assert!(
+        page.contains("https://arch-r.io/spotify/callback/"),
+        "{page}"
+    );
+    let id = "0123456789ABCDEF0123456789abcdef";
+    let (code, done) = post(s.addr, &format!("pin={}&value={id}", digits(&s.pin)));
+    assert_eq!(code, 200, "{done}");
+    let lower = id.to_ascii_lowercase();
+    assert!(
+        done.contains(&format!(
+            "href=\"https://accounts.spotify.com/authorize?client_id={lower}&amp;response_type=code\""
+        )),
+        "{done}"
+    );
+    assert!(done.contains(">Entrar no Spotify<"), "{done}");
+    assert_eq!(wait(&mut s), Some(Received::ClientId(lower.clone())));
+    // Not in the log.
+    assert!(!LOG.lock().unwrap().contains(&lower));
+}

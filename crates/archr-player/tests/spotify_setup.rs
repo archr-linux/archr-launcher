@@ -125,6 +125,7 @@ fn world(hold: u8) -> World {
             Ok(Box::new(FakePage(Arc::clone(&p))) as Box<dyn Pairing>)
         }),
         installer: installer.clone(),
+        ..Env::offline()
     };
     World {
         cx,

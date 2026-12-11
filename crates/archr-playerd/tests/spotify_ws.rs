@@ -462,12 +462,34 @@ fn commands_translate() {
     assert_eq!(
         sent(
             Command::SpotifyPlay {
-                uri: "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".into()
+                uri: "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".into(),
+                then: Vec::new(),
             },
             &snap
         ),
         vec![json!({"type": "command", "command": "play",
             "uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"})]
+    );
+    // A track and the ones after it (S33b's A): play, then add to the queue.
+    assert_eq!(
+        sent(
+            Command::SpotifyPlay {
+                uri: "spotify:track:T000000000000000000001".into(),
+                then: vec![
+                    "spotify:track:T000000000000000000002".into(),
+                    "spotify:track:T000000000000000000003".into(),
+                ],
+            },
+            &snap
+        ),
+        vec![
+            json!({"type": "command", "command": "play",
+                "uri": "spotify:track:T000000000000000000001"}),
+            json!({"type": "command", "command": "add_to_queue",
+                "uri": "spotify:track:T000000000000000000002"}),
+            json!({"type": "command", "command": "add_to_queue",
+                "uri": "spotify:track:T000000000000000000003"}),
+        ]
     );
     assert_eq!(sent(Command::SpotifyHere, &snap), vec![command("activate")]);
     // The supervisor's own and mpv's commands send Soloist nothing.

@@ -101,13 +101,26 @@ pub fn step_of(id: ScreenId) -> Option<SetupStep> {
 /// What the library's Spotify tab opens: S30a while Spotify is not set
 /// up (no build or no key); once set up, the Spotify screen of the
 /// daemon's state ([`crate::screens::spotify_play::spotify_screen_for`];
-/// S32a before the daemon says anything). Task 8 adds the library
-/// (S33a/S33d).
+/// S32a before the daemon says anything) while it downloads a build
+/// (S34c) or is offline (S34d); else the account's library (S33a) once
+/// linked, or linking it (S33d). Unlinked and playing (from a phone):
+/// S32b or S34e, the player of what plays.
 pub fn spotify_tab(cx: &Cx) -> ScreenId {
-    if !spotify::configured(&root(cx)) {
+    let r = root(cx);
+    if !spotify::configured(&r) {
         return ScreenId::S30a;
     }
-    crate::screens::spotify_play::screen_of(cx)
+    let id = crate::screens::spotify_play::screen_of(cx);
+    if matches!(id, ScreenId::S34c | ScreenId::S34d) {
+        return id;
+    }
+    if spotify::webapi::linked(&r) {
+        ScreenId::S33a
+    } else if matches!(id, ScreenId::S32b | ScreenId::S34e) {
+        id
+    } else {
+        ScreenId::S33d
+    }
 }
 
 /// The Spotify account error a snapshot reports that a setup screen
@@ -389,7 +402,7 @@ pub(crate) fn spinner(f: &mut Frame, cx: &Cx, x: i32, mid: i32, frame: u32) -> R
 }
 
 /// The QR (`.qr`: white, 16 round) at `rect`, the code centred in it.
-fn qr(f: &mut Frame, cx: &Cx, text: &str, rect: Rect) -> Result<(), String> {
+pub(crate) fn qr(f: &mut Frame, cx: &Cx, text: &str, rect: Rect) -> Result<(), String> {
     f.fill(rect, 16. * cx.m.scale, white(0xFF))?;
     let Some(layout) = archr_ui::kit::qr_layout(text, rect.width()) else {
         return Ok(());
@@ -1264,8 +1277,8 @@ impl Screen for SpotifySetup {
                     self.cancel(cx);
                 }
             }
-            // A "Conectar pelo celular" and B: the setup closes, the tab
-            // under it gives way to S32a (SpotifyTab::poll).
+            // A "Conectar a conta" and B: the setup closes, the tab under
+            // it gives way to the library (S33d, SpotifyTab::poll).
             SetupView::Done => {
                 if matches!(b, Button::A | Button::B) {
                     return Nav::Pop;
@@ -1503,11 +1516,11 @@ impl SpotifySetup {
                 lead: Lead::Glyph(Icon::Svg(icons::LIST_MUSIC)),
                 title: cx.t("player.spotify.library"),
                 sub: None,
-                value: Some(cx.t("player.spotify.optional")),
+                value: Some(cx.t("player.spotify.next_step")),
                 value_ink: None,
             },
         ];
-        let label = cx.t("player.spotify.connect_phone");
+        let label = cx.t("player.spotify.connect_account");
         two_columns(
             f,
             cx,

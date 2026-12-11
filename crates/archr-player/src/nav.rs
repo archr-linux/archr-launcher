@@ -134,6 +134,13 @@ pub enum ScreenId {
     S34c,
     S34d,
     S34e,
+    /// The account's library (Web API): playlists and liked songs (S33a,
+    /// the Spotify tab once linked), a list opened (S33b), search (S33c),
+    /// linking the account (S33d, the tab before it is linked).
+    S33a,
+    S33b,
+    S33c,
+    S33d,
 }
 
 /// The pages of the commands (S04), one mock-up each
@@ -166,7 +173,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 101] = {
+    pub const ALL: [ScreenId; 105] = {
         use ScreenId::*;
         [
             S00,
@@ -270,6 +277,10 @@ impl ScreenId {
             S34c,
             S34d,
             S34e,
+            S33a,
+            S33b,
+            S33c,
+            S33d,
         ]
     };
 
@@ -362,6 +373,10 @@ impl ScreenId {
             S34c => "s34c",
             S34d => "s34d",
             S34e => "s34e",
+            S33a => "s33a",
+            S33b => "s33b",
+            S33c => "s33c",
+            S33d => "s33d",
         }
     }
 
@@ -454,6 +469,10 @@ impl ScreenId {
             S34c => "s34c-spotify-renovando",
             S34d => "s34d-spotify-sem-rede",
             S34e => "s34e-spotify-outro-aparelho",
+            S33a => "s33a-spotify-playlists",
+            S33b => "s33b-spotify-curtidas",
+            S33c => "s33c-spotify-busca",
+            S33d => "s33d-spotify-conectar-biblioteca",
         }
     }
 

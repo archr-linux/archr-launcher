@@ -1,0 +1,1760 @@
+{
+ "href": "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
+ "items": [
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000001"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000001",
+   "id": "P000000000000000000001",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-1",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 1",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000001/items",
+    "total": 11
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000001"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000002"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000002",
+   "id": "P000000000000000000002",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-2",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 2",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000002/items",
+    "total": 12
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000002"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000003"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000003",
+   "id": "P000000000000000000003",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-3",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 3",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000003/items",
+    "total": 13
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000003"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000004"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000004",
+   "id": "P000000000000000000004",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-4",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 4",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000004/items",
+    "total": 14
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000004"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000005"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000005",
+   "id": "P000000000000000000005",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-5",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 5",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000005/items",
+    "total": 15
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000005"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000006"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000006",
+   "id": "P000000000000000000006",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-6",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 6",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000006/items",
+    "total": 16
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000006"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000007"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000007",
+   "id": "P000000000000000000007",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-7",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 7",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000007/items",
+    "total": 17
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000007"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000008"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000008",
+   "id": "P000000000000000000008",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-8",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 8",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000008/items",
+    "total": 18
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000008"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000009"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000009",
+   "id": "P000000000000000000009",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-9",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 9",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000009/items",
+    "total": 19
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000009"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000010"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000010",
+   "id": "P000000000000000000010",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-10",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 10",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000010/items",
+    "total": 20
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000010"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000011"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000011",
+   "id": "P000000000000000000011",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-11",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 11",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000011/items",
+    "total": 21
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000011"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000012"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000012",
+   "id": "P000000000000000000012",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-12",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 12",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000012/items",
+    "total": 22
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000012"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000013"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000013",
+   "id": "P000000000000000000013",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-13",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 13",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000013/items",
+    "total": 23
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000013"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000014"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000014",
+   "id": "P000000000000000000014",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-14",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 14",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000014/items",
+    "total": 24
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000014"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000015"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000015",
+   "id": "P000000000000000000015",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-15",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 15",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000015/items",
+    "total": 25
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000015"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000016"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000016",
+   "id": "P000000000000000000016",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-16",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 16",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000016/items",
+    "total": 26
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000016"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000017"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000017",
+   "id": "P000000000000000000017",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-17",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 17",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000017/items",
+    "total": 27
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000017"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000018"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000018",
+   "id": "P000000000000000000018",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-18",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 18",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000018/items",
+    "total": 28
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000018"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000019"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000019",
+   "id": "P000000000000000000019",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-19",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 19",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000019/items",
+    "total": 29
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000019"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000020"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000020",
+   "id": "P000000000000000000020",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-20",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 20",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000020/items",
+    "total": 30
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000020"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000021"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000021",
+   "id": "P000000000000000000021",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-21",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 21",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000021/items",
+    "total": 31
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000021"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000022"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000022",
+   "id": "P000000000000000000022",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-22",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 22",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000022/items",
+    "total": 32
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000022"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000023"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000023",
+   "id": "P000000000000000000023",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-23",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 23",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000023/items",
+    "total": 33
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000023"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000024"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000024",
+   "id": "P000000000000000000024",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-24",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 24",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000024/items",
+    "total": 34
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000024"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000025"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000025",
+   "id": "P000000000000000000025",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-25",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 25",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000025/items",
+    "total": 35
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000025"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000026"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000026",
+   "id": "P000000000000000000026",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-26",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 26",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000026/items",
+    "total": 36
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000026"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000027"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000027",
+   "id": "P000000000000000000027",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-27",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 27",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000027/items",
+    "total": 37
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000027"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000028"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000028",
+   "id": "P000000000000000000028",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-28",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 28",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000028/items",
+    "total": 38
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000028"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000029"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000029",
+   "id": "P000000000000000000029",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-29",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 29",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000029/items",
+    "total": 39
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000029"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000030"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000030",
+   "id": "P000000000000000000030",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-30",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 30",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000030/items",
+    "total": 40
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000030"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000031"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000031",
+   "id": "P000000000000000000031",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-31",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 31",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000031/items",
+    "total": 41
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000031"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000032"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000032",
+   "id": "P000000000000000000032",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-32",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 32",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000032/items",
+    "total": 42
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000032"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000033"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000033",
+   "id": "P000000000000000000033",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-33",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 33",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000033/items",
+    "total": 43
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000033"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000034"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000034",
+   "id": "P000000000000000000034",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-34",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 34",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000034/items",
+    "total": 44
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000034"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000035"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000035",
+   "id": "P000000000000000000035",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-35",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 35",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000035/items",
+    "total": 45
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000035"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000036"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000036",
+   "id": "P000000000000000000036",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-36",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 36",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000036/items",
+    "total": 46
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000036"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000037"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000037",
+   "id": "P000000000000000000037",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-37",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 37",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000037/items",
+    "total": 47
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000037"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000038"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000038",
+   "id": "P000000000000000000038",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-38",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 38",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000038/items",
+    "total": 48
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000038"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000039"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000039",
+   "id": "P000000000000000000039",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-39",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 39",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000039/items",
+    "total": 49
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000039"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000040"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000040",
+   "id": "P000000000000000000040",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-40",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 40",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000040/items",
+    "total": 50
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000040"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000041"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000041",
+   "id": "P000000000000000000041",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-41",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 41",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000041/items",
+    "total": 51
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000041"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000042"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000042",
+   "id": "P000000000000000000042",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-42",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 42",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000042/items",
+    "total": 52
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000042"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000043"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000043",
+   "id": "P000000000000000000043",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-43",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 43",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000043/items",
+    "total": 53
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000043"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000044"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000044",
+   "id": "P000000000000000000044",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-44",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 44",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000044/items",
+    "total": 54
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000044"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000045"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000045",
+   "id": "P000000000000000000045",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-45",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 45",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000045/items",
+    "total": 55
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000045"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000046"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000046",
+   "id": "P000000000000000000046",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-46",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 46",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000046/items",
+    "total": 56
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000046"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000047"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000047",
+   "id": "P000000000000000000047",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-47",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 47",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000047/items",
+    "total": 57
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000047"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000048"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000048",
+   "id": "P000000000000000000048",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-48",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 48",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000048/items",
+    "total": 58
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000048"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000049"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000049",
+   "id": "P000000000000000000049",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-49",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 49",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000049/items",
+    "total": 59
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000049"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000050"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000050",
+   "id": "P000000000000000000050",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-50",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 50",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000050/items",
+    "total": 60
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000050"
+  }
+ ],
+ "limit": 50,
+ "next": "https://api.spotify.com/v1/me/playlists?offset=50&limit=50",
+ "offset": 0,
+ "previous": null,
+ "total": 52
+}

@@ -1,0 +1,253 @@
+{
+ "href": "https://api.spotify.com/v1/playlists/P000000000000000000001/items?offset=0&limit=50",
+ "items": [
+  {
+   "added_at": "2026-01-01T00:00:00Z",
+   "added_by": {
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "is_local": false,
+   "item": {
+    "album": {
+     "album_type": "album",
+     "total_tracks": 10,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000011"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000011",
+     "id": "A000000000000000000011",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-11",
+       "height": 640,
+       "width": 640
+      }
+     ],
+     "name": "Album 11",
+     "release_date": "1982-01-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000011",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000011"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000011",
+       "id": "R000000000000000000011",
+       "name": "Artist 11",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000011"
+      }
+     ]
+    },
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000011"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000011",
+      "id": "R000000000000000000011",
+      "name": "Artist 11",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000011"
+     },
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000111"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000111",
+      "id": "R000000000000000000111",
+      "name": "Artist 111",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000111"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 191000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000011"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000011",
+    "id": "T000000000000000000011",
+    "is_playable": true,
+    "name": "Track 11",
+    "preview_url": null,
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000011",
+    "is_local": false
+   }
+  },
+  {
+   "added_at": "2026-01-01T00:00:00Z",
+   "added_by": {
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "is_local": false,
+   "item": {
+    "album": {
+     "album_type": "album",
+     "total_tracks": 10,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000012"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000012",
+     "id": "A000000000000000000012",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-12",
+       "height": 640,
+       "width": 640
+      }
+     ],
+     "name": "Album 12",
+     "release_date": "1982-01-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000012",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000012"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000012",
+       "id": "R000000000000000000012",
+       "name": "Artist 12",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000012"
+      }
+     ]
+    },
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000012"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000012",
+      "id": "R000000000000000000012",
+      "name": "Artist 12",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000012"
+     },
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000112"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000112",
+      "id": "R000000000000000000112",
+      "name": "Artist 112",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000112"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 192000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000012"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000012",
+    "id": "T000000000000000000012",
+    "is_playable": true,
+    "name": "Track 12",
+    "preview_url": null,
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000012",
+    "is_local": false
+   }
+  },
+  {
+   "added_at": "2026-01-01T00:00:00Z",
+   "added_by": {
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "is_local": false,
+   "item": {
+    "album": {
+     "album_type": "album",
+     "total_tracks": 10,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000013"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000013",
+     "id": "A000000000000000000013",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-13",
+       "height": 640,
+       "width": 640
+      }
+     ],
+     "name": "Album 13",
+     "release_date": "1982-01-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000013",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000013"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000013",
+       "id": "R000000000000000000013",
+       "name": "Artist 13",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000013"
+      }
+     ]
+    },
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000013"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000013",
+      "id": "R000000000000000000013",
+      "name": "Artist 13",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000013"
+     },
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000113"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000113",
+      "id": "R000000000000000000113",
+      "name": "Artist 113",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000113"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 193000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000013"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000013",
+    "id": "T000000000000000000013",
+    "is_playable": true,
+    "name": "Track 13",
+    "preview_url": null,
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000013",
+    "is_local": false
+   }
+  }
+ ],
+ "limit": 50,
+ "next": null,
+ "offset": 0,
+ "previous": null,
+ "total": 3
+}

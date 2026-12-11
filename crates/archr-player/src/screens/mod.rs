@@ -27,6 +27,7 @@ pub mod radio;
 pub mod screensaver;
 pub(crate) mod search;
 pub mod spotify;
+pub mod spotify_lib;
 pub mod spotify_play;
 pub mod text_page;
 pub mod ui;
@@ -143,6 +144,10 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S34c,
     ScreenId::S34d,
     ScreenId::S34e,
+    ScreenId::S33a,
+    ScreenId::S33b,
+    ScreenId::S33c,
+    ScreenId::S33d,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -175,6 +180,12 @@ pub enum Open {
     Spotify(spotify::SetupView),
     /// S31c with this typed (the mock-up's capture).
     SpotifyTyped(String),
+    /// S33b with the liked songs.
+    SpotifyLiked,
+    /// S33b with a playlist's tracks.
+    SpotifyPlaylist(crate::spotify::webapi::Playlist),
+    /// S33c with these words searched (empty: nothing yet).
+    SpotifySearch(String),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -277,6 +288,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
             Box::new(spotify_play::SpotifyPlayer::open(cx, id))
         }
         S10k => options::Options::open(cx, options::Section::Spotify),
+        S33a | S33b | S33c | S33d => spotify_lib::build(id, cx),
     }
 }
 
@@ -305,7 +317,9 @@ pub fn tab_of(id: ScreenId) -> usize {
         | ScreenId::S32b
         | ScreenId::S34c
         | ScreenId::S34d
-        | ScreenId::S34e => ScreenId::S30a,
+        | ScreenId::S34e
+        | ScreenId::S33a
+        | ScreenId::S33d => ScreenId::S30a,
         id => id,
     };
     TABS.iter().position(|t| *t == id).unwrap_or(0)

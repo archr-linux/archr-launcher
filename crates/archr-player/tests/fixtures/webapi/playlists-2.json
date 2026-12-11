@@ -1,0 +1,80 @@
+{
+ "href": "https://api.spotify.com/v1/me/playlists?offset=50&limit=50",
+ "items": [
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000051"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000051",
+   "id": "P000000000000000000051",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-51",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 51",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000051/items",
+    "total": 61
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000051"
+  },
+  {
+   "collaborative": false,
+   "description": "",
+   "external_urls": {
+    "spotify": "https://open.spotify.com/playlist/P000000000000000000052"
+   },
+   "href": "https://api.spotify.com/v1/playlists/P000000000000000000052",
+   "id": "P000000000000000000052",
+   "images": [
+    {
+     "url": "https://mosaic.scdn.co/640/playlist-52",
+     "height": 640,
+     "width": 640
+    }
+   ],
+   "name": "Playlist 52",
+   "owner": {
+    "display_name": "Owner 1",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/user/owner1"
+    },
+    "href": "https://api.spotify.com/v1/users/owner1",
+    "id": "owner1",
+    "type": "user",
+    "uri": "spotify:user:owner1"
+   },
+   "public": false,
+   "snapshot_id": "c25hcHNob3QtcGxhY2Vob2xkZXI=",
+   "items": {
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000052/items",
+    "total": 62
+   },
+   "type": "playlist",
+   "uri": "spotify:playlist:P000000000000000000052"
+  }
+ ],
+ "limit": 50,
+ "next": null,
+ "offset": 50,
+ "previous": "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
+ "total": 52
+}

@@ -263,18 +263,37 @@ impl Screen for Search {
 /// The search field (`.field`) at `top`, the full width: the icon, `text`
 /// and the caret; its bottom.
 pub(crate) fn field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32, String> {
-    field_with(f, cx, text, top, true)
+    let width = cx.m.w as i32 - 2 * cx.m.pad;
+    field_with(f, cx, text, top, true, width)
+}
+
+/// [`field`] `width` px wide (S33c's, beside Spotify's logo).
+pub(crate) fn field_narrow(
+    f: &mut Frame,
+    cx: &Cx,
+    text: &str,
+    top: i32,
+    width: i32,
+) -> Result<i32, String> {
+    field_with(f, cx, text, top, true, width)
 }
 
 /// S12g's field: an address, no search glyph, 16 px (`.ue .field`); the
 /// end of a long address shows.
 pub(crate) fn url_field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32, String> {
-    field_with(f, cx, text, top, false)
+    let width = cx.m.w as i32 - 2 * cx.m.pad;
+    field_with(f, cx, text, top, false, width)
 }
 
-fn field_with(f: &mut Frame, cx: &Cx, text: &str, top: i32, search: bool) -> Result<i32, String> {
+fn field_with(
+    f: &mut Frame,
+    cx: &Cx,
+    text: &str,
+    top: i32,
+    search: bool,
+    width: i32,
+) -> Result<i32, String> {
     let m = cx.m;
-    let width = m.w as i32 - 2 * m.pad;
     let field_h = m.px(40.);
     let field = Rect::new(m.pad, top, width as u32, field_h as u32);
     let accent = cx.theme.highlight_bg;
