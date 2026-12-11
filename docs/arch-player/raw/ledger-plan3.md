@@ -5,3 +5,4 @@
 - Task 1: decision 6: "Atualização" leaves the Options sidebar of s10a-s10f, s10h, s10i and s21c (re-rendered); s10g stays only as a record, marked dropped in its gallery name — cost if wrong: those approved mock-ups lose one sidebar row.
 - Task 1: s12l puts the movie categories (Destaques, Animes, Doramas, Kids, Novelas, Gêneros, A-Z) as chips under the tabs, LR changes category, A opens Minhas listas; s12d has no category row yet — cost if wrong: s12l's layout is redone and s12d may need the same row.
 - Task 1: s12j uses neutral grey placeholders and "Vídeo N" titles, categories Mais vistos/Novos/Mais votados/Categorias/Buscar — cost if wrong: visual only.
+- Task 1: APPROVED by the owner (Telegram 984, 2026-12-10 22:28 -03): gallery https://claude.ai/artifact/CGCQTVhxpHEuFLFYJjWrnU — s04b-comandos-01..16, s09a/s09f (B Sair), s10j, s12i, s12j, s12k, s12l, s22b-pin-definir/confirmar; Atualização removed from the Options sidebar.

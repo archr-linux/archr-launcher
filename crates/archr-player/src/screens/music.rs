@@ -389,6 +389,9 @@ pub struct MusicScreen {
     wake: Option<Instant>,
     asked: Vec<PathBuf>,
     wash: Wash,
+    /// The transport button with the focus on S08a (0 shuffle .. 4
+    /// repeat); none while the progress bar has it (Left/Right seek).
+    buttons: Option<usize>,
 }
 
 impl MusicScreen {
@@ -422,6 +425,7 @@ impl MusicScreen {
             wake: None,
             asked: Vec::new(),
             wash: Wash::default(),
+            buttons: None,
         };
         s.observe(cx, Instant::now());
         s.set_tab(cx, tab);
@@ -459,6 +463,32 @@ impl MusicScreen {
     /// The first line of plain lyrics shown.
     pub fn lyric_top(&self) -> usize {
         self.lyric_top
+    }
+
+    /// The transport button with the focus (S08a), none on the bar.
+    pub fn buttons_focus(&self) -> Option<usize> {
+        self.buttons
+    }
+
+    /// What A does on transport button `i`.
+    fn press_button(&self, cx: &mut Cx, i: usize) {
+        let command = match i {
+            0 => Command::SetShuffle {
+                on: !self.shown.shuffle,
+            },
+            1 => Command::Prev,
+            3 => Command::Next,
+            // KPlayer's order: off, repeat the track, repeat the queue.
+            4 => Command::SetRepeat {
+                mode: match self.shown.repeat {
+                    Some(Repeat::One) => Repeat::All,
+                    Some(Repeat::All) => Repeat::Off,
+                    _ => Repeat::One,
+                },
+            },
+            _ => Command::Toggle,
+        };
+        screens::command(cx, command);
     }
 
     pub fn queue_focus(&self) -> usize {
@@ -717,6 +747,18 @@ impl Screen for MusicScreen {
                 screens::command(cx, Command::Next);
                 return Nav::Stay;
             }
+            // On S08a, with the focus on the buttons, Left/Right pick one.
+            Button::Left | Button::Right
+                if self.tab == MusicTab::NowPlaying && self.buttons.is_some() =>
+            {
+                let i = self.buttons.unwrap_or(2);
+                self.buttons = Some(if b == Button::Left {
+                    i.saturating_sub(1)
+                } else {
+                    (i + 1).min(4)
+                });
+                return Nav::Stay;
+            }
             Button::Left | Button::Right => {
                 let secs = if b == Button::Left { -10. } else { 10. };
                 screens::command(
@@ -732,6 +774,18 @@ impl Screen for MusicScreen {
             _ => {}
         }
         match (self.tab, b) {
+            (MusicTab::NowPlaying, Button::Down) => {
+                self.buttons.get_or_insert(2);
+                Nav::Stay
+            }
+            (MusicTab::NowPlaying, Button::Up) => {
+                self.buttons = None;
+                Nav::Stay
+            }
+            (MusicTab::NowPlaying, Button::A) if self.buttons.is_some() => {
+                self.press_button(cx, self.buttons.unwrap_or(2));
+                Nav::Stay
+            }
             (MusicTab::NowPlaying | MusicTab::Lyrics, Button::A) => {
                 screens::command(cx, Command::Toggle);
                 Nav::Stay
@@ -935,7 +989,8 @@ impl MusicScreen {
         let (y, h) = col.take(22.);
         self.draw_pills(f, cx, (x, y, w as i32, h), l.square)?;
         col.skip(6. + 8.);
-        self.draw_progress(f, cx, &mut col, x, w as i32, 6.)?;
+        let bar_focus = self.tab == MusicTab::NowPlaying && self.buttons.is_none();
+        self.draw_progress(f, cx, &mut col, x, w as i32, 6., bar_focus)?;
         col.skip(6. + 6.);
         let (y, h) = col.take(56.);
         let mid = y + h / 2;
@@ -952,7 +1007,7 @@ impl MusicScreen {
         } else {
             spread(x, w as i32, sizes)
         };
-        self.draw_transport(f, cx, mid, centers, (m.px(20.), m.px(26.)), true)?;
+        self.draw_transport(f, cx, mid, centers, (m.px(20.), m.px(26.)), self.buttons)?;
         col.skip(6. + 4.);
         // `.vol`: the icon and the bar; centered on square screens, where
         // the bar has no width (`.sq .pl .info` shrinks it to nothing).
@@ -1033,15 +1088,32 @@ impl MusicScreen {
         x: i32,
         w: i32,
         gap: f32,
+        focused: bool,
     ) -> Result<(), String> {
         let m = cx.m;
         let (y, bh) = col.take(6.);
+        // With the focus (Left/Right seek) the bar carries a knob at the
+        // position, as the video's does.
+        let (by, bh2) = if focused {
+            (y - m.px(1.), bh + m.px(2.))
+        } else {
+            (y, bh)
+        };
         bar(
             f,
             cx,
-            Rect::new(x, y, w.max(1) as u32, bh.max(1) as u32),
+            Rect::new(x, by, w.max(1) as u32, bh2.max(1) as u32),
             self.progress.2,
         )?;
+        if focused {
+            let knob = m.px(14.);
+            let at = (x + self.progress.2.clamp(0, w)).clamp(x + knob / 2, x + w - knob / 2);
+            f.fill(
+                ui::square(at, y + bh / 2, knob),
+                knob as f32 / 2.,
+                cx.theme.text,
+            )?;
+        }
         col.skip(gap);
         let size = tpx(&m, 14.);
         let st = style(Face::Regular, size, cx.theme.text_secondary);
@@ -1072,10 +1144,18 @@ impl MusicScreen {
         mid: i32,
         centers: [i32; 5],
         (icon, big_icon): (i32, i32),
-        focus: bool,
+        focus: Option<usize>,
     ) -> Result<(), String> {
         let m = cx.m;
         let accent = cx.theme.highlight_bg;
+        // The other buttons: a ring as big as the play circle's small
+        // neighbours (`.trans` 40/34 px), round.
+        if let Some(i) = focus.filter(|i| *i != 2 && *i < 5) {
+            let side = icon * 2;
+            let r = ui::square(centers[i], mid, side);
+            f.fill(r, side as f32 / 2., white(0x26))?;
+            ui::ring(f, cx, r, side as f32 / 2., 2.)?;
+        }
         let shuffle = if self.shown.shuffle {
             accent
         } else {
@@ -1094,7 +1174,7 @@ impl MusicScreen {
         };
         let circle = ui::square(centers[2], mid, big);
         f.fill(circle, big as f32 / 2., cx.theme.text)?;
-        if focus {
+        if focus == Some(2) {
             ui::ring(f, cx, circle, big as f32 / 2., 2.)?;
         }
         let glyph = if self.shown.playing {
@@ -1163,7 +1243,7 @@ impl MusicScreen {
         )?;
         col.skip(5.);
         // `.mini` spaces the bar and the times by its own gap (5).
-        self.draw_progress(f, cx, &mut col, x, w, 5.)?;
+        self.draw_progress(f, cx, &mut col, x, w, 5., false)?;
         col.skip(5. + 2.);
         let (y, h) = col.take(44.);
         let sizes = [34., 34., 44., 34., 34.].map(|s| m.px(s));
@@ -1174,7 +1254,7 @@ impl MusicScreen {
             y + h / 2,
             centers,
             (m.px(18.), m.px(21.)),
-            self.tab == MusicTab::Lyrics,
+            (self.tab == MusicTab::Lyrics).then_some(2),
         )?;
 
         // The pane.

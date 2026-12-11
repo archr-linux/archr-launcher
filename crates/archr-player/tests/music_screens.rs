@@ -383,3 +383,54 @@ fn third_pill_is_bit_depth_else_kbps() {
     let gone = dir.path().join("gone.flac");
     assert_eq!(pills_with(&gone, audio(Some(16), false))[2], "921 kbps");
 }
+
+/// Down takes the focus from the progress bar (Left/Right seek) to the
+/// buttons (shuffle, previous, play, next, repeat), where Left/Right pick
+/// and A acts; Up gives it back. Shuffle and repeat are reachable on the
+/// player itself (owner, 2026-12-10), not only in Options.
+#[test]
+fn down_reaches_shuffle_and_repeat() {
+    let mut cx = cx_playing(Path::new("/m/a/1.mp3"), 10., 3);
+    let mut s = MusicScreen::new(&mut cx, MusicTab::NowPlaying);
+    assert_eq!(s.buttons_focus(), None, "the bar has the focus first");
+    s.input(Button::Left, &mut cx);
+    assert!(matches!(last(&cx), Some(Command::Seek { secs, relative: true }) if secs == -10.));
+    s.input(Button::Down, &mut cx);
+    assert_eq!(s.buttons_focus(), Some(2), "on play/pause");
+    s.input(Button::Left, &mut cx);
+    s.input(Button::Left, &mut cx);
+    s.input(Button::Left, &mut cx);
+    assert_eq!(s.buttons_focus(), Some(0), "shuffle, no wrap");
+    let sent = cx.daemon.sent().len();
+    s.input(Button::Left, &mut cx);
+    assert_eq!(
+        cx.daemon.sent().len(),
+        sent,
+        "Left on the buttons does not seek"
+    );
+    s.input(Button::A, &mut cx);
+    assert_eq!(last(&cx), Some(Command::SetShuffle { on: true }));
+    for _ in 0..4 {
+        s.input(Button::Right, &mut cx);
+    }
+    assert_eq!(s.buttons_focus(), Some(4));
+    s.input(Button::A, &mut cx);
+    assert_eq!(
+        last(&cx),
+        Some(Command::SetRepeat {
+            mode: archr_player_proto::Repeat::One
+        }),
+        "repeat cycles off, track, queue as KPlayer"
+    );
+    s.input(Button::Left, &mut cx);
+    s.input(Button::A, &mut cx);
+    assert_eq!(last(&cx), Some(Command::Next));
+    s.input(Button::Up, &mut cx);
+    assert_eq!(s.buttons_focus(), None);
+    s.input(Button::A, &mut cx);
+    assert_eq!(
+        last(&cx),
+        Some(Command::Toggle),
+        "A on the bar still pauses"
+    );
+}
