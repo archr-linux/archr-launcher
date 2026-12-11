@@ -1157,8 +1157,11 @@ fn a_game_on_the_second_card_gets_its_art_and_gamelist_there() {
     }
 }
 
+/// A public address, written as such so no test needs DNS.
+const PUBLIC: &str = "93.184.216.34";
+
 #[test]
-fn any_host_curl_takes_public_http_and_https_only() {
+fn any_host_curl_takes_well_formed_http_and_https_only() {
     let _path = PATH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let never = AtomicBool::new(false);
@@ -1174,8 +1177,13 @@ fn any_host_curl_takes_public_http_and_https_only() {
         "https://Stations.Example.org/list.m3u?x=1",
         "http://192.168.0.10/a.png",
     ] {
-        assert!(archr_scraper::public_url(good), "{good}");
-        let response = curl.get(good, 1024, &never).unwrap();
+        assert!(archr_scraper::well_formed_url(good), "{good}");
+    }
+    for good in [
+        format!("http://{PUBLIC}:8000/logo.png"),
+        format!("https://{PUBLIC}/list.m3u?x=1"),
+    ] {
+        let response = curl.get(&good, 1024, &never).unwrap();
         assert_eq!(response.body, b"hello");
     }
     let args = fs::read_to_string(dir.path().join("args")).unwrap();
@@ -1191,12 +1199,14 @@ fn any_host_curl_takes_public_http_and_https_only() {
         "http://example.com/x\nhelp",
         "http://example.com:80a/x",
     ] {
-        assert!(!archr_scraper::public_url(bad), "{bad}");
+        assert!(!archr_scraper::well_formed_url(bad), "{bad}");
         assert!(curl.get(bad, 1024, &never).is_err(), "{bad}");
     }
     // A redirect may leave the host, never the schemes.
     fake_curl(dir.path(), "302 file:///etc/passwd");
-    assert!(curl.get("http://example.com/", 1024, &never).is_err());
+    assert!(curl
+        .get(&format!("http://{PUBLIC}/"), 1024, &never)
+        .is_err());
     // The star is no host for the gated mode.
     assert!(!archr_scraper::trusted_on(
         "https://example.com/",
@@ -1213,4 +1223,119 @@ fn any_host_curl_takes_public_http_and_https_only() {
     let args = fs::read_to_string(dir.path().join("args")).unwrap();
     assert!(args.contains("--proto =https "), "{args}");
     assert!(gated.get("http://example.org/x", 1024, &never).is_err());
+    let stdin = fs::read_to_string(dir.path().join("stdin")).unwrap();
+    assert!(!stdin.contains("resolve"), "gated curls resolve as before");
+}
+
+#[test]
+fn remote_urls_never_reach_internal_addresses_user_urls_may() {
+    let _path = PATH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let never = AtomicBool::new(false);
+    let curl = |hosts| Curl {
+        tmp: dir.path().join("tmp"),
+        user_agent: "ua".into(),
+        hosts,
+    };
+    let remote = curl(archr_scraper::ANY_HOST);
+    let user = curl(archr_scraper::ANY_HOST_LAN);
+    std::env::set_var("PATH", format!("{}:/usr/bin:/bin", dir.path().display()));
+    fake_curl(dir.path(), "200 ");
+    for url in [
+        "http://127.0.0.1/x",
+        "http://localhost:8000/x",
+        "http://192.168.1.10/list.m3u",
+        "http://169.254.169.254/latest/meta-data",
+        "http://10.1.2.3/",
+        "http://172.16.0.1/",
+        "http://100.64.0.1/",
+        "http://0.0.0.0/",
+        "http://2130706433/",
+    ] {
+        assert!(remote.get(url, 1024, &never).is_err(), "remote {url}");
+        assert!(user.get(url, 1024, &never).is_ok(), "user {url}");
+    }
+    // The vetted address is pinned, so a second lookup cannot swap it.
+    remote
+        .get(&format!("http://{PUBLIC}:8000/x"), 1024, &never)
+        .unwrap();
+    let stdin = fs::read_to_string(dir.path().join("stdin")).unwrap();
+    assert!(
+        stdin.contains(&format!("resolve = \"{PUBLIC}:8000:{PUBLIC}\"")),
+        "{stdin}"
+    );
+    // A redirect to a private address is refused hop by hop.
+    fake_curl(dir.path(), "302 http://192.168.1.10/");
+    assert!(remote
+        .get(&format!("http://{PUBLIC}/"), 1024, &never)
+        .is_err());
+    fake_curl(dir.path(), "302 http://localhost/");
+    assert!(remote
+        .get(&format!("https://{PUBLIC}/"), 1024, &never)
+        .is_err());
+}
+
+#[test]
+fn vetting_resolves_and_refuses_any_internal_answer() {
+    use archr_scraper::{internal_ip, resolve_vetted};
+    use std::net::IpAddr;
+    let answer = |ips: &'static [&'static str]| {
+        move |_: &str, _: u16| -> std::io::Result<Vec<IpAddr>> {
+            Ok(ips.iter().map(|s| s.parse().unwrap()).collect())
+        }
+    };
+    // A name resolving to 10.x, from a remote list: refused.
+    assert!(resolve_vetted("radio.test", 80, false, &answer(&["10.0.0.5"])).is_err());
+    // One internal address among public ones is enough to refuse.
+    assert!(resolve_vetted("radio.test", 80, false, &answer(&[PUBLIC, "fe80::1"])).is_err());
+    assert_eq!(
+        resolve_vetted("radio.test", 80, false, &answer(&[PUBLIC])).unwrap(),
+        PUBLIC.parse::<IpAddr>().unwrap()
+    );
+    // The user's own lists may name LAN servers.
+    assert!(resolve_vetted("nas.local", 8000, true, &answer(&["192.168.1.10"])).is_ok());
+    // No answer at all: refused.
+    assert!(resolve_vetted("none.test", 80, false, &answer(&[])).is_err());
+    // Names are looked up lowercased, without a trailing dot.
+    let seen = std::sync::Mutex::new(String::new());
+    let looked = |h: &str, _: u16| -> std::io::Result<Vec<IpAddr>> {
+        *seen.lock().unwrap() = h.to_owned();
+        Ok(vec![PUBLIC.parse().unwrap()])
+    };
+    resolve_vetted("Radio.Example.ORG.", 80, false, &looked).unwrap();
+    assert_eq!(*seen.lock().unwrap(), "radio.example.org");
+    for ip in [
+        "127.0.0.1",
+        "127.8.8.8",
+        "0.0.0.0",
+        "0.1.2.3",
+        "10.255.0.1",
+        "172.16.0.1",
+        "172.31.255.255",
+        "192.168.0.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "100.127.255.255",
+        "255.255.255.255",
+        "::1",
+        "::",
+        "fc00::1",
+        "fdff::1",
+        "fe80::1",
+        "febf::1",
+        "::ffff:127.0.0.1",
+        "::ffff:192.168.1.1",
+    ] {
+        assert!(internal_ip(ip.parse().unwrap()), "{ip}");
+    }
+    for ip in [
+        PUBLIC,
+        "172.32.0.1",
+        "100.128.0.1",
+        "8.8.8.8",
+        "2001:4860::8888",
+        "fec0::1",
+    ] {
+        assert!(!internal_ip(ip.parse().unwrap()), "{ip}");
+    }
 }

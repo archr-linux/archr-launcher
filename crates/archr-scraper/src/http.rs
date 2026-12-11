@@ -2,6 +2,7 @@
 use archr_io::read_bounded;
 use std::{
     io::{Seek, Write},
+    net::IpAddr,
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering::Relaxed},
@@ -82,15 +83,36 @@ pub fn trusted_on(url: &str, hosts: &[&str]) -> bool {
             .any(|h| host == *h || host.strip_suffix(h).is_some_and(|s| s.ends_with('.')))
 }
 
-/// `Curl::hosts` for clients whose URLs carry no credentials (Arch
-/// Player's directories, logos and the user's own lists): any public
-/// `public_url`, http or https. Never a host for `trusted_on`.
+/// `Curl::hosts` for clients whose URLs carry no credentials and come from
+/// remote data (Arch Player's directories, remote lists, logos, posters):
+/// any `well_formed_url`, http or https, whose host resolves only to
+/// public addresses (`resolve_vetted`), pinned for curl so a second lookup
+/// cannot swap it. Never a host for `trusted_on`.
 pub const ANY_HOST: &[&str] = &["*"];
+
+/// As [`ANY_HOST`], for URLs the user typed or put in their own files
+/// (LAN radio and IPTV servers are legitimate there): any
+/// `well_formed_url`, no address check. Never for URLs from remote data.
+pub const ANY_HOST_LAN: &[&str] = &["*lan"];
+
+/// The host and port of a `well_formed_url` (the scheme's port when none).
+fn host_port(url: &str) -> Option<(&str, u16)> {
+    let (rest, default) = match url.strip_prefix("https://") {
+        Some(rest) => (rest, 443),
+        None => (url.strip_prefix("http://")?, 80),
+    };
+    let authority = rest.split(['/', '?']).next().unwrap_or("");
+    match authority.split_once(':') {
+        Some((host, port)) => Some((host, port.parse().ok()?)),
+        None => Some((authority, default)),
+    }
+}
 
 /// An http or https URL with a plain host (letters, digits, dots, dashes),
 /// an optional numeric port and no userinfo, fragment, backslash, quote,
-/// space or control character.
-pub fn public_url(url: &str) -> bool {
+/// space or control character. Only the shape: where the host points is
+/// `resolve_vetted`'s question.
+pub fn well_formed_url(url: &str) -> bool {
     let Some(rest) = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
@@ -107,8 +129,83 @@ pub fn public_url(url: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
     let port_ok = !authority.contains(':')
-        || (!port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit()));
+        || (port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|p| p > 0));
     clean && plain && port_ok
+}
+
+/// An address remote data must never make the console reach: loopback,
+/// unspecified (0/8, ::), private (10/8, 172.16/12, 192.168/16, fc00::/7),
+/// link-local (169.254/16, fe80::/10), CGNAT (100.64/10), broadcast;
+/// IPv4-mapped IPv6 as its IPv4.
+pub fn internal_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || a == 0
+                || (a == 100 && (64..128).contains(&b))
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return internal_ip(IpAddr::V4(v4));
+            }
+            let first = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (first & 0xfe00) == 0xfc00
+                || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// Looks `host` up (lowercased, without a trailing dot) through `lookup`
+/// and returns the address to connect to. Unless `allow_lan` (URLs from
+/// the user's own lists), any internal answer (`internal_ip`) refuses the
+/// host: one bad address among good ones is enough.
+pub fn resolve_vetted(
+    host: &str,
+    port: u16,
+    allow_lan: bool,
+    lookup: &dyn Fn(&str, u16) -> std::io::Result<Vec<IpAddr>>,
+) -> Result<IpAddr, NetError> {
+    let name = host.trim_end_matches('.').to_ascii_lowercase();
+    if name.is_empty() {
+        return Err(NetError::Failed);
+    }
+    let addrs = lookup(&name, port).map_err(fail)?;
+    if !allow_lan && addrs.iter().any(|ip| internal_ip(*ip)) {
+        return Err(NetError::Failed);
+    }
+    addrs.first().copied().ok_or(NetError::Failed)
+}
+
+/// The system resolver on its own thread, given up when `cancel` rises
+/// (getaddrinfo has no timeout of its own).
+fn system_lookup(host: &str, port: u16, cancel: &AtomicBool) -> std::io::Result<Vec<IpAddr>> {
+    use std::net::ToSocketAddrs;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let name = host.to_owned();
+    thread::Builder::new()
+        .name("resolve".into())
+        .spawn(move || {
+            let addrs = (name.as_str(), port)
+                .to_socket_addrs()
+                .map(|a| a.map(|a| a.ip()).collect::<Vec<_>>());
+            let _ = tx.send(addrs);
+        })?;
+    loop {
+        if cancel.load(Relaxed) {
+            return Err(std::io::Error::other("cancelled"));
+        }
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(addrs) => return addrs,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(e) => return Err(std::io::Error::other(e)),
+        }
+    }
 }
 
 /// Percent-encoding for query strings and form bodies.
@@ -154,22 +251,56 @@ impl Drop for Reaped {
 pub struct Curl {
     pub tmp: PathBuf,
     pub user_agent: String,
-    /// Hosts every hop must stay on (`trusted_on`), or [`ANY_HOST`]:
-    /// every hop a `public_url`, http allowed.
+    /// Hosts every hop must stay on (`trusted_on`), or [`ANY_HOST`] /
+    /// [`ANY_HOST_LAN`]: every hop a `well_formed_url`, http allowed (and,
+    /// for `ANY_HOST`, a vetted public address).
     pub hosts: &'static [&'static str],
 }
 
 impl Curl {
     fn open(&self) -> bool {
-        self.hosts == ANY_HOST
+        self.hosts == ANY_HOST || self.hosts == ANY_HOST_LAN
     }
 
     fn allowed(&self, url: &str) -> bool {
         if self.open() {
-            public_url(url)
+            well_formed_url(url)
         } else {
             trusted_on(url, self.hosts)
         }
+    }
+
+    /// For [`ANY_HOST`], checked on every hop: curl `resolve` lines pinning
+    /// the URL's host to its vetted address (with and without a trailing
+    /// dot, either of which curl may match), so DNS cannot answer curl
+    /// differently. Nothing for the other modes.
+    fn pin(&self, url: &str, cancel: &AtomicBool) -> Result<String, NetError> {
+        if self.hosts != ANY_HOST {
+            return Ok(String::new());
+        }
+        let (host, port) = host_port(url).ok_or(NetError::Failed)?;
+        let ip = resolve_vetted(host, port, false, &|h, p| system_lookup(h, p, cancel)).map_err(
+            |e| {
+                if cancel.load(Relaxed) {
+                    NetError::Cancelled
+                } else {
+                    e
+                }
+            },
+        )?;
+        let addr = match ip {
+            IpAddr::V4(v4) => v4.to_string(),
+            IpAddr::V6(v6) => format!("[{v6}]"),
+        };
+        let bare = host.trim_end_matches('.');
+        let mut lines = String::new();
+        for name in [bare, host] {
+            lines += &format!("resolve = {}\n", quoted(&format!("{name}:{port}:{addr}"))?);
+            if name == host {
+                break;
+            }
+        }
+        Ok(lines)
     }
 
     fn once(
@@ -183,6 +314,7 @@ impl Curl {
         if !self.allowed(url) {
             return Err(NetError::Failed);
         }
+        let pin = self.pin(url, cancel)?;
         std::fs::create_dir_all(&self.tmp).map_err(fail)?;
         let out = tempfile::NamedTempFile::new_in(&self.tmp).map_err(fail)?;
         let mut config = format!(
@@ -194,6 +326,7 @@ impl Curl {
         if let Some(form) = form {
             config += &format!("data = {}\n", quoted(form)?);
         }
+        config += &pin;
         // Redirect metadata goes to a file, not a pipe: a server-chosen Location
         // can be arbitrarily long and must never be able to stall curl.
         let mut meta = tempfile::tempfile_in(&self.tmp).map_err(fail)?;

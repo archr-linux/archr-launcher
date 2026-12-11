@@ -86,7 +86,7 @@ impl<'a> RemoteArt<'a> {
             return None;
         }
         let key = (url.to_owned(), side);
-        if !archr_scraper::public_url(url) {
+        if !archr_scraper::well_formed_url(url) {
             self.keep(key, None);
             return None;
         }

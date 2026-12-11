@@ -77,6 +77,37 @@ fn user_agent_names_the_player_and_the_workspace_version() {
     );
 }
 
+#[test]
+fn only_user_urls_go_through_the_lan_client() {
+    // The app gives remote data a client that refuses internal addresses
+    // and the user's own lists one that may reach the LAN.
+    let t = tempfile::tempdir().unwrap();
+    let remote = Fake::serving(b"remote");
+    let user = Fake::serving(b"user");
+    let net = Net::new(remote.clone(), t.path().to_path_buf(), 1 << 20).user_http(user.clone());
+    let never = AtomicBool::new(false);
+    let got = net
+        .get("http://list.test/a", HOUR, LIMIT, false, &never)
+        .unwrap();
+    assert_eq!(
+        (got.body.as_slice(), remote.calls(), user.calls()),
+        (&b"remote"[..], 1, 0)
+    );
+    let got = net
+        .get_user("http://192.168.1.10/radio.m3u", HOUR, LIMIT, false, &never)
+        .unwrap();
+    assert_eq!(
+        (got.body.as_slice(), remote.calls(), user.calls()),
+        (&b"user"[..], 1, 1)
+    );
+    // Without a LAN client, user URLs take the remote one (no LAN).
+    let plain = Net::new(remote.clone(), t.path().join("b"), 1 << 20);
+    plain
+        .get_user("http://x.test/u", HOUR, LIMIT, false, &never)
+        .unwrap();
+    assert_eq!((remote.calls(), user.calls()), (2, 1));
+}
+
 const HOUR: Duration = Duration::from_secs(3600);
 const LIMIT: u64 = 1 << 20;
 

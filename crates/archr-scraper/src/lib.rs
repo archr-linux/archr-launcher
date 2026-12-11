@@ -23,7 +23,7 @@ pub use engine::{
     UserInfo,
 };
 pub use http::{
-    encode, public_url, trusted, trusted_on, Curl, Http, NetError, Response, ANY_HOST,
-    SCREENSCRAPER,
+    encode, internal_ip, resolve_vetted, trusted, trusted_on, well_formed_url, Curl, Http,
+    NetError, Response, ANY_HOST, ANY_HOST_LAN, SCREENSCRAPER,
 };
 pub use systems::system_id;

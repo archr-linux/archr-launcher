@@ -48,7 +48,12 @@ pub struct Fetched {
 
 /// The network with a disk cache in front of it.
 pub struct Net {
+    /// For URLs from remote data (directories, remote lists, logos,
+    /// posters): the app's refuses internal addresses (`ANY_HOST`).
     http: Arc<dyn Http>,
+    /// For URLs the user typed or put in their own files: may reach the
+    /// LAN (`ANY_HOST_LAN`). The remote client unless one is given.
+    user: Arc<dyn Http>,
     dir: PathBuf,
     budget: u64,
     timeout: Duration,
@@ -76,6 +81,7 @@ impl Net {
             }
         }
         Net {
+            user: Arc::clone(&http),
             http,
             dir,
             budget,
@@ -91,6 +97,13 @@ impl Net {
             PathBuf::from("/nonexistent/arch-player-cache"),
             0,
         )
+    }
+
+    /// The client for the user's own URLs ([`Net::get_user`]), which may
+    /// reach LAN servers. Never used for URLs that came from remote data.
+    pub fn user_http(mut self, http: Arc<dyn Http>) -> Self {
+        self.user = http;
+        self
     }
 
     /// Another request time limit (tests).
@@ -125,6 +138,35 @@ impl Net {
         cancel: &AtomicBool,
         valid: &dyn Fn(&[u8]) -> bool,
     ) -> Result<Fetched, NetError> {
+        self.through(&*self.http, url, ttl, limit, refresh, cancel, valid)
+    }
+
+    /// As [`Net::get`] for a URL the user typed or wrote in their own
+    /// files (`/storage/roms/radios`, `/storage/roms/iptv`): LAN servers
+    /// are allowed. Never for a URL read from remote data, even one found
+    /// inside a user's list that was itself fetched.
+    pub fn get_user(
+        &self,
+        url: &str,
+        ttl: Duration,
+        limit: u64,
+        refresh: bool,
+        cancel: &AtomicBool,
+    ) -> Result<Fetched, NetError> {
+        self.through(&*self.user, url, ttl, limit, refresh, cancel, &|_| true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn through(
+        &self,
+        http: &dyn Http,
+        url: &str,
+        ttl: Duration,
+        limit: u64,
+        refresh: bool,
+        cancel: &AtomicBool,
+        valid: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<Fetched, NetError> {
         let name = file_name(url);
         if !refresh {
             if let Some(hit) = self.read(&name, limit) {
@@ -133,7 +175,7 @@ impl Net {
                 }
             }
         }
-        let error = match self.fetch(url, limit, cancel) {
+        let error = match self.fetch(http, url, limit, cancel) {
             Ok(body) if valid(&body) => {
                 self.store(&name, &body);
                 return Ok(Fetched {
@@ -162,7 +204,13 @@ impl Net {
     }
 
     /// One GET, held to the time limit and to `limit` bytes.
-    fn fetch(&self, url: &str, limit: u64, cancel: &AtomicBool) -> Result<Vec<u8>, NetError> {
+    fn fetch(
+        &self,
+        http: &dyn Http,
+        url: &str,
+        limit: u64,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<u8>, NetError> {
         let stop = AtomicBool::new(false);
         let done = AtomicBool::new(false);
         let timed_out = AtomicBool::new(false);
@@ -183,7 +231,7 @@ impl Net {
                     std::thread::park_timeout(Duration::from_millis(20));
                 }
             });
-            let answer = self.http.get(url, limit, &stop);
+            let answer = http.get(url, limit, &stop);
             done.store(true, SeqCst);
             watch.thread().unpark();
             answer

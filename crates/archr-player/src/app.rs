@@ -970,15 +970,23 @@ pub fn run(options: Options) -> Result<(), String> {
         root: root.clone(),
         settings: Settings::load(&at(root.as_deref(), SETTINGS_PATH)),
         tools: Tools::spawn(),
-        net: Arc::new(Net::new(
-            Arc::new(Curl {
+        net: Arc::new(
+            Net::new(
+                Arc::new(Curl {
+                    tmp: at(root.as_deref(), CACHE_PATH).join(".curl"),
+                    user_agent: crate::net::user_agent(),
+                    hosts: archr_scraper::ANY_HOST,
+                }),
+                at(root.as_deref(), CACHE_PATH),
+                CACHE_BUDGET,
+            )
+            // The user's own lists may name LAN servers; remote data never.
+            .user_http(Arc::new(Curl {
                 tmp: at(root.as_deref(), CACHE_PATH).join(".curl"),
                 user_agent: crate::net::user_agent(),
-                hosts: archr_scraper::ANY_HOST,
-            }),
-            at(root.as_deref(), CACHE_PATH),
-            CACHE_BUDGET,
-        )),
+                hosts: archr_scraper::ANY_HOST_LAN,
+            })),
+        ),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));
