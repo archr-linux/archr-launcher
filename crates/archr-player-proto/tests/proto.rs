@@ -432,6 +432,8 @@ fn spotify_kind_on_the_wire() {
             year: None,
             valid_until: Some(1_800_000_000),
             repeat_context: true,
+            queue: Vec::new(),
+            keep_in_games: false,
         }),
         ..Snapshot::default()
     });
@@ -643,4 +645,64 @@ fn quality_fields_are_optional_on_the_wire() {
         "{line}"
     );
     assert_eq!(serde_json::from_str::<Item>(line.trim()).unwrap(), it);
+}
+
+// Plan 4, Task 7: Soloist's queue, "Continuar tocando nos jogos" and the
+// game-start signal.
+
+#[test]
+fn spotify_queue_and_games_setting_on_the_wire() {
+    let mut info = SpotifyInfo {
+        state: SpotifyState::Active,
+        device: "Arch R (R36S)".into(),
+        controller: None,
+        cover: None,
+        album: None,
+        year: None,
+        valid_until: None,
+        repeat_context: false,
+        queue: Vec::new(),
+        keep_in_games: false,
+    };
+    let line = encode(&info);
+    assert!(
+        !line.contains("queue") && !line.contains("keep_in_games"),
+        "absent when empty or off: {line}"
+    );
+    info.queue = vec![Item {
+        path: "spotify:track:T000000000000000000003".into(),
+        title: Some("Track 3".into()),
+        artist: Some("Artist 1".into()),
+        album: Some("Album 1".into()),
+        headers: Vec::new(),
+        variants: Vec::new(),
+    }];
+    info.keep_in_games = true;
+    let line = encode(&info);
+    assert!(line.contains(r#""keep_in_games":true"#), "{line}");
+    assert!(line.contains(r#""title":"Track 3""#), "{line}");
+    assert_eq!(
+        serde_json::from_str::<SpotifyInfo>(line.trim()).unwrap(),
+        info
+    );
+    // A snapshot of Task 6's daemon still decodes.
+    let old = r#"{"state":"waiting","device":"Arch R (R36S)"}"#;
+    let info: SpotifyInfo = serde_json::from_str(old).unwrap();
+    assert!(info.queue.is_empty() && !info.keep_in_games);
+}
+
+#[test]
+fn game_and_keep_playing_commands_on_the_wire() {
+    let cmds = [
+        (Command::GameStarted, r#"{"id":1,"cmd":"game_started"}"#),
+        (
+            Command::SpotifyKeepInGames { on: true },
+            r#"{"id":1,"cmd":"spotify_keep_in_games","on":true}"#,
+        ),
+    ];
+    for (cmd, wire) in cmds {
+        let req = Request { id: 1, cmd };
+        assert_eq!(encode(&req), format!("{wire}\n"));
+        assert_eq!(decode_request(wire).unwrap(), req);
+    }
 }

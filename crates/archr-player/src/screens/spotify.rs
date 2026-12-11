@@ -99,16 +99,20 @@ pub fn step_of(id: ScreenId) -> Option<SetupStep> {
 }
 
 /// What the library's Spotify tab opens: S30a while Spotify is not set
-/// up (no build or no key). Once set up, Task 7 opens the player (S32a)
-/// and Task 8 the library (S33a/S33d); until then S30a, saying it is set
-/// up.
-pub fn spotify_tab(_cx: &Cx) -> ScreenId {
-    ScreenId::S30a
+/// up (no build or no key); once set up, the Spotify screen of the
+/// daemon's state ([`crate::screens::spotify_play::spotify_screen_for`];
+/// S32a before the daemon says anything). Task 8 adds the library
+/// (S33a/S33d).
+pub fn spotify_tab(cx: &Cx) -> ScreenId {
+    if !spotify::configured(&root(cx)) {
+        return ScreenId::S30a;
+    }
+    crate::screens::spotify_play::screen_of(cx)
 }
 
 /// The Spotify account error a snapshot reports that a setup screen
 /// shows (S34a, S34b).
-fn account_error(cx: &Cx) -> Option<SpotifyError> {
+pub(crate) fn account_error(cx: &Cx) -> Option<SpotifyError> {
     match cx.now_playing.as_ref()?.spotify.as_ref()?.state {
         SpotifyState::Failed {
             error: e @ (SpotifyError::NoPremium | SpotifyError::BadKey),
@@ -117,19 +121,19 @@ fn account_error(cx: &Cx) -> Option<SpotifyError> {
     }
 }
 
-fn root(cx: &Cx) -> PathBuf {
+pub(crate) fn root(cx: &Cx) -> PathBuf {
     cx.at(ROOT_PATH)
 }
 
 /// Spotify's green (`brand/spotify.js`, GREEN): only on the plain dark
 /// background.
-const GREEN: Rgba = Rgba {
+pub(crate) const GREEN: Rgba = Rgba {
     r: 0x1E,
     g: 0xD7,
     b: 0x60,
     a: 0xFF,
 };
-const BLACK: Rgba = Rgba {
+pub(crate) const BLACK: Rgba = Rgba {
     r: 0,
     g: 0,
     b: 0,
@@ -140,19 +144,19 @@ const BLACK: Rgba = Rgba {
 pub const TERMS_URL: &str = "https://www.spotify.com/legal/end-user-agreement/";
 const TERMS_SHOWN: &str = "spotify.com/legal/end-user-agreement";
 
-const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
+pub(crate) const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
     Rgba { r, g, b, a: 0xFF }
 }
 
 // ------------------------------------------------------------ drawing
 
 /// A text size of the mock-ups (rounded up, as `Metrics` does).
-fn tpx(m: &Metrics, reference: f32) -> u16 {
+pub(crate) fn tpx(m: &Metrics, reference: f32) -> u16 {
     ((reference * m.scale - 0.01).ceil() as u16).max(1)
 }
 
 /// `.h1`: 22, bold, -0.02em.
-fn h1(cx: &Cx) -> Style {
+pub(crate) fn h1(cx: &Cx) -> Style {
     let size = tpx(&cx.m, 22.);
     Style {
         face: Face::Bold,
@@ -163,12 +167,12 @@ fn h1(cx: &Cx) -> Style {
 }
 
 /// `.sub`: 15, the secondary text.
-fn sub(cx: &Cx) -> Style {
+pub(crate) fn sub(cx: &Cx) -> Style {
     style(Face::Regular, cx.m.hint_px, cx.theme.text_secondary)
 }
 
 /// `.caps`: 14, semibold, .12em, upper case.
-fn caps(cx: &Cx) -> Style {
+pub(crate) fn caps(cx: &Cx) -> Style {
     let size = cx.m.small_px;
     Style {
         face: Face::Semibold,
@@ -179,7 +183,7 @@ fn caps(cx: &Cx) -> Style {
 }
 
 /// One line of `s` with the middle of its line box at `mid`.
-fn text_at(
+pub(crate) fn text_at(
     f: &mut Frame,
     s: &str,
     st: Style,
@@ -199,7 +203,14 @@ fn text_at(
 
 /// Spotify's full logo `h` reference px high with its left edge at `x`,
 /// centred on `mid`; its width.
-fn logo(f: &mut Frame, cx: &Cx, x: i32, mid: i32, h: f32, ink: Rgba) -> Result<i32, String> {
+pub(crate) fn logo(
+    f: &mut Frame,
+    cx: &Cx,
+    x: i32,
+    mid: i32,
+    h: f32,
+    ink: Rgba,
+) -> Result<i32, String> {
     let w = (cx.m.px(h) as f32 * icons::SPOTIFY_FULL_RATIO).round() as i32;
     // The SVG is a square with the logo across its middle.
     f.svg(
@@ -210,32 +221,32 @@ fn logo(f: &mut Frame, cx: &Cx, x: i32, mid: i32, h: f32, ink: Rgba) -> Result<i
     Ok(w)
 }
 
-fn logo_w(cx: &Cx, h: f32) -> i32 {
+pub(crate) fn logo_w(cx: &Cx, h: f32) -> i32 {
     (cx.m.px(h) as f32 * icons::SPOTIFY_FULL_RATIO).round() as i32
 }
 
 /// A `.btn` (40 high, 18 each side, 16 semibold): `.pri` the text colour
 /// with black ink; icons of 17 before or after the label, 8 apart.
-struct Btn<'a> {
-    label: &'a str,
-    before: Option<Icon>,
-    after: Option<Icon>,
-    primary: bool,
-    focus: bool,
+pub(crate) struct Btn<'a> {
+    pub label: &'a str,
+    pub before: Option<Icon>,
+    pub after: Option<Icon>,
+    pub primary: bool,
+    pub focus: bool,
 }
 
 fn btn_style(cx: &Cx) -> Style {
     style(Face::Semibold, cx.m.body_px, cx.theme.text)
 }
 
-fn btn_w(f: &mut Frame, cx: &Cx, b: &Btn) -> i32 {
+pub(crate) fn btn_w(f: &mut Frame, cx: &Cx, b: &Btn) -> i32 {
     let m = &cx.m;
     let icons = i32::from(b.before.is_some()) + i32::from(b.after.is_some());
     2 * m.px(18.) + f.measure(b.label, btn_style(cx)) as i32 + icons * (m.px(17.) + m.px(8.))
 }
 
 /// Draws `b` with its left edge at `x`, centred on `mid`; its width.
-fn button(f: &mut Frame, cx: &Cx, b: &Btn, x: i32, mid: i32) -> Result<i32, String> {
+pub(crate) fn button(f: &mut Frame, cx: &Cx, b: &Btn, x: i32, mid: i32) -> Result<i32, String> {
     let m = &cx.m;
     let w = btn_w(f, cx, b);
     let h = m.px(40.);
@@ -268,7 +279,7 @@ fn button(f: &mut Frame, cx: &Cx, b: &Btn, x: i32, mid: i32) -> Result<i32, Stri
 }
 
 /// A `.pill` (22 high, 8 each side, 14 semibold) at `x`; its width.
-fn pill(
+pub(crate) fn pill(
     f: &mut Frame,
     cx: &Cx,
     text: &str,
@@ -297,7 +308,7 @@ fn pill(
     Ok(w)
 }
 
-fn pill_w(f: &mut Frame, cx: &Cx, text: &str, icon: bool) -> i32 {
+pub(crate) fn pill_w(f: &mut Frame, cx: &Cx, text: &str, icon: bool) -> i32 {
     let m = &cx.m;
     let st = style(Face::Semibold, m.small_px, cx.theme.text);
     2 * m.px(8.) + f.measure(text, st) as i32 + if icon { m.px(14.) + m.px(5.) } else { 0 }
@@ -305,7 +316,13 @@ fn pill_w(f: &mut Frame, cx: &Cx, text: &str, icon: bool) -> i32 {
 
 /// A `.group` (18 round, padding 4, border 1) around `rows` rows of
 /// `row_h`, the hairline between them; the rows' rects.
-fn group(f: &mut Frame, cx: &Cx, rect: Rect, rows: usize, row_h: i32) -> Result<Vec<Rect>, String> {
+pub(crate) fn group(
+    f: &mut Frame,
+    cx: &Cx,
+    rect: Rect,
+    rows: usize,
+    row_h: i32,
+) -> Result<Vec<Rect>, String> {
     let m = &cx.m;
     f.panel(rect, m.r_card, (white(0x0D), white(0x14), None))?;
     let inset = m.px(4.) + 1;
@@ -335,18 +352,18 @@ fn group(f: &mut Frame, cx: &Cx, rect: Rect, rows: usize, row_h: i32) -> Result<
     Ok(out)
 }
 
-fn group_h(cx: &Cx, rows: usize, row_h: i32) -> i32 {
+pub(crate) fn group_h(cx: &Cx, rows: usize, row_h: i32) -> i32 {
     2 * (cx.m.px(4.) + 1) + rows as i32 * row_h
 }
 
 /// The lines of `s` in `width` and the pitch they are drawn at.
-fn lines(f: &mut Frame, s: &str, st: Style, width: i32, max: usize) -> Vec<String> {
+pub(crate) fn lines(f: &mut Frame, s: &str, st: Style, width: i32, max: usize) -> Vec<String> {
     ui::wrap(f, s, st, width, max)
 }
 
 /// `lines` drawn from `y`, `pitch` apart, aligned `align` in `width`;
 /// the y after them.
-fn draw_lines(
+pub(crate) fn draw_lines(
     f: &mut Frame,
     ls: &[String],
     st: Style,
@@ -364,7 +381,7 @@ fn draw_lines(
 }
 
 /// A spinner (`.spin`, 22) centred at (`x`, `mid`), at `frame`.
-fn spinner(f: &mut Frame, cx: &Cx, x: i32, mid: i32, frame: u32) -> Result<(), String> {
+pub(crate) fn spinner(f: &mut Frame, cx: &Cx, x: i32, mid: i32, frame: u32) -> Result<(), String> {
     let d = cx.m.px(22.);
     let rect = Rect::new(x, mid - d / 2, d as u32, d as u32);
     f.svg(SPIN_RING, rect, white(0x2E))?;
@@ -403,7 +420,7 @@ const STEP_KEYS: [&str; 4] = [
 
 /// The four steps (`.stp`) under the top bar, `cur` lit and the ones
 /// before it done; the y where the content starts.
-fn steps(f: &mut Frame, cx: &Cx, cur: usize) -> Result<i32, String> {
+pub(crate) fn steps(f: &mut Frame, cx: &Cx, cur: usize) -> Result<i32, String> {
     let m = &cx.m;
     let d = m.px(22.);
     let (gap, inner, sl) = (m.px(8.), m.px(6.), m.px(18.));
@@ -464,15 +481,20 @@ fn bottom(cx: &Cx) -> i32 {
 
 /// One row of a group: a tile or an icon, a title, maybe a second line,
 /// maybe a value.
-struct Line<'a> {
-    lead: Lead<'a>,
-    title: String,
-    sub: Option<String>,
-    value: Option<String>,
-    value_ink: Option<Rgba>,
+pub(crate) struct Line<'a> {
+    pub lead: Lead<'a>,
+    pub title: String,
+    pub sub: Option<String>,
+    pub value: Option<String>,
+    pub value_ink: Option<Rgba>,
 }
 
-fn draw_rows(f: &mut Frame, cx: &Cx, rects: &[Rect], rows: &[Line]) -> Result<(), String> {
+pub(crate) fn draw_rows(
+    f: &mut Frame,
+    cx: &Cx,
+    rects: &[Rect],
+    rows: &[Line],
+) -> Result<(), String> {
     for (r, l) in rects.iter().zip(rows) {
         let mut row = Row::new(&l.title);
         row.sub = l.sub.as_deref();
@@ -556,8 +578,6 @@ const INFO_HINTS: &[(Hint, &str)] = &[
 pub struct SpotifyTab {
     info: bool,
     configured: bool,
-    /// The account error last seen (shown once per change).
-    seen: Option<SpotifyError>,
     dirty: bool,
 }
 
@@ -566,7 +586,6 @@ impl SpotifyTab {
         SpotifyTab {
             info: id == ScreenId::S30b,
             configured: spotify::configured(&root(cx)),
-            seen: None,
             dirty: true,
         }
     }
@@ -608,28 +627,19 @@ impl Screen for SpotifyTab {
                 Nav::Stay
             }
             Button::B => Nav::Pop,
+            // Opções › Spotify exists only once Spotify is set up.
             Button::Select => screens::open(ScreenId::S10a),
             _ => Nav::Stay,
         }
     }
 
+    /// Set up (back from the setup's last step): the tab is the Spotify
+    /// screen now, in S30a's place.
     fn poll(&mut self, cx: &mut Cx) -> Nav {
-        let now = account_error(cx);
-        if now == self.seen {
-            return Nav::Stay;
+        if spotify::configured(&root(cx)) {
+            return Nav::Replace(spotify_tab(cx));
         }
-        self.seen = now;
-        match now {
-            Some(SpotifyError::NoPremium) if self.configured => {
-                cx.pending = Some(Open::Spotify(SetupView::NoPremium));
-                Nav::Push(ScreenId::S34a)
-            }
-            Some(SpotifyError::BadKey) if self.configured => {
-                cx.pending = Some(Open::Spotify(SetupView::BadKey));
-                Nav::Push(ScreenId::S34b)
-            }
-            _ => Nav::Stay,
-        }
+        Nav::Stay
     }
 
     fn touch(&mut self) {
@@ -761,7 +771,7 @@ impl SpotifyTab {
     }
 }
 
-trait Alpha {
+pub(crate) trait Alpha {
     fn with_alpha(self, a: u8) -> Rgba;
 }
 impl Alpha for Rgba {
@@ -1254,7 +1264,8 @@ impl Screen for SpotifySetup {
                     self.cancel(cx);
                 }
             }
-            // Task 7 takes A to S32a ("Conectar pelo celular").
+            // A "Conectar pelo celular" and B: the setup closes, the tab
+            // under it gives way to S32a (SpotifyTab::poll).
             SetupView::Done => {
                 if matches!(b, Button::A | Button::B) {
                     return Nav::Pop;
@@ -2065,25 +2076,29 @@ fn terms_dialog(f: &mut Frame, cx: &Cx) -> Result<(), String> {
     chrome::footer_with(f, cx, TERMS_HINTS, false)
 }
 
-/// "vale até 9 mar 2027" (UTC day, the month's short name).
-fn valid_until(cx: &Cx, t: SystemTime) -> String {
+/// "9 mar 2027" (UTC day, the month's short name).
+pub(crate) fn date(cx: &Cx, t: SystemTime) -> String {
     let secs = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (y, mo, d) = civil(secs / 86_400);
-    let date = cx.i18n.format(
+    cx.i18n.format(
         "player.spotify.date",
         &[
             ("day", &d.to_string()),
             ("month", &cx.t(&format!("datetime.short_{mo}"))),
             ("year", &y.to_string()),
         ],
-    );
+    )
+}
+
+/// "vale até 9 mar 2027".
+pub(crate) fn valid_until(cx: &Cx, t: SystemTime) -> String {
     cx.i18n
-        .format("player.spotify.valid_until", &[("date", &date)])
+        .format("player.spotify.valid_until", &[("date", &date(cx, t))])
 }
 
 /// Year, month and day of a day count from 1970-01-01 (Howard Hinnant's
 /// `civil_from_days`).
-fn civil(days: u64) -> (i64, u32, u32) {
+pub(crate) fn civil(days: u64) -> (i64, u32, u32) {
     let z = days as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

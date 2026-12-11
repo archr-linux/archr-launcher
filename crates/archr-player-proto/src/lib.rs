@@ -113,6 +113,14 @@ pub struct SpotifyInfo {
     /// `repeat` is then `all`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub repeat_context: bool,
+    /// What Soloist plays next (`queue_changed`'s `upcoming`, at most
+    /// ten): `path` the track's URI. Absent when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<Item>,
+    /// "Continuar tocando nos jogos" (S10k, off by default): Spotify goes
+    /// on over a game; off, [`Command::GameStarted`] pauses it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_in_games: bool,
 }
 
 /// Longest name [`Command::SpotifyRename`] takes, in characters.
@@ -387,6 +395,14 @@ pub enum Command {
     },
     /// "Renovar agora": download a new Soloist build.
     SpotifyRenew,
+    /// "Continuar tocando nos jogos" (S10k); remembered by the daemon.
+    SpotifyKeepInGames {
+        on: bool,
+    },
+    /// A game is starting (sent by whatever starts it): Spotify pauses
+    /// unless "Continuar tocando nos jogos" is on; music and radio go on.
+    /// Older daemons refuse it as unknown.
+    GameStarted,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]

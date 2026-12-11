@@ -19,6 +19,9 @@ pub enum Mode {
     /// Arch Player's Soloist key (S31c): digits, letters and "-", aA,
     /// Limpar and Salvar.
     Key,
+    /// Arch Player's console name in the Spotify apps (S32c): s21c's
+    /// letters, 123, espaço, Padrão and Salvar; 32 bytes.
+    Name,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -33,6 +36,9 @@ pub enum Key {
     /// Leaves the keyboard (S12g's Voltar): the screen acts on it, the
     /// keyboard does nothing.
     Cancel,
+    /// Puts the default back (S32c's Padrão): the screen acts on it, the
+    /// keyboard does nothing.
+    Reset,
     Submit,
 }
 impl Key {
@@ -157,6 +163,26 @@ const KEY: Layer = &[
     ],
     &[Key::Clear, Key::Submit],
 ];
+/// Arch Player's console name (S32c, `s32c-spotify-renomear`).
+const NAME: Layer = &[
+    LETTERS[0],
+    LETTERS[1],
+    LETTERS[2],
+    &[Key::Layer(1, "123"), Key::Space, Key::Reset, Key::Submit],
+];
+const NAME_SYMBOLS: Layer = &[
+    SYMBOLS[0],
+    SYMBOLS[1],
+    &[
+        Key::Char("."),
+        Key::Char(","),
+        Key::Char("?"),
+        Key::Char("!"),
+        Key::Char("'"),
+        Key::Back,
+    ],
+    &[Key::Layer(0, "abc"), Key::Space, Key::Reset, Key::Submit],
+];
 const IPV4: Layer = &[
     chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
     &[Key::Char("."), Key::Back, Key::Submit],
@@ -235,6 +261,8 @@ impl Keyboard {
                 Mode::Hex => 6,
                 // A list's address (the player keeps up to 2048).
                 Mode::Url => 2048,
+                // The mock-up's "13 de 32".
+                Mode::Name => 32,
                 _ => 128,
             },
             optional: false,
@@ -264,6 +292,10 @@ impl Keyboard {
             (Mode::Url, _) => 80.,
             (Mode::Key, Key::Clear) => 80.,
             (Mode::Key, Key::Submit) => 96.,
+            (Mode::Name, Key::Layer(..)) => 56.,
+            (Mode::Name, Key::Space) => 240.,
+            (Mode::Name, Key::Reset) => 76.,
+            (Mode::Name, Key::Submit) => 120.,
             _ => key.width(),
         }
     }
@@ -278,6 +310,8 @@ impl Keyboard {
             (Mode::Search, _) => SEARCH,
             (Mode::Url, _) => URL,
             (Mode::Key, _) => KEY,
+            (Mode::Name, 1) => NAME_SYMBOLS,
+            (Mode::Name, _) => NAME,
             (_, 1) => SYMBOLS,
             (_, 2) => MORE,
             _ => LETTERS,
@@ -370,7 +404,7 @@ impl Keyboard {
                 }
                 Key::Submit if self.valid() => return Some(self.value.clone()),
                 Key::Clear => self.value.clear(),
-                Key::Submit | Key::Cancel => {}
+                Key::Submit | Key::Cancel | Key::Reset => {}
             },
             _ => {}
         }
@@ -622,6 +656,40 @@ mod tests {
         keyboard.column = 8;
         keyboard.handle(Button::Down);
         assert_eq!(keyboard.selected(), (4, 1));
+    }
+    /// Arch Player's console name (S32c, `s32c-spotify-renomear`): the
+    /// letters as s21c's, the bottom row 123, espaço, Padrão and Salvar
+    /// (weights 1.4, 6, 1.9, 3); Padrão is the screen's (the keyboard
+    /// leaves the text); 32 characters at most.
+    #[test]
+    fn name_layout_follows_s32c() {
+        let mut keyboard = Keyboard::new(Mode::Name, "Arch R".into());
+        let rows = keyboard.rows();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0], LETTERS[0]);
+        assert_eq!(rows[1], LETTERS[1]);
+        assert_eq!(rows[2], LETTERS[2]);
+        assert_eq!(
+            rows[3],
+            &[Key::Layer(1, "123"), Key::Space, Key::Reset, Key::Submit]
+        );
+        let weights: Vec<f32> = rows[3].iter().map(|&k| keyboard.width(k) / 40.).collect();
+        assert_eq!(weights, vec![1.4, 6., 1.9, 3.]);
+        assert_eq!(keyboard.max, 32);
+        assert_eq!(press(&mut keyboard, Key::Reset), None);
+        assert_eq!(keyboard.text(), "Arch R", "Padrão is the screen's");
+        // The digits layer keeps Padrão and Salvar, and goes back.
+        press(&mut keyboard, Key::Layer(1, "123"));
+        let last = keyboard.rows()[keyboard.rows().len() - 1];
+        assert_eq!(
+            last,
+            &[Key::Layer(0, "abc"), Key::Space, Key::Reset, Key::Submit]
+        );
+        press(&mut keyboard, Key::Char("3"));
+        assert_eq!(keyboard.text(), "Arch R3");
+        press(&mut keyboard, Key::Layer(0, "abc"));
+        assert_eq!(keyboard.rows()[0], LETTERS[0]);
+        assert_eq!(press(&mut keyboard, Key::Submit), Some("Arch R3".into()));
     }
     #[test]
     fn byte_limit_is_enforced() {

@@ -306,6 +306,20 @@ impl<E: Engine, P: Power> Player<E, P> {
     /// Commands Spotify takes: its own, and the transport while it is the
     /// source. None: mpv's.
     fn spotify_apply(&mut self, cmd: &Command, now: Instant) -> Option<Result<(), String>> {
+        // A game starts (owner's decision, plan 4): Spotify pauses unless
+        // "Continuar tocando nos jogos" is on; mpv's music and radio go on
+        // (the audio policy), so nothing else happens.
+        if matches!(cmd, Command::GameStarted) {
+            if let Some(sup) = self.spotify.as_mut() {
+                if sup.playing() && !sup.keep_in_games() {
+                    if let Err(e) = sup.send(&Command::Pause) {
+                        log::warn!("spotify pause for a game: {e}");
+                    }
+                }
+            }
+            self.refresh_spotify(now);
+            return Some(Ok(()));
+        }
         let own = matches!(
             cmd,
             Command::SpotifyEnable { .. }
@@ -313,6 +327,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                 | Command::SpotifyHere
                 | Command::SpotifyRename { .. }
                 | Command::SpotifyRenew
+                | Command::SpotifyKeepInGames { .. }
         );
         let transport = self.spot_source
             && matches!(
@@ -346,6 +361,9 @@ impl<E: Engine, P: Power> Player<E, P> {
             Command::SpotifyRenew => {
                 sup.renew();
                 Ok(())
+            }
+            Command::SpotifyKeepInGames { on } => {
+                sup.set_keep_in_games(*on).map_err(|e| e.to_string())
             }
             Command::SpotifyPlay { .. } | Command::SpotifyHere => {
                 let r = sup.send(cmd);
@@ -698,7 +716,10 @@ impl<E: Engine, P: Power> Player<E, P> {
             | Command::SpotifyPlay { .. }
             | Command::SpotifyHere
             | Command::SpotifyRename { .. }
-            | Command::SpotifyRenew => return Err("spotify is not available".into()),
+            | Command::SpotifyRenew
+            | Command::SpotifyKeepInGames { .. } => return Err("spotify is not available".into()),
+            // Taken by spotify_apply.
+            Command::GameStarted => {}
         }
         Ok(())
     }

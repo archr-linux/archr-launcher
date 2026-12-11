@@ -196,37 +196,37 @@ fn tpx(m: &Metrics, reference: f32) -> u16 {
 }
 
 /// `letter-spacing` of `em` at `size`, in the text cache's 1/64 px.
-fn tracking(em: f32, size: u16) -> i16 {
+pub(crate) fn tracking(em: f32, size: u16) -> i16 {
     (em * f32::from(size) * 64.).round() as i16
 }
 
 /// A flex column as the browser lays it: boxes in fractional pixels,
 /// each one's edges rounded (no rounding piles up down the column).
-struct Col {
-    y: f32,
-    scale: f32,
+pub(crate) struct Col {
+    pub y: f32,
+    pub scale: f32,
 }
 
 impl Col {
     /// A box `h` reference px high: its top and height in pixels.
-    fn take(&mut self, h: f32) -> (i32, i32) {
+    pub fn take(&mut self, h: f32) -> (i32, i32) {
         let top = self.y.round();
         self.y += h * self.scale;
         (top as i32, (self.y.round() - top) as i32)
     }
 
     /// Empty room of `h` reference px (a gap, a margin).
-    fn skip(&mut self, h: f32) {
+    pub fn skip(&mut self, h: f32) {
         self.y += h * self.scale;
     }
 }
 
 /// `.caps`, `.lt`, `.sub` 17, `.times`: their line boxes in reference px
 /// (`.ell` 1.32, the body's 1.25).
-const CAPS_H: f32 = 14. * 1.25;
-const TITLE_H: f32 = 28. * 1.32;
-const ARTIST_H: f32 = 17. * 1.32;
-const TIMES_H: f32 = 14. * 1.25;
+pub(crate) const CAPS_H: f32 = 14. * 1.25;
+pub(crate) const TITLE_H: f32 = 28. * 1.32;
+pub(crate) const ARTIST_H: f32 = 17. * 1.32;
+pub(crate) const TIMES_H: f32 = 14. * 1.25;
 /// `.mini .h2` and `.mini .sub`.
 const MINI_TITLE_H: f32 = 18. * 1.32;
 const MINI_ARTIST_H: f32 = 15. * 1.32;
@@ -1143,63 +1143,15 @@ impl MusicScreen {
         cx: &Cx,
         mid: i32,
         centers: [i32; 5],
-        (icon, big_icon): (i32, i32),
+        sizes: (i32, i32),
         focus: Option<usize>,
     ) -> Result<(), String> {
-        let m = cx.m;
-        let accent = cx.theme.highlight_bg;
-        // The other buttons: a ring as big as the play circle's small
-        // neighbours (`.trans` 40/34 px), round.
-        if let Some(i) = focus.filter(|i| *i != 2 && *i < 5) {
-            let side = icon * 2;
-            let r = ui::square(centers[i], mid, side);
-            f.fill(r, side as f32 / 2., white(0x26))?;
-            ui::ring(f, cx, r, side as f32 / 2., 2.)?;
-        }
-        let shuffle = if self.shown.shuffle {
-            accent
-        } else {
-            cx.theme.text_secondary
+        let state = Transport {
+            playing: self.shown.playing,
+            shuffle: self.shown.shuffle,
+            repeat: self.shown.repeat,
         };
-        f.svg(icons::SHUFFLE, ui::square(centers[0], mid, icon), shuffle)?;
-        f.svg(
-            icons::SKIP_BACK,
-            ui::square(centers[1], mid, icon),
-            cx.theme.text,
-        )?;
-        let big = if icon > m.px(19.) {
-            m.px(56.)
-        } else {
-            m.px(44.)
-        };
-        let circle = ui::square(centers[2], mid, big);
-        f.fill(circle, big as f32 / 2., cx.theme.text)?;
-        if focus == Some(2) {
-            ui::ring(f, cx, circle, big as f32 / 2., 2.)?;
-        }
-        let glyph = if self.shown.playing {
-            icons::PAUSE_FILLED
-        } else {
-            icons::PLAY_FILLED
-        };
-        let black = Rgba {
-            r: 0,
-            g: 0,
-            b: 0,
-            a: 255,
-        };
-        f.svg(glyph, ui::square(centers[2], mid, big_icon), black)?;
-        f.svg(
-            icons::SKIP_FORWARD,
-            ui::square(centers[3], mid, icon),
-            cx.theme.text,
-        )?;
-        let (repeat, ink) = match self.shown.repeat {
-            Some(Repeat::One) => (icons::REPEAT_1, accent),
-            Some(Repeat::All) => (icons::REPEAT, accent),
-            _ => (icons::REPEAT, cx.theme.text_secondary),
-        };
-        f.svg(repeat, ui::square(centers[4], mid, icon), ink)
+        transport(f, cx, mid, centers, sizes, focus, state)
     }
 
     fn draw_split(&mut self, f: &mut Frame, cx: &Cx, l: &Layout, side: u32) -> Result<(), String> {
@@ -1369,7 +1321,7 @@ impl MusicScreen {
 
 /// `justify-content: space-between` of `sizes` over `w` from `x`: their
 /// centers.
-fn spread(x: i32, w: i32, sizes: [i32; 5]) -> [i32; 5] {
+pub(crate) fn spread(x: i32, w: i32, sizes: [i32; 5]) -> [i32; 5] {
     let total: i32 = sizes.iter().sum();
     let space = (w - total).max(0) as f32 / 4.;
     let mut at = x as f32;
@@ -1381,7 +1333,7 @@ fn spread(x: i32, w: i32, sizes: [i32; 5]) -> [i32; 5] {
 }
 
 /// `.bar`: the track (#FFFFFF2E) and `filled` px of the text colour.
-fn bar(f: &mut Frame, cx: &Cx, rect: Rect, filled: i32) -> Result<(), String> {
+pub(crate) fn bar(f: &mut Frame, cx: &Cx, rect: Rect, filled: i32) -> Result<(), String> {
     let radius = rect.height() as f32 / 2.;
     f.fill(rect, radius, white(0x2E))?;
     let filled = filled.clamp(0, rect.width() as i32);
@@ -1585,4 +1537,79 @@ fn build_wash(wash: &mut Wash, palette: Option<Palette>, w: f32, h: f32) {
         let i = base + band * 2;
         wash.indices.extend([i, i + 1, i + 3, i, i + 3, i + 2]);
     }
+}
+
+/// What the transport row shows.
+#[derive(Clone, Copy)]
+pub(crate) struct Transport {
+    pub playing: bool,
+    pub shuffle: bool,
+    pub repeat: Option<Repeat>,
+}
+
+/// Shuffle, previous, play/pause, next, repeat (`.trans`) on the line
+/// `mid`, at `centers`; `(icon, big icon)` sizes; `focus` rings a button.
+pub(crate) fn transport(
+    f: &mut Frame,
+    cx: &Cx,
+    mid: i32,
+    centers: [i32; 5],
+    (icon, big_icon): (i32, i32),
+    focus: Option<usize>,
+    state: Transport,
+) -> Result<(), String> {
+    let m = cx.m;
+    let accent = cx.theme.highlight_bg;
+    // The other buttons: a ring as big as the play circle's small
+    // neighbours (`.trans` 40/34 px), round.
+    if let Some(i) = focus.filter(|i| *i != 2 && *i < 5) {
+        let side = icon * 2;
+        let r = ui::square(centers[i], mid, side);
+        f.fill(r, side as f32 / 2., white(0x26))?;
+        ui::ring(f, cx, r, side as f32 / 2., 2.)?;
+    }
+    let shuffle = if state.shuffle {
+        accent
+    } else {
+        cx.theme.text_secondary
+    };
+    f.svg(icons::SHUFFLE, ui::square(centers[0], mid, icon), shuffle)?;
+    f.svg(
+        icons::SKIP_BACK,
+        ui::square(centers[1], mid, icon),
+        cx.theme.text,
+    )?;
+    let big = if icon > m.px(19.) {
+        m.px(56.)
+    } else {
+        m.px(44.)
+    };
+    let circle = ui::square(centers[2], mid, big);
+    f.fill(circle, big as f32 / 2., cx.theme.text)?;
+    if focus == Some(2) {
+        ui::ring(f, cx, circle, big as f32 / 2., 2.)?;
+    }
+    let glyph = if state.playing {
+        icons::PAUSE_FILLED
+    } else {
+        icons::PLAY_FILLED
+    };
+    let black = Rgba {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    f.svg(glyph, ui::square(centers[2], mid, big_icon), black)?;
+    f.svg(
+        icons::SKIP_FORWARD,
+        ui::square(centers[3], mid, icon),
+        cx.theme.text,
+    )?;
+    let (repeat, ink) = match state.repeat {
+        Some(Repeat::One) => (icons::REPEAT_1, accent),
+        Some(Repeat::All) => (icons::REPEAT, accent),
+        _ => (icons::REPEAT, cx.theme.text_secondary),
+    };
+    f.svg(repeat, ui::square(centers[4], mid, icon), ink)
 }

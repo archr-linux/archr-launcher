@@ -1184,6 +1184,7 @@ impl Mockups {
             id => crate::screens::spotify::SetupView::of(id).map(Open::Spotify),
         };
         Self::spotify(cx, id);
+        self.spotify_play(cx, id);
     }
 
     /// The Spotify screens (S30a-S34b): the mock-ups' key page (address,
@@ -1210,11 +1211,144 @@ impl Mockups {
                     year: None,
                     valid_until: Some(until),
                     repeat_context: false,
+                    queue: Vec::new(),
+                    keep_in_games: false,
                 }),
                 stopped: true,
                 ..Snapshot::default()
             });
         }
+    }
+}
+
+impl Mockups {
+    /// Spotify set up (S32a-S32c, S34c-S34e, S10k): a build and a key
+    /// under the fixture's root, the daemon's state as each mock-up draws
+    /// it, covers from a network of painted squares. Every other screen
+    /// sees Spotify not set up (S30a, the setup, Options' eight sections).
+    fn spotify_play(&self, cx: &mut Cx, id: ScreenId) {
+        use archr_player_proto::{SpotifyInfo, SpotifyState};
+        use ScreenId::*;
+        let root = cx.at(crate::spotify::ROOT_PATH);
+        if !matches!(id, S32a | S32b | S32c | S34c | S34d | S34e | S10k) {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        }
+        let made = (|| -> std::io::Result<()> {
+            std::fs::create_dir_all(root.join("current"))?;
+            std::fs::write(root.join("current/soloist"), b"")?;
+            std::fs::create_dir_all(root.join("data"))?;
+            std::fs::write(root.join("data/soloist.api_key"), b"")
+        })();
+        if let Err(e) = made {
+            log::warn!("fixture: {}: {e}", root.display());
+        }
+        cx.net = std::sync::Arc::new(crate::net::Net::new(
+            std::sync::Arc::new(SpotifyCovers),
+            self.root.join(format!("cache-{}", id.code())),
+            1 << 20,
+        ));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let info = |state| SpotifyInfo {
+            state,
+            device: SPOTIFY_DEVICE.into(),
+            controller: None,
+            cover: None,
+            album: None,
+            year: None,
+            // 9 March 2027, noon UTC (S10k's "vale até 9 mar 2027").
+            valid_until: Some(20_886 * 86_400 + 12 * 3_600),
+            repeat_context: false,
+            queue: Vec::new(),
+            keep_in_games: false,
+        };
+        let track = |key: &str, state, playing, pos| {
+            let (_, title, artist, len, album, _) = SONGS
+                .iter()
+                .find(|s| s.0 == key)
+                .copied()
+                .unwrap_or(SONGS[0]);
+            Snapshot {
+                kind: Some(Kind::Spotify),
+                playing,
+                queue_len: 1,
+                item: Some(Item {
+                    path: format!("spotify:track:fixture{key}"),
+                    title: Some(title.into()),
+                    artist: Some(artist.into()),
+                    album: Some(album.into()),
+                    headers: Vec::new(),
+                    variants: Vec::new(),
+                }),
+                pos,
+                dur: Some(f64::from(len)),
+                volume: 70,
+                shuffle: true,
+                spotify: Some(SpotifyInfo {
+                    cover: Some(format!("{SPOTIFY_COVERS}{key}")),
+                    album: Some(album.into()),
+                    ..info(state)
+                }),
+                ..Snapshot::default()
+            }
+        };
+        let waiting = |state| Snapshot {
+            spotify: Some(info(state)),
+            stopped: true,
+            ..Snapshot::default()
+        };
+        cx.now_playing = Some(match id {
+            // Sina at 2:11 of 4:12; the mock-up's "LUZ · 1982" (Soloist
+            // itself gives no year).
+            S32b => {
+                let mut s = track("luz", SpotifyState::Active, true, 131.);
+                if let Some(i) = s.spotify.as_mut() {
+                    i.year = Some(1982);
+                }
+                s
+            }
+            // Caju at 1:35 of 5:16, on another device.
+            S34e => track("caju", SpotifyState::Elsewhere, false, 95.),
+            // 38 %, the build in use expired a minute ago.
+            S34c => {
+                let mut s = waiting(SpotifyState::Renewing { pct: 38 });
+                if let Some(i) = s.spotify.as_mut() {
+                    i.valid_until = Some(now.saturating_sub(60));
+                }
+                s
+            }
+            S34d => waiting(SpotifyState::Offline),
+            _ => waiting(SpotifyState::Waiting),
+        });
+    }
+}
+
+/// Where the captures' Spotify covers come from (any host would do: the
+/// fixture's network answers it).
+const SPOTIFY_COVERS: &str = "https://i.scdn.co/image/fixture-";
+
+/// The captures' Spotify covers: a painted square per song key.
+struct SpotifyCovers;
+
+impl archr_scraper::Http for SpotifyCovers {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        use image::ImageEncoder;
+        let Some(key) = url.strip_prefix(SPOTIFY_COVERS) else {
+            return Err(archr_scraper::NetError::Failed);
+        };
+        let img = paint(key, 300, 300);
+        let mut body = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut body)
+            .write_image(img.as_raw(), 300, 300, image::ExtendedColorType::Rgba8)
+            .map_err(|_| archr_scraper::NetError::Failed)?;
+        Ok(archr_scraper::Response { status: 200, body })
     }
 }
 
@@ -1722,6 +1856,17 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ],
         // S21c: the name typed, confirmed with START.
         ScreenId::S21c => &[Button::Start],
+        // S10k: Continuar tocando nos jogos.
+        ScreenId::S10k => &[Button::Down],
+        // S32c: Salvar (the bottom row's last key).
+        ScreenId::S32c => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
         // S31c: the key "f".
         ScreenId::S31c => &[
             Button::Down,

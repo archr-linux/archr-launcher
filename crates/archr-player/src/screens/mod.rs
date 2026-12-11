@@ -27,6 +27,7 @@ pub mod radio;
 pub mod screensaver;
 pub(crate) mod search;
 pub mod spotify;
+pub mod spotify_play;
 pub mod text_page;
 pub mod ui;
 pub mod video;
@@ -104,6 +105,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S10h,
     ScreenId::S10i,
     ScreenId::S10j,
+    ScreenId::S10k,
     ScreenId::S11a,
     ScreenId::S11b,
     ScreenId::S11c,
@@ -135,6 +137,12 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S31f,
     ScreenId::S34a,
     ScreenId::S34b,
+    ScreenId::S32a,
+    ScreenId::S32b,
+    ScreenId::S32c,
+    ScreenId::S34c,
+    ScreenId::S34d,
+    ScreenId::S34e,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -265,6 +273,10 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S31a | S31b | S31c | S31d | S31e | S31f | S34a | S34b => {
             Box::new(spotify::SpotifySetup::open(cx, id))
         }
+        S32a | S32b | S32c | S34c | S34d | S34e => {
+            Box::new(spotify_play::SpotifyPlayer::open(cx, id))
+        }
+        S10k => options::Options::open(cx, options::Section::Spotify),
     }
 }
 
@@ -283,12 +295,17 @@ pub const TABS: [ScreenId; 8] = [
     ScreenId::S07i,
 ];
 
-/// Position of `id` in the tab bar (S07f is the Pastas tab too, S30b
-/// the Spotify tab).
+/// Position of `id` in the tab bar (S07f is the Pastas tab too; S30b and
+/// the Spotify screens the Spotify tab).
 pub fn tab_of(id: ScreenId) -> usize {
     let id = match id {
         ScreenId::S07f => ScreenId::S07g,
-        ScreenId::S30b => ScreenId::S30a,
+        ScreenId::S30b
+        | ScreenId::S32a
+        | ScreenId::S32b
+        | ScreenId::S34c
+        | ScreenId::S34d
+        | ScreenId::S34e => ScreenId::S30a,
         id => id,
     };
     TABS.iter().position(|t| *t == id).unwrap_or(0)

@@ -237,3 +237,15 @@ pub const CHECK: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" 
 pub const SPOTIFY_FULL: &str = include_str!("../../assets/spotify/full-logo.svg");
 /// The full logo's width over its height.
 pub const SPOTIFY_FULL_RATIO: f32 = 823.46 / 225.25;
+
+// Plan 4, Task 7: connecting and playing (S32a-S32c, S34c-S34e, S10k).
+
+/// Lucide `hourglass`.
+pub const HOURGLASS: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/></svg>";
+
+/// Lucide `wifi-off`.
+pub const WIFI_OFF: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h.01\"/><path d=\"M8.5 16.429a5 5 0 0 1 7 0\"/><path d=\"M5 12.859a10 10 0 0 1 5.17-2.69\"/><path d=\"M19 12.859a10 10 0 0 0-2.007-1.523\"/><path d=\"M2 8.82a15 15 0 0 1 4.177-2.643\"/><path d=\"M22 8.82a15 15 0 0 0-11.288-3.764\"/><path d=\"m2 2 20 20\"/></svg>";
+
+/// Spotify's icon (no wordmark), in a square box (`assets/spotify`):
+/// S10k's sidebar.
+pub const SPOTIFY_ICON: &str = include_str!("../../assets/spotify/icon.svg");

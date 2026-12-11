@@ -496,8 +496,7 @@ fn unknown_message_ignored() {
         // outcome (a refused command comes back as an `error`).
         &fx("rec-command_result.json"),
         &fx("rec-context_changed.json"),
-        &fx("rec-queue_changed.json"),
-        &fx("rec-queue_changed-empty.json"),
+        // queue_changed is read since Task 7 (queue_changed_lists_upcoming).
     ] {
         assert_eq!(b.on_message(text), vec![], "{text}");
     }
@@ -643,4 +642,41 @@ fn check_names(file: &str, v: &Value) {
         Value::Array(a) => a.iter().for_each(|v| check_names(file, v)),
         _ => {}
     }
+}
+
+/// Plan 4, Task 7: S32b's X lists Soloist's queue (`queue_changed`'s
+/// `upcoming`, at most `MAX_QUEUE_SHOWN`), the recorded shape.
+#[test]
+fn queue_changed_lists_upcoming() {
+    use archr_playerd::spotify::ws::MAX_QUEUE_SHOWN;
+    let mut b = paired();
+    assert!(b.snapshot(T).spotify.unwrap().queue.is_empty());
+    let changes = b.on_message(&fx("rec-queue_changed.json"));
+    assert_eq!(changes, vec![Change::Queue]);
+    let s = b.snapshot(T);
+    let q = &s.spotify.as_ref().unwrap().queue;
+    assert_eq!(q.len(), 10);
+    assert!(q.len() <= MAX_QUEUE_SHOWN);
+    assert_eq!(q[0].title.as_deref(), Some("Track 3"));
+    assert_eq!(q[0].path, "spotify:track:T000000000000000000003");
+    assert!(q[0].artist.is_some());
+    assert_eq!(s.queue_len, 1 + q.len(), "what plays and what comes");
+    // An empty queue empties the list.
+    b.on_message(&fx("rec-queue_changed-empty.json"));
+    assert!(b.snapshot(T).spotify.unwrap().queue.is_empty());
+    // A longer list is cut.
+    let mut v: Value = serde_json::from_str(&fx("rec-queue_changed.json")).unwrap();
+    let one = v["upcoming"][0].clone();
+    v["upcoming"] = Value::Array(vec![one; MAX_QUEUE_SHOWN + 5]);
+    b.on_message(&v.to_string());
+    assert_eq!(b.snapshot(T).spotify.unwrap().queue.len(), MAX_QUEUE_SHOWN);
+}
+
+#[test]
+fn get_queue_asks_for_the_shown_length() {
+    use archr_playerd::spotify::ws::{get_queue, MAX_QUEUE_SHOWN};
+    let Out::Cmd(v) = get_queue();
+    assert_eq!(v["type"], "command");
+    assert_eq!(v["command"], "get_queue");
+    assert_eq!(v["limit"], MAX_QUEUE_SHOWN as u64);
 }

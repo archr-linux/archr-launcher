@@ -64,6 +64,8 @@ pub enum Section {
     Screensaver,
     /// S10i: the version, KPlayer, the licence, the credits (S10j).
     About,
+    /// S10k: Spotify, after Rádio, once Spotify is set up.
+    Spotify,
 }
 
 /// One option (KPlayer's OPT ids in `paridade.md` 2.12).
@@ -135,6 +137,14 @@ pub enum Opt {
     SaverClock,
     SaverLyrics,
     SaverStart,
+    /// S10k's rows (`spotify.js`, s10k-opcoes-spotify).
+    SpotifyName,
+    /// "Continuar tocando nos jogos" (owner's decision: off by default).
+    SpotifyKeep,
+    SpotifyLibrary,
+    SpotifyRenew,
+    SpotifyVersion,
+    SpotifyForget,
 }
 
 /// `media.js`, s10a-opcoes-geral, and the way to Sobre before Sair.
@@ -251,10 +261,23 @@ pub const WEATHER_ROWS: [Opt; 5] = [
     Opt::WeatherClear,
 ];
 
+/// `spotify.js`, s10k-opcoes-spotify.
+pub const SPOTIFY_ROWS: [Opt; 6] = [
+    Opt::SpotifyName,
+    Opt::SpotifyKeep,
+    Opt::SpotifyLibrary,
+    Opt::SpotifyRenew,
+    Opt::SpotifyVersion,
+    Opt::SpotifyForget,
+];
+
 /// How often the screen looks for the IP lookup's answer.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
 /// The sidebar (`OPT_SECTIONS`): label key, icon, tile colour.
+/// S10k's name in the sidebar (the brand's, in every language).
+const SPOTIFY_KEY: &str = "player.tab.spotify";
+
 pub const SECTIONS: [(&str, Icon, u32); 8] = [
     ("player.options.general", Icon::Glyph(Glyph::Gear), 0x8E8E93),
     (
@@ -348,6 +371,9 @@ pub struct Options {
     level: Arc<AtomicU8>,
     level_drawn: u8,
     asked_level: bool,
+    /// S10k's "Esquecer chave e desligar?": open, and whether Esquecer
+    /// (true) or Cancelar has the focus.
+    forget: Option<bool>,
     /// "Usar localização do meu IP"'s worker (made on first use).
     locating: Option<Jobs<Result<Location, String>>>,
     /// Its answer has not come yet.
@@ -372,6 +398,7 @@ impl Options {
             level: Arc::new(AtomicU8::new(0)),
             level_drawn: 0,
             asked_level: false,
+            forget: None,
             locating: None,
             looking: false,
             dirty: true,
@@ -408,21 +435,70 @@ impl Options {
             Section::Weather => &WEATHER_ROWS,
             Section::About => &ABOUT_ROWS,
             Section::Screensaver => &SAVER_ROWS,
+            Section::Spotify => &SPOTIFY_ROWS,
         }
     }
 
-    /// The section's place in [`SECTIONS`].
-    fn section_index(&self) -> usize {
-        match self.section {
-            Section::General => 0,
-            Section::Video => 1,
-            Section::Music => 2,
-            Section::Iptv => 3,
-            Section::Radio => 4,
-            Section::Weather => 5,
-            Section::Screensaver => 6,
-            Section::About => 7,
+    /// The sidebar: [`SECTIONS`], and Spotify after Rádio once Spotify is
+    /// set up (its icon drawn without a tile: Spotify's colour rule).
+    pub fn sections(cx: &Cx) -> Vec<(&'static str, Icon, Option<u32>)> {
+        let mut all: Vec<_> = SECTIONS
+            .iter()
+            .map(|(k, i, c)| (*k, *i, Some(*c)))
+            .collect();
+        if crate::spotify::configured(&cx.at(crate::spotify::ROOT_PATH)) {
+            all.insert(
+                5,
+                (
+                    SPOTIFY_KEY,
+                    Icon::Svg(crate::screens::icons::SPOTIFY_ICON),
+                    None,
+                ),
+            );
         }
+        all
+    }
+
+    fn section_key(&self) -> &'static str {
+        match self.section {
+            Section::General => SECTIONS[0].0,
+            Section::Video => SECTIONS[1].0,
+            Section::Music => SECTIONS[2].0,
+            Section::Iptv => SECTIONS[3].0,
+            Section::Radio => SECTIONS[4].0,
+            Section::Weather => SECTIONS[5].0,
+            Section::Screensaver => SECTIONS[6].0,
+            Section::About => SECTIONS[7].0,
+            Section::Spotify => SPOTIFY_KEY,
+        }
+    }
+
+    /// Spotify's snapshot (S10k's values).
+    fn spotify_info(cx: &Cx) -> Option<&archr_player_proto::SpotifyInfo> {
+        cx.now_playing.as_ref()?.spotify.as_ref()
+    }
+
+    /// Esquecer chave e desligar: Soloist off, its build and key gone;
+    /// back to the Spotify screen, which turns into S30a.
+    fn forget_spotify(&mut self, cx: &mut Cx) -> Nav {
+        crate::screens::command(cx, Command::SpotifyEnable { on: false });
+        let root = cx.at(crate::spotify::ROOT_PATH);
+        if let Err(e) = archr_playerd::spotify::install::forget(&root) {
+            log::warn!("Arch Player: forget Spotify: {e}");
+            cx.say(cx.t("player.spotify.forget_failed"));
+            return Nav::Stay;
+        }
+        cx.say(cx.t("player.spotify.forgotten"));
+        Nav::Pop
+    }
+
+    /// The section's place in [`Options::sections`].
+    fn section_index(&self, cx: &Cx) -> usize {
+        let key = self.section_key();
+        Self::sections(cx)
+            .iter()
+            .position(|(k, ..)| *k == key)
+            .unwrap_or(0)
     }
 
     /// F114: the place from the console's IP, looked up on a worker.
@@ -804,6 +880,14 @@ impl Options {
                 cx.prefs.key_sounds = !cx.prefs.key_sounds;
                 cx.save_prefs();
             }
+            // The daemon keeps it (`<root>/keep_in_games`); shown at once.
+            Opt::SpotifyKeep => {
+                let on = !Self::spotify_info(cx).is_some_and(|i| i.keep_in_games);
+                crate::screens::command(cx, Command::SpotifyKeepInGames { on });
+                if let Some(i) = cx.now_playing.as_mut().and_then(|s| s.spotify.as_mut()) {
+                    i.keep_in_games = on;
+                }
+            }
             // F065: Desativado, 30 s, 60 s, 2 min, 5 min (A steps forward).
             Opt::SaverAfter => {
                 cx.prefs.saver.after = saver::step_after(cx.prefs.saver.after, up);
@@ -889,6 +973,17 @@ impl Options {
             Opt::Screensaver => return Nav::Replace(ScreenId::S10h),
             // F066: S17 now, whatever plays.
             Opt::SaverStart => return Nav::Push(ScreenId::S17),
+            // S32c on its own; B comes back here.
+            Opt::SpotifyName => return Nav::Push(ScreenId::S32c),
+            // Task 8 (S33a, S33d).
+            Opt::SpotifyLibrary => cx.say(cx.t("player.soon")),
+            // Back to the Spotify screen: S34c follows the state.
+            Opt::SpotifyRenew => {
+                crate::screens::command(cx, Command::SpotifyRenew);
+                return Nav::Pop;
+            }
+            Opt::SpotifyVersion => {}
+            Opt::SpotifyForget => self.forget = Some(true),
         }
         Nav::Stay
     }
@@ -954,6 +1049,12 @@ impl Options {
             Opt::SaverClock => "player.saver.clock",
             Opt::SaverLyrics => "player.saver.lyrics",
             Opt::SaverStart => "player.saver.start",
+            Opt::SpotifyName => "player.spotify.name",
+            Opt::SpotifyKeep => "player.spotify.keep_in_games",
+            Opt::SpotifyLibrary => "player.spotify.library",
+            Opt::SpotifyRenew => "player.spotify.renew_now",
+            Opt::SpotifyVersion => "player.spotify.version",
+            Opt::SpotifyForget => "player.spotify.forget",
         }
     }
 
@@ -1084,6 +1185,32 @@ impl Options {
             Opt::SaverStyle => Right::Value(saver::style_label(cx, cx.prefs.saver.style)),
             Opt::SaverClock => Right::Toggle(cx.prefs.saver.clock),
             Opt::SaverLyrics => Right::Toggle(cx.prefs.saver.lyrics),
+            Opt::SpotifyName => Right::Go(Some(
+                Self::spotify_info(cx)
+                    .map(|i| i.device.clone())
+                    .filter(|d| !d.is_empty())
+                    .unwrap_or_else(|| {
+                        archr_playerd::spotify::supervisor::device_name(
+                            &cx.at(crate::spotify::ROOT_PATH),
+                        )
+                    }),
+            )),
+            Opt::SpotifyKeep => {
+                Right::Toggle(Self::spotify_info(cx).is_some_and(|i| i.keep_in_games))
+            }
+            Opt::SpotifyLibrary => Right::Go(Some(cx.t("player.spotify.library_off"))),
+            Opt::SpotifyVersion => Right::Value(
+                Self::spotify_info(cx)
+                    .and_then(|i| i.valid_until)
+                    .map(|s| std::time::UNIX_EPOCH + Duration::from_secs(s))
+                    .or_else(|| {
+                        archr_playerd::spotify::install::current(&cx.at(crate::spotify::ROOT_PATH))
+                            .map(|b| b.valid_until())
+                    })
+                    .map(|t| crate::screens::spotify::valid_until(cx, t))
+                    .unwrap_or_default(),
+            ),
+            Opt::SpotifyForget => Right::Danger,
             // The saved city (the mock-up's "Belo Horizonte").
             Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
@@ -1095,7 +1222,7 @@ impl Options {
         let s = m.scale;
         let square = m.class == Class::Square;
         f.panel(area, 22. * s, chrome::glass(cx))?;
-        let current = self.section_index();
+        let current = self.section_index(cx);
         let (row_h, tile, icon) = if square {
             (m.px(40.), m.px(28.), m.px(16.))
         } else {
@@ -1106,16 +1233,31 @@ impl Options {
         let w = area.width() as i32 - 2 * (1 + m.px(6.));
         let mut y = area.y() + 1 + m.px(10.);
         let st = style(Face::Regular, m.hint_px, cx.theme.text);
-        for (i, (key, glyph, color)) in SECTIONS.iter().enumerate() {
+        for (i, (key, glyph, color)) in Self::sections(cx).iter().enumerate() {
             let rect = Rect::new(x, y, w as u32, row_h as u32);
             if i == current {
                 f.fill(rect, m.r_item, white(0x1F))?;
             }
             let mid = y + row_h / 2;
             let tx = x + m.px(8.);
-            let t = Rect::new(tx, mid - tile / 2, tile as u32, tile as u32);
-            f.fill(t, 7. * s, rgb(*color))?;
-            ui::icon(f, *glyph, ui::square(tx + tile / 2, mid, icon), white(0xFF))?;
+            match color {
+                Some(color) => {
+                    let t = Rect::new(tx, mid - tile / 2, tile as u32, tile as u32);
+                    f.fill(t, 7. * s, rgb(*color))?;
+                    ui::icon(f, *glyph, ui::square(tx + tile / 2, mid, icon), white(0xFF))?;
+                }
+                // Spotify's icon, green on the dark glass, no tile (`.spi`:
+                // the icon 22 in the tile's box).
+                None => {
+                    let side = tile * 22 / 24;
+                    ui::icon(
+                        f,
+                        *glyph,
+                        ui::square(tx + tile / 2, mid, side),
+                        crate::screens::spotify::GREEN,
+                    )?;
+                }
+            }
             let lx = tx + tile + m.px(9.);
             let lh = line_h(st.size);
             f.text(
@@ -1134,23 +1276,49 @@ impl Options {
         Ok(())
     }
 
+    /// A row's height: 42, a row with a second line 53.6 (`.ell` lines).
+    fn row_h(cx: &Cx, opt: Opt) -> i32 {
+        if Self::sub_of(cx, opt).is_some() {
+            cx.m.px(53.6)
+        } else {
+            cx.m.px(42.)
+        }
+    }
+
+    /// A row's second line (S10k's toggle).
+    fn sub_of(cx: &Cx, opt: Opt) -> Option<String> {
+        match opt {
+            Opt::SpotifyKeep => Some(cx.t(
+                if Self::spotify_info(cx).is_some_and(|i| i.keep_in_games) {
+                    "player.spotify.keep_on"
+                } else {
+                    "player.spotify.keep_off"
+                },
+            )),
+            _ => None,
+        }
+    }
+
     fn draw_group(&mut self, f: &mut Frame, cx: &Cx, area: Rect) -> Result<(), String> {
         let m = cx.m;
         f.panel(area, m.r_card, (white(0x0D), white(0x14), None))?;
         let pad = m.px(6.);
         let row_h = m.px(42.);
-        let inner_h = area.height() as i32 - 2 * pad;
-        let lines = (inner_h / row_h).max(1) as usize;
         let rows = self.rows();
+        let tall: i32 = rows.iter().map(|o| Self::row_h(cx, *o) - row_h).sum();
+        let inner_h = area.height() as i32 - 2 * pad - tall;
+        let lines = (inner_h / row_h).max(1) as usize;
         let first = self.scroll.view(rows.len(), 1, lines);
         let last = rows.len().min(first + lines);
         let x = area.x() + pad;
         let w = area.width() as i32 - 2 * pad;
+        let mut y = area.y() + pad;
         for (n, i) in (first..last).enumerate() {
             let opt = rows[i];
             let focus = i == self.scroll.focus;
-            let y = area.y() + pad + n as i32 * row_h;
+            let row_h = Self::row_h(cx, opt);
             let rect = Rect::new(x, y, w as u32, row_h as u32);
+            let sub = Self::sub_of(cx, opt);
             // `.group .r + .r::before`: a hairline between rows, none next
             // to the focus.
             if n > 0 && !focus && i - 1 != self.scroll.focus {
@@ -1164,6 +1332,7 @@ impl Options {
             let right = self.right(cx, opt, focus);
             let mut row = Row::new(&title);
             row.focus = focus;
+            row.sub = sub.as_deref();
             match &right {
                 Right::Value(v) if !v.is_empty() => row.value = Some(v),
                 Right::Go(v) => {
@@ -1199,8 +1368,49 @@ impl Options {
                 }
                 _ => {}
             }
+            y += row_h;
         }
         Ok(())
+    }
+
+    /// S10k's note under the group (`.oc .note`): the gauge and what
+    /// Spotify costs a game while it plays.
+    fn draw_note(&self, f: &mut Frame, cx: &Cx, (x, y, w): (i32, i32, i32)) -> Result<(), String> {
+        let m = cx.m;
+        let st = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+        let i = m.px(16.);
+        let tx = x + i + m.px(8.);
+        let pitch = (14. * 1.3 * m.scale).round() as i32;
+        let lines = ui::wrap(f, &cx.t("player.spotify.games_note"), st, x + w - tx, 3);
+        f.svg(
+            crate::screens::icons::GAUGE,
+            ui::square(x + i / 2, y + m.px(1.) + pitch / 2, i),
+            cx.theme.text_secondary,
+        )?;
+        for (n, l) in lines.iter().enumerate() {
+            let ly = y + n as i32 * pitch;
+            let lh = line_h(st.size) as i32;
+            f.text(
+                l,
+                st,
+                Rect::new(
+                    tx,
+                    ly + (pitch - lh) / 2,
+                    (x + w - tx).max(1) as u32,
+                    lh as u32,
+                ),
+                Align::Left,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn note_h(f: &mut Frame, cx: &Cx, w: i32) -> i32 {
+        let m = cx.m;
+        let st = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+        let tw = w - m.px(16.) - m.px(8.);
+        let n = ui::wrap(f, &cx.t("player.spotify.games_note"), st, tw, 3).len() as i32;
+        n * (14. * 1.3 * m.scale).round() as i32
     }
 
     fn draw_naming(&self, f: &mut Frame, cx: &Cx, kb: &Keyboard) -> Result<(), String> {
@@ -1292,6 +1502,7 @@ impl Screen for Options {
             Section::Weather => ScreenId::S10f,
             Section::Screensaver => ScreenId::S10h,
             Section::About => ScreenId::S10i,
+            Section::Spotify => ScreenId::S10k,
         }
     }
 
@@ -1300,6 +1511,20 @@ impl Screen for Options {
         if self.pocket {
             self.pocket_off(cx);
             return Nav::Stay;
+        }
+        if let Some(ok) = self.forget.take() {
+            return match b {
+                Button::Left | Button::Right => {
+                    self.forget = Some(!ok);
+                    Nav::Stay
+                }
+                Button::A if ok => self.forget_spotify(cx),
+                Button::A | Button::B => Nav::Stay,
+                _ => {
+                    self.forget = Some(ok);
+                    Nav::Stay
+                }
+            };
         }
         if let Some((name, ok)) = self.replace.take() {
             match b {
@@ -1400,12 +1625,12 @@ impl Screen for Options {
             }
             return ui::toast(f, cx);
         }
-        chrome::top_bar(
-            f,
-            cx,
-            Some(&cx.t("player.crumb.playing")),
-            &cx.t("player.title.options"),
-        )?;
+        let crumb = if self.section == Section::Spotify {
+            cx.t(SPOTIFY_KEY)
+        } else {
+            cx.t("player.crumb.playing")
+        };
+        chrome::top_bar(f, cx, Some(&crumb), &cx.t("player.title.options"))?;
         // `.opt`: the sidebar (196) and the section (gap 16).
         let top = m.top_h;
         let bottom = m.h as i32 - m.foot_h - m.px(2.);
@@ -1418,7 +1643,7 @@ impl Screen for Options {
         let x = m.pad + side_w + m.px(16.);
         let w = m.w as i32 - m.pad - x;
         let h1 = title_style(cx, ((22. * m.scale - 0.01).ceil() as u16).max(1));
-        let name = cx.t(SECTIONS[self.section_index()].0);
+        let name = cx.t(self.section_key());
         // `.h1`: line-height 1.15, the text centered on that line.
         let h1_h = (f32::from(h1.size) * 1.15).round() as i32;
         let lh = line_h(h1.size) as i32;
@@ -1429,6 +1654,13 @@ impl Screen for Options {
             Align::Left,
         )?;
         let group_top = top + h1_h + m.px(8.);
+        // S10k: the note at the bottom, the group down to it.
+        let mut group_bottom = bottom;
+        if self.section == Section::Spotify {
+            let note = Self::note_h(f, cx, w);
+            group_bottom = bottom - m.px(10.) - note;
+            self.draw_note(f, cx, (x, group_bottom + m.px(10.), w))?;
+        }
         self.draw_group(
             f,
             cx,
@@ -1436,15 +1668,29 @@ impl Screen for Options {
                 x,
                 group_top,
                 w.max(1) as u32,
-                (bottom - group_top).max(1) as u32,
+                (group_bottom - group_top).max(1) as u32,
             ),
         )?;
+        if let Some(ok) = self.forget {
+            return ui::ask(
+                f,
+                cx,
+                &ui::Ask {
+                    glyph: Glyph::Alert,
+                    title: &cx.t("player.spotify.forget_title"),
+                    text: &cx.t("player.spotify.forget_text"),
+                    action: &cx.t("player.spotify.forget_action"),
+                },
+                ok,
+            )
+            .and_then(|()| ui::toast(f, cx));
+        }
         chrome::footer_with(f, cx, self.hints(), false)?;
         ui::toast(f, cx)
     }
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
-        if self.replace.is_some() {
+        if self.replace.is_some() || self.forget.is_some() {
             ui::ASK_HINTS
         } else if self.naming.is_some() {
             NAME_HINTS

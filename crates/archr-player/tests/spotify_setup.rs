@@ -177,6 +177,8 @@ fn failed(error: SpotifyError) -> Snapshot {
             year: None,
             valid_until: None,
             repeat_context: false,
+            queue: Vec::new(),
+            keep_in_games: false,
         }),
         ..Snapshot::default()
     }

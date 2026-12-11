@@ -35,6 +35,16 @@ fn cmd_with(name: &str, field: &str, value: Value) -> Out {
     Out::Cmd(v)
 }
 
+/// Most of Soloist's queue the snapshot carries (S32b's X); also what
+/// [`get_queue`] asks for.
+pub const MAX_QUEUE_SHOWN: usize = 10;
+
+/// Soloist's `get_queue` for [`MAX_QUEUE_SHOWN`] tracks; answered with a
+/// `queue_changed`.
+pub fn get_queue() -> Out {
+    cmd_with("get_queue", "limit", json!(MAX_QUEUE_SHOWN))
+}
+
 /// What `cmd` sends Soloist while Spotify is the active source; empty for
 /// the commands that are not Soloist's (mpv's own, the supervisor's).
 /// Repeat needs two messages: Soloist keeps one flag for the context and
@@ -93,6 +103,8 @@ pub enum Change {
     Position,
     /// An account error (S34a, S34b, a toast).
     Error(SpotifyError),
+    /// What comes next changed (`queue_changed`).
+    Queue,
     /// The account went on playing on another device (S34e); the
     /// device's name when Soloist gives one (2.0 does not: empty).
     ControllerElsewhere(String),
@@ -137,6 +149,8 @@ pub struct Bridge {
     repeat: String,
     speed: f32,
     error: Option<SpotifyError>,
+    /// `queue_changed`'s `upcoming`, at most [`MAX_QUEUE_SHOWN`].
+    upcoming: Vec<Track>,
 }
 
 impl Default for Bridge {
@@ -187,6 +201,22 @@ fn track_of(entity: &Value) -> Option<Track> {
     })
 }
 
+fn artists_of(t: &Track) -> Option<String> {
+    (!t.artists.is_empty()).then(|| t.artists.join(", "))
+}
+
+/// A track as the snapshot's items carry it (`path` its URI).
+fn item_of(t: &Track) -> Item {
+    Item {
+        path: t.uri.clone(),
+        title: t.title.clone(),
+        artist: artists_of(t),
+        album: t.album.clone(),
+        headers: Vec::new(),
+        variants: Vec::new(),
+    }
+}
+
 fn position_of(p: &Value) -> Option<Position> {
     Some(Position {
         ms: p["position_ms"].as_u64()?,
@@ -227,6 +257,7 @@ impl Bridge {
             repeat: "off".into(),
             speed: 1.0,
             error: None,
+            upcoming: Vec::new(),
         }
     }
 
@@ -361,8 +392,18 @@ impl Bridge {
                     changes.push(Change::Error(e));
                 }
             }
-            // context_changed, queue_changed, command_result and types
-            // newer than this daemon: nothing shown depends on them yet.
+            Some("queue_changed") => {
+                if let Some(up) = v["upcoming"].as_array() {
+                    self.upcoming = up
+                        .iter()
+                        .filter_map(|e| track_of(&e["item"]))
+                        .take(MAX_QUEUE_SHOWN)
+                        .collect();
+                    changes.push(Change::Queue);
+                }
+            }
+            // context_changed, command_result and types newer than this
+            // daemon: nothing shown depends on them yet.
             _ => {}
         }
         changes
@@ -391,21 +432,15 @@ impl Bridge {
     /// position moves on from Soloist's last sync at its speed.
     pub fn snapshot(&self, now_ms: u64) -> Snapshot {
         let track = self.track.as_ref();
-        let artist = track
-            .filter(|t| !t.artists.is_empty())
-            .map(|t| t.artists.join(", "));
+        let artist = track.and_then(artists_of);
         Snapshot {
             kind: Some(Kind::Spotify),
             playing: self.playing(),
             index: 0,
-            queue_len: usize::from(track.is_some()),
+            queue_len: usize::from(track.is_some()) + self.upcoming.len(),
             item: track.map(|t| Item {
-                path: t.uri.clone(),
-                title: t.title.clone(),
                 artist,
-                album: t.album.clone(),
-                headers: Vec::new(),
-                variants: Vec::new(),
+                ..item_of(t)
             }),
             pos: self.pos_ms(now_ms) as f64 / 1000.0,
             dur: track.and_then(|t| t.dur_ms).map(|d| d as f64 / 1000.0),
@@ -427,6 +462,8 @@ impl Bridge {
                 year: None,
                 valid_until: None,
                 repeat_context: self.repeat == "context",
+                queue: self.upcoming.iter().map(item_of).collect(),
+                keep_in_games: false,
             }),
             ..Snapshot::default()
         }

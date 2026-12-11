@@ -68,6 +68,8 @@ pub enum ScreenId {
     S10i,
     /// The credits and licences (Sobre › Créditos e licenças).
     S10j,
+    /// Options › Spotify (once Spotify is set up).
+    S10k,
     /// Rádio Online (S11a), the same screen while a station connects
     /// (S11b) and its search tab (S11c).
     S11a,
@@ -121,6 +123,17 @@ pub enum ScreenId {
     /// refused (S34b). Both over S31b.
     S34a,
     S34b,
+    /// Spotify set up (one screen, its id following the daemon's state):
+    /// waiting for a phone to pick the console (S32a), playing here
+    /// (S32b), a new Soloist build downloading (S34c), no internet
+    /// (S34d), the account playing on another device (S34e); the
+    /// console's name keyboard (S32c, S32a's X).
+    S32a,
+    S32b,
+    S32c,
+    S34c,
+    S34d,
+    S34e,
 }
 
 /// The pages of the commands (S04), one mock-up each
@@ -153,7 +166,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 94] = {
+    pub const ALL: [ScreenId; 101] = {
         use ScreenId::*;
         [
             S00,
@@ -219,6 +232,7 @@ impl ScreenId {
             S10h,
             S10i,
             S10j,
+            S10k,
             S11a,
             S11b,
             S11c,
@@ -250,6 +264,12 @@ impl ScreenId {
             S31f,
             S34a,
             S34b,
+            S32a,
+            S32b,
+            S32c,
+            S34c,
+            S34d,
+            S34e,
         ]
     };
 
@@ -304,6 +324,7 @@ impl ScreenId {
             S10h => "s10h",
             S10i => "s10i",
             S10j => "s10j",
+            S10k => "s10k",
             S11a => "s11a",
             S11b => "s11b",
             S11c => "s11c",
@@ -335,6 +356,12 @@ impl ScreenId {
             S31f => "s31f",
             S34a => "s34a",
             S34b => "s34b",
+            S32a => "s32a",
+            S32b => "s32b",
+            S32c => "s32c",
+            S34c => "s34c",
+            S34d => "s34d",
+            S34e => "s34e",
         }
     }
 
@@ -389,6 +416,7 @@ impl ScreenId {
             S10h => "s10h-opcoes-protetor",
             S10i => "s10i-opcoes-sobre",
             S10j => "s10j-creditos",
+            S10k => "s10k-opcoes-spotify",
             S11a => "s11a-radio",
             S11b => "s11b-radio-conectando",
             S11c => "s11c-radio-busca",
@@ -420,6 +448,12 @@ impl ScreenId {
             S31f => "s31f-spotify-termos",
             S34a => "s34a-spotify-sem-premium",
             S34b => "s34b-spotify-chave-invalida",
+            S32a => "s32a-spotify-aguardando",
+            S32b => "s32b-spotify-tocando",
+            S32c => "s32c-spotify-renomear",
+            S34c => "s34c-spotify-renovando",
+            S34d => "s34d-spotify-sem-rede",
+            S34e => "s34e-spotify-outro-aparelho",
         }
     }
 

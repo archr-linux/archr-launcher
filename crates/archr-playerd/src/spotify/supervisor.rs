@@ -18,7 +18,7 @@
 //! takeover by another device, and `elsewhere` must mean another device.
 
 use super::install::{self, Build};
-use super::ws::{to_soloist, Bridge, Change, Out};
+use super::ws::{get_queue, to_soloist, Bridge, Change, Out};
 use archr_player_proto::{Command, Snapshot, SpotifyError, SpotifyInfo, SpotifyState};
 use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::net::TcpStream;
@@ -137,6 +137,8 @@ pub struct Supervisor {
     expiry_noted: Arc<AtomicBool>,
     /// The build the running Soloist was started from.
     run_build: Option<PathBuf>,
+    /// "Continuar tocando nos jogos" (`<root>/keep_in_games`).
+    keep_in_games: bool,
 }
 
 /// The build Task 4 installs.
@@ -263,6 +265,13 @@ pub fn device_name(root: &Path) -> String {
             return n.to_owned();
         }
     }
+    default_name()
+}
+
+/// "Arch R (<device-tree model>)" (S32c's Padrão), capped at
+/// [`archr_player_proto::MAX_SPOTIFY_NAME`] characters; "Arch R" without a
+/// model.
+pub fn default_name() -> String {
     let model = std::fs::read_to_string("/proc/device-tree/model").unwrap_or_default();
     let model = model.trim_matches(|c: char| c == '\0' || c.is_whitespace());
     if model.is_empty() {
@@ -363,6 +372,7 @@ impl Supervisor {
         let dir_for_build = dir.clone();
         Supervisor {
             enabled: !dir.join("off").exists(),
+            keep_in_games: dir.join("keep_in_games").exists(),
             root: dir,
             device,
             run: None,
@@ -463,8 +473,11 @@ impl Supervisor {
                 year: None,
                 valid_until: None,
                 repeat_context: false,
+                queue: Vec::new(),
+                keep_in_games: false,
             });
         info.device = self.device.clone();
+        info.keep_in_games = self.keep_in_games;
         info.valid_until = self
             .build
             .as_ref()
@@ -556,6 +569,42 @@ impl Supervisor {
             self.renew_bg = false;
             self.stop();
         }
+    }
+
+    /// One message to Soloist, if its WebSocket is open; a failure is
+    /// logged (the next ping finds a dead socket).
+    fn send_out(&mut self, out: Out) {
+        let Some(ws) = self.run.as_mut().and_then(|r| r.ws.as_mut()) else {
+            return;
+        };
+        let Out::Cmd(v) = out;
+        match ws.send(Message::text(v.to_string())) {
+            Ok(()) => {}
+            Err(tungstenite::Error::Io(e)) if e.kind() == ErrorKind::WouldBlock => {}
+            Err(e) => log::warn!("soloist: {e}"),
+        }
+    }
+
+    /// "Continuar tocando nos jogos" (S10k): remembered in
+    /// `<root>/keep_in_games`.
+    pub fn set_keep_in_games(&mut self, on: bool) -> io::Result<()> {
+        let file = self.root.join("keep_in_games");
+        if on {
+            std::fs::create_dir_all(&self.root)?;
+            std::fs::write(&file, "")?;
+        } else {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        self.keep_in_games = on;
+        Ok(())
+    }
+
+    /// Spotify goes on over a game.
+    pub fn keep_in_games(&self) -> bool {
+        self.keep_in_games
     }
 
     /// Sends what `cmd` means to Soloist (nothing for commands that are
@@ -968,6 +1017,10 @@ impl Supervisor {
             }
         }
         self.debounce_elsewhere(now, &mut changes);
+        // Another track: what comes after it (S32b's X).
+        if changes.contains(&Change::Track) {
+            self.send_out(get_queue());
+        }
         changes
     }
 

@@ -447,6 +447,8 @@ pub(crate) fn keyboard_sized(
                 Key::Submit => submit.to_owned(),
                 Key::Clear => cx.t("player.hint.clear"),
                 Key::Cancel => cx.t("player.hint.back"),
+                // S32c's Padrão.
+                Key::Reset => cx.t("player.kb.default"),
                 // S12g's Apagar is a word, the search's a glyph.
                 Key::Back if kb.mode == Mode::Url => cx.t("player.hint.erase"),
                 // S31c's capitals key is a word (`aA`).

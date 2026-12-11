@@ -1096,3 +1096,108 @@ fn old_builds_pruned_once_the_new_one_answers() {
     assert!(!root.join("builds/100").exists(), "old build removed");
     assert!(root.join("builds/200/soloist").exists());
 }
+
+// Plan 4, Task 7: "Continuar tocando nos jogos" (owner's decision, off by
+// default) and the game-start signal; Soloist's queue asked for.
+
+#[test]
+fn game_start_pauses_spotify_unless_kept() {
+    let root = rig("game", &paired_and_playing());
+    let net = Net::new();
+    let (_e, mut pl) = player_with(&root, &net);
+    tick_until(&mut pl, |p| p.snapshot().kind == Some(Kind::Spotify));
+    assert_eq!(
+        pl.snapshot().spotify.as_ref().map(|s| s.keep_in_games),
+        Some(false),
+        "off by default"
+    );
+    assert!(matches!(
+        pl.handle(ClientId(1), Command::GameStarted, Instant::now()),
+        Reply::Ok { .. }
+    ));
+    let end = Instant::now() + Duration::from_secs(5);
+    while !received(&root).iter().any(|c| c == "pause") {
+        assert!(Instant::now() < end, "Soloist never got pause");
+        pl.tick(Instant::now());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Kept: a game changes nothing.
+    let root = rig("game-kept", &paired_and_playing());
+    let (_e, mut pl) = player_with(&root, &net);
+    tick_until(&mut pl, |p| p.snapshot().kind == Some(Kind::Spotify));
+    assert!(matches!(
+        pl.handle(
+            ClientId(1),
+            Command::SpotifyKeepInGames { on: true },
+            Instant::now()
+        ),
+        Reply::Ok { .. }
+    ));
+    assert!(root.join("keep_in_games").exists());
+    tick_until(&mut pl, |p| {
+        p.snapshot()
+            .spotify
+            .as_ref()
+            .is_some_and(|s| s.keep_in_games)
+    });
+    assert!(matches!(
+        pl.handle(ClientId(1), Command::GameStarted, Instant::now()),
+        Reply::Ok { .. }
+    ));
+    let end = Instant::now() + Duration::from_millis(300);
+    while Instant::now() < end {
+        pl.tick(Instant::now());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!received(&root).iter().any(|c| c == "pause"));
+    assert!(pl.snapshot().playing, "Spotify plays on over the game");
+}
+
+#[test]
+fn keep_in_games_is_remembered_and_turned_off() {
+    let root = rig("keep", LOGGED_OUT);
+    let net = Net::new();
+    let mut sup = supervisor(&root, &net);
+    sup.set_keep_in_games(true).unwrap();
+    let sup = supervisor(&root, &net);
+    assert!(sup.info(Instant::now()).unwrap().keep_in_games);
+    let mut sup = sup;
+    sup.set_keep_in_games(false).unwrap();
+    assert!(!root.join("keep_in_games").exists());
+    assert!(
+        !supervisor(&root, &net)
+            .info(Instant::now())
+            .unwrap()
+            .keep_in_games
+    );
+}
+
+#[test]
+fn game_start_without_spotify_is_fine() {
+    let e = FakeEngine::default();
+    let dir = std::env::temp_dir().join(format!("archr-sup-{}-game-plain", std::process::id()));
+    let store = ResumeStore::load(&dir.join("resume.json"));
+    let mut pl = Player::new(e.clone(), NoPower, store, Instant::now());
+    assert!(matches!(
+        pl.handle(ClientId(1), music(), Instant::now()),
+        Reply::Ok { .. }
+    ));
+    let r = pl.handle(ClientId(1), Command::GameStarted, Instant::now());
+    assert!(matches!(r, Reply::Ok { .. }), "{r:?}");
+    assert!(pl.snapshot().playing, "music goes on over games");
+}
+
+#[test]
+fn track_change_asks_soloist_for_the_queue() {
+    let root = rig("queue", &paired_and_playing());
+    let net = Net::new();
+    let clock = Clock::new();
+    let mut sup = supervisor(&root, &net);
+    pump(&mut sup, &clock, true, |s| s.playing());
+    let end = Instant::now() + Duration::from_secs(5);
+    while !received(&root).iter().any(|c| c == "get_queue") {
+        assert!(Instant::now() < end, "never asked: {:?}", received(&root));
+        sup.tick(clock.now(), true);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
