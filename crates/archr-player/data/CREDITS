@@ -1,0 +1,79 @@
+Arch Player: credits and licences
+==================================
+
+Arch Player (archr-player, archr-playerd, the Mini-Player of archr-osd)
+is part of Arch R and is licensed under GPL-2.0-or-later.
+Options > About > Credits and licences shows a summary of this file.
+
+KPlayer
+-------
+Arch Player recreates KPlayer for Arch R: its features, screens and
+behaviour follow KPlayer's source, under the same licence.
+Author: kaiaum01
+Source: https://github.com/kaiaum01/KPlayer
+Licence: GPL-2.0-or-later (KPlayer's README: "Original KPlayer code is
+licensed under GPL-2.0-or-later")
+
+mpv (libmpv) and FFmpeg
+-----------------------
+Arch Player plays music, videos, radio and channels through libmpv, which
+decodes with FFmpeg. Both come with Arch R as system packages.
+mpv: https://mpv.io, built with its GPL parts (meson option gpl=true),
+  so libmpv is under GPL-2.0-or-later.
+FFmpeg: https://ffmpeg.org, built with --enable-version3 and without
+  --enable-gpl or --enable-nonfree, so it is under LGPL-3.0-or-later.
+
+iptv-org
+--------
+Public lists of free-to-air channels (https://iptv-org.github.io/iptv).
+Licence of the iptv-org/iptv repository: Unlicense (public domain
+dedication). The streams themselves belong to their broadcasters.
+
+Radio Browser
+-------------
+Community directory of online radio stations
+(https://www.radio-browser.info, API https://api.radio-browser.info).
+Data licence: public domain. The streams belong to their stations.
+
+Internet Archive
+----------------
+Movies and series from https://archive.org. Arch Player lists only items
+whose licence field is a public domain mark or dedication
+(creativecommons.org/publicdomain/...); each item keeps its own record on
+archive.org.
+
+Open-Meteo
+----------
+Weather data by Open-Meteo.com (https://open-meteo.com/), licensed under
+CC-BY-4.0 (Creative Commons Attribution 4.0 International,
+https://creativecommons.org/licenses/by/4.0/). Changes: Arch Player shows
+part of the forecast, temperatures rounded to whole degrees and weather
+codes drawn as icons.
+
+IP location: ipwho.is and ip-api.com
+------------------------------------
+When the user asks for "Use my IP location", the approximate city comes
+from https://ipwho.is (free use, commercial use allowed on its free
+plan) or, when that fails, from http://ip-api.com (free for
+non-commercial use, 45 requests per minute). Nothing is asked otherwise.
+
+Programme guide
+---------------
+After a list's own guide, the Brazilian channels' guide (XMLTV) comes from
+epgshare01 (https://epgshare01.online) and open-epg
+(https://www.open-epg.com), on the terms of their sites.
+
+Fonts
+-----
+Inter (default theme): Copyright (c) 2016 The Inter Project Authors
+  (https://github.com/rsms/inter), OFL-1.1 (SIL Open Font License 1.1).
+Noto Sans CJK SC (Chinese text, subset renamed "Arch R UI SC"):
+  Copyright 2014-2021 Adobe (http://www.adobe.com/), OFL-1.1.
+The licence texts ship with the fonts (themes/default/fonts,
+fonts/cjk/OFL.txt in the archr-launcher source).
+
+Icons
+-----
+Lucide (https://lucide.dev), ISC licence (portions from Feather, MIT):
+the icons of the player's screens, as the launcher's default theme ships
+them (themes/default/icons/LICENSE).

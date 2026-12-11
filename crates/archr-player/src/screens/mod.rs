@@ -23,6 +23,7 @@ pub mod playlists;
 mod queue;
 pub mod radio;
 pub(crate) mod search;
+pub mod text_page;
 pub mod ui;
 pub mod video;
 pub mod visualizer;
@@ -73,6 +74,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S10d,
     ScreenId::S10e,
     ScreenId::S10f,
+    ScreenId::S10i,
+    ScreenId::S10j,
     ScreenId::S11a,
     ScreenId::S11b,
     ScreenId::S11c,
@@ -181,6 +184,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10d => options::Options::open(cx, options::Section::Iptv),
         S10e => options::Options::open(cx, options::Section::Radio),
         S10f => options::Options::open(cx, options::Section::Weather),
+        S10i => options::Options::open(cx, options::Section::About),
+        S10j => Box::new(text_page::TextPage::credits(cx)),
         S21 => Box::new(playlists::Playlists::new(cx)),
         S21c => options::Options::naming_open(cx, crate::fixture::TAKEN_PLAYLIST),
         S09a | S09b | S09c | S09d | S09e | S09f | S09g => Box::new(video::VideoScreen::new(cx, id)),

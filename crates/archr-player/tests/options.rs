@@ -437,6 +437,9 @@ fn s10a_rows_follow_the_mockup() {
             "Backup e restauração",
             "Rever comandos",
             "Termos de uso",
+            // Not in s10a: the way to Sobre (S10i, Task 16), where
+            // KPlayer's root had "Verificar atualizações".
+            "Sobre o Arch Player",
             "Sair",
         ]
     );
@@ -681,4 +684,190 @@ fn sair_leaves_music_playing() {
         cx.daemon.sent().is_empty(),
         "nothing sent: music and radio go on"
     );
+}
+
+// ---------- S10i, Options › Sobre, and S10j, the credits (Task 16) ----------
+
+#[test]
+fn s10i_rows_follow_the_mockup() {
+    let (mut cx, _dir) = cx();
+    let mut s = Options::new(Section::About);
+    assert_eq!(s.id(), ScreenId::S10i);
+    assert_eq!(ScreenId::parse("s10i"), Some(ScreenId::S10i));
+    assert_eq!(ScreenId::S10i.slug(), "s10i-opcoes-sobre");
+    assert!(archr_player::screens::REGISTERED.contains(&ScreenId::S10i));
+    let labels: Vec<String> = s.rows().iter().map(|o| cx.t(Options::label(*o))).collect();
+    // docs/arch-player/maquetes/screens/media.js, s10i-opcoes-sobre.
+    assert_eq!(
+        labels,
+        [
+            "Arch Player",
+            "Baseado no KPlayer",
+            "Licença",
+            "Créditos e licenças"
+        ]
+    );
+    assert_eq!(
+        s.value_of(&cx, Opt::AboutVersion),
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(s.value_of(&cx, Opt::AboutKplayer), "kaiaum01");
+    assert_eq!(s.value_of(&cx, Opt::AboutLicence), "GPL-2.0");
+    // Footer A, B (no row has steps).
+    let hints: Vec<_> = s.hints().iter().map(|h| h.0).collect();
+    assert_eq!(
+        hints,
+        [archr_player::nav::Hint::A, archr_player::nav::Hint::B]
+    );
+    // The three values do nothing; Créditos opens S10j.
+    for _ in 0..3 {
+        assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
+        assert!(matches!(s.input(Button::Right, &mut cx), Nav::Stay));
+        assert!(cx.toast.is_none());
+        s.input(Button::Down, &mut cx);
+    }
+    assert_eq!(s.focused(), Opt::Credits);
+    assert!(matches!(
+        s.input(Button::A, &mut cx),
+        Nav::Push(ScreenId::S10j)
+    ));
+    assert!(matches!(s.input(Button::B, &mut cx), Nav::Pop));
+}
+
+#[test]
+fn about_reached_from_general() {
+    let (mut cx, _dir) = cx();
+    let mut stack = archr_player::screens::stack_on(ScreenId::S10a, &mut cx);
+    let rows = archr_player::screens::options::GENERAL_ROWS;
+    let at = rows
+        .iter()
+        .position(|o| *o == Opt::About)
+        .expect("a Sobre row");
+    // KPlayer's root had "Verificar atualizações" next to last: Sobre
+    // takes its place, before Sair.
+    assert_eq!(at, rows.len() - 2);
+    assert_eq!(cx.t(Options::label(Opt::About)), "Sobre o Arch Player");
+    for _ in 0..at {
+        press(&mut stack, &mut cx, Button::Down);
+    }
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S10i);
+    for _ in 0..3 {
+        press(&mut stack, &mut cx, Button::Down);
+    }
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S10j);
+    press(&mut stack, &mut cx, Button::B);
+    assert_eq!(stack.top_id(), ScreenId::S10i);
+    press(&mut stack, &mut cx, Button::B);
+    assert_eq!(stack.top_id(), ScreenId::S10a);
+}
+
+#[test]
+fn credits_page_scrolls_and_pages() {
+    use archr_player::nav::Hint;
+    use archr_player::screens::text_page::{Block, TextPage};
+    let (mut cx, _dir) = cx();
+    let mut p = TextPage::credits(&cx);
+    assert_eq!(p.id(), ScreenId::S10j);
+    assert_eq!(ScreenId::parse("s10j"), Some(ScreenId::S10j));
+    assert_eq!(ScreenId::S10j.slug(), "s10j-creditos");
+    assert!(archr_player::screens::REGISTERED.contains(&ScreenId::S10j));
+    // The first page is the mock-up's: the heading, then six entries.
+    let names = |p: &TextPage| -> Vec<String> {
+        p.blocks()
+            .iter()
+            .filter_map(|b| match b {
+                Block::Item { name, .. } => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        p.blocks()[0],
+        Block::Heading(format!(
+            "Arch Player {} · GPL-2.0",
+            env!("CARGO_PKG_VERSION")
+        ))
+    );
+    assert_eq!(
+        names(&p),
+        [
+            "KPlayer, de kaiaum01 · GPL-2.0",
+            "libmpv e FFmpeg · GPL e LGPL",
+            "iptv-org",
+            "Radio Browser",
+            "Internet Archive",
+            "Open-Meteo · CC BY 4.0",
+        ]
+    );
+    assert_eq!(p.pages(), 2);
+    let hints: Vec<_> = p.hints().iter().map(|h| h.0).collect();
+    assert_eq!(hints, [Hint::LR, Hint::B]);
+    // Pages: Right and Left, stopping at both ends.
+    assert!(matches!(p.input(Button::Left, &mut cx), Nav::Stay));
+    assert_eq!(p.page(), 0);
+    p.input(Button::Right, &mut cx);
+    assert_eq!(p.page(), 1);
+    assert!(names(&p).iter().any(|n| n.contains("ipwho.is")));
+    p.input(Button::Right, &mut cx);
+    assert_eq!(p.page(), 1);
+    // Scrolling: what does not fit scrolls a block at a time, no further
+    // than the last block's bottom.
+    p.fit(&[40; 6], 130);
+    assert_eq!(p.scroll(), 0);
+    let hints: Vec<_> = p.hints().iter().map(|h| h.0).collect();
+    assert_eq!(hints, [Hint::LR, Hint::UD, Hint::B], "a long page says so");
+    p.input(Button::Up, &mut cx);
+    assert_eq!(p.scroll(), 0);
+    for _ in 0..10 {
+        p.input(Button::Down, &mut cx);
+    }
+    assert_eq!(p.scroll(), 3, "the last three blocks fill the room");
+    p.input(Button::Up, &mut cx);
+    assert_eq!(p.scroll(), 2);
+    // A new page starts at its top; one that fits does not scroll.
+    p.input(Button::Left, &mut cx);
+    assert_eq!((p.page(), p.scroll()), (0, 0));
+    p.fit(&[40; 7], 400);
+    p.input(Button::Down, &mut cx);
+    assert_eq!(p.scroll(), 0);
+    // B and Y go back (`controls.js`, terms).
+    assert!(matches!(p.input(Button::B, &mut cx), Nav::Pop));
+    assert!(matches!(p.input(Button::Y, &mut cx), Nav::Pop));
+}
+
+#[test]
+fn credits_file_names_every_source_with_its_licence() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/CREDITS"))
+        .expect("data/CREDITS");
+    for needed in [
+        "KPlayer",
+        "kaiaum01",
+        "https://github.com/kaiaum01/KPlayer",
+        "GPL-2.0-or-later",
+        "mpv",
+        "LGPL-3.0-or-later",
+        "FFmpeg",
+        "iptv-org",
+        "Unlicense",
+        "Radio Browser",
+        "public domain",
+        "Internet Archive",
+        "Open-Meteo",
+        "CC-BY-4.0",
+        "Weather data by Open-Meteo.com",
+        "https://creativecommons.org/licenses/by/4.0/",
+        "ipwho.is",
+        "ip-api.com",
+        "epgshare01",
+        "open-epg",
+        "Inter",
+        "Noto Sans CJK SC",
+        "OFL-1.1",
+        "Lucide",
+        "ISC",
+    ] {
+        assert!(text.contains(needed), "CREDITS lacks {needed:?}");
+    }
 }

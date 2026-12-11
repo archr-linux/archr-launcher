@@ -48,6 +48,10 @@ pub enum ScreenId {
     /// Options › Rádio.
     S10e,
     S10f,
+    /// Options › Sobre.
+    S10i,
+    /// The credits and licences (Sobre › Créditos e licenças).
+    S10j,
     /// Rádio Online (S11a), the same screen while a station connects
     /// (S11b) and its search tab (S11c).
     S11a,
@@ -85,7 +89,7 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 57] = {
+    pub const ALL: [ScreenId; 59] = {
         use ScreenId::*;
         [
             S03a,
@@ -125,6 +129,8 @@ impl ScreenId {
             S10d,
             S10e,
             S10f,
+            S10i,
+            S10j,
             S11a,
             S11b,
             S11c,
@@ -189,6 +195,8 @@ impl ScreenId {
             S10d => "s10d",
             S10e => "s10e",
             S10f => "s10f",
+            S10i => "s10i",
+            S10j => "s10j",
             S11a => "s11a",
             S11b => "s11b",
             S11c => "s11c",
@@ -253,6 +261,8 @@ impl ScreenId {
             S10d => "s10d-opcoes-iptv",
             S10e => "s10e-opcoes-radio",
             S10f => "s10f-opcoes-clima",
+            S10i => "s10i-opcoes-sobre",
+            S10j => "s10j-creditos",
             S11a => "s11a-radio",
             S11b => "s11b-radio-conectando",
             S11c => "s11c-radio-busca",

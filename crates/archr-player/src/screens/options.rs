@@ -22,6 +22,11 @@
 //! S10f (F114, F116): "Usar localização do meu IP" looks the place up on a
 //! worker ([`Jobs`]) and says the city in a toast; "Abrir o Clima" and
 //! "Pesquisar cidade" toast "Em breve" until the weather app (S15, phase 6).
+//!
+//! S10i (Sobre), reached from S10a's "Sobre o Arch Player" (before Sair,
+//! where KPlayer's root had "Verificar atualizações": the player is
+//! updated with the system): the version, KPlayer's author, the licence,
+//! and "Créditos e licenças" (S10j, [`crate::screens::text_page`]).
 // `archr-levels` prints and sets the backlight level (the launcher's
 // Settings use it); `archr-osd` shows the pill.
 use crate::app::{Cx, Frame, LEVELS};
@@ -51,6 +56,8 @@ pub enum Section {
     Iptv,
     Radio,
     Weather,
+    /// S10i: the version, KPlayer, the licence, the credits (S10j).
+    About,
 }
 
 /// One option (KPlayer's OPT ids in `paridade.md` 2.12).
@@ -105,11 +112,19 @@ pub enum Opt {
     Diagnostics,
     Backup,
     Commands,
+    /// S10a's way to Sobre (S10i), where KPlayer's root had
+    /// "Verificar atualizações" (owner's decision 6 took that out).
+    About,
     Quit,
+    /// S10i's rows: values that change nothing, and the credits (S10j).
+    AboutVersion,
+    AboutKplayer,
+    AboutLicence,
+    Credits,
 }
 
-/// `media.js`, s10a-opcoes-geral.
-pub const GENERAL_ROWS: [Opt; 16] = [
+/// `media.js`, s10a-opcoes-geral, and the way to Sobre before Sair.
+pub const GENERAL_ROWS: [Opt; 17] = [
     Opt::Brightness,
     Opt::Sleep,
     Opt::SleepAction,
@@ -125,8 +140,24 @@ pub const GENERAL_ROWS: [Opt; 16] = [
     Opt::Backup,
     Opt::Commands,
     Opt::Terms,
+    Opt::About,
     Opt::Quit,
 ];
+
+/// `media.js`, s10i-opcoes-sobre.
+pub const ABOUT_ROWS: [Opt; 4] = [
+    Opt::AboutVersion,
+    Opt::AboutKplayer,
+    Opt::AboutLicence,
+    Opt::Credits,
+];
+
+/// What Sobre says: the player's version (the crate's, the workspace's),
+/// KPlayer's author and the licence both share (`data/CREDITS` has it in
+/// full: GPL-2.0-or-later).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const KPLAYER_AUTHOR: &str = "kaiaum01";
+pub const LICENCE: &str = "GPL-2.0";
 
 /// `media.js`, s10c-opcoes-musica.
 pub const MUSIC_ROWS: [Opt; 14] = [
@@ -239,7 +270,8 @@ const HINTS: &[(Hint, &str)] = &[
     (Hint::LR, "player.hint.adjust"),
     (Hint::B, "player.hint.back"),
 ];
-/// S10f's footer: no row there has steps (`media.js`, hints A and B).
+/// S10f's and S10i's footer: no row there has steps (`media.js`, hints A
+/// and B).
 const WEATHER_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.change"),
     (Hint::B, "player.hint.back"),
@@ -349,6 +381,7 @@ impl Options {
             Section::Iptv => &IPTV_ROWS,
             Section::Radio => &RADIO_ROWS,
             Section::Weather => &WEATHER_ROWS,
+            Section::About => &ABOUT_ROWS,
         }
     }
 
@@ -361,6 +394,7 @@ impl Options {
             Section::Iptv => 3,
             Section::Radio => 4,
             Section::Weather => 5,
+            Section::About => 7,
         }
     }
 
@@ -745,6 +779,10 @@ impl Options {
             // The app closes; the daemon keeps music and radio playing
             // (video and IPTV stop with their owner).
             Opt::Quit => return Nav::Exit,
+            Opt::About => return Nav::Push(ScreenId::S10i),
+            Opt::Credits => return Nav::Push(ScreenId::S10j),
+            // Sobre's values: nothing to change.
+            Opt::AboutVersion | Opt::AboutKplayer | Opt::AboutLicence => {}
             Opt::General => return Nav::Replace(ScreenId::S10a),
             Opt::Eq => return crate::screens::open(ScreenId::S08f),
             Opt::Sleep => return crate::screens::open(ScreenId::S08g),
@@ -848,7 +886,12 @@ impl Options {
             Opt::Diagnostics => "player.opt.diagnostics",
             Opt::Backup => "player.opt.backup",
             Opt::Commands => "player.opt.commands",
+            Opt::About => "player.opt.about",
             Opt::Quit => "player.opt.quit",
+            Opt::AboutVersion => "player.about.version",
+            Opt::AboutKplayer => "player.about.kplayer",
+            Opt::AboutLicence => "player.about.licence",
+            Opt::Credits => "player.about.credits",
         }
     }
 
@@ -907,6 +950,9 @@ impl Options {
             Opt::KeySounds => Right::Toggle(cx.prefs.key_sounds),
             Opt::Language | Opt::Theme => Right::Go(Some(cx.t("player.options.system"))),
             Opt::Quit => Right::Danger,
+            Opt::AboutVersion => Right::Value(VERSION.to_owned()),
+            Opt::AboutKplayer => Right::Value(KPLAYER_AUTHOR.to_owned()),
+            Opt::AboutLicence => Right::Value(LICENCE.to_owned()),
             Opt::Sleep => {
                 let left = cx.now_playing.as_ref().map(|n| n.sleep_left);
                 let minutes = match left {
@@ -1161,6 +1207,7 @@ impl Screen for Options {
             Section::Iptv => ScreenId::S10d,
             Section::Radio => ScreenId::S10e,
             Section::Weather => ScreenId::S10f,
+            Section::About => ScreenId::S10i,
         }
     }
 
@@ -1317,7 +1364,7 @@ impl Screen for Options {
             ui::ASK_HINTS
         } else if self.naming.is_some() {
             NAME_HINTS
-        } else if self.section == Section::Weather {
+        } else if matches!(self.section, Section::Weather | Section::About) {
             WEATHER_HINTS
         } else {
             HINTS
