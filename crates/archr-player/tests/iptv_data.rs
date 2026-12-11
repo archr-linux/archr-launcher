@@ -227,7 +227,13 @@ fn adult_channels_stay_out_of_groups_lists_and_search() {
     assert!(channels_of(&chs, GROUP_FAVORITES, &favs).is_empty());
     assert!(search(&chs, "adulto").is_empty());
     assert_eq!(search(&chs, "noticias").len(), 1);
-    assert_eq!(adult_channels(&chs).len(), 4);
+    // Only with the gate open (tests/adult_gate.rs): a context unlocked.
+    let mut cx = archr_player::app::Cx::fixture(640, 480);
+    assert!(archr_player::screens::adult::pass(&cx).is_none());
+    cx.prefs.adult.unlocked = true;
+    cx.prefs.adult.declared_18 = true;
+    let pass = archr_player::screens::adult::pass(&cx).unwrap();
+    assert_eq!(adult_channels(&chs, &pass).len(), 4);
 }
 
 #[test]

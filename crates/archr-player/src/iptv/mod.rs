@@ -7,7 +7,8 @@
 //!
 //! Adult channels (`adult == true`, a group such as "XXX") never reach a
 //! group, a group's list or the search here: only [`adult_channels`]
-//! gives them, for the +18 tab behind its gate (Task 13).
+//! gives them, for the +18 tab, and only with the gate's
+//! [`AdultPass`](crate::screens::adult::AdultPass).
 pub mod epg;
 pub mod favorites;
 pub mod sources;
@@ -419,7 +420,10 @@ pub fn search<'a>(chs: &'a [Channel], query: &str) -> Vec<&'a Channel> {
 }
 
 /// The adult channels: only for the +18 tab, and only while its gate is
-/// open (Task 13 decides; nothing else may call this for display).
-pub fn adult_channels(chs: &[Channel]) -> Vec<&Channel> {
+/// open (the pass is made by [`crate::screens::adult::pass`] alone).
+pub fn adult_channels<'a>(
+    chs: &'a [Channel],
+    _open: &crate::screens::adult::AdultPass,
+) -> Vec<&'a Channel> {
     chs.iter().filter(|c| c.adult).collect()
 }

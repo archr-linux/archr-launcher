@@ -7,6 +7,9 @@ pub enum ScreenId {
     /// The transparency notices before Rádio Online and IPTV (F004).
     S03a,
     S03b,
+    /// The 18+ gate: the consent (S03c) and the age declaration (S03d).
+    S03c,
+    S03d,
     /// The home (F009) and its inverted layout (F154).
     S06a,
     S06b,
@@ -57,22 +60,78 @@ pub enum ScreenId {
     S12e,
     S12f,
     S12g,
+    /// The +18 tab, locked (S12h) or, open, its neutral page until the
+    /// content comes (Task 14).
+    S12h,
     S12k,
     S12l,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
     /// mock-ups): no screen of its own, only a capture.
     S21c,
+    /// The 18+ PIN: entered (S22), defined (S22b) and defined again to
+    /// confirm (S22b's second mock-up, `s22b-pin-confirmar`).
+    S22,
+    S22b,
+    S22bConfirm,
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 46] = {
+    pub const ALL: [ScreenId; 52] = {
         use ScreenId::*;
         [
-            S03a, S03b, S06a, S06b, S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a,
-            S08b, S08c, S08d, S08e, S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b,
-            S10c, S10d, S10e, S10f, S11a, S11b, S11c, S12a, S12b, S12c, S12d, S12e, S12f, S12g,
-            S12k, S12l, S21, S21c,
+            S03a,
+            S03b,
+            S03c,
+            S03d,
+            S06a,
+            S06b,
+            S07a,
+            S07b,
+            S07c,
+            S07d,
+            S07e,
+            S07f,
+            S07g,
+            S07h,
+            S07i,
+            S08a,
+            S08b,
+            S08c,
+            S08d,
+            S08e,
+            S08f,
+            S08g,
+            S09a,
+            S09b,
+            S09c,
+            S09d,
+            S09e,
+            S09f,
+            S09g,
+            S10b,
+            S10c,
+            S10d,
+            S10e,
+            S10f,
+            S11a,
+            S11b,
+            S11c,
+            S12a,
+            S12b,
+            S12c,
+            S12d,
+            S12e,
+            S12f,
+            S12g,
+            S12h,
+            S12k,
+            S12l,
+            S21,
+            S21c,
+            S22,
+            S22b,
+            S22bConfirm,
         ]
     };
 
@@ -82,6 +141,8 @@ impl ScreenId {
         match self {
             S03a => "s03a",
             S03b => "s03b",
+            S03c => "s03c",
+            S03d => "s03d",
             S06a => "s06a",
             S06b => "s06b",
             S07a => "s07a",
@@ -122,10 +183,14 @@ impl ScreenId {
             S12e => "s12e",
             S12f => "s12f",
             S12g => "s12g",
+            S12h => "s12h",
             S12k => "s12k",
             S12l => "s12l",
             S21 => "s21",
             S21c => "s21c",
+            S22 => "s22",
+            S22b => "s22b",
+            S22bConfirm => "s22b-confirmar",
         }
     }
 
@@ -135,6 +200,8 @@ impl ScreenId {
         match self {
             S03a => "s03a-aviso-radio",
             S03b => "s03b-aviso-iptv",
+            S03c => "s03c-consentimento-18",
+            S03d => "s03d-confirmar-idade",
             S06a => "s06a-inicio",
             S06b => "s06b-inicio-invertido",
             S07a => "s07a-biblioteca-musicas",
@@ -175,10 +242,14 @@ impl ScreenId {
             S12e => "s12e-iptv-episodios",
             S12f => "s12f-iptv-minhas-listas",
             S12g => "s12g-iptv-endereco",
+            S12h => "s12h-iptv-18-bloqueado",
             S12k => "s12k-iptv-busca",
             S12l => "s12l-vod-vazio",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
+            S22 => "s22-pin",
+            S22b => "s22b-pin-definir",
+            S22bConfirm => "s22b-pin-confirmar",
         }
     }
 

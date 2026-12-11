@@ -650,11 +650,14 @@ fn adult_channels_never_listed_while_locked() {
         s.set_query(&cx, q);
         assert!(!s.results().iter().any(adult), "{q}");
     }
-    // The +18 tab is locked (S12h, Task 13): nothing of it is listed.
+    // The +18 tab is locked (S12h): nothing of it is listed; A starts
+    // the gate (the consent, S03c; tests/adult_gate.rs).
     s.set_tab(&mut cx, Tab::Source(IptvTab::Adult));
     assert!(s.items().is_empty());
-    s.input(Button::A, &mut cx);
-    assert_eq!(cx.toast.as_ref().unwrap().text, "Em breve");
+    assert!(matches!(
+        s.input(Button::A, &mut cx),
+        Nav::Push(ScreenId::S03c)
+    ));
     // A favourite of an adult channel shows nowhere.
     cx.iptv_favorites.toggle("https://tv.example/adulto.m3u8");
     let mut s = IptvScreen::new(&mut cx);
@@ -727,13 +730,15 @@ fn s10d_rows_follow_the_mockup() {
     assert!(matches!(s.input(Button::A, &mut cx), Nav::Pop));
     let _ = iptv.poll(&mut cx);
     assert_eq!(iptv.tab(), Tab::Search);
-    // The +18 rows wait for Task 13.
+    // Seção +18, locked: A starts the gate (tests/adult_gate.rs).
     for _ in 0..5 {
         s.input(Button::Down, &mut cx);
     }
     assert_eq!(s.focused(), Opt::AdultSection);
-    s.input(Button::A, &mut cx);
-    assert_eq!(cx.toast.as_ref().unwrap().text, "Em breve");
+    assert!(matches!(
+        s.input(Button::A, &mut cx),
+        Nav::Push(ScreenId::S03c)
+    ));
     // SELECT on IPTV opens it.
     assert!(matches!(
         iptv.input(Button::Select, &mut cx),

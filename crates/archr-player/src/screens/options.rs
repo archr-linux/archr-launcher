@@ -78,7 +78,8 @@ pub enum Opt {
     IptvSource,
     IptvRefresh,
     IptvAddList,
-    /// The +18 section and its PIN (Task 13 wires them).
+    /// The +18 section (Liberada / Bloqueada: A locks it or starts the
+    /// gate) and its PIN (a toggle: on defines one, off asks it first).
     AdultSection,
     AdultPin,
     Terms,
@@ -355,6 +356,14 @@ impl Options {
         match self.right(cx, opt, false) {
             Right::Value(v) | Right::Stepper(v) | Right::Go(Some(v)) => v,
             Right::Toggle(_) | Right::Go(None) => String::new(),
+        }
+    }
+
+    /// Whether a toggle row is on (None for other rows).
+    pub fn toggle_of(&self, cx: &Cx, opt: Opt) -> Option<bool> {
+        match self.right(cx, opt, false) {
+            Right::Toggle(on) => Some(on),
+            _ => None,
         }
     }
 
@@ -665,8 +674,16 @@ impl Options {
                 cx.iptv_request = Some(IptvRequest::ClearSearch);
                 cx.say(cx.t("player.iptv.search_cleared"));
             }
-            // The +18 gate and its PIN are Task 13's.
-            Opt::AdultSection | Opt::AdultPin => cx.say(cx.t("player.soon")),
+            // The +18 gate: open, A locks it (no question); locked, the
+            // way in (S22 when a PIN is set, S03c, S03d).
+            Opt::AdultSection => {
+                if cx.prefs.adult.open() {
+                    crate::screens::adult::lock(cx);
+                } else {
+                    return crate::screens::adult::start_unlock(cx, true);
+                }
+            }
+            Opt::AdultPin => return crate::screens::adult::toggle_pin(cx),
             // The terms (S02, page 2) come with Task 18.
             Opt::Terms => cx.say(cx.t("player.soon")),
             // The weather app (S15, S15b) is phase 6.
@@ -794,9 +811,12 @@ impl Options {
                     Right::Value(v)
                 }
             }
-            // Locked until Task 13's gate opens it.
-            Opt::AdultSection => Right::Value(cx.t("player.iptv.adult_state_locked")),
-            Opt::AdultPin => Right::Toggle(false),
+            Opt::AdultSection => Right::Value(cx.t(if cx.prefs.adult.open() {
+                "player.iptv.adult_state_open"
+            } else {
+                "player.iptv.adult_state_locked"
+            })),
+            Opt::AdultPin => Right::Toggle(cx.prefs.adult.pin_on_open),
             // The saved city (the mock-up's "Belo Horizonte").
             Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
@@ -849,7 +869,6 @@ impl Options {
 
     fn draw_group(&mut self, f: &mut Frame, cx: &Cx, area: Rect) -> Result<(), String> {
         let m = cx.m;
-        let s = m.scale;
         f.panel(area, m.r_card, (white(0x0D), white(0x14), None))?;
         let pad = m.px(6.);
         let row_h = m.px(42.);
@@ -890,19 +909,7 @@ impl Options {
             let mid = y + row_h / 2;
             let end = rect.right() - m.px(12.);
             match &right {
-                Right::Toggle(on) => {
-                    let (tw, th) = (m.px(40.), m.px(24.));
-                    let t = Rect::new(end - tw, mid - th / 2, tw as u32, th as u32);
-                    let fill = if *on { cx.theme.success } else { white(0x29) };
-                    f.fill(t, 12. * s, fill)?;
-                    let k = m.px(20.);
-                    let kx = t.x() + if *on { m.px(18.) } else { m.px(2.) };
-                    f.fill(
-                        Rect::new(kx, mid - k / 2, k as u32, k as u32),
-                        k as f32 / 2.,
-                        white(0xFF),
-                    )?;
-                }
+                Right::Toggle(on) => ui::switch(f, cx, end, mid, *on)?,
                 Right::Stepper(v) => {
                     let st = style(Face::Regular, m.hint_px, cx.theme.text);
                     let (i, g) = (m.px(14.), m.px(6.));

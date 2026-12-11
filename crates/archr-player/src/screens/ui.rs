@@ -806,7 +806,7 @@ pub const ASK_HINTS: &[(crate::nav::Hint, &str)] = &[
     (crate::nav::Hint::B, "player.hint.cancel"),
 ];
 /// `.scrim` (#000000C2) and `.dialog` (#2A2A33D9).
-const SCRIM: Rgba = Rgba {
+pub const SCRIM: Rgba = Rgba {
     r: 0,
     g: 0,
     b: 0,
@@ -849,8 +849,60 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
             action_fill: danger,
             action_text: white(0xFF),
             hints: ASK_HINTS,
+            toggles: &[],
         },
-        ok,
+        if ok {
+            DialogFocus::Action
+        } else {
+            DialogFocus::Cancel
+        },
+    )
+}
+
+/// A `.dialog`'s card at `rect` (over a scrim already drawn).
+pub fn dialog_base(f: &mut Frame, cx: &Cx, rect: Rect) -> Result<(), String> {
+    let s = cx.m.scale;
+    // `backdrop-filter: blur(30)`: what is behind the dialog melts into
+    // the scrimmed background; no text or border of the screen under it
+    // shows through the translucent fill.
+    let bg = cx.theme.background;
+    let under = |c: u8| (u16::from(c) * u16::from(0xFF - SCRIM.a) / 0xFF) as u8;
+    f.fill(
+        rect,
+        26. * s,
+        Rgba {
+            r: under(bg.r),
+            g: under(bg.g),
+            b: under(bg.b),
+            a: 0xFF,
+        },
+    )?;
+    f.panel(rect, 26. * s, (DIALOG_FILL, white(0x26), Some(white(0x33))))
+}
+
+/// What has the focus in a [`dialog`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DialogFocus {
+    Cancel,
+    Action,
+    /// One of its toggle rows.
+    Toggle(usize),
+}
+
+/// `.tog` (40 by 24, `.on`: the success colour) ending at `end`, centred
+/// on `mid`.
+pub fn switch(f: &mut Frame, cx: &Cx, end: i32, mid: i32, on: bool) -> Result<(), String> {
+    let m = cx.m;
+    let (tw, th) = (m.px(40.), m.px(24.));
+    let t = Rect::new(end - tw, mid - th / 2, tw as u32, th as u32);
+    let fill = if on { cx.theme.success } else { white(0x29) };
+    f.fill(t, 12. * m.scale, fill)?;
+    let k = m.px(20.);
+    let kx = t.x() + if on { m.px(18.) } else { m.px(2.) };
+    f.fill(
+        Rect::new(kx, mid - k / 2, k as u32, k as u32),
+        k as f32 / 2.,
+        white(0xFF),
     )
 }
 
@@ -872,14 +924,17 @@ pub struct Dialog<'a> {
     pub action_text: Rgba,
     /// The footer under the dialog.
     pub hints: &'static [(crate::nav::Hint, &'static str)],
+    /// Rows with a switch between the text and the buttons (`.group` of
+    /// `.r` with `.tog`, s03d): their title and whether they are on.
+    pub toggles: &'a [(&'a str, bool)],
 }
 
 /// The most lines a dialog's text takes (the last holds the rest).
 pub const DIALOG_LINES: usize = 5;
 
-/// The dialog over a scrim on whatever was drawn; `ok` is the action's
-/// focus (the cancel button's otherwise). Draws its footer too.
-pub fn dialog(f: &mut Frame, cx: &Cx, d: &Dialog, ok: bool) -> Result<(), String> {
+/// The dialog over a scrim on whatever was drawn, `focus` on a button or
+/// a toggle row. Draws its footer too.
+pub fn dialog(f: &mut Frame, cx: &Cx, d: &Dialog, focus: DialogFocus) -> Result<(), String> {
     let m = cx.m;
     let s = m.scale;
     f.fill(Rect::new(0, 0, m.w, m.h), 0., SCRIM)?;
@@ -899,26 +954,18 @@ pub fn dialog(f: &mut Frame, cx: &Cx, d: &Dialog, ok: bool) -> Result<(), String
     let dt_h = (19. * 1.2 * s).round() as i32;
     let dd_line = (15. * 1.35 * s).round() as i32;
     let dd_h = dd_line * lines.len() as i32;
-    let h = pad + icon + gap + dt_h + gap + dd_h + gap + m.px(4.) + btn + m.px(20.);
+    // `.group` (padding 2, border 1) of 44-high rows.
+    let (row_h, group_pad) = (m.px(44.), m.px(2.));
+    let group_h = if d.toggles.is_empty() {
+        0
+    } else {
+        2 * group_pad + d.toggles.len() as i32 * row_h + gap
+    };
+    let h = pad + icon + gap + dt_h + gap + dd_h + gap + group_h + m.px(4.) + btn + m.px(20.);
     let x = (m.w as i32 - w) / 2;
     let y = (m.h as i32 - h) / 2;
     let rect = Rect::new(x, y, w as u32, h as u32);
-    // `backdrop-filter: blur(30)`: what is behind the dialog melts into
-    // the scrimmed background; no text or border of the screen under it
-    // shows through the translucent fill.
-    let bg = cx.theme.background;
-    let under = |c: u8| (u16::from(c) * u16::from(0xFF - SCRIM.a) / 0xFF) as u8;
-    f.fill(
-        rect,
-        26. * s,
-        Rgba {
-            r: under(bg.r),
-            g: under(bg.g),
-            b: under(bg.b),
-            a: 0xFF,
-        },
-    )?;
-    f.panel(rect, 26. * s, (DIALOG_FILL, white(0x26), Some(white(0x33))))?;
+    dialog_base(f, cx, rect)?;
     let mut ty = y + pad;
     let c = Rect::new(x + (w - icon) / 2, ty, icon as u32, icon as u32);
     f.fill(c, icon as f32 / 2. - 0.5, Rgba { a: 0x29, ..d.tint })?;
@@ -937,12 +984,65 @@ pub fn dialog(f: &mut Frame, cx: &Cx, d: &Dialog, ok: bool) -> Result<(), String
         line_centered(f, l, dd, x + pad, ty + dd_line / 2 - lh / 2, inner)?;
         ty += dd_line;
     }
-    ty += gap + m.px(4.);
+    ty += gap;
+    if !d.toggles.is_empty() {
+        let g = Rect::new(x + pad, ty, inner as u32, (group_h - gap) as u32);
+        f.panel(g, m.r_card, (white(0x0D), white(0x14), None))?;
+        let title = style(Face::Regular, m.body_px, cx.theme.text);
+        for (n, (text, on)) in d.toggles.iter().enumerate() {
+            let r = Rect::new(
+                g.x() + group_pad,
+                g.y() + group_pad + n as i32 * row_h,
+                (inner - 2 * group_pad) as u32,
+                row_h as u32,
+            );
+            let focused = focus == DialogFocus::Toggle(n);
+            if focused {
+                f.fill(r, m.r_item, white(FOCUS_FILL))?;
+                ring(f, cx, r, m.r_item, 2.)?;
+            } else if n > 0 && focus != DialogFocus::Toggle(n - 1) {
+                // `.group .r + .r::before`: the hairline between rows.
+                f.fill(
+                    Rect::new(
+                        r.x() + m.px(12.),
+                        r.y() - 1,
+                        (r.width() as i32 - 2 * m.px(12.)).max(1) as u32,
+                        1,
+                    ),
+                    0.,
+                    white(0x14),
+                )?;
+            }
+            let st = Style {
+                face: if focused {
+                    Face::Semibold
+                } else {
+                    Face::Regular
+                },
+                ..title
+            };
+            let mid = r.center().y();
+            let sw = m.px(40.);
+            let tw = r.width() as i32 - 3 * m.px(12.) - sw;
+            line(
+                f,
+                text,
+                st,
+                r.x() + m.px(12.),
+                mid - line_h(st.size) as i32 / 2,
+                tw,
+            )?;
+            switch(f, cx, r.right() - m.px(12.), mid, *on)?;
+        }
+        ty += group_h;
+    }
+    ty += m.px(4.);
     // `.btns`: the cancel button, then the action, gap 10.
     let bg = m.px(10.);
     let bw = (inner - bg) / 2;
     let label = style(Face::Semibold, m.body_px, cx.theme.text);
-    for (n, (text, on)) in [(d.cancel, !ok), (d.action, ok)].iter().enumerate() {
+    let (no, ok) = (focus == DialogFocus::Cancel, focus == DialogFocus::Action);
+    for (n, (text, on)) in [(d.cancel, no), (d.action, ok)].iter().enumerate() {
         let r = Rect::new(x + pad + n as i32 * (bw + bg), ty, bw as u32, btn as u32);
         let fill = if n == 1 { d.action_fill } else { white(0x1F) };
         f.fill(r, btn as f32 / 2. - 0.5, fill)?;

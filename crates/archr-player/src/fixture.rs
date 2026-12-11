@@ -964,7 +964,12 @@ impl Mockups {
         // The notices (S03a, S03b) are drawn over the home's body.
         let home = matches!(
             id,
-            ScreenId::S06a | ScreenId::S06b | ScreenId::S03a | ScreenId::S03b
+            ScreenId::S06a
+                | ScreenId::S06b
+                | ScreenId::S03a
+                | ScreenId::S03b
+                | ScreenId::S03c
+                | ScreenId::S03d
         );
         cx.now_playing = (id == ScreenId::S07a || home).then(|| Snapshot {
             kind: Some(Kind::Music),
@@ -1440,6 +1445,12 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ],
         // S09b and S09c: the line below the one set.
         ScreenId::S09b | ScreenId::S09c => &[Button::Down],
+        // S03d: "Tenho 18 anos ou mais" on, Confirmar focused.
+        ScreenId::S03d => &[Button::A, Button::Down, Button::Down],
+        // S22: two of four; S22b: three; its confirmation: one.
+        ScreenId::S22 => &[Button::Up, Button::Up],
+        ScreenId::S22b => &[Button::Up, Button::Left, Button::Down],
+        ScreenId::S22bConfirm => &[Button::Up],
         // S10e: Categoria.
         ScreenId::S10e => &[Button::Down],
         // S10d: Fonte.

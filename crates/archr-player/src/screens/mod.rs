@@ -7,6 +7,7 @@ use crate::nav::{Nav, Screen, ScreenId, Stack};
 use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
 use std::path::{Path, PathBuf};
 
+pub mod adult;
 mod empty;
 mod folders;
 pub mod home;
@@ -17,6 +18,7 @@ pub mod music;
 pub mod notices;
 pub mod options;
 pub mod pickers;
+pub mod pin;
 pub mod playlists;
 mod queue;
 pub mod radio;
@@ -36,6 +38,8 @@ pub use visualizer::Visualizer;
 pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S03a,
     ScreenId::S03b,
+    ScreenId::S03c,
+    ScreenId::S03d,
     ScreenId::S06a,
     ScreenId::S06b,
     ScreenId::S07a,
@@ -76,10 +80,14 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S12e,
     ScreenId::S12f,
     ScreenId::S12g,
+    ScreenId::S12h,
     ScreenId::S12k,
     ScreenId::S12l,
     ScreenId::S21,
     ScreenId::S21c,
+    ScreenId::S22,
+    ScreenId::S22b,
+    ScreenId::S22bConfirm,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -101,13 +109,15 @@ pub enum Open {
     IptvGroup(String),
     /// S12g with this address typed.
     Url(String),
+    /// S22/S22b: why the PIN is asked (and the first entry to confirm).
+    Pin(pin::PinStep),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
 pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
     use ScreenId::*;
     match id {
-        S03a | S03b => {
+        S03a | S03b | S03c => {
             let n = notices::Notice::of(id).expect("a notice");
             let then = match cx.pending.take() {
                 Some(Open::Then(then)) => then,
@@ -133,7 +143,9 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07a => Box::new(Songs::new(cx, S07a)),
         // S11b is S11a while a station connects (the daemon's state says).
         S11a | S11b => Box::new(radio::RadioScreen::new(cx)),
-        S12a | S12b | S12c | S12d | S12e | S12f | S12g | S12l => {
+        S03d => Box::new(adult::AgeScreen::new(cx)),
+        S22 | S22b | S22bConfirm => Box::new(pin::PinScreen::open(cx, id)),
+        S12a | S12b | S12c | S12d | S12e | S12f | S12g | S12h | S12l => {
             Box::new(iptv::IptvScreen::open(cx, id))
         }
         S12k => {

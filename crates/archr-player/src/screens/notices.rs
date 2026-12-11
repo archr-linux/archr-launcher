@@ -6,6 +6,10 @@
 //! `preferences.json`, and a new text bumps it so everyone is asked again.
 //! A accepts and goes on, B goes back to the home with nothing saved, Y
 //! opens the terms (S02 at page 2, Task 18; "Em breve" until then).
+//!
+//! The 18+ consent (S03c, F005) is the same dialog: A goes on to the age
+//! declaration (S03d, [`crate::screens::adult`]) and saves nothing; the
+//! section opens only there.
 use crate::app::{Cx, Frame};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::prefs::Prefs;
@@ -25,14 +29,23 @@ pub const HINTS: &[(Hint, &str)] = &[
     (Hint::B, "player.hint.back"),
 ];
 
-/// A notice asked before a section opens. The 18+ consent (S03c) and the
-/// mini-player switch (S03e, S03f) join with Tasks 13 and 15.
+/// `controls.js`, `notice18` (S03c).
+pub const ADULT_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.unlock_section"),
+    (Hint::Y, "player.hint.terms"),
+    (Hint::B, "player.hint.back"),
+];
+
+/// A notice asked before a section opens. The mini-player switch (S03e,
+/// S03f) joins with Task 15.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Notice {
     /// S03a, before Rádio Online.
     Radio,
     /// S03b, before IPTV.
     Iptv,
+    /// S03c, the 18+ section's consent (asked every time it is unlocked).
+    Adult,
 }
 
 impl Notice {
@@ -40,6 +53,7 @@ impl Notice {
         match self {
             Notice::Radio => ScreenId::S03a,
             Notice::Iptv => ScreenId::S03b,
+            Notice::Adult => ScreenId::S03c,
         }
     }
 
@@ -48,6 +62,7 @@ impl Notice {
         match id {
             ScreenId::S03a => Some(Notice::Radio),
             ScreenId::S03b => Some(Notice::Iptv),
+            ScreenId::S03c => Some(Notice::Adult),
             _ => None,
         }
     }
@@ -57,28 +72,41 @@ impl Notice {
         match self {
             Notice::Radio => ScreenId::S11a,
             Notice::Iptv => ScreenId::S12a,
+            Notice::Adult => ScreenId::S03d,
         }
     }
 
-    /// The home card of its section: its title, icon and colour.
-    fn card(self) -> Card {
-        match self {
+    /// Its icon, colour and title: the home card of its section, or the
+    /// 18+ lock in red.
+    fn look(self, cx: &Cx) -> (Icon, Rgba, String) {
+        let card = match self {
             Notice::Radio => Card::Radio,
             Notice::Iptv => Card::Iptv,
-        }
+            Notice::Adult => {
+                return (
+                    Icon::Svg(crate::screens::icons::LOCK),
+                    cx.theme.danger,
+                    cx.t("player.opt.adult_section"),
+                )
+            }
+        };
+        (Icon::Svg(card.icon()), card.tint(), cx.t(card.title_key()))
     }
 
     fn text_key(self) -> &'static str {
         match self {
             Notice::Radio => "player.notice.radio_text",
             Notice::Iptv => "player.notice.iptv_text",
+            Notice::Adult => "player.notice.adult_text",
         }
     }
 
+    /// The version accepted (the 18+ consent is never kept: 0).
     fn saved(self, p: &Prefs) -> u32 {
         match self {
             Notice::Radio => p.notice_radio,
             Notice::Iptv => p.notice_iptv,
+            Notice::Adult => 0,
         }
     }
 
@@ -87,10 +115,20 @@ impl Notice {
         self.saved(p) == NOTICE_VERSION
     }
 
-    fn accept(self, p: &mut Prefs) {
+    /// Saves the acceptance; false when there is nothing to save (S03c).
+    fn accept(self, p: &mut Prefs) -> bool {
         match self {
             Notice::Radio => p.notice_radio = NOTICE_VERSION,
             Notice::Iptv => p.notice_iptv = NOTICE_VERSION,
+            Notice::Adult => return false,
+        }
+        true
+    }
+
+    fn hints(self) -> &'static [(Hint, &'static str)] {
+        match self {
+            Notice::Adult => ADULT_HINTS,
+            _ => HINTS,
         }
     }
 }
@@ -138,8 +176,9 @@ impl Screen for NoticeScreen {
     fn input(&mut self, b: Button, cx: &mut Cx) -> Nav {
         match b {
             Button::A => {
-                self.notice.accept(&mut cx.prefs);
-                cx.save_prefs();
+                if self.notice.accept(&mut cx.prefs) {
+                    cx.save_prefs();
+                }
                 if screens::REGISTERED.contains(&self.then) {
                     Nav::Replace(self.then)
                 } else {
@@ -160,16 +199,20 @@ impl Screen for NoticeScreen {
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
         self.home.draw(f, cx)?;
-        let card = self.notice.card();
+        let (icon, tint, title) = self.notice.look(cx);
         let back = cx.t("player.hint.back");
-        let accept = cx.t("player.hint.accept");
+        let accept = cx.t(if self.notice == Notice::Adult {
+            "player.hint.continue"
+        } else {
+            "player.hint.accept"
+        });
         ui::dialog(
             f,
             cx,
             &ui::Dialog {
-                icon: Icon::Svg(card.icon()),
-                tint: card.tint(),
-                title: &cx.t(card.title_key()),
+                icon,
+                tint,
+                title: &title,
                 text: &cx.t(self.notice.text_key()),
                 cancel: &back,
                 action: &accept,
@@ -181,9 +224,10 @@ impl Screen for NoticeScreen {
                     b: 0,
                     a: 0xFF,
                 },
-                hints: HINTS,
+                hints: self.notice.hints(),
+                toggles: &[],
             },
-            true,
+            ui::DialogFocus::Action,
         )?;
         ui::toast(f, cx)?;
         self.dirty = false;
@@ -191,7 +235,7 @@ impl Screen for NoticeScreen {
     }
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
-        HINTS
+        self.notice.hints()
     }
 
     fn dirty(&self) -> bool {

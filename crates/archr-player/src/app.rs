@@ -350,6 +350,12 @@ pub struct Cx {
     /// The time the guide is read at; None is now (captures and tests fix
     /// 8 December, 14:32 in São Paulo).
     pub iptv_now: Option<SystemTime>,
+    /// The 18+ PIN was entered (or defined) in this app session: with
+    /// "Pedir PIN ao abrir" it is asked once per session. Never saved.
+    pub adult_pin_ok: bool,
+    /// The 18+ gate was opened from Options › IPTV (the PIN screens'
+    /// crumb says Opções), not from the +18 tab.
+    pub adult_from_options: bool,
 }
 
 impl Cx {
@@ -383,6 +389,8 @@ impl Cx {
             iptv_live: Vec::new(),
             iptv_guide: None,
             iptv_now: None,
+            adult_pin_ok: false,
+            adult_from_options: false,
         }
     }
 
@@ -802,6 +810,8 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             iptv_live: Vec::new(),
             iptv_guide: None,
             iptv_now: None,
+            adult_pin_ok: false,
+            adult_from_options: false,
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -1100,6 +1110,8 @@ pub fn run(options: Options) -> Result<(), String> {
         iptv_live: Vec::new(),
         iptv_guide: None,
         iptv_now: None,
+        adult_pin_ok: false,
+        adult_from_options: false,
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));

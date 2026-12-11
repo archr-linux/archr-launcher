@@ -13,6 +13,9 @@ fn truncated_prefs_give_defaults() {
     assert_eq!(p, Prefs::default());
     assert_eq!(p.notice_radio, 0, "not accepted");
     assert_eq!(p.notice_iptv, 0, "not accepted");
+    // Task 13: the 18+ section stays locked, no PIN.
+    assert!(!p.adult.unlocked && !p.adult.declared_18, "locked");
+    assert!(p.adult.pin.is_none() && !p.adult.pin_on_open);
     // Not ours: an array, a string, binary garbage, a file too big.
     for bad in [&b"[1,2]"[..], b"\"x\"", b"\xff\xfe\x00", b""] {
         std::fs::write(&path, bad).unwrap();
@@ -26,6 +29,9 @@ fn truncated_prefs_give_defaults() {
     // A wrong type in one field: the whole file is not trusted.
     std::fs::write(&path, "{\"notice_radio\":\"yes\"}").unwrap();
     assert_eq!(Prefs::load(&path).notice_radio, 0);
+    // An unlocked section in a file that is not whole: locked.
+    std::fs::write(&path, "{\"adult\":{\"unlocked\":true,\"declared_18\":true}").unwrap();
+    assert!(!Prefs::load(&path).adult.unlocked);
 }
 
 #[test]
