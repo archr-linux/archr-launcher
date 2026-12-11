@@ -38,6 +38,13 @@ code: spotifast (https://github.com/crmne/spotifast, Rust, MIT) for the
 key walkthrough, pairing, build renewal and the Web API library. Plan 2's
 ledger rulings and plan 3's constraints bind this plan too.
 
+## Owner's decisions (Douglas, 2026-12-10 22:11, Telegram 973) — binding, they override the tasks below
+
+- Soloist runs only while the app is open or Spotify plays: approved.
+- **Spotify during games is the user's choice:** a setting in Options › Spotify, "Continuar tocando nos jogos", with a note that it can affect game performance (about 73 MB of RAM and ~8 % of a core while playing). Default: off — Spotify pauses (and Soloist may stop) when a game starts; on — it keeps playing and the s35 card works over the game. Task 3's supervisor and Task 9's card follow the setting; Task 7 adds the row and its note (mock-up row in Task 1).
+- Library login through a relay page on arch-r.io (like Itch.io): approved; the site/nginx change is part of this plan.
+- Key sounds are the system's; the controls screen lists every command, Spotify's included (plan 3 decision 8).
+
 ## Global Constraints
 
 - librespot (and spotifyd, go-librespot) is out: since 11/2025 Spotify

@@ -39,6 +39,21 @@ ids; `controls.js` = button table), KPlayer's source
 (https://github.com/kaiaum01/KPlayer, read-only, GPL-2.0, credit kaiaum01)
 as the behavioural reference for every F row.
 
+## Owner's decisions (Douglas, 2026-12-10 22:11, Telegram 973) — binding, they override the tasks below
+
+1. Home S06 and basic weather in this plan: approved.
+2. Transparency notices once per version of their text: approved.
+3. PIN with KPlayer's 4 directions and default, stored salted: approved.
+4. Mini-player switch on by default, no reboot: approved.
+5. Key sounds: the system's (theme) sounds. Approved as planned.
+6. **No update page in the player.** The player is updated with the system; Options › Atualização (S10g) and its "Atualizações do sistema" row/shortcut are dropped, and so is the launcher request file. Task 16 keeps only Sobre (S10i) and the credits page (S10j). F142's update part becomes `replaced` ("comes with the system's updates").
+7. User lists in `/storage/roms/radios/` and `/storage/roms/iptv/`: approved.
+8. **The controls screen shows every command** — every button of every screen (library, music, video, radio, IPTV, guide, pickers, keyboards, mini-player L3+R3), so nothing is left without saying how to use it. Right on a channel opens the guide, and the controls screen says so. Task 18's S04 lists them all (paged/scrolling as the mock-up's style allows) and its test checks that every binding in the input maps appears in S04's text.
+9. **Empty movie/series categories are not hidden**: Animes, Doramas, Novelas stay as tabs and show an empty state that says what can be added (the user's own lists). Task 12's `empty_categories_hidden` becomes `empty_categories_show_their_empty_state`.
+10. Soloist runs only while the app is open or Spotify plays: approved (plan 4).
+11. Spotify over games is the user's choice (plan 4).
+12. Library login relay on arch-r.io: approved (plan 4).
+
 ## Global Constraints
 
 - No KPlayer feature may be removed. Exceptions only as `replaced` rows in
