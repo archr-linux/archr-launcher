@@ -320,6 +320,8 @@ pub struct Row<'a> {
     pub fill: Option<Rgba>,
     /// The side covers are asked for at on this screen.
     pub cover_side: u32,
+    /// `.bad`: the title in the danger colour (Options' Sair).
+    pub danger: bool,
 }
 
 impl<'a> Row<'a> {
@@ -335,6 +337,7 @@ impl<'a> Row<'a> {
             playing: false,
             fill: None,
             cover_side: 0,
+            danger: false,
         }
     }
 }
@@ -523,7 +526,9 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             Face::Regular
         },
         size: m.body_px,
-        color: if row.playing {
+        color: if row.danger {
+            cx.theme.danger
+        } else if row.playing {
             cx.theme.highlight_bg
         } else {
             cx.theme.text

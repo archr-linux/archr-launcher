@@ -40,6 +40,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S03b,
     ScreenId::S03c,
     ScreenId::S03d,
+    ScreenId::S03e,
+    ScreenId::S03f,
     ScreenId::S06a,
     ScreenId::S06b,
     ScreenId::S07a,
@@ -65,6 +67,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S09e,
     ScreenId::S09f,
     ScreenId::S09g,
+    ScreenId::S10a,
     ScreenId::S10b,
     ScreenId::S10c,
     ScreenId::S10d,
@@ -119,7 +122,7 @@ pub enum Open {
 pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
     use ScreenId::*;
     match id {
-        S03a | S03b | S03c => {
+        S03a | S03b | S03c | S03e | S03f => {
             let n = notices::Notice::of(id).expect("a notice");
             let then = match cx.pending.take() {
                 Some(Open::Then(then)) => then,
@@ -172,6 +175,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S08e => Box::new(Visualizer::new(cx)),
         S08f => Box::new(pickers::Equalizer::new(cx)),
         S08g => Box::new(pickers::SleepTimer::new(cx)),
+        S10a => options::Options::open(cx, options::Section::General),
         S10b => options::Options::open(cx, options::Section::Video),
         S10c => options::Options::open(cx, options::Section::Music),
         S10d => options::Options::open(cx, options::Section::Iptv),

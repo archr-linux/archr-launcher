@@ -63,17 +63,19 @@ pub fn label(f: &mut Frame, s: &str, st: Style, x: i32, mid: i32) -> Result<i32,
     Ok(w as i32)
 }
 
+/// The theme's background over the area drawn on (a fill, not a clear: a
+/// clear would paint the bars Adaptação de tela leaves black).
 pub fn background(f: &mut Frame, cx: &Cx) -> Result<(), String> {
     let t = &cx.theme;
+    let (w, h) = f.size();
     f.canvas.set_draw_color(sdl2::pixels::Color::RGBA(
         t.background.r,
         t.background.g,
         t.background.b,
         255,
     ));
-    f.canvas.clear();
+    f.canvas.fill_rect(Rect::new(0, 0, w, h))?;
     if let Some(g) = &t.gradient {
-        let (w, h) = f.size();
         f.shapes
             .shaded(f.canvas, Rect::new(0, 0, w, h), 0., g, None)?;
     }

@@ -66,6 +66,50 @@ impl Metrics {
     }
 }
 
+/// Adaptação de tela (F153, Options › Geral): how the layout meets the
+/// screen. KPlayer's three modes on its 640x480 base.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Display {
+    /// The layout of the screen's own size class, no bars (as before).
+    #[default]
+    Auto,
+    /// The 640x480 layout stretched over the whole screen.
+    Fill,
+    /// The 640x480 layout in the largest centred 4:3 area, bars around.
+    Classic43,
+}
+
+impl Display {
+    pub const ALL: [Display; 3] = [Display::Auto, Display::Fill, Display::Classic43];
+}
+
+/// Where the app draws on a `w`x`h` screen in mode `d` (the rest is
+/// black) and the metrics it draws with. With [`Display::Fill`] the
+/// metrics are smaller than the area: the renderer scales them up by
+/// area / metrics on each axis.
+pub fn viewport(d: Display, w: u32, h: u32) -> (sdl2::rect::Rect, Metrics) {
+    use sdl2::rect::Rect;
+    let full = Rect::new(0, 0, w.max(1), h.max(1));
+    match d {
+        Display::Auto => (full, metrics(w, h)),
+        Display::Fill => (full, metrics(640, 480)),
+        Display::Classic43 => {
+            let (w, h) = (w.max(1), h.max(1));
+            // The largest 4:3 area, whole pixels, centred.
+            let (vw, vh) = if u64::from(w) * 3 > u64::from(h) * 4 {
+                (h * 4 / 3, h)
+            } else {
+                (w, w * 3 / 4)
+            };
+            let (vw, vh) = (vw.max(1), vh.max(1));
+            let x = ((w - vw) / 2) as i32;
+            let y = ((h - vh) / 2) as i32;
+            (Rect::new(x, y, vw, vh), metrics(vw, vh))
+        }
+    }
+}
+
 /// The class and metrics of a `w`x`h` screen; any size, 0 included.
 pub fn metrics(w: u32, h: u32) -> Metrics {
     let (fw, fh) = (w.max(1) as f32, h.max(1) as f32);

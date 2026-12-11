@@ -186,7 +186,8 @@ fn y_and_select_open_the_options() {
         let mut home = Home::new(&mut cx);
         assert!(matches!(
             home_input(&mut home, &mut cx, b),
-            Nav::Push(ScreenId::S10c)
+            // Options › Geral (Task 15; S10c until then).
+            Nav::Push(ScreenId::S10a)
         ));
     }
 }

@@ -28,6 +28,7 @@ use archr_ui::kit::{
     font_paths, Align, Geometry, Glyph, PreparedText, Rgba, Style, TextCache, Theme,
 };
 use archr_ui::settings::Id;
+use archr_ui::sounds::Sounds;
 use archr_ui::status::{Battery, Radio, Status};
 use sdl2::event::Event;
 use sdl2::rect::Rect;
@@ -487,8 +488,11 @@ pub struct Frame<'a, 'f, 't> {
 }
 
 impl Frame<'_, '_, '_> {
+    /// The area drawn on, in the layout's pixels: the screen, or what
+    /// Adaptação de tela leaves of it ([`apply_view`]).
     pub fn size(&self) -> (u32, u32) {
-        self.canvas.output_size().unwrap_or((1, 1))
+        let v = self.canvas.viewport();
+        (v.width().max(1), v.height().max(1))
     }
 
     pub fn measure(&mut self, s: &str, style: Style) -> u32 {
@@ -578,6 +582,11 @@ pub struct Look {
     pub i18n: I18n,
     /// The installed default theme (fonts the others fall back to).
     pub default_dir: PathBuf,
+    /// The theme's sounds over the default theme's (the launcher's
+    /// `theme_sounds`), its Settings' "Sons" switch and volume (F156).
+    pub sounds: Sounds,
+    pub sounds_on: bool,
+    pub sounds_volume: u8,
 }
 
 fn at(root: Option<&Path>, path: &str) -> PathBuf {
@@ -607,10 +616,28 @@ impl Look {
             &look,
             cfg.as_ref(),
         );
+        let base = Sounds::load(&default_dir);
+        let sounds = match archr_ui::theme_dir(
+            &at(root, USER_THEMES),
+            &at(root, SYSTEM_THEMES),
+            &look.theme,
+        ) {
+            Some(dir) if dir != default_dir => Sounds::from_table(&dir, &theme.sounds, &base),
+            _ => base,
+        };
+        // The launcher's `audio::saved`.
+        let get = |id: Id| {
+            cfg.as_ref()
+                .and_then(|cfg| cfg.get_setting(id.key(), None, None))
+                .unwrap_or_else(|| id.default_value().into())
+        };
         Look {
             theme,
             i18n,
             default_dir,
+            sounds,
+            sounds_on: get(Id::Sounds) == "1",
+            sounds_volume: get(Id::SoundsVolume).parse().unwrap_or(60),
         }
     }
 
@@ -638,6 +665,10 @@ impl Look {
             theme,
             i18n: I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None),
             default_dir,
+            // Captures make no sound.
+            sounds: Sounds::default(),
+            sounds_on: false,
+            sounds_volume: 0,
         }
     }
 }
@@ -1009,13 +1040,34 @@ pub fn reconnected(cx: &mut Cx) {
     }
 }
 
+/// Draws from now on in `view` with the metrics `m` (Adaptação de tela,
+/// [`crate::layout::viewport`]): the layout's pixels scaled by view / m
+/// (only [`crate::layout::Display::Fill`] scales), the rest of the target
+/// cleared to black when `clear`. `None` goes back to the whole target.
+pub fn set_view(canvas: &mut Canvas<Window>, view: Option<(Rect, &Metrics)>, clear: bool) {
+    let _ = canvas.set_scale(1., 1.);
+    canvas.set_viewport(None);
+    if clear {
+        canvas.set_draw_color(sdl2::pixels::Color::RGB(0, 0, 0));
+        canvas.clear();
+    }
+    if let Some((v, m)) = view {
+        canvas.set_viewport(v);
+        let sx = v.width() as f32 / m.w.max(1) as f32;
+        let sy = v.height() as f32 / m.h.max(1) as f32;
+        if let Err(e) = canvas.set_scale(sx, sy) {
+            log::debug!("Arch Player: scale: {e}");
+        }
+    }
+}
+
 /// Opens the window and runs until B on the root (or the session closes it).
 pub fn run(options: Options) -> Result<(), String> {
     // The pad must reach the app while mpv's window is on top.
     std::env::set_var("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
     std::env::set_var("SDL_VIDEO_WAYLAND_WMCLASS", APP_ID);
     let root = std::env::var_os("ARCH_PLAYER_ROOT").map(PathBuf::from);
-    let look = Look::load(root.as_deref());
+    let mut look = Look::load(root.as_deref());
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let size = match options.window {
@@ -1051,6 +1103,18 @@ pub fn run(options: Options) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
     let (w, h) = canvas.output_size()?;
+    // Adaptação de tela (F153): where the app draws and its metrics.
+    let prefs = Prefs::load(&at(root.as_deref(), PREFS_PATH));
+    let mut display = prefs.display;
+    let (mut view, m) = crate::layout::viewport(display, w, h);
+    let base_theme = look.theme.clone();
+    // Sons das teclas (F156): the theme's, on their own thread.
+    let mut clicks = crate::clicks::KeySounds::new(
+        std::mem::take(&mut look.sounds),
+        look.sounds_on,
+        look.sounds_volume,
+        Box::new(crate::clicks::Mixer::new()),
+    );
     let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
     let creator = canvas.texture_creator();
     let prepared = PreparedText::new(
@@ -1062,7 +1126,7 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut shapes = Geometry::new();
     shapes.style(
         look.theme.corners,
-        ((look.theme.border_width * metrics(w, h).scale).round() as u32).max(1),
+        ((look.theme.border_width * m.scale).round() as u32).max(1),
     );
 
     // A daemon event wakes the loop through SDL's queue.
@@ -1102,8 +1166,8 @@ pub fn run(options: Options) -> Result<(), String> {
     });
     let mut cx = Cx {
         i18n: look.i18n,
-        theme: look.theme.fitted(w, h),
-        m: metrics(w, h),
+        theme: look.theme.fitted(m.w, m.h),
+        m,
         now_playing: None,
         daemon: DaemonLink::start_with(Some(waker)),
         library: LibraryHandle::start(
@@ -1135,7 +1199,7 @@ pub fn run(options: Options) -> Result<(), String> {
         ),
         weather: WeatherStore::load(&at(root.as_deref(), WEATHER_PATH)),
         forecast: None,
-        prefs: Prefs::load(&at(root.as_deref(), PREFS_PATH)),
+        prefs,
         radio_favorites: RadioFavorites::load(&at(root.as_deref(), radio_favorites::PATH)),
         radio_tab: RadioTab::Regional,
         radio_reload: false,
@@ -1233,9 +1297,25 @@ pub fn run(options: Options) -> Result<(), String> {
         }
         let pressed = pressed.or_else(|| repeat.poll(Instant::now()));
         if let Some(button) = pressed {
+            clicks.press(button, &cx);
             if !stack.input(button, &mut cx, &mut build) {
                 return Ok(());
             }
+        }
+        // Adaptação de tela changed (Options › Geral): the next frame is
+        // drawn with the new area and metrics.
+        if cx.prefs.display != display {
+            display = cx.prefs.display;
+            let (v, m) = crate::layout::viewport(display, w, h);
+            view = v;
+            cx.m = m;
+            cx.theme = base_theme.fitted(m.w, m.h);
+            shapes.style(
+                base_theme.corners,
+                ((base_theme.border_width * m.scale).round() as u32).max(1),
+            );
+            covers = CoverCache::new(&creator, &cx.m);
+            stack.top().touch();
         }
         if let Some(t) = trigger {
             if !stack.trigger(t, &mut cx, &mut build) {
@@ -1321,6 +1401,8 @@ pub fn run(options: Options) -> Result<(), String> {
                     None => target.insert(crate::video::controls::Target::new(&creator, w, h)?),
                 };
                 target.render(&mut canvas, pixels, |c| {
+                    // The bars stay see-through over the video.
+                    set_view(c, Some((view, &cx.m)), false);
                     let mut frame = Frame {
                         canvas: c,
                         text: &mut text,
@@ -1332,10 +1414,15 @@ pub fn run(options: Options) -> Result<(), String> {
                         boxes: None,
                     };
                     // A screen over the video (Options) covers it whole.
-                    if shown.is_none() {
-                        crate::chrome::background(&mut frame, &cx)?;
+                    let drawn = if shown.is_none() {
+                        crate::chrome::background(&mut frame, &cx)
+                    } else {
+                        Ok(())
                     }
-                    top.draw(&mut frame, &cx)
+                    .and_then(|()| top.draw(&mut frame, &cx));
+                    // The whole target is read back.
+                    set_view(c, None, false);
+                    drawn
                 })
             });
             match drawn {
@@ -1359,6 +1446,7 @@ pub fn run(options: Options) -> Result<(), String> {
         video.blanked = false;
         if stack.top().dirty() {
             let began = Instant::now();
+            set_view(&mut canvas, Some((view, &cx.m)), true);
             let mut frame = Frame {
                 canvas: &mut canvas,
                 text: &mut text,

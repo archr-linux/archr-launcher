@@ -10,6 +10,11 @@
 //! The 18+ consent (S03c, F005) is the same dialog: A goes on to the age
 //! declaration (S03d, [`crate::screens::adult`]) and saves nothing; the
 //! section opens only there.
+//!
+//! The mini-player switch of Options › Geral (F006) asks the same way:
+//! S03e before turning it on, S03f before turning it off. A saves the
+//! switch in `preferences.json` and goes back to the options; archr-osd
+//! reads it at the next L3+R3, so nothing restarts (owner's decision 4).
 use crate::app::{Cx, Frame};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::prefs::Prefs;
@@ -36,8 +41,28 @@ pub const ADULT_HINTS: &[(Hint, &str)] = &[
     (Hint::B, "player.hint.back"),
 ];
 
-/// A notice asked before a section opens. The mini-player switch (S03e,
-/// S03f) joins with Task 15.
+/// `controls.js`, `minip` (S03e).
+pub const MINI_ON_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.activate"),
+    (Hint::B, "player.hint.back"),
+];
+
+/// `controls.js`, `minipOff` (S03f).
+pub const MINI_OFF_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.deactivate"),
+    (Hint::B, "player.hint.back"),
+];
+
+/// The mini-player's tile green (`#30D158`, s03e).
+const MINI_GREEN: Rgba = Rgba {
+    r: 0x30,
+    g: 0xD1,
+    b: 0x58,
+    a: 0xFF,
+};
+
+/// A notice asked before a section opens, or before the mini-player
+/// switch changes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Notice {
     /// S03a, before Rádio Online.
@@ -46,6 +71,10 @@ pub enum Notice {
     Iptv,
     /// S03c, the 18+ section's consent (asked every time it is unlocked).
     Adult,
+    /// S03e, before "Mini-Player nos jogos" is turned on.
+    MiniOn,
+    /// S03f, before it is turned off.
+    MiniOff,
 }
 
 impl Notice {
@@ -54,6 +83,8 @@ impl Notice {
             Notice::Radio => ScreenId::S03a,
             Notice::Iptv => ScreenId::S03b,
             Notice::Adult => ScreenId::S03c,
+            Notice::MiniOn => ScreenId::S03e,
+            Notice::MiniOff => ScreenId::S03f,
         }
     }
 
@@ -63,6 +94,8 @@ impl Notice {
             ScreenId::S03a => Some(Notice::Radio),
             ScreenId::S03b => Some(Notice::Iptv),
             ScreenId::S03c => Some(Notice::Adult),
+            ScreenId::S03e => Some(Notice::MiniOn),
+            ScreenId::S03f => Some(Notice::MiniOff),
             _ => None,
         }
     }
@@ -73,13 +106,28 @@ impl Notice {
             Notice::Radio => ScreenId::S11a,
             Notice::Iptv => ScreenId::S12a,
             Notice::Adult => ScreenId::S03d,
+            Notice::MiniOn | Notice::MiniOff => ScreenId::S10a,
         }
     }
 
-    /// Its icon, colour and title: the home card of its section, or the
-    /// 18+ lock in red.
+    /// Its icon, colour and title: the home card of its section, the 18+
+    /// lock in red, or the gamepad (green to turn on, red to turn off).
     fn look(self, cx: &Cx) -> (Icon, Rgba, String) {
         let card = match self {
+            Notice::MiniOn => {
+                return (
+                    Icon::Svg(crate::screens::icons::GAMEPAD_2),
+                    MINI_GREEN,
+                    cx.t("player.opt.mini_player"),
+                )
+            }
+            Notice::MiniOff => {
+                return (
+                    Icon::Svg(crate::screens::icons::GAMEPAD_2),
+                    cx.theme.danger,
+                    cx.t("player.notice.mini_off_title"),
+                )
+            }
             Notice::Radio => Card::Radio,
             Notice::Iptv => Card::Iptv,
             Notice::Adult => {
@@ -98,15 +146,18 @@ impl Notice {
             Notice::Radio => "player.notice.radio_text",
             Notice::Iptv => "player.notice.iptv_text",
             Notice::Adult => "player.notice.adult_text",
+            Notice::MiniOn => "player.notice.mini_on_text",
+            Notice::MiniOff => "player.notice.mini_off_text",
         }
     }
 
-    /// The version accepted (the 18+ consent is never kept: 0).
+    /// The version accepted (the 18+ consent and the switch's questions
+    /// are never kept: 0).
     fn saved(self, p: &Prefs) -> u32 {
         match self {
             Notice::Radio => p.notice_radio,
             Notice::Iptv => p.notice_iptv,
-            Notice::Adult => 0,
+            Notice::Adult | Notice::MiniOn | Notice::MiniOff => 0,
         }
     }
 
@@ -115,20 +166,40 @@ impl Notice {
         self.saved(p) == NOTICE_VERSION
     }
 
-    /// Saves the acceptance; false when there is nothing to save (S03c).
+    /// Saves the acceptance (or the switch); false when there is nothing
+    /// to save (S03c).
     fn accept(self, p: &mut Prefs) -> bool {
         match self {
             Notice::Radio => p.notice_radio = NOTICE_VERSION,
             Notice::Iptv => p.notice_iptv = NOTICE_VERSION,
+            Notice::MiniOn => p.mini_player = true,
+            Notice::MiniOff => p.mini_player = false,
             Notice::Adult => return false,
         }
         true
     }
 
+    /// The switch's questions go back to the options they came from.
+    fn is_switch(self) -> bool {
+        matches!(self, Notice::MiniOn | Notice::MiniOff)
+    }
+
     fn hints(self) -> &'static [(Hint, &'static str)] {
         match self {
             Notice::Adult => ADULT_HINTS,
+            Notice::MiniOn => MINI_ON_HINTS,
+            Notice::MiniOff => MINI_OFF_HINTS,
             _ => HINTS,
+        }
+    }
+
+    /// The action button's text.
+    fn action_key(self) -> &'static str {
+        match self {
+            Notice::Adult => "player.hint.continue",
+            Notice::MiniOn => "player.hint.activate",
+            Notice::MiniOff => "player.hint.deactivate",
+            _ => "player.hint.accept",
         }
     }
 }
@@ -179,6 +250,9 @@ impl Screen for NoticeScreen {
                 if self.notice.accept(&mut cx.prefs) {
                     cx.save_prefs();
                 }
+                if self.notice.is_switch() {
+                    return Nav::Pop;
+                }
                 if screens::REGISTERED.contains(&self.then) {
                     Nav::Replace(self.then)
                 } else {
@@ -188,7 +262,7 @@ impl Screen for NoticeScreen {
             }
             Button::B => Nav::Pop,
             // The terms (S02, page 2) come with Task 18.
-            Button::Y => {
+            Button::Y if !self.notice.is_switch() => {
                 cx.say(cx.t("player.soon"));
                 self.dirty = true;
                 Nav::Stay
@@ -201,11 +275,21 @@ impl Screen for NoticeScreen {
         self.home.draw(f, cx)?;
         let (icon, tint, title) = self.notice.look(cx);
         let back = cx.t("player.hint.back");
-        let accept = cx.t(if self.notice == Notice::Adult {
-            "player.hint.continue"
+        let accept = cx.t(self.notice.action_key());
+        // `.btn.red` to turn the mini-player off, `.btn.pri` otherwise.
+        let (action_fill, action_text) = if self.notice == Notice::MiniOff {
+            (cx.theme.danger, crate::chrome::white(0xFF))
         } else {
-            "player.hint.accept"
-        });
+            (
+                cx.theme.text,
+                Rgba {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 0xFF,
+                },
+            )
+        };
         ui::dialog(
             f,
             cx,
@@ -216,14 +300,8 @@ impl Screen for NoticeScreen {
                 text: &cx.t(self.notice.text_key()),
                 cancel: &back,
                 action: &accept,
-                // `.btn.pri`: the text colour, black text.
-                action_fill: cx.theme.text,
-                action_text: Rgba {
-                    r: 0,
-                    g: 0,
-                    b: 0,
-                    a: 0xFF,
-                },
+                action_fill,
+                action_text,
                 hints: self.notice.hints(),
                 toggles: &[],
             },

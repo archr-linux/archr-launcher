@@ -13,7 +13,7 @@ pub const PREFS_PATH: &str = "/storage/.config/arch-player/preferences.json";
 /// The largest file read; a bigger one is not ours.
 pub const PREFS_LIMIT: u64 = 64 * 1024;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
     /// F154: the weather card on top and the player at the bottom (S06b).
@@ -26,6 +26,28 @@ pub struct Prefs {
     pub notice_iptv: u32,
     /// F102, F103: the 18+ section's gate and its PIN.
     pub adult: AdultPrefs,
+    /// F153: Adaptação de tela.
+    pub display: crate::layout::Display,
+    /// F006: "Mini-Player nos jogos" (on by default, owner's decision 4).
+    /// archr-osd reads this key at each L3+R3 (`archr-osd/src/mini.rs`,
+    /// `mini_enabled`): keep its name.
+    pub mini_player: bool,
+    /// F156: "Sons das teclas", the theme's navigation sounds (on).
+    pub key_sounds: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            home_inverted: false,
+            notice_radio: 0,
+            notice_iptv: 0,
+            adult: AdultPrefs::default(),
+            display: crate::layout::Display::Auto,
+            mini_player: true,
+            key_sounds: true,
+        }
+    }
 }
 
 /// Three wrong PINs in a row close the section ([`PIN_BLOCK_SECS`]).

@@ -975,8 +975,8 @@ impl Screen for Home {
             }
             Button::A => self.activate(cx),
             Button::X => Self::weather(cx),
-            // Options › Geral (S10a) comes with Task 15; Música until then.
-            Button::Y | Button::Select => screens::open(ScreenId::S10c),
+            // Options › Geral (S10a).
+            Button::Y | Button::Select => screens::open(ScreenId::S10a),
             Button::L | Button::R => screens::to_player(cx),
             Button::B => Nav::Pop,
             _ => Nav::Stay,

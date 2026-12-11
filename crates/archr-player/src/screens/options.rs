@@ -6,10 +6,18 @@
 //! (`controls.js`, `options`). A changed value goes to the daemon and to
 //! the settings file at once; nothing is written while only moving.
 //!
-//! Rows whose screens come with plan 3 (Protetor de tela, Configurações
-//! gerais) are shown and open nothing yet (`paridade.md` lists them as
-//! todo). "Salvar fila como playlist" opens the name keyboard and saves
+//! Protetor de tela (S10h, Task 17) is shown and opens nothing yet;
+//! "Configurações gerais" of every section opens Geral (S10a) in its
+//! place. "Salvar fila como playlist" opens the name keyboard and saves
 //! the queue under the name typed; "Carregar playlist salva" opens S21.
+//!
+//! S10a (Geral): brightness and the sleep timer as elsewhere, Adaptação de
+//! tela (F153, applied by the app loop at once), the home's layout (F154),
+//! the mini-player switch (F006: S03e or S03f asks first, archr-osd reads
+//! it, nothing restarts), Sons das teclas (F156), Idioma and Tema (the
+//! system's: a toast says where they change), Clima e localização (S10f),
+//! phase-6 rows that toast "Em breve", and Sair (closes the app; music and
+//! radio go on: the daemon owns them).
 //!
 //! S10f (F114, F116): "Usar localização do meu IP" looks the place up on a
 //! worker ([`Jobs`]) and says the city in a toast; "Abrir o Clima" and
@@ -37,6 +45,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
+    General,
     Video,
     Music,
     Iptv,
@@ -83,7 +92,41 @@ pub enum Opt {
     AdultSection,
     AdultPin,
     Terms,
+    /// S10a's own rows.
+    SleepAction,
+    Display,
+    HomeLayout,
+    MiniPlayer,
+    KeySounds,
+    Language,
+    Theme,
+    WeatherSettings,
+    WifiTransfer,
+    Diagnostics,
+    Backup,
+    Commands,
+    Quit,
 }
+
+/// `media.js`, s10a-opcoes-geral.
+pub const GENERAL_ROWS: [Opt; 16] = [
+    Opt::Brightness,
+    Opt::Sleep,
+    Opt::SleepAction,
+    Opt::Display,
+    Opt::HomeLayout,
+    Opt::MiniPlayer,
+    Opt::KeySounds,
+    Opt::Language,
+    Opt::Theme,
+    Opt::WeatherSettings,
+    Opt::WifiTransfer,
+    Opt::Diagnostics,
+    Opt::Backup,
+    Opt::Commands,
+    Opt::Terms,
+    Opt::Quit,
+];
 
 /// `media.js`, s10c-opcoes-musica.
 pub const MUSIC_ROWS: [Opt; 14] = [
@@ -225,6 +268,8 @@ enum Right {
     Toggle(bool),
     Stepper(String),
     Go(Option<String>),
+    /// `danger`: the title in red, nothing at the right (Sair).
+    Danger,
 }
 
 pub struct Options {
@@ -298,6 +343,7 @@ impl Options {
 
     pub fn rows(&self) -> &'static [Opt] {
         match self.section {
+            Section::General => &GENERAL_ROWS,
             Section::Video => &VIDEO_ROWS,
             Section::Music => &MUSIC_ROWS,
             Section::Iptv => &IPTV_ROWS,
@@ -309,6 +355,7 @@ impl Options {
     /// The section's place in [`SECTIONS`].
     fn section_index(&self) -> usize {
         match self.section {
+            Section::General => 0,
             Section::Video => 1,
             Section::Music => 2,
             Section::Iptv => 3,
@@ -355,7 +402,7 @@ impl Options {
     pub fn value_of(&self, cx: &Cx, opt: Opt) -> String {
         match self.right(cx, opt, false) {
             Right::Value(v) | Right::Stepper(v) | Right::Go(Some(v)) => v,
-            Right::Toggle(_) | Right::Go(None) => String::new(),
+            Right::Toggle(_) | Right::Go(None) | Right::Danger => String::new(),
         }
     }
 
@@ -645,8 +692,60 @@ impl Options {
                 let step = if up { 1 } else { -1 };
                 cx.iptv_tab = all[(at + step).rem_euclid(all.len() as i32) as usize];
             }
+            // S10a: what the sleep timer does when it ends. A timer that
+            // runs is set again with the minutes it has left.
+            Opt::SleepAction => {
+                use archr_player_proto::SleepAction;
+                let action = match cx.settings.sleep_action {
+                    SleepAction::Pause => SleepAction::PowerOff,
+                    SleepAction::PowerOff => SleepAction::Pause,
+                };
+                cx.settings.sleep_action = action;
+                cx.save_settings();
+                let left = cx.now_playing.as_ref().and_then(|n| n.sleep_left);
+                if let Some(minutes) = left.filter(|m| *m > 0) {
+                    crate::screens::command(cx, Command::SetSleep { minutes, action });
+                }
+            }
+            // F153: Automática, Preencher tela, Clássico 4:3 (the app loop
+            // draws the next frame with it).
+            Opt::Display => {
+                let all = crate::layout::Display::ALL;
+                let at = all.iter().position(|d| *d == cx.prefs.display).unwrap_or(0) as i32;
+                let step = if up { 1 } else { -1 };
+                cx.prefs.display = all[(at + step).rem_euclid(all.len() as i32) as usize];
+                cx.save_prefs();
+            }
+            // F154: the weather card under the grid or over it.
+            Opt::HomeLayout => {
+                cx.prefs.home_inverted = !cx.prefs.home_inverted;
+                cx.save_prefs();
+            }
+            // F006: asked first (S03e to turn it on, S03f to turn it off);
+            // the question saves it.
+            Opt::MiniPlayer => {
+                return Nav::Push(if cx.prefs.mini_player {
+                    ScreenId::S03f
+                } else {
+                    ScreenId::S03e
+                })
+            }
+            Opt::KeySounds => {
+                cx.prefs.key_sounds = !cx.prefs.key_sounds;
+                cx.save_prefs();
+            }
             // The rest open something: A only.
             _ if lr => {}
+            Opt::Language | Opt::Theme => cx.say(cx.t("player.options.system_owned")),
+            Opt::WeatherSettings => return crate::screens::open(ScreenId::S10f),
+            // Phase 6 (S19, S20) and Task 18 (S04).
+            Opt::WifiTransfer | Opt::Diagnostics | Opt::Backup | Opt::Commands => {
+                cx.say(cx.t("player.soon"))
+            }
+            // The app closes; the daemon keeps music and radio playing
+            // (video and IPTV stop with their owner).
+            Opt::Quit => return Nav::Exit,
+            Opt::General => return Nav::Replace(ScreenId::S10a),
             Opt::Eq => return crate::screens::open(ScreenId::S08f),
             Opt::Sleep => return crate::screens::open(ScreenId::S08g),
             Opt::Favorite => self.favorite(cx),
@@ -694,8 +793,8 @@ impl Options {
                 cx.save_weather();
                 cx.say(cx.t("player.weather.cleared"));
             }
-            // Plan 3: S10h and S10a.
-            Opt::Screensaver | Opt::General => {}
+            // S10h comes with Task 17.
+            Opt::Screensaver => {}
         }
         Nav::Stay
     }
@@ -737,6 +836,19 @@ impl Options {
             Opt::AdultSection => "player.opt.adult_section",
             Opt::AdultPin => "player.opt.adult_pin",
             Opt::Terms => "player.opt.terms",
+            Opt::SleepAction => "player.opt.sleep_action",
+            Opt::Display => "player.opt.display",
+            Opt::HomeLayout => "player.opt.home_layout",
+            Opt::MiniPlayer => "player.opt.mini_player",
+            Opt::KeySounds => "player.opt.key_sounds",
+            Opt::Language => "player.opt.language",
+            Opt::Theme => "player.opt.theme",
+            Opt::WeatherSettings => "player.opt.weather_settings",
+            Opt::WifiTransfer => "player.opt.wifi_transfer",
+            Opt::Diagnostics => "player.opt.diagnostics",
+            Opt::Backup => "player.opt.backup",
+            Opt::Commands => "player.opt.commands",
+            Opt::Quit => "player.opt.quit",
         }
     }
 
@@ -765,10 +877,36 @@ impl Options {
                 Aspect::Fill => "player.aspect.fill",
                 Aspect::Stretch => "player.aspect.stretch",
             })),
-            Opt::Brightness => Right::Value(cx.i18n.format(
-                "player.percent",
-                &[("value", &self.brightness(cx).to_string())],
-            )),
+            Opt::Brightness => {
+                let v = cx.i18n.format(
+                    "player.percent",
+                    &[("value", &self.brightness(cx).to_string())],
+                );
+                // A stepper on Geral's focused row (s10a `step`).
+                if focus && self.section == Section::General {
+                    Right::Stepper(v)
+                } else {
+                    Right::Value(v)
+                }
+            }
+            Opt::SleepAction => Right::Value(cx.t(match s.sleep_action {
+                archr_player_proto::SleepAction::Pause => "player.sleep.pause",
+                archr_player_proto::SleepAction::PowerOff => "player.sleep.power_off",
+            })),
+            Opt::Display => Right::Value(cx.t(match cx.prefs.display {
+                crate::layout::Display::Auto => "player.display.auto",
+                crate::layout::Display::Fill => "player.display.fill",
+                crate::layout::Display::Classic43 => "player.display.classic",
+            })),
+            Opt::HomeLayout => Right::Value(cx.t(if cx.prefs.home_inverted {
+                "player.home_layout.weather_above"
+            } else {
+                "player.home_layout.weather_below"
+            })),
+            Opt::MiniPlayer => Right::Toggle(cx.prefs.mini_player),
+            Opt::KeySounds => Right::Toggle(cx.prefs.key_sounds),
+            Opt::Language | Opt::Theme => Right::Go(Some(cx.t("player.options.system"))),
+            Opt::Quit => Right::Danger,
             Opt::Sleep => {
                 let left = cx.now_playing.as_ref().map(|n| n.sleep_left);
                 let minutes = match left {
@@ -903,6 +1041,7 @@ impl Options {
                     row.value = v.as_deref();
                     row.trail = Trail::Chevron;
                 }
+                Right::Danger => row.danger = true,
                 _ => {}
             }
             ui::row(f, cx, rect, &row)?;
@@ -1016,6 +1155,7 @@ pub fn speed_text(cx: &Cx, speed: f32) -> String {
 impl Screen for Options {
     fn id(&self) -> ScreenId {
         match self.section {
+            Section::General => ScreenId::S10a,
             Section::Video => ScreenId::S10b,
             Section::Music => ScreenId::S10c,
             Section::Iptv => ScreenId::S10d,

@@ -7,7 +7,11 @@ license.workspace = true
 [dependencies]
 ab_glyph = "0.2"
 archr-player-proto = { path = "../archr-player-proto" }
+serde_json = "1"
 toml = "0.8"
 libc = "0.2"
 resvg = { version = "0.45", default-features = false }
 smithay-client-toolkit = { version = "0.19", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

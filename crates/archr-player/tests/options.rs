@@ -398,3 +398,287 @@ fn ip_row_failure_says_so_and_keeps_the_old_place() {
         Some("Não foi possível achar sua localização")
     );
 }
+
+// ---------- S10a, Options › Geral (Task 15) ----------
+
+fn press(stack: &mut archr_player::nav::Stack, cx: &mut Cx, b: Button) -> bool {
+    stack.input(b, cx, &mut |id, cx| archr_player::screens::build(id, cx))
+}
+
+fn saved_prefs(cx: &Cx) -> archr_player::prefs::Prefs {
+    archr_player::prefs::Prefs::load(&cx.at(archr_player::prefs::PREFS_PATH))
+}
+
+#[test]
+fn s10a_rows_follow_the_mockup() {
+    let (cx, _dir) = cx();
+    let s = Options::new(Section::General);
+    assert_eq!(s.id(), ScreenId::S10a);
+    assert_eq!(ScreenId::parse("s10a"), Some(ScreenId::S10a));
+    assert_eq!(ScreenId::S10a.slug(), "s10a-opcoes-geral");
+    assert!(archr_player::screens::REGISTERED.contains(&ScreenId::S10a));
+    let labels: Vec<String> = s.rows().iter().map(|o| cx.t(Options::label(*o))).collect();
+    // docs/arch-player/maquetes/screens/media.js, s10a-opcoes-geral.
+    assert_eq!(
+        labels,
+        [
+            "Brilho da tela",
+            "Timer de sono",
+            "Ação do timer de sono",
+            "Adaptação de tela",
+            "Layout da tela inicial",
+            "Mini-Player nos jogos",
+            "Sons das teclas",
+            "Idioma",
+            "Tema",
+            "Clima e localização",
+            "Transferir via Wi-Fi",
+            "Diagnóstico do sistema",
+            "Backup e restauração",
+            "Rever comandos",
+            "Termos de uso",
+            "Sair",
+        ]
+    );
+    // The mock-up's values (defaults).
+    assert_eq!(s.value_of(&cx, Opt::Sleep), "Desativado");
+    assert_eq!(s.value_of(&cx, Opt::SleepAction), "Pausar");
+    assert_eq!(s.value_of(&cx, Opt::Display), "Automática");
+    assert_eq!(s.value_of(&cx, Opt::HomeLayout), "Clima embaixo");
+    assert_eq!(
+        s.toggle_of(&cx, Opt::MiniPlayer),
+        Some(true),
+        "on by default"
+    );
+    assert_eq!(
+        s.toggle_of(&cx, Opt::KeySounds),
+        Some(true),
+        "on by default"
+    );
+    assert_eq!(s.value_of(&cx, Opt::Language), "Sistema");
+    assert_eq!(s.value_of(&cx, Opt::Theme), "Sistema");
+    assert_eq!(s.focused(), Opt::Brightness);
+}
+
+#[test]
+fn general_reached_from_every_section() {
+    for section in [
+        Section::Video,
+        Section::Music,
+        Section::Iptv,
+        Section::Radio,
+    ] {
+        let (mut cx, _dir) = cx();
+        let mut s = Options::new(section);
+        focus(&mut s, &mut cx, Opt::General);
+        assert!(
+            matches!(s.input(Button::A, &mut cx), Nav::Replace(ScreenId::S10a)),
+            "{section:?}"
+        );
+    }
+    // The home's Y and SELECT open it too.
+    for b in [Button::Y, Button::Select] {
+        let (mut cx, _dir) = cx();
+        let mut stack = archr_player::screens::stack_on(ScreenId::S06a, &mut cx);
+        press(&mut stack, &mut cx, b);
+        assert_eq!(stack.top_id(), ScreenId::S10a, "{b:?}");
+    }
+}
+
+#[test]
+fn general_rows_change_what_they_name() {
+    use archr_player::layout::Display;
+    let (mut cx, _dir) = cx();
+    let mut s = Options::new(Section::General);
+    focus(&mut s, &mut cx, Opt::Display);
+    s.input(Button::A, &mut cx);
+    assert_eq!(cx.prefs.display, Display::Fill);
+    s.input(Button::Right, &mut cx);
+    assert_eq!(cx.prefs.display, Display::Classic43);
+    assert_eq!(s.value_of(&cx, Opt::Display), "Clássico 4:3");
+    s.input(Button::Right, &mut cx);
+    assert_eq!(cx.prefs.display, Display::Auto);
+    s.input(Button::Left, &mut cx);
+    assert_eq!(saved_prefs(&cx).display, Display::Classic43);
+    focus(&mut s, &mut cx, Opt::HomeLayout);
+    s.input(Button::A, &mut cx);
+    assert!(cx.prefs.home_inverted);
+    assert_eq!(s.value_of(&cx, Opt::HomeLayout), "Clima em cima");
+    assert!(saved_prefs(&cx).home_inverted);
+    focus(&mut s, &mut cx, Opt::KeySounds);
+    s.input(Button::A, &mut cx);
+    assert!(!cx.prefs.key_sounds);
+    assert!(!saved_prefs(&cx).key_sounds);
+    focus(&mut s, &mut cx, Opt::SleepAction);
+    s.input(Button::Right, &mut cx);
+    assert_eq!(cx.settings.sleep_action, SleepAction::PowerOff);
+    assert_eq!(s.value_of(&cx, Opt::SleepAction), "Desligar console");
+    assert_eq!(
+        Settings::load(&cx.at(SETTINGS_PATH)).sleep_action,
+        SleepAction::PowerOff
+    );
+    // Idioma and Tema belong to Arch R's Settings.
+    focus(&mut s, &mut cx, Opt::Language);
+    assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
+    assert_eq!(
+        cx.toast.as_ref().map(|t| t.text.as_str()),
+        Some("Muda nas Configurações do Arch R")
+    );
+    focus(&mut s, &mut cx, Opt::WeatherSettings);
+    assert!(matches!(
+        s.input(Button::A, &mut cx),
+        Nav::Push(ScreenId::S10f)
+    ));
+}
+
+/// The stack with S10a over the home, "Mini-Player nos jogos" focused.
+fn on_mini_row(cx: &mut Cx) -> archr_player::nav::Stack {
+    let mut stack = archr_player::screens::stack_on(ScreenId::S10a, cx);
+    for _ in 0..5 {
+        press(&mut stack, cx, Button::Down);
+    }
+    stack
+}
+
+#[test]
+fn mini_switch_asks_s03e_then_saves() {
+    let (mut cx, _dir) = cx();
+    cx.prefs.mini_player = false;
+    let mut stack = on_mini_row(&mut cx);
+    let depth = stack.depth();
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S03e, "turning it on asks first");
+    assert!(!cx.prefs.mini_player, "nothing saved while asking");
+    // B: back, still off.
+    press(&mut stack, &mut cx, Button::B);
+    assert_eq!(stack.top_id(), ScreenId::S10a);
+    assert!(!cx.prefs.mini_player);
+    press(&mut stack, &mut cx, Button::Right);
+    assert_eq!(stack.top_id(), ScreenId::S03e, "Left/Right ask too");
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S10a, "back on the options");
+    assert_eq!(stack.depth(), depth);
+    assert!(cx.prefs.mini_player);
+    assert!(saved_prefs(&cx).mini_player, "on disk: archr-osd reads it");
+}
+
+#[test]
+fn mini_switch_off_asks_s03f() {
+    let (mut cx, _dir) = cx();
+    assert!(cx.prefs.mini_player, "on by default (owner's decision 4)");
+    let mut stack = on_mini_row(&mut cx);
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S03f);
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S10a);
+    assert!(!cx.prefs.mini_player);
+    let text = std::fs::read_to_string(cx.at(archr_player::prefs::PREFS_PATH)).unwrap();
+    assert!(text.contains("\"mini_player\": false"), "{text}");
+    // The notices' footers (controls.js minip, minipOff).
+    use archr_player::nav::Hint;
+    let mut other = Cx::fixture(640, 480);
+    for (id, label) in [(ScreenId::S03e, "Ativar"), (ScreenId::S03f, "Desativar")] {
+        let s = archr_player::screens::build(id, &mut other);
+        let hints: Vec<(Hint, String)> = s.hints().iter().map(|(h, k)| (*h, other.t(k))).collect();
+        assert_eq!(
+            hints,
+            [
+                (Hint::A, label.to_string()),
+                (Hint::B, "Voltar".to_string())
+            ]
+        );
+    }
+}
+
+#[test]
+fn key_sounds_silent_while_media_plays() {
+    use archr_player::clicks::{ClickOut, KeySounds};
+    use std::path::Path;
+    use std::sync::Mutex;
+    #[derive(Clone, Default)]
+    struct Out(Arc<Mutex<Vec<String>>>);
+    impl ClickOut for Out {
+        fn play(&mut self, file: &Path, _volume: u8) {
+            self.0.lock().unwrap().push(file.display().to_string());
+        }
+        fn quiet(&mut self) {
+            self.0.lock().unwrap().push("quiet".into());
+        }
+    }
+    let theme = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(theme.path().join("sounds")).unwrap();
+    for name in ["move", "select", "back", "page"] {
+        std::fs::write(theme.path().join(format!("sounds/{name}.wav")), b"RIFF").unwrap();
+    }
+    let file = |n: &str| {
+        theme
+            .path()
+            .join(format!("sounds/{n}.wav"))
+            .display()
+            .to_string()
+    };
+    let out = Out::default();
+    let log = || out.0.lock().unwrap().clone();
+    let mut clicks = KeySounds::new(
+        archr_ui::sounds::Sounds::load(theme.path()),
+        true,
+        60,
+        Box::new(out.clone()),
+    );
+    let (mut cx, _dir) = cx();
+    // Nothing plays: the theme's navigation sounds.
+    for b in [Button::Down, Button::A, Button::B, Button::R, Button::Start] {
+        clicks.press(b, &cx);
+    }
+    assert_eq!(
+        log(),
+        [file("move"), file("select"), file("back"), file("page")]
+    );
+    out.0.lock().unwrap().clear();
+    // Music plays: silent (and the output let go).
+    cx.now_playing = Some(archr_player_proto::Snapshot {
+        kind: Some(archr_player_proto::Kind::Music),
+        playing: true,
+        ..Default::default()
+    });
+    clicks.press(Button::Down, &cx);
+    clicks.press(Button::A, &cx);
+    assert!(log().iter().all(|f| f == "quiet"), "{:?}", log());
+    // Paused: they sound again.
+    cx.now_playing.as_mut().unwrap().playing = false;
+    clicks.press(Button::Down, &cx);
+    assert_eq!(log().last(), Some(&file("move")));
+    out.0.lock().unwrap().clear();
+    // The switch off (S10a): silent.
+    cx.prefs.key_sounds = false;
+    clicks.press(Button::Down, &cx);
+    assert!(log().is_empty());
+    // The system's sounds off: silent too.
+    cx.prefs.key_sounds = true;
+    let mut off = KeySounds::new(
+        archr_ui::sounds::Sounds::load(theme.path()),
+        false,
+        60,
+        Box::new(out.clone()),
+    );
+    off.press(Button::Down, &cx);
+    assert!(log().is_empty());
+}
+
+#[test]
+fn sair_leaves_music_playing() {
+    let (mut cx, _dir) = cx();
+    cx.now_playing = Some(archr_player_proto::Snapshot {
+        kind: Some(archr_player_proto::Kind::Music),
+        playing: true,
+        ..Default::default()
+    });
+    let mut s = Options::new(Section::General);
+    focus(&mut s, &mut cx, Opt::Quit);
+    assert!(matches!(s.input(Button::Left, &mut cx), Nav::Stay));
+    assert!(matches!(s.input(Button::A, &mut cx), Nav::Exit));
+    assert!(
+        cx.daemon.sent().is_empty(),
+        "nothing sent: music and radio go on"
+    );
+}

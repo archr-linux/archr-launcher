@@ -10,6 +10,9 @@ pub enum ScreenId {
     /// The 18+ gate: the consent (S03c) and the age declaration (S03d).
     S03c,
     S03d,
+    /// The mini-player switch: turning it on (S03e) and off (S03f).
+    S03e,
+    S03f,
     /// The home (F009) and its inverted layout (F154).
     S06a,
     S06b,
@@ -36,6 +39,8 @@ pub enum ScreenId {
     S09e,
     S09f,
     S09g,
+    /// Options › Geral.
+    S10a,
     S10b,
     S10c,
     /// Options › IPTV.
@@ -80,13 +85,15 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 54] = {
+    pub const ALL: [ScreenId; 57] = {
         use ScreenId::*;
         [
             S03a,
             S03b,
             S03c,
             S03d,
+            S03e,
+            S03f,
             S06a,
             S06b,
             S07a,
@@ -112,6 +119,7 @@ impl ScreenId {
             S09e,
             S09f,
             S09g,
+            S10a,
             S10b,
             S10c,
             S10d,
@@ -148,6 +156,8 @@ impl ScreenId {
             S03b => "s03b",
             S03c => "s03c",
             S03d => "s03d",
+            S03e => "s03e",
+            S03f => "s03f",
             S06a => "s06a",
             S06b => "s06b",
             S07a => "s07a",
@@ -173,6 +183,7 @@ impl ScreenId {
             S09e => "s09e",
             S09f => "s09f",
             S09g => "s09g",
+            S10a => "s10a",
             S10b => "s10b",
             S10c => "s10c",
             S10d => "s10d",
@@ -209,6 +220,8 @@ impl ScreenId {
             S03b => "s03b-aviso-iptv",
             S03c => "s03c-consentimento-18",
             S03d => "s03d-confirmar-idade",
+            S03e => "s03e-miniplayer-ativar",
+            S03f => "s03f-miniplayer-remover",
             S06a => "s06a-inicio",
             S06b => "s06b-inicio-invertido",
             S07a => "s07a-biblioteca-musicas",
@@ -234,6 +247,7 @@ impl ScreenId {
             S09e => "s09e-video-audio",
             S09f => "s09f-video-ao-vivo",
             S09g => "s09g-video-travado",
+            S10a => "s10a-opcoes-geral",
             S10b => "s10b-opcoes-video",
             S10c => "s10c-opcoes-musica",
             S10d => "s10d-opcoes-iptv",

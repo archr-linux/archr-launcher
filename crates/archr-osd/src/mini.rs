@@ -22,6 +22,37 @@ pub const TOAST: Duration = Duration::from_secs(2);
 pub const VOLUME_STEP: u8 = 10;
 const VOLUME_MIN: u8 = 10;
 
+/// Arch Player's choices: its "Mini-Player nos jogos" switch (Options ›
+/// Geral, F006) is the key `mini_player`.
+pub const SWITCH_FILE: &str = "/storage/.config/arch-player/preferences.json";
+/// The largest file read (Arch Player's own cap, `prefs::PREFS_LIMIT`).
+const SWITCH_LIMIT: u64 = 64 * 1024;
+
+/// Whether L3+R3 may open the card: read at each chord (a stat and a small
+/// read), so the switch needs no restart. On unless the file says
+/// `"mini_player": false` (owner's decision 4): a missing, garbled or
+/// oversized file is on.
+pub fn mini_enabled(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(path) else {
+        return true;
+    };
+    if !file
+        .metadata()
+        .is_ok_and(|m| m.is_file() && m.len() <= SWITCH_LIMIT)
+    {
+        return true;
+    }
+    let mut text = Vec::new();
+    if file.take(SWITCH_LIMIT + 1).read_to_end(&mut text).is_err() {
+        return true;
+    }
+    serde_json::from_slice::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v.get("mini_player").and_then(serde_json::Value::as_bool))
+        .unwrap_or(true)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
     Player,
@@ -290,6 +321,8 @@ pub struct Controller<D: Device, L: Link> {
     dirty: bool,
     thumbs: Thumbs,
     cover_side: u32,
+    /// Arch Player's switch, read at each L3+R3 ([`mini_enabled`]).
+    switch: std::path::PathBuf,
 }
 
 impl<D: Device, L: Link> Controller<D, L> {
@@ -307,12 +340,19 @@ impl<D: Device, L: Link> Controller<D, L> {
             dirty: false,
             thumbs: Thumbs::system(),
             cover_side: cover_side((640, 480)),
+            switch: SWITCH_FILE.into(),
         }
     }
 
     /// The cover's size on the card (the output's, `cover_side`).
     pub fn set_cover_side(&mut self, side: u32) {
         self.cover_side = side;
+    }
+
+    /// Where the "Mini-Player nos jogos" switch is read from.
+    #[cfg(test)]
+    pub fn set_switch(&mut self, path: std::path::PathBuf) {
+        self.switch = path;
     }
 
     #[cfg(test)]
@@ -368,6 +408,10 @@ impl<D: Device, L: Link> Controller<D, L> {
     }
 
     fn open(&mut self, now: Instant) {
+        // Off in Arch Player's Options: the chord stays the game's.
+        if !mini_enabled(&self.switch) {
+            return;
+        }
         let mut link = match (self.connect)() {
             Ok(link) => link,
             Err(e) => {
@@ -1785,5 +1829,62 @@ mod tests {
                     .unwrap();
             }
         }
+    }
+
+    /// Arch Player's `preferences.json` with `body` in a temp dir.
+    fn switch_file(body: Option<&str>) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        if let Some(body) = body {
+            std::fs::write(&path, body).unwrap();
+        }
+        (dir, path)
+    }
+
+    #[test]
+    fn l3r3_does_nothing_when_switch_off() {
+        let (_dir, path) = switch_file(Some(
+            "{\n  \"home_inverted\": false,\n  \"mini_player\": false\n}\n",
+        ));
+        assert!(!mini_enabled(&path));
+        let mut r = rig();
+        r.ctl.set_switch(path.clone());
+        let t0 = Instant::now();
+        r.ctl.handle(&[PadKey::L3R3], t0);
+        assert!(!r.ctl.is_open(), "the switch is off");
+        assert!(r.log.borrow().is_empty(), "no grab: the game keeps its pad");
+        // Turned on in Options › Geral: the next chord opens it, no restart.
+        std::fs::write(&path, "{\"mini_player\": true}").unwrap();
+        r.ctl.handle(&[PadKey::L3R3], t0);
+        assert!(r.ctl.is_open());
+        assert_eq!(*r.log.borrow(), ["pad0 grab"]);
+    }
+
+    #[test]
+    fn missing_switch_file_means_on() {
+        let (_dir, missing) = switch_file(None);
+        assert!(mini_enabled(&missing), "no file: on (owner's decision 4)");
+        for body in [
+            "",
+            "{",
+            "not json",
+            "[]",
+            "{\"mini_player\": \"no\"}",
+            "{\"other\": 1}",
+        ] {
+            let (_dir, path) = switch_file(Some(body));
+            assert!(mini_enabled(&path), "{body:?} reads as on");
+        }
+        let (_dir, path) = switch_file(Some(&format!(
+            "{{\"mini_player\": false, \"pad\": \"{}\"}}",
+            "x".repeat(200 * 1024)
+        )));
+        assert!(mini_enabled(&path), "a file too big is not Arch Player's");
+        assert_eq!(SWITCH_FILE, "/storage/.config/arch-player/preferences.json");
+        // The controller opens with no file at all.
+        let mut r = rig();
+        r.ctl.set_switch(missing);
+        r.ctl.handle(&[PadKey::L3R3], Instant::now());
+        assert!(r.ctl.is_open());
     }
 }

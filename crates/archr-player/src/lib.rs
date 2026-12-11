@@ -3,6 +3,7 @@
 pub mod app;
 pub mod art;
 pub mod chrome;
+pub mod clicks;
 pub mod daemon;
 pub mod fixture;
 pub mod iptv;
