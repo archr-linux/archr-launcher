@@ -97,6 +97,7 @@ const VIDEO_CSS = `
 .dock .d{width:44rem;height:44rem;border-radius:22rem;display:flex;align-items:center;justify-content:center;font-size:20rem;color:var(--text)}
 .dock .d.focus{background:var(--text);color:#000}
 .dock .d.on{color:var(--accent)}
+.dock .d.off{opacity:.3}
 .dock .d:first-child svg{fill:currentColor}
 .vhead{display:flex;align-items:center;gap:10rem;min-width:0;flex:1}
 .vhead .col-f{min-width:0}
@@ -104,12 +105,24 @@ const VIDEO_CSS = `
 .pop .r{min-height:36rem;padding:4rem 12rem}
 .pop .ph{padding:4rem 12rem 6rem}
 .chk{color:var(--accent);font-size:18rem;display:inline-flex}
+.pop .r .br{color:var(--text2)}
+.pop .r .v{font-size:15rem;color:var(--text2)}
+.pop.pq .r{min-height:34rem}
+.pop .pn{white-space:nowrap;padding:5rem 12rem 3rem;border-top:1rem solid #FFFFFF1F;margin-top:2rem;line-height:1.3}
 .toast{position:absolute;left:50%;top:64rem;transform:translateX(-50%);display:flex;align-items:center;gap:10rem;height:44rem;padding:0 18rem 0 8rem;border-radius:22rem;font-size:16rem;font-weight:600;white-space:nowrap}
 .toast .tile-ic{width:30rem;height:30rem;border-radius:50%}
 `;
-function videoScreen(L, h, { art = 'serra', title = 'Trilha Serra do Cipó', sub = 'MKV · 1280×720 · H.264', badge = '<span class="pill">VÍDEO</span>', dockFocus = 0, pop = '', pct = 34, cur = '12:08', rem = '-23:31', live = false, hideOsd = false, toast = '', dockOn = [] }) {
-  const icons = [['pause'], ['gauge'], ['ratio'], ['languages'], ['captions'], ['sun-dim'], ['repeat-2'], ['lock']];
-  const dock = `<div class="dock glass">${icons.map(([ic], i) => `<span class="d${i === dockFocus ? ' focus' : ''}${dockOn.includes(i) ? ' on' : ''}">${L.I(ic)}</span>`).join('')}</div>`;
+// Dock: Pausar, Velocidade, Tela, Áudio, Legendas, Qualidade, Brilho,
+// Repetição, Travar. Qualidade (owner, 11/12/2026: "seletor de qualidade de
+// reprodução" for IPTV, public-domain films/series and +18) sits with the
+// stream's tracks, after Legendas. With one variant only (every local file,
+// a stream without a master playlist) it is greyed (off) and the focus
+// skips it, so the dock never changes length or order. Nine actions take
+// 456 of the 608 reference px at 640x480: no action had to move.
+const DOCK_QUALITY = 5;
+function videoScreen(L, h, { art = 'serra', title = 'Trilha Serra do Cipó', sub = 'MKV · 1280×720 · H.264', badge = '<span class="pill">VÍDEO</span>', dockFocus = 0, pop = '', pct = 34, cur = '12:08', rem = '-23:31', live = false, hideOsd = false, toast = '', dockOn = [], variants = false }) {
+  const icons = [['pause'], ['gauge'], ['ratio'], ['languages'], ['captions'], ['hd'], ['sun-dim'], ['repeat-2'], ['lock']];
+  const dock = `<div class="dock glass">${icons.map(([ic], i) => `<span class="d${i === dockFocus ? ' focus' : ''}${dockOn.includes(i) ? ' on' : ''}${i === DOCK_QUALITY && !variants ? ' off' : ''}">${L.I(ic)}</span>`).join('')}</div>`;
   const prog = live ? `<div class="row-f"><span class="pill live"><span class="dot"></span>AO VIVO</span><div class="grow">${L.bar(100, 'blue')}</div></div>` : `<div class="col-f" style="gap:6rem">${L.bar(pct)}<div class="times"><span>${cur}</span><span>${rem}</span></div></div>`;
   return {
     bg: `<div class="vf bleed">${L.fill(art)}</div>${hideOsd ? '' : '<div class="vtop bleed"></div><div class="vbot bleed"></div>'}`,
@@ -121,6 +134,14 @@ function videoScreen(L, h, { art = 'serra', title = 'Trilha Serra do Cipó', sub
 function popList(L, title, items, sel, focus, left) {
   return `<div class="pop" style="left:${left}rem"><span class="caps ph">${title}</span>${items.map((t, i) => L.row({ t, focus: i === focus, trail: i === sel ? `<span class="chk">${L.I('check')}</span>` : '' })).join('')}</div>`;
 }
+// Qualidade: Automática first, then the stream's variants, highest first
+// ([height, bitrate or '']). auto = the variant Automática plays now.
+function popQuality(L, variants, sel, focus, auto, left) {
+  const items = [['Automática', auto ? `<span class="v">agora ${auto}</span>` : ''], ...variants.map(([p, b]) => [b ? `${p}<span class="br"> · ${b}</span>` : p, ''])];
+  return `<div class="pop pq" style="left:${left}rem"><span class="caps ph">Qualidade</span>${items.map(([t, v], i) => L.row({ t, focus: i === focus, trail: v + (i === sel ? `<span class="chk">${L.I('check')}</span>` : '') })).join('')}<span class="small pn">Automática escolhe pela tela e pela rede.</span></div>`;
+}
+const Q_LIVE = [['1080p', '4,2 Mb/s'], ['720p', '2,1 Mb/s'], ['480p', '1,0 Mb/s'], ['360p', '']];
+const Q_FILM = [['1080p', '3,8 Mb/s'], ['720p', '1,9 Mb/s'], ['480p', '0,9 Mb/s']];
 
 // ---------- options ----------
 const OPT_SECTIONS = [
@@ -353,23 +374,31 @@ module.exports = [
   },
   {
     id: 's09b-video-tela', group: 'Reprodutor de vídeo', name: 'Formato da imagem', ctl: 'picker', hints: ['A', 'UD', 'B'], css: VIDEO_CSS,
-    view: (L, h) => videoScreen(L, h, { dockFocus: 2, pop: popList(L, 'Tela', ['Original', 'Preencher', 'Esticar'], 0, 1, 150) }),
+    view: (L, h) => videoScreen(L, h, { dockFocus: 2, pop: popList(L, 'Tela', ['Original', 'Preencher', 'Esticar'], 0, 1, 125) }),
   },
   {
     id: 's09c-video-velocidade', group: 'Reprodutor de vídeo', name: 'Velocidade', ctl: 'picker', hints: ['A', 'UD', 'B'], css: VIDEO_CSS,
-    view: (L, h) => videoScreen(L, h, { dockFocus: 1, pop: popList(L, 'Velocidade', ['0,75×', '1,00×', '1,25×', '1,50×', '2,00×'], 1, 2, 100) }),
+    view: (L, h) => videoScreen(L, h, { dockFocus: 1, pop: popList(L, 'Velocidade', ['0,75×', '1,00×', '1,25×', '1,50×', '2,00×'], 1, 2, 75) }),
   },
   {
     id: 's09d-video-legendas', group: 'Reprodutor de vídeo', name: 'Legendas', ctl: 'picker', hints: ['A', 'UD', 'B'], css: VIDEO_CSS,
-    view: (L, h) => videoScreen(L, h, { art: 'metropolis', title: 'Metropolis', sub: 'Internet Archive · 1927 · 2:28:00', dockFocus: 4, pct: 12, cur: '17:40', rem: '-2:10:20', pop: popList(L, 'Legendas', ['Desativadas', 'Português', 'English', 'Español'], 1, 1, 260) }),
+    view: (L, h) => videoScreen(L, h, { art: 'metropolis', title: 'Metropolis', sub: 'Internet Archive · 1927 · 2:28:00', dockFocus: 4, variants: true, pct: 12, cur: '17:40', rem: '-2:10:20', pop: popList(L, 'Legendas', ['Desativadas', 'Português', 'English', 'Español'], 1, 1, 235) }),
   },
   {
     id: 's09e-video-audio', group: 'Reprodutor de vídeo', name: 'Faixa de áudio', ctl: 'picker', hints: ['A', 'UD', 'B'], css: VIDEO_CSS,
-    view: (L, h) => videoScreen(L, h, { art: 'show', title: 'Show em Ouro Preto', sub: 'MP4 · 1920×1080 · H.265', dockFocus: 3, pct: 61, cur: '44:10', rem: '-28:30', pop: popList(L, 'Áudio', ['Português · Estéreo', 'Português · 5.1', 'Comentário'], 0, 0, 200) }),
+    view: (L, h) => videoScreen(L, h, { art: 'show', title: 'Show em Ouro Preto', sub: 'MP4 · 1920×1080 · H.265', dockFocus: 3, pct: 61, cur: '44:10', rem: '-28:30', pop: popList(L, 'Áudio', ['Português · Estéreo', 'Português · 5.1', 'Comentário'], 0, 0, 175) }),
   },
   {
     id: 's09f-video-ao-vivo', group: 'Reprodutor de vídeo', name: 'IPTV ao vivo', ctl: 'video', hints: ['A', 'L1R1', 'X', 'Y', 'B'], css: VIDEO_CSS,
-    view: (L, h) => videoScreen(L, h, { art: 'nasa', title: 'NASA TV', sub: 'Agora: ISS Live · 14:00 – 16:00', badge: L.logo('NASA', '#0B3D91', 46, '#fff', 14), live: true }),
+    view: (L, h) => videoScreen(L, h, { art: 'nasa', title: 'NASA TV', sub: 'Agora: ISS Live · 14:00 – 16:00', badge: L.logo('NASA', '#0B3D91', 46, '#fff', 14), live: true, variants: true }),
+  },
+  {
+    id: 's09h-video-qualidade', group: 'Reprodutor de vídeo', name: 'Qualidade (canal ao vivo)', ctl: 'picker', hints: ['A', 'UD', 'B'], css: VIDEO_CSS,
+    view: (L, h) => videoScreen(L, h, { art: 'nasa', title: 'NASA TV', sub: 'Agora: ISS Live · 14:00 – 16:00', badge: L.logo('NASA', '#0B3D91', 46, '#fff', 14), live: true, variants: true, dockFocus: DOCK_QUALITY, pop: popQuality(L, Q_LIVE, 0, 2, '480p', 220) }),
+  },
+  {
+    id: 's09i-video-qualidade-filme', group: 'Reprodutor de vídeo', name: 'Qualidade (filme de domínio público, escolhida à mão)', ctl: 'picker', hints: ['A', 'UD', 'B'], css: VIDEO_CSS,
+    view: (L, h) => videoScreen(L, h, { art: 'metropolis', title: 'Metropolis', sub: 'Internet Archive · 1927 · 2:28:00', variants: true, dockFocus: DOCK_QUALITY, pct: 12, cur: '17:40', rem: '-2:10:20', pop: popQuality(L, Q_FILM, 3, 3, '', 220) }),
   },
   {
     id: 's09g-video-travado', group: 'Reprodutor de vídeo', name: 'Controles travados', ctl: 'videoLocked', hints: ['X'], css: VIDEO_CSS, noFocus: true,
@@ -383,6 +412,13 @@ module.exports = [
   {
     id: 's10b-opcoes-video', group: 'Opções', name: 'Vídeo', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,
     view: (L) => options(L, 1, [['Velocidade', 'step', '1,00×'], ['Formato da imagem', 'val', 'Original'], ['Faixa de áudio', 'val', 'Português'], ['Legendas', 'val', 'Desativadas'], ['Brilho da tela', 'val', '80%'], ['Travar controles', 'tog', false], ['Repetição', 'val', 'Desativada'], ['Retomar mídia', 'go'], ['Timer de sono', 'val', 'Desativado'], ['Configurações gerais', 'go']]),
+  },
+  {
+    // Proposal (owner's request, 11/12/2026): the device default for
+    // Qualidade. Automática / Até 720p / Até 480p; the R36S (RK3326,
+    // software H.264) ships with "Até 480p" to keep 30+ fps.
+    id: 's10b-opcoes-video-qualidade', group: 'Opções', name: 'Vídeo (proposta: qualidade padrão)', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,
+    view: (L) => options(L, 1, [['Velocidade', 'step', '1,00×'], ['Formato da imagem', 'val', 'Original'], ['Qualidade padrão', 'step', 'Até 480p'], ['Faixa de áudio', 'val', 'Português'], ['Legendas', 'val', 'Desativadas'], ['Brilho da tela', 'val', '80%'], ['Travar controles', 'tog', false], ['Repetição', 'val', 'Desativada'], ['Retomar mídia', 'go'], ['Timer de sono', 'val', 'Desativado'], ['Configurações gerais', 'go']], 2),
   },
   {
     id: 's10c-opcoes-musica', group: 'Opções', name: 'Música', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,

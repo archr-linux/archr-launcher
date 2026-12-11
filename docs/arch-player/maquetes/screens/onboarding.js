@@ -72,7 +72,7 @@ const CONTROLS = require('../controls');
 const S04_MORE = { 'video.B': 'Sair (para o vídeo e volta)', 'iptvChannel.RIGHT': 'Guia do canal' };
 const S04_ORDER = ['DPAD', 'UD', 'LR', 'RIGHT', 'A', 'B', 'X', 'Y', 'L1R1', 'L1', 'R1', 'L2R2', 'L2', 'R2', 'L3R3', 'START', 'SELECT'];
 const S04_PAGES = [
-  ['Início e menus', [['home', 'Início'], ['options', 'Opções'], ['picker', 'Escolhas (velocidade, legendas, timer)'], ['modal', 'Menus'], ['confirm', 'Confirmações']]],
+  ['Início e menus', [['home', 'Início'], ['options', 'Opções'], ['picker', 'Escolhas (vídeo e timer)'], ['modal', 'Menus'], ['confirm', 'Confirmações']]],
   ['Mini-Player', [['global', 'Qualquer tela, até nos jogos'], ['mini', 'Painel Player'], ['miniRadio', 'Painel Rádio'], ['miniTuya', 'Painel Casa'], ['minip', 'Ativar Mini-Player'], ['minipOff', 'Desativar Mini-Player']]],
   ['Abertura e avisos', [['welcome', 'Boas-vindas'], ['terms', 'Termos de uso'], ['tutorial', 'Comandos'], ['news_ver', 'Novidades'], ['notice', 'Avisos de Rádio e IPTV'], ['notice18', 'Seção +18']]],
   ['Biblioteca', [['library', 'Músicas, vídeos e favoritas'], ['libraryOpen', 'Artistas, álbuns e locais'], ['folder', 'Pastas'], ['search', 'Busca (teclado)'], ['playlists', 'Playlists salvas']]],
