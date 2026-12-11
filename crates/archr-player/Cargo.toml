@@ -25,6 +25,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Station files in ASX (radio/user.rs).
 quick-xml = "0.37"
+# Guide files (iptv/epg.rs) come gzipped; read as a stream.
+flate2 = "1"
 log = "0.4"
 libc = "0.2"
 # Visualizer capture: the default sink's monitor through pipewire-pulse

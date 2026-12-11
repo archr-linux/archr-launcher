@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<!-- A small XMLTV guide for the player's tests: made up, no real schedule. -->
+<tv generator-info-name="archr-test">
+  <channel id="TVCultura.br">
+    <display-name lang="pt">TV Cultura</display-name>
+  </channel>
+  <channel id="São.Paulo/SP..Record.News..br">
+    <display-name lang="pt">São Paulo/SP  Record News</display-name>
+  </channel>
+  <channel id="Camara.br">
+    <display-name>TV Câmara</display-name>
+  </channel>
+  <channel id="Outro.br">
+    <display-name>Canal Que Ninguém Lista</display-name>
+  </channel>
+  <channel id="Errado.br">
+    <display-name>France 24</display-name>
+  </channel>
+  <programme channel="TVCultura.br" start="20261208100000 -0300" stop="20261208110000 -0300">
+    <title lang="pt">Muito Cedo</title>
+  </programme>
+  <programme channel="TVCultura.br" start="20261208130000 -0300" stop="20261208140000 -0300">
+    <title lang="pt">Jornal da Tarde</title>
+  </programme>
+  <programme channel="TVCultura.br" start="20261208140000 -0300" stop="20261208150000 -0300">
+    <title lang="pt">Cartão Verde</title>
+    <title lang="en">Green Card</title>
+    <desc lang="pt">Futebol &amp; debate.</desc>
+  </programme>
+  <programme channel="TVCultura.br" start="20261208150000 -0300" stop="20261208160000 -0300">
+    <title lang="pt">Roda Viva</title>
+  </programme>
+  <programme channel="TVCultura.br" start="20261210150000 -0300" stop="20261210160000 -0300">
+    <title lang="pt">Muito Depois</title>
+  </programme>
+  <programme channel="São.Paulo/SP..Record.News..br" start="20261208140000 -0300" stop="20261208143000 -0300">
+    <title>Record News Agora</title>
+  </programme>
+  <programme channel="Camara.br" start="20261208170000 +0000" stop="20261208180000 +0000">
+    <title>Sessão do Plenário</title>
+  </programme>
+  <programme channel="Outro.br" start="20261208140000 -0300" stop="20261208150000 -0300">
+    <title>Ninguém Vê</title>
+  </programme>
+  <programme channel="Errado.br" start="20261208140000 -0300" stop="20261208150000 -0300">
+    <title>Programa do Canal Errado</title>
+  </programme>
+  <programme channel="France24.fr" start="20261208170000 +0000" stop="20261208180000 +0000">
+    <title>France 24 News</title>
+  </programme>
+</tv>

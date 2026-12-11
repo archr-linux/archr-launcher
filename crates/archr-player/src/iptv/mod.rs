@@ -8,6 +8,7 @@
 //! Adult channels (`adult == true`, a group such as "XXX") never reach a
 //! group, a group's list or the search here: only [`adult_channels`]
 //! gives them, for the +18 tab behind its gate (Task 13).
+pub mod epg;
 pub mod favorites;
 pub mod sources;
 pub mod user;
