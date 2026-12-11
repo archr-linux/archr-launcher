@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 pub mod adult;
 pub mod commands;
-mod empty;
+pub mod empty;
 mod folders;
 pub mod home;
 pub mod icons;

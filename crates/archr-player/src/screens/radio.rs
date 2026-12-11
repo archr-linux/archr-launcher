@@ -914,7 +914,7 @@ impl RadioScreen {
             )
         };
         if self.list.is_empty() {
-            self.draw_empty(f, cx, (list.y(), list.bottom()))?;
+            self.draw_empty_in(f, cx, list)?;
         } else {
             self.draw_rows(f, cx, list, playing.as_deref())?;
         }
@@ -970,7 +970,21 @@ impl RadioScreen {
     /// The empty state of the list: loading, failed (try again), the
     /// user's folder or the favourites with nothing in them.
     fn draw_empty(&self, f: &mut Frame, cx: &Cx, area: (i32, i32)) -> Result<(), String> {
-        let (title, hint) = match self.tab {
+        let (title, hint) = self.empty_texts();
+        let hint = hint.map(|k| cx.t(k));
+        ui::empty(f, cx, area, &cx.t(title), hint.as_deref())
+    }
+
+    /// The empty state inside the list's column, beside the side card: it
+    /// wraps there and never runs under the card (Minhas on .14).
+    fn draw_empty_in(&self, f: &mut Frame, cx: &Cx, list: Rect) -> Result<(), String> {
+        let (title, hint) = self.empty_texts();
+        let hint = hint.map(|k| cx.t(k));
+        crate::screens::empty::draw_in(f, cx, list, &cx.t(title), hint.as_deref())
+    }
+
+    fn empty_texts(&self) -> (&'static str, Option<&'static str>) {
+        match self.tab {
             _ if self.failed() => ("player.radio.failed", Some("player.radio.failed_hint")),
             Tab::List(RadioTab::Mine) if !self.loading() => {
                 ("player.radio.mine_empty", Some("player.radio.mine_hint"))
@@ -981,9 +995,7 @@ impl RadioScreen {
             ),
             _ if self.loading() => ("player.radio.loading", None),
             _ => ("player.radio.none", None),
-        };
-        let hint = hint.map(|k| cx.t(k));
-        ui::empty(f, cx, area, &cx.t(title), hint.as_deref())
+        }
     }
 
     /// `.np2`: the logo, then "AO VIVO", the name and what plays (or the
