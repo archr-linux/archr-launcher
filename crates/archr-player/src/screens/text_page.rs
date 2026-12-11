@@ -1,7 +1,8 @@
 //! A page of text in a glass card, with pages (Left/Right) and, when a
 //! page is longer than the card, scrolling (Up/Down): S10j, "Créditos e
-//! licenças" (`media.js`, s10j-creditos; `controls.js`, `terms`). The
-//! terms (S02, Task 18) are the same view.
+//! licenças" (`media.js`, s10j-creditos; `controls.js`, `terms`), and the
+//! terms of use (S02, `onboarding.js`, s02-termos; F003): five pages,
+//! Left/Right going round, B/Y back to the screen that opened them.
 //!
 //! The credits' first page is the mock-up's; the second names what the
 //! mock-up has no room for (IP location, the guide files, fonts, icons).
@@ -23,6 +24,64 @@ pub enum Block {
     Heading(String),
     /// A credit: its name (`.cn`) and a line or two about it (`.cd`).
     Item { name: String, text: String },
+    /// `.caps` (the terms' "PÁGINA 2 DE 5"), in capitals.
+    Caps(String),
+    /// `.tm p`: a paragraph of the terms.
+    Para(String),
+}
+
+/// The terms' pages: the title and the paragraphs, keys under
+/// `player.terms.` (KPlayer's five `terms_titles`, its texts told for
+/// the Arch Player).
+const TERMS: [(&str, &[&str]); 5] = [
+    (
+        "player.terms.about",
+        &[
+            "player.terms.about_1",
+            "player.terms.about_2",
+            "player.terms.about_3",
+        ],
+    ),
+    (
+        "player.terms.sources",
+        &[
+            "player.terms.sources_1",
+            "player.terms.sources_2",
+            "player.terms.sources_3",
+        ],
+    ),
+    (
+        "player.terms.files",
+        &[
+            "player.terms.files_1",
+            "player.terms.files_2",
+            "player.terms.files_3",
+        ],
+    ),
+    (
+        "player.terms.licences",
+        &["player.terms.licences_1", "player.terms.licences_2"],
+    ),
+    (
+        "player.terms.adult",
+        &[
+            "player.terms.adult_1",
+            "player.terms.adult_2",
+            "player.terms.adult_3",
+        ],
+    ),
+];
+
+/// The terms' page a screen opens them on: Transparência (2) from the
+/// Rádio Online and IPTV notices and their Options, Seção +18 (5) from the
+/// 18+ gate, the first from the rest (KPlayer: `terms_page`).
+pub fn terms_page_for(from: ScreenId) -> usize {
+    use ScreenId::*;
+    match from {
+        S03a | S03b | S10d | S10e => 1,
+        S03c | S03d => 4,
+        _ => 0,
+    }
 }
 
 /// The credits, page by page: (name, text) keys under `player.credits.`.
@@ -67,6 +126,9 @@ const HINTS_ONE_PAGE_SCROLL: &[(Hint, &str)] = &[
 
 pub struct TextPage {
     id: ScreenId,
+    /// The terms: Left/Right go round, `.tm`'s gaps and the dots inside
+    /// the card; the credits stop at both ends.
+    terms: bool,
     crumb: String,
     title: String,
     pages: Vec<Vec<Block>>,
@@ -82,6 +144,7 @@ impl TextPage {
     pub fn new(id: ScreenId, crumb: String, title: String, pages: Vec<Vec<Block>>) -> Self {
         TextPage {
             id,
+            terms: false,
             crumb,
             title,
             pages,
@@ -114,6 +177,39 @@ impl TextPage {
             cx.t("player.about.credits"),
             pages,
         )
+    }
+
+    /// S02 opened from `from` on `page`: its crumb names `from`.
+    pub fn terms(cx: &Cx, page: usize, from: ScreenId) -> Self {
+        let n = TERMS.len();
+        let pages = TERMS
+            .iter()
+            .enumerate()
+            .map(|(i, (title, paras))| {
+                let caps = cx.i18n.format(
+                    "player.terms.page",
+                    &[("n", &(i + 1).to_string()), ("total", &n.to_string())],
+                );
+                let mut blocks = vec![
+                    Block::Caps(caps.to_uppercase()),
+                    Block::Heading(cx.t(title)),
+                ];
+                blocks.extend(paras.iter().map(|k| Block::Para(cx.t(k))));
+                blocks
+            })
+            .collect();
+        use ScreenId::*;
+        let crumb = match from {
+            S01 => "player.welcome.title",
+            S03a => "player.home.radio",
+            S03b => "player.home.iptv",
+            S03c | S03d => "player.adult.section",
+            _ => "player.title.options",
+        };
+        let mut t = Self::new(S02, cx.t(crumb), cx.t("player.opt.terms"), pages);
+        t.terms = true;
+        t.page = page.min(n - 1);
+        t
     }
 
     pub fn pages(&self) -> usize {
@@ -169,6 +265,11 @@ impl Screen for TextPage {
     fn input(&mut self, b: Button, _cx: &mut Cx) -> Nav {
         self.dirty = true;
         match b {
+            Button::Left if self.terms => {
+                let n = self.pages.len();
+                self.turn((self.page + n - 1) % n)
+            }
+            Button::Right if self.terms => self.turn((self.page + 1) % self.pages.len()),
             Button::Left => self.turn(self.page.saturating_sub(1)),
             Button::Right => self.turn(self.page + 1),
             Button::Up => self.scroll = self.scroll.saturating_sub(1),
@@ -198,51 +299,66 @@ impl Screen for TextPage {
         let x = card.x() + 1 + m.px(20.);
         let w = card.width() as i32 - 2 * (1 + m.px(20.));
         let y0 = card.y() + 1 + m.px(16.);
-        let room = card.bottom() - 1 - m.px(16.) - y0;
+        // The terms' dots sit inside the card's padding box, at its foot
+        // (`.pg`, margin-top auto, 7 high): the text stops above them.
+        let dots_room = if self.terms && self.pages.len() > 1 {
+            m.px(7.) + m.px(10.)
+        } else {
+            0
+        };
+        let room = card.bottom() - 1 - m.px(16.) - y0 - dots_room;
         // `.h1` (line-height 1.15), `.cn` and `.cd` (15, 16 on square
         // screens; `.cd` line-height 1.3, #EBEBF5D9), gaps 8 (`.tm`, `.cr`;
-        // 14 between items on square screens) and 1 (`.ci`).
+        // 14 between items on square screens) and 1 (`.ci`); the terms'
+        // `.caps`, `.tm p` (16, 17 on square screens, line-height 1.42)
+        // and gap 10.
         let h1 = title_style(cx, px(cx, 22.));
         let h1_h = (f32::from(h1.size) * 1.15).round() as i32;
+        let caps = crate::screens::iptv::caps_style(cx);
+        let caps_h = (f32::from(caps.size) * 1.2).round() as i32;
+        let soft = Rgba {
+            a: 0xD9,
+            ..cx.theme.text
+        };
         let size = px(cx, if square { 16. } else { 15. });
         let name_st = style(Face::Semibold, size, cx.theme.text);
-        let text_st = style(
-            Face::Regular,
-            size,
-            Rgba {
-                a: 0xD9,
-                ..cx.theme.text
-            },
-        );
+        let text_st = style(Face::Regular, size, soft);
         let text_step = (f32::from(size) * 1.3).round() as i32;
-        let gap = m.px(8.);
+        let p_size = px(cx, if square { 17. } else { 16. });
+        let p_st = style(Face::Regular, p_size, soft);
+        let p_step = (f32::from(p_size) * 1.42).round() as i32;
+        let gap = m.px(if self.terms { 10. } else { 8. });
         let item_gap = if square { m.px(14.) } else { gap };
-        // Each block's lines and height (with its gap below).
-        let laid: Vec<(Vec<String>, i32)> = self.pages[self.page]
+        // Each block's lines and height without its gap, and the gap below.
+        let blocks = self.pages[self.page].clone();
+        let laid: Vec<(Vec<String>, i32, i32)> = blocks
             .iter()
             .enumerate()
             .map(|(i, b)| {
-                let last = i + 1 == self.pages[self.page].len();
+                let last = i + 1 == blocks.len();
+                let below = |g: i32| if last { 0 } else { g };
                 match b {
-                    Block::Heading(_) => (Vec::new(), h1_h + if last { 0 } else { gap }),
+                    Block::Heading(_) => (Vec::new(), h1_h, below(gap)),
+                    Block::Caps(_) => (Vec::new(), caps_h, below(gap)),
                     Block::Item { text, .. } => {
                         let lines = ui::wrap(f, text, text_st, w, usize::MAX);
                         let h = (1 + lines.len() as i32) * text_step + m.px(1.);
-                        (lines, h + if last { 0 } else { item_gap })
+                        (lines, h, below(item_gap))
+                    }
+                    Block::Para(text) => {
+                        let lines = ui::wrap(f, text, p_st, w, usize::MAX);
+                        let h = lines.len() as i32 * p_step;
+                        (lines, h, below(gap))
                     }
                 }
             })
             .collect();
-        let heights: Vec<i32> = laid.iter().map(|l| l.1).collect();
+        let heights: Vec<i32> = laid.iter().map(|l| l.1 + l.2).collect();
         self.fit(&heights, room);
         let mut y = y0;
-        for (block, (lines, h)) in self.pages[self.page].iter().zip(&laid).skip(self.scroll) {
+        for (block, (lines, h, below)) in blocks.iter().zip(&laid).skip(self.scroll) {
             // Only whole blocks: the next ones come with Down.
-            let gapless = match block {
-                Block::Heading(_) => h1_h,
-                Block::Item { .. } => (1 + lines.len() as i32) * text_step + m.px(1.),
-            };
-            if y + gapless > y0 + room {
+            if y + h > y0 + room {
                 break;
             }
             match block {
@@ -255,6 +371,10 @@ impl Screen for TextPage {
                         Align::Left,
                     )?;
                 }
+                Block::Caps(t) => {
+                    let lh = line_h(caps.size) as i32;
+                    ui::line(f, t, caps, x, y + caps_h / 2 - lh / 2, w)?;
+                }
                 Block::Item { name, .. } => {
                     // Every line on a 1.3 step, its box centred on it.
                     let lift = (line_h(size) as i32 - text_step) / 2;
@@ -265,16 +385,29 @@ impl Screen for TextPage {
                         ty += text_step;
                     }
                 }
+                Block::Para(_) => {
+                    let lift = (line_h(p_size) as i32 - p_step) / 2;
+                    let mut ty = y - lift;
+                    for l in lines {
+                        ui::line(f, l, p_st, x, ty, w)?;
+                        ty += p_step;
+                    }
+                }
             }
-            y += h;
+            y += h + below;
         }
         if self.pages.len() > 1 {
-            // S02's `.pg` dots, in the card's bottom padding.
+            // S02's `.pg` dots: at the foot of the terms' padding box, in
+            // the credits' bottom padding.
             let (dot, on_w, dgap) = (m.px(7.), m.px(20.), m.px(6.));
             let n = self.pages.len() as i32;
             let total = on_w + (n - 1) * (dot + dgap);
             let mut dx = card.x() + card.width() as i32 / 2 - total / 2;
-            let dy = card.bottom() - 1 - m.px(16.) / 2 - dot / 2;
+            let dy = if self.terms {
+                card.bottom() - 1 - m.px(16.) - dot
+            } else {
+                card.bottom() - 1 - m.px(16.) / 2 - dot / 2
+            };
             for i in 0..self.pages.len() {
                 let dw = if i == self.page { on_w } else { dot };
                 let ink = if i == self.page {

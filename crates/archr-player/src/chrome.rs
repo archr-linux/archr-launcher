@@ -312,6 +312,19 @@ pub fn tabs(f: &mut Frame, cx: &Cx, tabs: &[Tab], active: usize) -> Result<i32, 
 
 /// A key cap (`.key`: L1, R1, START ...) with its left edge at `x`; its width.
 fn key(f: &mut Frame, cx: &Cx, name: &str, x: i32, mid: i32, lit: bool) -> Result<i32, String> {
+    key_h(f, cx, name, x, mid, lit, cx.m.key_h)
+}
+
+/// [`key`] `h` px high (S04's are 22).
+fn key_h(
+    f: &mut Frame,
+    cx: &Cx,
+    name: &str,
+    x: i32,
+    mid: i32,
+    lit: bool,
+    h: i32,
+) -> Result<i32, String> {
     let m = &cx.m;
     let st = style(
         Face::Bold,
@@ -331,7 +344,7 @@ fn key(f: &mut Frame, cx: &Cx, name: &str, x: i32, mid: i32, lit: bool) -> Resul
     let w = m.key_w.max(tw + 2 * m.px(5.));
     let fill = if lit { cx.theme.text } else { white(0x33) };
     f.fill(
-        Rect::new(x, mid - m.key_h / 2, w as u32, m.key_h as u32),
+        Rect::new(x, mid - h / 2, w as u32, h as u32),
         6. * m.scale,
         fill,
     )?;
@@ -339,24 +352,64 @@ fn key(f: &mut Frame, cx: &Cx, name: &str, x: i32, mid: i32, lit: bool) -> Resul
     Ok(w)
 }
 
-/// Width of a hint's glyph (`lib.js`, `glyph`).
-fn glyph_w(f: &mut Frame, cx: &Cx, hint: Hint) -> i32 {
-    let m = &cx.m;
-    let st = style(Face::Bold, m.small_px, cx.theme.text);
-    let cap = |f: &mut Frame, s: &str| m.key_w.max(f.measure(s, st) as i32 + 2 * m.px(5.));
+/// The key caps of a hint (none for the round glyphs).
+fn caps(hint: Hint) -> &'static [&'static str] {
     match hint {
-        Hint::A | Hint::B | Hint::X | Hint::Y | Hint::LR | Hint::UD | Hint::DPad => m.glyph,
-        Hint::L1R1 => cap(f, "L1") + m.px(6.) + cap(f, "R1"),
-        Hint::L2R2 => cap(f, "L2") + m.px(6.) + cap(f, "R2"),
-        Hint::L1 => cap(f, "L1"),
-        Hint::R1 => cap(f, "R1"),
-        Hint::Start => cap(f, "START"),
-        Hint::Select => cap(f, "SELECT"),
+        Hint::L1R1 => &["L1", "R1"],
+        Hint::L2R2 => &["L2", "R2"],
+        Hint::L3R3 => &["L3", "R3"],
+        Hint::L1 => &["L1"],
+        Hint::R1 => &["R1"],
+        Hint::L2 => &["L2"],
+        Hint::R2 => &["R2"],
+        Hint::Start => &["START"],
+        Hint::Select => &["SELECT"],
+        _ => &[],
     }
 }
 
-fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Result<(), String> {
+/// Width of a hint's glyph (`lib.js`, `glyph`).
+pub fn glyph_w(f: &mut Frame, cx: &Cx, hint: Hint) -> i32 {
     let m = &cx.m;
+    let st = style(Face::Bold, m.small_px, cx.theme.text);
+    let keys = caps(hint);
+    if keys.is_empty() {
+        return m.glyph;
+    }
+    let mut w = 0;
+    for (i, k) in keys.iter().enumerate() {
+        if i > 0 {
+            w += m.px(6.);
+        }
+        w += m.key_w.max(f.measure(k, st) as i32 + 2 * m.px(5.));
+    }
+    w
+}
+
+fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Result<(), String> {
+    glyph_keyed(f, cx, hint, x, mid, lit, cx.m.key_h)
+}
+
+/// A hint's glyph with its left edge at `x`, its key caps `caps_h` high
+/// (the footer's 20, S04's 22).
+pub fn glyph_keyed(
+    f: &mut Frame,
+    cx: &Cx,
+    hint: Hint,
+    x: i32,
+    mid: i32,
+    lit: bool,
+    caps_h: i32,
+) -> Result<(), String> {
+    let m = &cx.m;
+    let keys = caps(hint);
+    if !keys.is_empty() {
+        let mut kx = x;
+        for k in keys {
+            kx += key_h(f, cx, k, kx, mid, false, caps_h)? + m.px(6.);
+        }
+        return Ok(());
+    }
     let d = m.glyph;
     let circle = Rect::new(x, mid - d / 2, d as u32, d as u32);
     let letter = |f: &mut Frame, s: &str, lit: bool| -> Result<(), String> {
@@ -388,10 +441,6 @@ fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Res
             cx.theme.text,
         )
     };
-    let pair = |f: &mut Frame, a: &str, b: &str| -> Result<(), String> {
-        let w = key(f, cx, a, x, mid, false)?;
-        key(f, cx, b, x + w + m.px(6.), mid, false).map(|_| ())
-    };
     match hint {
         Hint::A => letter(f, "A", lit),
         Hint::B => letter(f, "B", lit),
@@ -409,12 +458,9 @@ fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Res
                 cx.theme.text,
             )
         }
-        Hint::L1R1 => pair(f, "L1", "R1"),
-        Hint::L2R2 => pair(f, "L2", "R2"),
-        Hint::L1 => key(f, cx, "L1", x, mid, false).map(|_| ()),
-        Hint::R1 => key(f, cx, "R1", x, mid, false).map(|_| ()),
-        Hint::Start => key(f, cx, "START", x, mid, false).map(|_| ()),
-        Hint::Select => key(f, cx, "SELECT", x, mid, false).map(|_| ()),
+        Hint::Right => arrow(f, Glyph::ArrowRight),
+        // Key caps, drawn above.
+        _ => Ok(()),
     }
 }
 

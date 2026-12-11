@@ -4,8 +4,11 @@
 //! archr-player --list
 //! archr-player --thumb <audio> --side <px> --out <png>
 //!
+//! With neither, the app starts with the splash (S00) and the first run's
+//! steps (S01, S04, S05) before the home (S06a).
 //! `--screen` opens on that screen; `--open` plays a file and opens on the
-//! music (S08a) or video (S09a) player (start_archplayer.sh FILE);
+//! music (S08a) or video (S09a) player (start_archplayer.sh FILE), no
+//! splash;
 //! `--capture` draws one screen off-screen with fixture data and writes its
 //! PNG (tools/arch-player/compare.sh). ARCH_PLAYER_FRAMES=1 logs ms/frame.
 //! `--thumb` writes the cover of a song at most `px` a side for the
@@ -109,7 +112,7 @@ fn main_() -> Result<(), String> {
         }
     };
     app::run(Options {
-        screen: start.unwrap_or(ScreenId::S07a),
+        screen: start,
         window: wanted,
         open,
     })

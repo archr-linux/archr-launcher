@@ -142,12 +142,16 @@ fn new_notice_version_asks_again() {
 }
 
 #[test]
-fn y_on_notice_toasts_soon_until_the_terms_exist() {
+fn y_on_notice_opens_the_terms() {
     let dir = tempfile::tempdir().unwrap();
     let mut cx = cx_in(dir.path());
     let mut screen = notice_screen(&mut cx, Notice::Radio, ScreenId::S11a);
-    assert!(matches!(screen.input(Button::Y, &mut cx), Nav::Stay));
-    assert_eq!(cx.toast.as_ref().unwrap().text, "Em breve");
+    // F003: S02 on Transparência (Task 18).
+    assert!(matches!(
+        screen.input(Button::Y, &mut cx),
+        Nav::Push(ScreenId::S02)
+    ));
+    assert!(cx.toast.is_none(), "no Em breve");
     assert_eq!(cx.prefs, Prefs::default(), "nothing accepted");
     // Other buttons do nothing.
     cx.toast = None;

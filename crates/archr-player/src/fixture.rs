@@ -1168,6 +1168,13 @@ impl Mockups {
                 from: ScreenId::S12a,
                 query: "tv".into(),
             }),
+            // S00: Biblioteca and Rádio ready, IPTV still on its way.
+            ScreenId::S00 => Some(Open::SplashAt(2)),
+            // S02: page 2 of 5, opened from Options.
+            ScreenId::S02 => Some(Open::Terms {
+                page: 1,
+                from: ScreenId::S10a,
+            }),
             _ => None,
         };
     }

@@ -36,6 +36,13 @@ pub struct Prefs {
     pub key_sounds: bool,
     /// F065, F062-F064: the screensaver (S10h, S17).
     pub saver: SaverPrefs,
+    /// F002, F161: the welcome (S01) was finished with Começar.
+    pub onboarding_done: bool,
+    /// F007, F162: the commands (S04) were shown once.
+    pub tutorial_done: bool,
+    /// F008, F162: the version whose news (S05) were last closed ("" is
+    /// none).
+    pub seen_version: String,
 }
 
 impl Default for Prefs {
@@ -49,6 +56,9 @@ impl Default for Prefs {
             mini_player: true,
             key_sounds: true,
             saver: SaverPrefs::default(),
+            onboarding_done: false,
+            tutorial_done: false,
+            seen_version: String::new(),
         }
     }
 }

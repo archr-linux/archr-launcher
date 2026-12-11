@@ -813,10 +813,10 @@ impl Options {
             _ if lr => {}
             Opt::Language | Opt::Theme => cx.say(cx.t("player.options.system_owned")),
             Opt::WeatherSettings => return crate::screens::open(ScreenId::S10f),
-            // Phase 6 (S19, S20) and Task 18 (S04).
-            Opt::WifiTransfer | Opt::Diagnostics | Opt::Backup | Opt::Commands => {
-                cx.say(cx.t("player.soon"))
-            }
+            // Phase 6 (S19, S20).
+            Opt::WifiTransfer | Opt::Diagnostics | Opt::Backup => cx.say(cx.t("player.soon")),
+            // F007: S04 again; any of A, B, X, Y comes back here.
+            Opt::Commands => return Nav::Push(ScreenId::S04(0)),
             // The app closes; the daemon keeps music and radio playing
             // (video and IPTV stop with their owner).
             Opt::Quit => return Nav::Exit,
@@ -862,8 +862,8 @@ impl Options {
                 }
             }
             Opt::AdultPin => return crate::screens::adult::toggle_pin(cx),
-            // The terms (S02, page 2) come with Task 18.
-            Opt::Terms => cx.say(cx.t("player.soon")),
+            // F003: S02, on Transparência from Rádio and IPTV.
+            Opt::Terms => return crate::screens::open_terms(cx, self.id()),
             // The weather app (S15, S15b) is phase 6.
             Opt::WeatherOpen | Opt::WeatherSearch => cx.say(cx.t("player.soon")),
             Opt::WeatherIp => self.locate(cx),

@@ -4,6 +4,12 @@ pub use archr_ui::state::Button;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScreenId {
+    /// The splash (F001).
+    S00,
+    /// The welcome of the first run (F002).
+    S01,
+    /// The terms of use, five pages (F003).
+    S02,
     /// The transparency notices before Rádio Online and IPTV (F004).
     S03a,
     S03b,
@@ -13,6 +19,11 @@ pub enum ScreenId {
     /// The mini-player switch: turning it on (S03e) and off (S03f).
     S03e,
     S03f,
+    /// The commands (F007): every button of every screen, on
+    /// [`COMMAND_PAGES`] pages (owner's decision 8); the page shown.
+    S04(u8),
+    /// What's new in this version (F008).
+    S05,
     /// The home (F009) and its inverted layout (F154).
     S06a,
     S06b,
@@ -92,16 +103,64 @@ pub enum ScreenId {
     S22bConfirm,
 }
 
+/// The pages of the commands (S04), one mock-up each
+/// (`s04b-comandos-01` ...).
+pub const COMMAND_PAGES: usize = 16;
+
+const S04_CODES: [&str; COMMAND_PAGES] = [
+    "s04-01", "s04-02", "s04-03", "s04-04", "s04-05", "s04-06", "s04-07", "s04-08", "s04-09",
+    "s04-10", "s04-11", "s04-12", "s04-13", "s04-14", "s04-15", "s04-16",
+];
+
+const S04_SLUGS: [&str; COMMAND_PAGES] = [
+    "s04b-comandos-01",
+    "s04b-comandos-02",
+    "s04b-comandos-03",
+    "s04b-comandos-04",
+    "s04b-comandos-05",
+    "s04b-comandos-06",
+    "s04b-comandos-07",
+    "s04b-comandos-08",
+    "s04b-comandos-09",
+    "s04b-comandos-10",
+    "s04b-comandos-11",
+    "s04b-comandos-12",
+    "s04b-comandos-13",
+    "s04b-comandos-14",
+    "s04b-comandos-15",
+    "s04b-comandos-16",
+];
+
 impl ScreenId {
-    pub const ALL: [ScreenId; 61] = {
+    pub const ALL: [ScreenId; 81] = {
         use ScreenId::*;
         [
+            S00,
+            S01,
+            S02,
             S03a,
             S03b,
             S03c,
             S03d,
             S03e,
             S03f,
+            S04(0),
+            S04(1),
+            S04(2),
+            S04(3),
+            S04(4),
+            S04(5),
+            S04(6),
+            S04(7),
+            S04(8),
+            S04(9),
+            S04(10),
+            S04(11),
+            S04(12),
+            S04(13),
+            S04(14),
+            S04(15),
+            S05,
             S06a,
             S06b,
             S07a,
@@ -164,6 +223,11 @@ impl ScreenId {
     pub fn code(self) -> &'static str {
         use ScreenId::*;
         match self {
+            S00 => "s00",
+            S01 => "s01",
+            S02 => "s02",
+            S04(p) => S04_CODES[usize::from(p).min(COMMAND_PAGES - 1)],
+            S05 => "s05",
             S03a => "s03a",
             S03b => "s03b",
             S03c => "s03c",
@@ -232,6 +296,11 @@ impl ScreenId {
     pub fn slug(self) -> &'static str {
         use ScreenId::*;
         match self {
+            S00 => "s00-splash",
+            S01 => "s01-boas-vindas",
+            S02 => "s02-termos",
+            S04(p) => S04_SLUGS[usize::from(p).min(COMMAND_PAGES - 1)],
+            S05 => "s05-novidades",
             S03a => "s03a-aviso-radio",
             S03b => "s03b-aviso-iptv",
             S03c => "s03c-consentimento-18",
@@ -326,7 +395,13 @@ pub enum Hint {
     LR,
     /// ↑ ↓
     UD,
+    /// → alone (a channel's guide, S04).
+    Right,
     DPad,
+    L2,
+    R2,
+    /// L3 + R3 (the mini-player, S04).
+    L3R3,
     Start,
     Select,
 }

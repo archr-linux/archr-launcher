@@ -322,6 +322,9 @@ pub struct Row<'a> {
     pub cover_side: u32,
     /// `.bad`: the title in the danger colour (Options' Sair).
     pub danger: bool,
+    /// The row's own `fill` stays under the focus ring (S05's `.nv .r`
+    /// outranks `.r.focus`'s fill).
+    pub keep_fill: bool,
 }
 
 impl<'a> Row<'a> {
@@ -338,6 +341,7 @@ impl<'a> Row<'a> {
             fill: None,
             cover_side: 0,
             danger: false,
+            keep_fill: false,
         }
     }
 }
@@ -363,7 +367,11 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
     let m = &cx.m;
     let radius = cx.m.r_item;
     if row.focus {
-        f.fill(rect, radius, white(FOCUS_FILL))?;
+        let fill = match row.fill {
+            Some(fill) if row.keep_fill => fill,
+            _ => white(FOCUS_FILL),
+        };
+        f.fill(rect, radius, fill)?;
         ring(f, cx, rect, radius, 2.)?;
     } else if let Some(fill) = row.fill {
         f.fill(rect, radius, fill)?;

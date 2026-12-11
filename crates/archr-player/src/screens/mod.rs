@@ -8,6 +8,7 @@ use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
 use std::path::{Path, PathBuf};
 
 pub mod adult;
+pub mod commands;
 mod empty;
 mod folders;
 pub mod home;
@@ -16,6 +17,7 @@ pub mod iptv;
 pub mod library;
 pub mod music;
 pub mod notices;
+pub mod onboarding;
 pub mod options;
 pub mod pickers;
 pub mod pin;
@@ -38,12 +40,32 @@ pub use visualizer::Visualizer;
 
 /// Every screen that can be opened and captured.
 pub const REGISTERED: &[ScreenId] = &[
+    ScreenId::S00,
+    ScreenId::S01,
+    ScreenId::S02,
     ScreenId::S03a,
     ScreenId::S03b,
     ScreenId::S03c,
     ScreenId::S03d,
     ScreenId::S03e,
     ScreenId::S03f,
+    ScreenId::S04(0),
+    ScreenId::S04(1),
+    ScreenId::S04(2),
+    ScreenId::S04(3),
+    ScreenId::S04(4),
+    ScreenId::S04(5),
+    ScreenId::S04(6),
+    ScreenId::S04(7),
+    ScreenId::S04(8),
+    ScreenId::S04(9),
+    ScreenId::S04(10),
+    ScreenId::S04(11),
+    ScreenId::S04(12),
+    ScreenId::S04(13),
+    ScreenId::S04(14),
+    ScreenId::S04(15),
+    ScreenId::S05,
     ScreenId::S06a,
     ScreenId::S06b,
     ScreenId::S07a,
@@ -123,12 +145,36 @@ pub enum Open {
     Url(String),
     /// S22/S22b: why the PIN is asked (and the first entry to confirm).
     Pin(pin::PinStep),
+    /// S02 on `page` (from 0), opened from `from` (its crumb).
+    Terms { page: usize, from: ScreenId },
+    /// S00 standing still with its first chips lit (the mock-up).
+    SplashAt(usize),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
 pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
     use ScreenId::*;
     match id {
+        S00 => match cx.pending.take() {
+            Some(Open::SplashAt(lit)) => Box::new(onboarding::Splash::frozen(lit)),
+            other => {
+                cx.pending = other;
+                Box::new(onboarding::Splash::for_app(cx))
+            }
+        },
+        S01 => Box::new(onboarding::Welcome::new(cx)),
+        S02 => {
+            let (page, from) = match cx.pending.take() {
+                Some(Open::Terms { page, from }) => (page, from),
+                other => {
+                    cx.pending = other;
+                    (0, S10a)
+                }
+            };
+            Box::new(text_page::TextPage::terms(cx, page, from))
+        }
+        S04(page) => Box::new(commands::Commands::new(usize::from(page))),
+        S05 => Box::new(onboarding::NewsScreen::new(options::VERSION)),
         S03a | S03b | S03c | S03e | S03f => {
             let n = notices::Notice::of(id).expect("a notice");
             let then = match cx.pending.take() {
@@ -244,6 +290,15 @@ pub fn stack_on(start: ScreenId, cx: &mut Cx) -> Stack {
         stack.apply(Nav::Push(start), cx, &mut |id, cx| build(id, cx));
     }
     stack
+}
+
+/// The terms (S02) from `from`, on the page that screen opens them on.
+pub fn open_terms(cx: &mut Cx, from: ScreenId) -> Nav {
+    cx.pending = Some(Open::Terms {
+        page: text_page::terms_page_for(from),
+        from,
+    });
+    Nav::Push(ScreenId::S02)
 }
 
 /// Push `id` when it is built, stay otherwise (the player, the options).

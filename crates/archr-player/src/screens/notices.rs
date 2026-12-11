@@ -261,12 +261,8 @@ impl Screen for NoticeScreen {
                 }
             }
             Button::B => Nav::Pop,
-            // The terms (S02, page 2) come with Task 18.
-            Button::Y if !self.notice.is_switch() => {
-                cx.say(cx.t("player.soon"));
-                self.dirty = true;
-                Nav::Stay
-            }
+            // F003: the terms on Transparência (S03a/b) or Seção +18 (S03c).
+            Button::Y if !self.notice.is_switch() => screens::open_terms(cx, self.notice.id()),
             _ => Nav::Stay,
         }
     }

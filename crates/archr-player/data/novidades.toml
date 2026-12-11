@@ -1,0 +1,20 @@
+# What's new in each version of the Arch Player (S05, F008): shown once
+# after an update, newest version first. The app carries this file inside
+# itself (onboarding.rs, include_str!), so the news always match the
+# binary; a version with no entry shows nothing.
+#
+# items: [icon, catalog key]. Icons: library, mic-vocal, audio-lines, tv,
+# gamepad-2, palette (onboarding.rs, news_icon). The texts live in
+# locales/*.toml under player.news., in all six languages.
+
+[[version]]
+version = "0.1.0"
+date = "2026-12-11"
+items = [
+  ["library", "player.news.library"],
+  ["mic-vocal", "player.news.lyrics"],
+  ["audio-lines", "player.news.visualizers"],
+  ["tv", "player.news.iptv"],
+  ["gamepad-2", "player.news.mini"],
+  ["palette", "player.news.system"],
+]

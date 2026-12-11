@@ -977,7 +977,9 @@ fn save_png(canvas: &Canvas<Window>, path: &Path) -> Result<(), String> {
 
 /// Start options (`main.rs`).
 pub struct Options {
-    pub screen: ScreenId,
+    /// The screen to open on (`--screen`, the player of `--open`); None is
+    /// a start: the splash and the first run's steps, then the home.
+    pub screen: Option<ScreenId>,
     /// A window of this size instead of the whole screen (PC).
     pub window: Option<(u32, u32)>,
     /// A file to play at once (`start_archplayer.sh FILE`): the app sends
@@ -1250,8 +1252,16 @@ pub fn run(options: Options) -> Result<(), String> {
         screens::load(&mut cx, *kind, vec![item], 0);
     }
     // The home at the root, the screen asked for (the player of
-    // `--open`, `--screen`) over it: B there goes home.
-    let mut stack = screens::stack_on(options.screen, &mut cx);
+    // `--open`, `--screen`) over it: B there goes home. A start puts the
+    // first run's steps over the home instead (F001-F008).
+    let mut stack = match options.screen {
+        Some(id) => screens::stack_on(id, &mut cx),
+        None => crate::screens::onboarding::first_stack(
+            &mut cx,
+            crate::screens::options::VERSION,
+            options.open.is_some(),
+        ),
+    };
     let mut connected = false;
     let mut generation = cx.library.generation();
     let mut frames = Frames::new();

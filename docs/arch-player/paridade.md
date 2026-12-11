@@ -6,14 +6,14 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 
 | ID | Feature | Screen | Status | Evidence |
 |---|---|---|---|---|
-| F001 | Boot splash com barra de progresso, 4 chips e versão (S00). | S00 | todo |  |
-| F002 | Boas-vindas: idioma 2x3 (6 idiomas) e seletor de tema ao vivo (S01). [Arch Player: languages are the system's; no theme picker] | S01 | todo |  |
-| F003 | Termos de uso em 5 páginas (S02). | S02 | todo |  |
+| F001 | Boot splash com barra de progresso, 4 chips e versão (S00). | S00 | doing | 2026-12-11 (plan 3, Task 18, PC only): S00 as the mock-up at three sizes: mark, version, bar and KPlayer's stage texts, chips Biblioteca/Rádio/IPTV lit as their warm-ups (disk only) end, Placar with the last; no minimum time, at most 3 s; `--open FILE` skips it. Console timing pending (Task 20). |
+| F002 | Boas-vindas: idioma 2x3 (6 idiomas) e seletor de tema ao vivo (S01). [Arch Player: languages are the system's; no theme picker] | S01 | doing | 2026-12-11 (plan 3, Task 18, PC only): S01 on the first run until Começar; Idioma and Tema show the system's language and theme, A/Left/Right on them say "Muda nas Configurações do Arch R"; Y the terms; X starts. |
+| F003 | Termos de uso em 5 páginas (S02). | S02 | doing | 2026-12-11 (plan 3, Task 18, PC only): five pages (KPlayer's titles, texts told for the Arch Player), Left/Right round, B/Y back to the caller; from S01, S03a/b and S10d/e (page 2), S03c/S03d (page 5), S10a. |
 | F004 | Aviso de transparência antes de Rádio e IPTV (S03, alvos 7 e 8). | S03 | todo | 2026-12-11 (plan 3, Task 7, PC only): S03a/S03b over the home as the mock-ups at three sizes; asked once per version of the text (`NOTICE_VERSION` in `preferences.json`, owner decision 2; KPlayer asked every run); A accepts (Rádio Online/IPTV say "Em breve" until S11a/S12a exist), B back home with nothing saved, Y Termos "Em breve" until S02 (Task 18). |
 | F005 | Aviso e desbloqueio da Seção +18 (S03, alvo 18). | S03 | todo |  |
 | F006 | Aviso e confirmação para instalar/remover o Mini-Player de sistema, com reinício (S03, alvos 27 e 28) (!). | S03 | doing | 2026-12-11 (plan 3, Task 15, PC only): Opções › Geral "Mini-Player nos jogos" (ligado por padrão) pergunta S03e para ligar e S03f para desligar; `preferences.json` `mini_player`, lido pelo archr-osd a cada L3+R3, sem reinício (owner's decision 4; a injeção é F140 `replaced`). |
-| F007 | Tutorial de comandos (8 linhas), na 1ª execução e em "Rever comandos" (S04). | S04 | todo |  |
-| F008 | Novidades da versão, uma vez por versão, com rolagem (S05). | S05 | todo |  |
+| F007 | Tutorial de comandos (8 linhas), na 1ª execução e em "Rever comandos" (S04). | S04 | doing | 2026-12-11 (plan 3, Task 18, PC only): owner's decision 8: every command of every screen on 16 pages (s04b-comandos-01..16 from controls.js, plus the empty lists' Y Tentar de novo); first run once, again from Opções › Geral › Rever comandos (back there). |
+| F008 | Novidades da versão, uma vez por versão, com rolagem (S05). | S05 | doing | 2026-12-11 (plan 3, Task 18, PC only): data/novidades.toml inside the app, shown once per version (seen_version), Up/Down move, A/B close. |
 | F009 | Início com 6 cards (estilo Original), saudação reativa ao clima, mini-player e card de clima grande, invertíveis (S06). | S06 | todo | 2026-12-11 (plan 3, Task 6, PC only): S06a/S06b drawn as the mock-ups at three sizes; the app opens on the home (`--open`/`--screen` open over it); Arquivos, Notícias e Placar and Casa Smart say "Em breve" (phase 6), Rádio Online and IPTV too until S11a/S12a are registered. |
 | F010 | Início redesenhado com 8 cards para os 4 temas secretos (S06). | S06 | replaced | spec: system themes (the 4 secret layouts were theme styles) |
 | F011 | Biblioteca de Músicas e Vídeos: vista automática em cache, vista Locais, vista Pasta, favoritas, filtro Todos/Músicas/Vídeos (S07). | S07 | doing | 2026-12-09 .10 (Task 18): S07a lists roms/music (a subfolder included) with covers and the side card; capture matches the mock-up layout; the rest needs the owner's checklist (teste.md). |
@@ -166,8 +166,8 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F158 | Detecção do idioma pela região na 1ª execução (prometida, não implementada no original). | - | todo |  |
 | F159 | Rádio regional por idioma. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F160 | `settings.cfg` com 23 chaves (padrões na seção 2.12) e escrita atômica. | - | todo |  |
-| F161 | `preferences.cfg` (idioma e onboarding). | - | todo |  |
-| F162 | Tutorial e Novidades exibidos uma vez. | - | todo |  |
+| F161 | `preferences.cfg` (idioma e onboarding). | - | doing | 2026-12-11 (plan 3, Task 18, PC only): `preferences.json` onboarding_done, tutorial_done, seen_version (serde defaults: a truncated file asks again); language is the system's. |
+| F162 | Tutorial e Novidades exibidos uma vez. | - | doing | 2026-12-11 (plan 3, Task 18, PC only): tests/onboarding.rs. |
 | F163 | Log em `log.txt`. | - | todo |  |
 | F164 | Código de saída de erro com mensagens ("Falha na reprodução. Consulte log.txt"). | - | todo |  |
 | F165 | Teclado virtual com 4 a 6 fileiras por tela, D-pad e B. | - | todo |  |

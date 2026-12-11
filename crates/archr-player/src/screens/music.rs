@@ -1465,6 +1465,21 @@ fn color(c: [u8; 3], a: f32) -> Color {
 
 /// The wash of `track`'s cover (the veil alone until its colours are
 /// known), its mesh rebuilt only when they or the screen size change.
+/// Soft ellipses of their own ([`glow`]): the splash's wash and the
+/// glow under the Arch Player mark (onboarding.rs).
+impl Wash {
+    pub(crate) fn clear(&mut self) {
+        self.vertices.clear();
+        self.indices.clear();
+    }
+
+    pub(crate) fn draw(&self, f: &mut Frame) -> Result<(), String> {
+        f.canvas
+            .render_geometry(&self.vertices, None, self.indices.as_slice())
+            .map_err(|e| e.to_string())
+    }
+}
+
 pub(crate) fn draw_wash(
     wash: &mut Wash,
     f: &mut Frame,
@@ -1483,7 +1498,7 @@ pub(crate) fn draw_wash(
 }
 
 /// One soft ellipse: `stops` of (fraction of the radius, alpha).
-fn glow(
+pub(crate) fn glow(
     wash: &mut Wash,
     (cx, cy): (f32, f32),
     (rx, ry): (f32, f32),

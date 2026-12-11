@@ -251,8 +251,8 @@ impl Screen for AgeScreen {
             (Button::Right, _) => self.focus = DialogFocus::Action,
             (Button::A, DialogFocus::Cancel) => return Nav::Pop,
             (Button::A, DialogFocus::Action) => return self.confirm(cx),
-            // The terms (S02, page 5) come with Task 18.
-            (Button::Y, _) => cx.say(cx.t("player.soon")),
+            // F003: the terms on Seção +18.
+            (Button::Y, _) => return crate::screens::open_terms(cx, ScreenId::S03d),
             _ => {}
         }
         Nav::Stay
