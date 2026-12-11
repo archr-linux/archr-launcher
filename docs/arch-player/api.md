@@ -31,6 +31,22 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 - Resume keeps the last station played (`kind: radio`, position 0) as its last item, as it keeps the last music.
 - A video played to 95 % of its length leaves the saved positions and joins `watched` in the resume file (`$HOME/.config/arch-player/resume.json`, newest first, at most 256 paths): the app reads it for the check on a series' chapters (S12e).
 
+## Spotify (plan 4)
+
+- Spotify plays in Spotify Soloist (the official Spotify Connect receiver), a child of the daemon, never through mpv: a `load` of kind `spotify` is refused. Older daemons refuse the kind and the `spotify_*` commands; older apps do not decode a snapshot whose `kind` is `spotify`.
+- While Spotify is the active source the snapshot's `kind` is `spotify`; `item` holds the track (`path` = its `spotify:track:` URI, `title`, `artist` with the artists joined by ", ", `album`), `pos`/`dur` in seconds (the position moves on from Soloist's last sync at its speed), `playing`, `volume`, `shuffle` and `repeat` (`all` = Spotify's repeat of the playlist or album, `one` = of the track). `stopped` is true while Soloist has no track.
+- `spotify` (absent from older daemons and while Spotify was never set up): `{"state":"active","device":"Arch R (R36S)","cover":"https://i.scdn.co/image/...","album":"...","repeat_context":true}`.
+  - `state`: `"off"`, `"not_installed"`, `"starting"`, `"waiting"` (no phone picked the console yet), `"active"` (this console plays), `"elsewhere"` (the account went on playing on another device), `{"renewing":{"pct":40}}`, `"offline"`, `{"failed":{"error":"no_premium"}}`; `error`: `no_premium`, `bad_key`, `access_denied`, `download`, `crashed`.
+  - `device`: the console's name in the Spotify apps. `controller` (the device that took over), `cover` (Spotify's "large" cover, https), `album`, `year`, `valid_until` (Unix seconds when the Soloist build expires) only when known; `repeat_context` only when true. Soloist 2.0 does not name the device that took over.
+- With `kind` `spotify`, `play`, `pause`, `toggle`, `next`, `prev`, `seek`, `set_volume`, `set_shuffle` and `set_repeat` go to Soloist (`seek` is clamped to the track; `set_repeat` `all` sets Soloist's context repeat, `one` its track repeat).
+- Commands:
+  - `spotify_enable` (`on`): start or stop Soloist's supervisor (once Spotify is set up).
+  - `spotify_play` (`uri`): play a `spotify:playlist:`, `spotify:album:` or `spotify:track:` URI (an id of 1 to 64 letters and digits); anything else is refused at decode.
+  - `spotify_here`: "Tocar aqui", take the playback over to the console.
+  - `spotify_rename` (`name`): the console's name in the Spotify apps, 1 to 64 characters, no control characters; Soloist restarts with it.
+  - `spotify_renew`: "Renovar agora", download a new Soloist build.
+- Until the supervisor (plan 4, Task 3) lands, the `spotify_*` commands answer `err`.
+
 ## Commands
 
 ```
@@ -62,9 +78,14 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 {"id":23,"cmd":"overlay_clear"}
 {"id":24,"cmd":"get_state"}
 {"id":25,"cmd":"subscribe"}
+{"id":40,"cmd":"spotify_enable","on":true}
+{"id":41,"cmd":"spotify_play","uri":"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"}
+{"id":42,"cmd":"spotify_here"}
+{"id":43,"cmd":"spotify_rename","name":"Arch R (R36S)"}
+{"id":44,"cmd":"spotify_renew"}
 ```
 
-- `kind`: `music`, `video`, `stream`, `radio`. `at`: start position in seconds, or null (video resumes from its saved position).
+- `kind`: `music`, `video`, `stream`, `radio` (`spotify` only in snapshots, see "Spotify"). `at`: start position in seconds, or null (video resumes from its saved position).
 - `mode` (repeat): `off`, `one`, `all`. `action` (sleep): `pause`, `power_off`. `aspect`: `original`, `fill`, `stretch`. `track`: `audio`, `sub`.
 - `preset`: an equalizer preset id; `flat` turns the equalizer off.
 - `overlay`: a premultiplied BGRA image in a file (usually under `/dev/shm`) that mpv composites over the video; send it again after rewriting the file.

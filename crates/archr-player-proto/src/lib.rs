@@ -40,6 +40,98 @@ pub enum Kind {
     /// playing when the app closes and over games, as music does. Older
     /// daemons refuse it.
     Radio,
+    /// Spotify through Spotify Soloist (plan 4): never loaded, the daemon
+    /// reports it while Soloist is the active source; `Snapshot.spotify`
+    /// carries the rest. Older apps do not know it.
+    Spotify,
+}
+
+/// Where Spotify stands (plan 4). The daemon's supervisor sets `Off`,
+/// `NotInstalled`, `Starting`, `Renewing` and `Offline`; Soloist's own
+/// messages give the rest.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum SpotifyState {
+    Off,
+    NotInstalled,
+    Starting,
+    /// Running, waiting for a phone to pick the console (S32a).
+    Waiting,
+    /// This console plays (S32b).
+    Active,
+    /// The account plays on another device (S34e).
+    Elsewhere,
+    /// A new Soloist build is downloading (S34c).
+    Renewing {
+        pct: u8,
+    },
+    /// No route to the internet (S34d).
+    Offline,
+    Failed {
+        error: SpotifyError,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum SpotifyError {
+    /// S34a.
+    NoPremium,
+    /// S34b.
+    BadKey,
+    /// A Family account's member without access (`session_access_denied`).
+    AccessDenied,
+    /// The build could not be downloaded.
+    Download,
+    /// Soloist keeps crashing.
+    Crashed,
+}
+
+/// The Spotify part of a snapshot; absent from older daemons and while
+/// Spotify was never set up. `item`, `pos`, `dur`, `playing`, `volume`,
+/// `shuffle` and `repeat` of the snapshot hold the track as for music.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct SpotifyInfo {
+    pub state: SpotifyState,
+    /// The console's name in the Spotify apps.
+    #[serde(default)]
+    pub device: String,
+    /// The device that controls or plays, when Soloist names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller: Option<String>,
+    /// The cover's https URL (Spotify's "large" size).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
+    /// Unix seconds when the Soloist build expires.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<u64>,
+    /// Repeat is the playlist/album (Spotify's "context"); the snapshot's
+    /// `repeat` is then `all`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeat_context: bool,
+}
+
+/// Longest name [`Command::SpotifyRename`] takes, in characters.
+pub const MAX_SPOTIFY_NAME: usize = 64;
+
+/// `spotify:playlist:`, `spotify:album:` or `spotify:track:` and an id of
+/// 1 to 64 ASCII letters and digits: what [`Command::SpotifyPlay`] takes.
+pub fn spotify_uri_ok(uri: &str) -> bool {
+    let id = ["spotify:playlist:", "spotify:album:", "spotify:track:"]
+        .iter()
+        .find_map(|p| uri.strip_prefix(p));
+    matches!(id, Some(id) if (1..=64).contains(&id.len())
+        && id.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+fn spotify_name_ok(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.chars().count() <= MAX_SPOTIFY_NAME
+        && !name.chars().any(char::is_control)
 }
 
 /// An HTTP header sent with a stream. The daemon passes only `Referer` and
@@ -189,6 +281,24 @@ pub enum Command {
     },
     GetState,
     Subscribe,
+    /// Plan 4: start (Spotify set up) or stop Soloist's supervisor.
+    SpotifyEnable {
+        on: bool,
+    },
+    /// Play a Spotify playlist, album or track on the console
+    /// ([`spotify_uri_ok`]).
+    SpotifyPlay {
+        uri: String,
+    },
+    /// "Tocar aqui": take the playback over to this console.
+    SpotifyHere,
+    /// The console's name in the Spotify apps (at most
+    /// [`MAX_SPOTIFY_NAME`] characters); Soloist restarts with it.
+    SpotifyRename {
+        name: String,
+    },
+    /// "Renovar agora": download a new Soloist build.
+    SpotifyRenew,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -315,6 +425,10 @@ pub struct Snapshot {
     /// Some while a dropped radio or stream is being tried again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reconnect: Option<Reconnect>,
+    /// Plan 4: Spotify's state once it was set up; absent from older
+    /// daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spotify: Option<SpotifyInfo>,
 }
 
 impl Default for Snapshot {
@@ -339,6 +453,7 @@ impl Default for Snapshot {
             stopped: false,
             stream_title: None,
             reconnect: None,
+            spotify: None,
         }
     }
 }
@@ -376,6 +491,12 @@ pub fn decode_request(line: &str) -> Result<Request, String> {
         Command::Load { items, .. } | Command::QueueAdd { items } if items.len() > MAX_QUEUE => {
             Err(format!("more than {MAX_QUEUE} items"))
         }
+        Command::SpotifyPlay { uri } if !spotify_uri_ok(uri) => {
+            Err("not a spotify playlist, album or track uri".into())
+        }
+        Command::SpotifyRename { name } if !spotify_name_ok(name) => Err(format!(
+            "spotify name: 1 to {MAX_SPOTIFY_NAME} characters, no control characters"
+        )),
         _ => Ok(req),
     }
 }

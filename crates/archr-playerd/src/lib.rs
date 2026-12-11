@@ -11,5 +11,6 @@ pub mod reconnect;
 pub mod resume;
 pub mod server;
 pub mod sleep;
+pub mod spotify;
 pub mod state;
 pub mod tracks;

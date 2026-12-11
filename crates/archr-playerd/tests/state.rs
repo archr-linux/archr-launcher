@@ -972,3 +972,30 @@ fn radio_then_stream_then_radio_replaces_cleanly() {
         Some(RADIO2)
     );
 }
+
+/// Plan 4: Spotify plays in Soloist. A `load` of kind spotify never reaches
+/// mpv, and until the supervisor exists the Spotify commands are refused.
+#[test]
+fn spotify_is_never_loaded_into_mpv() {
+    let (e, _, mut pl, now) = player("spotify");
+    let r = pl.handle(
+        C1,
+        load(Kind::Spotify, &["spotify:track:2JRo0gjbX4GrCqBYdRohoo"]),
+        now,
+    );
+    assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+    assert!(
+        e.calls().iter().all(|c| !c.contains("spotify")),
+        "{:?}",
+        e.calls()
+    );
+    assert_eq!(pl.snapshot().kind, None);
+    for cmd in [
+        Command::SpotifyEnable { on: true },
+        Command::SpotifyHere,
+        Command::SpotifyRenew,
+    ] {
+        let r = pl.handle(C1, cmd, now);
+        assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+    }
+}

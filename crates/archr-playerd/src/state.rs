@@ -236,6 +236,10 @@ impl<E: Engine, P: Power> Player<E, P> {
                 if items.is_empty() {
                     return Err("nothing to play".into());
                 }
+                // Spotify plays in Soloist, never through a load.
+                if kind == Kind::Spotify {
+                    return Err("spotify is not loaded".into());
+                }
                 if let Some(langs) = lang.as_deref().and_then(crate::tracks::sub_langs) {
                     self.engine.set_sub_langs(&langs);
                 }
@@ -404,6 +408,12 @@ impl<E: Engine, P: Power> Player<E, P> {
             Command::OverlayClear => self.engine.overlay(None),
             // Answered in handle(): nothing a client sees changes.
             Command::Pocket { .. } | Command::GetState | Command::Subscribe => {}
+            // Plan 4: Soloist's supervisor takes these (Task 3).
+            Command::SpotifyEnable { .. }
+            | Command::SpotifyPlay { .. }
+            | Command::SpotifyHere
+            | Command::SpotifyRename { .. }
+            | Command::SpotifyRenew => return Err("spotify is not available".into()),
         }
         Ok(())
     }

@@ -124,7 +124,8 @@ impl ResumeStore {
                     pos: 0.0,
                 })
             }
-            Kind::Stream => {}
+            // Soloist keeps its own place.
+            Kind::Stream | Kind::Spotify => {}
         }
     }
 

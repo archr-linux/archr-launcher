@@ -142,6 +142,7 @@ fn snapshot_live_has_no_dur() {
         stopped: false,
         stream_title: None,
         reconnect: None,
+        spotify: None,
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
@@ -405,4 +406,122 @@ fn headers_absent_when_empty() {
         "{line}"
     );
     assert_eq!(serde_json::from_str::<Item>(line.trim()).unwrap(), it);
+}
+
+// Plan 4: Spotify through Soloist.
+
+#[test]
+fn spotify_kind_on_the_wire() {
+    assert_eq!(encode(&Kind::Spotify), "\"spotify\"\n");
+    let snap = Event::State(Snapshot {
+        kind: Some(Kind::Spotify),
+        spotify: Some(SpotifyInfo {
+            state: SpotifyState::Renewing { pct: 40 },
+            device: "Arch R (R36S)".into(),
+            controller: None,
+            cover: Some("https://i.scdn.co/image/cover".into()),
+            album: Some("Album".into()),
+            year: None,
+            valid_until: Some(1_800_000_000),
+            repeat_context: true,
+        }),
+        ..Snapshot::default()
+    });
+    let line = encode(&snap);
+    assert!(line.contains(r#""kind":"spotify""#), "{line}");
+    assert!(
+        line.contains(r#""state":{"renewing":{"pct":40}}"#),
+        "{line}"
+    );
+    // Unknown optional fields are not written.
+    assert!(
+        !line.contains("controller") && !line.contains("year"),
+        "{line}"
+    );
+    assert_eq!(decode_event(&line).unwrap(), snap);
+    let failed = SpotifyState::Failed {
+        error: SpotifyError::NoPremium,
+    };
+    assert_eq!(encode(&failed), "{\"failed\":{\"error\":\"no_premium\"}}\n");
+    assert_eq!(encode(&SpotifyState::Waiting), "\"waiting\"\n");
+}
+
+#[test]
+fn old_snapshot_decodes_without_spotify() {
+    let line = r#"{"event":"state","kind":"music","playing":false,"index":0,"queue_len":1,"item":null,"pos":0.0,"dur":null,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":null}"#;
+    match decode_event(line).unwrap() {
+        Event::State(s) => assert_eq!(s.spotify, None),
+        e => panic!("{e:?}"),
+    }
+    let line = encode(&Event::State(Snapshot::default()));
+    assert!(!line.contains("spotify"), "{line}");
+}
+
+#[test]
+fn spotify_commands_on_the_wire() {
+    let cmds = [
+        (
+            Command::SpotifyEnable { on: true },
+            r#"{"id":1,"cmd":"spotify_enable","on":true}"#,
+        ),
+        (
+            Command::SpotifyPlay {
+                uri: "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".into(),
+            },
+            r#"{"id":1,"cmd":"spotify_play","uri":"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"}"#,
+        ),
+        (Command::SpotifyHere, r#"{"id":1,"cmd":"spotify_here"}"#),
+        (
+            Command::SpotifyRename {
+                name: "Arch R (R36S)".into(),
+            },
+            r#"{"id":1,"cmd":"spotify_rename","name":"Arch R (R36S)"}"#,
+        ),
+        (Command::SpotifyRenew, r#"{"id":1,"cmd":"spotify_renew"}"#),
+    ];
+    for (cmd, wire) in cmds {
+        let req = Request { id: 1, cmd };
+        assert_eq!(encode(&req), format!("{wire}\n"));
+        assert_eq!(decode_request(wire).unwrap(), req);
+    }
+}
+
+#[test]
+fn spotify_play_accepts_only_spotify_uris() {
+    for ok in [
+        "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
+        "spotify:album:4aawyAB9vmqN3uQ7FjRGTy",
+        "spotify:track:2JRo0gjbX4GrCqBYdRohoo",
+    ] {
+        let line = format!(r#"{{"id":1,"cmd":"spotify_play","uri":"{ok}"}}"#);
+        assert!(decode_request(&line).is_ok(), "{ok}");
+    }
+    let long = format!("spotify:track:{}", "a".repeat(65));
+    for bad in [
+        "",
+        "https://open.spotify.com/track/2JRo0gjbX4GrCqBYdRohoo",
+        "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF",
+        "spotify:track:",
+        "spotify:track:2JRo0gjb/../X",
+        "spotify:track:2JRo0gjbX4GrCqBYdRohoo:extra",
+        "/storage/roms/music/a.flac",
+        &long,
+    ] {
+        let line = format!(r#"{{"id":1,"cmd":"spotify_play","uri":"{bad}"}}"#);
+        assert!(decode_request(&line).is_err(), "{bad:?} accepted");
+    }
+}
+
+#[test]
+fn spotify_rename_checks_the_name() {
+    let ok = format!(
+        r#"{{"id":1,"cmd":"spotify_rename","name":"{}"}}"#,
+        "é".repeat(64)
+    );
+    assert!(decode_request(&ok).is_ok());
+    let long = "x".repeat(65);
+    for bad in ["", "   ", "a\\nb", &long] {
+        let line = format!(r#"{{"id":1,"cmd":"spotify_rename","name":"{bad}"}}"#);
+        assert!(decode_request(&line).is_err(), "{bad:?} accepted");
+    }
 }
