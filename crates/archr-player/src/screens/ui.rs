@@ -205,6 +205,48 @@ pub enum Lead<'p> {
     Cover(Option<&'p Path>, f32),
     /// A coloured tile (`.tile-ic`, 30) with a white icon.
     Tile(Rgba, Icon),
+    /// A station's logo of `size` reference px (`L.logo`).
+    Logo(Logo<'p>, f32),
+}
+
+/// A station's or channel's logo (`L.logo` of the mock-ups): its picture
+/// once fetched ([`crate::art::RemoteArt`]), else a tile of `color` with
+/// `mark` in bold white, a hairline inside its edge.
+#[derive(Clone, Copy)]
+pub struct Logo<'a> {
+    pub mark: &'a str,
+    pub color: Rgba,
+    pub url: Option<&'a str>,
+}
+
+/// Draws `logo` in `rect` (rounded a quarter of its side), its mark at
+/// `font` px.
+pub fn logo(f: &mut Frame, cx: &Cx, rect: Rect, logo: &Logo, font: u16) -> Result<(), String> {
+    let radius = rect.width().min(rect.height()) as f32 / 4.;
+    let side = rect.width().max(rect.height());
+    let r = f.radius(rect, radius);
+    if let Some(texture) = logo.url.and_then(|u| f.art.get(u, side)) {
+        let q = texture.query();
+        let crop = fill_crop(q.width, q.height, rect.width(), rect.height());
+        f.shapes.cover(f.canvas, texture, rect, r, 255, crop)?;
+    } else {
+        f.fill(rect, radius, logo.color)?;
+        let st = style(Face::Bold, font, white(0xFF));
+        let lh = line_h(st.size);
+        f.text(
+            logo.mark,
+            st,
+            Rect::new(
+                rect.x(),
+                rect.center().y() - lh as i32 / 2,
+                rect.width(),
+                lh,
+            ),
+            Align::Center,
+        )?;
+    }
+    let hair = cx.m.scale.round().max(1.);
+    f.shapes.ring(f.canvas, rect, r, hair, white(0x1F))
 }
 
 /// What sits at the right of a row, after the value.
@@ -306,6 +348,18 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
                 Rect::new(x, mid - s / 2, s as u32, s as u32),
                 8. * m.scale,
                 mark,
+            )?;
+            x += s + gap;
+        }
+        Lead::Logo(l, size) => {
+            let s = m.px(*size);
+            let font = m.px(if l.mark.chars().count() > 2 { 14. } else { 15. }) as u16;
+            logo(
+                f,
+                cx,
+                Rect::new(x, mid - s / 2, s as u32, s as u32),
+                l,
+                font,
             )?;
             x += s + gap;
         }

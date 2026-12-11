@@ -10,6 +10,7 @@ use crate::nav::{ScreenId, Stack};
 use crate::net::{Net, CACHE_BUDGET, CACHE_PATH};
 use crate::prefs::{Prefs, PREFS_PATH};
 use crate::radio::favorites::{self as radio_favorites, RadioFavorites};
+use crate::radio::RadioTab;
 use crate::screens::home::Moment;
 use crate::screens::{self, Open};
 use crate::settings::{Settings, BRIGHTNESS_MIN, SETTINGS_PATH};
@@ -322,6 +323,11 @@ pub struct Cx {
     pub prefs: Prefs,
     /// The favourite stations (F086).
     pub radio_favorites: RadioFavorites,
+    /// Rádio Online's tab (Options › Rádio's Categoria sets it).
+    pub radio_tab: RadioTab,
+    /// Options › Rádio's "Atualizar estações": the radio screen asks the
+    /// directory again when it is back on top.
+    pub radio_reload: bool,
     /// The day and hour screens show; None is now (captures fix the
     /// mock-ups' Monday 8 December, 14:32).
     pub clock: Option<Moment>,
@@ -349,6 +355,8 @@ impl Cx {
             forecast: None,
             prefs: Prefs::default(),
             radio_favorites: RadioFavorites::default(),
+            radio_tab: RadioTab::Regional,
+            radio_reload: false,
             clock: None,
         }
     }
@@ -760,6 +768,8 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             forecast: None,
             prefs: Prefs::default(),
             radio_favorites: RadioFavorites::default(),
+            radio_tab: RadioTab::Regional,
+            radio_reload: false,
             clock: None,
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
@@ -769,6 +779,13 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             _ => cx.daemon = DaemonLink::recording(),
         }
         let mut screen = screens::build(job.id, &mut cx);
+        // Lists the screen fetches (the fixture's network): drawn once in.
+        let until = Instant::now() + Duration::from_secs(5);
+        while screen.loading() && Instant::now() < until {
+            let _ = screen.poll(&mut cx);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let _ = screen.poll(&mut cx);
         if job.fixture == Fixture::Mockups {
             // The focus the mock-up shows.
             for b in crate::fixture::pose(job.id) {
@@ -1033,6 +1050,8 @@ pub fn run(options: Options) -> Result<(), String> {
         forecast: None,
         prefs: Prefs::load(&at(root.as_deref(), PREFS_PATH)),
         radio_favorites: RadioFavorites::load(&at(root.as_deref(), radio_favorites::PATH)),
+        radio_tab: RadioTab::Regional,
+        radio_reload: false,
         clock: None,
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
@@ -1125,7 +1144,9 @@ pub fn run(options: Options) -> Result<(), String> {
             }
         }
         // Background work of the top screen (a lookup it asked for).
-        stack.top().poll(&mut cx);
+        if !stack.poll(&mut cx, &mut build) {
+            return Ok(());
+        }
         if let Some(snapshot) = cx.daemon.drain() {
             cx.now_playing = Some(snapshot);
             stack.top().playback(&cx);

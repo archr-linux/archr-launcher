@@ -18,6 +18,7 @@ pub mod options;
 pub mod pickers;
 pub mod playlists;
 mod queue;
+pub mod radio;
 pub(crate) mod search;
 pub mod ui;
 pub mod video;
@@ -60,7 +61,11 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S09g,
     ScreenId::S10b,
     ScreenId::S10c,
+    ScreenId::S10e,
     ScreenId::S10f,
+    ScreenId::S11a,
+    ScreenId::S11b,
+    ScreenId::S11c,
     ScreenId::S21,
     ScreenId::S21c,
 ];
@@ -109,13 +114,25 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07g => Box::new(Places::new(cx)),
         S07h => Box::new(Songs::new(cx, S07h)),
         S07i => Box::new(Search::new(cx)),
-        S07a | S11a | S12a => Box::new(Songs::new(cx, S07a)),
+        S07a | S12a => Box::new(Songs::new(cx, S07a)),
+        // S11b is S11a while a station connects (the daemon's state says).
+        S11a | S11b => Box::new(radio::RadioScreen::new(cx)),
+        S11c => {
+            if !matches!(cx.pending, Some(Open::Search { .. })) {
+                cx.pending = Some(Open::Search {
+                    from: S11a,
+                    query: String::new(),
+                });
+            }
+            Box::new(radio::RadioScreen::new(cx))
+        }
         S08a | S08b | S08c | S08d => MusicScreen::open(cx, MusicTab::of(id)),
         S08e => Box::new(Visualizer::new(cx)),
         S08f => Box::new(pickers::Equalizer::new(cx)),
         S08g => Box::new(pickers::SleepTimer::new(cx)),
         S10b => options::Options::open(cx, options::Section::Video),
         S10c => options::Options::open(cx, options::Section::Music),
+        S10e => options::Options::open(cx, options::Section::Radio),
         S10f => options::Options::open(cx, options::Section::Weather),
         S21 => Box::new(playlists::Playlists::new(cx)),
         S21c => options::Options::naming_open(cx, crate::fixture::TAKEN_PLAYLIST),

@@ -373,6 +373,80 @@ const PLAYLISTS: [(&str, &[usize], usize, u32); 4] = [
     ("Samba de sábado", &[7, 9], 15, 3120),
 ];
 
+/// S11's stations (`online.js`, STATIONS): name, city, genre, codec,
+/// kbit/s. Their logos are the lettered tiles (no remote fetch).
+const STATIONS: [(&str, &str, &str, &str, u32); 9] = [
+    ("Antena 1", "São Paulo", "Pop adulto", "MP3", 128),
+    ("Rádio Câmara", "Brasília", "Notícias e MPB", "MP3", 64),
+    ("Rádio Inconfidência", "Belo Horizonte", "MPB", "AAC", 64),
+    ("Rádio Nacional", "Rio de Janeiro", "Variedades", "MP3", 96),
+    ("Rádio USP", "São Paulo", "Cultura", "MP3", 128),
+    ("MPB FM", "Rio de Janeiro", "MPB", "AAC", 48),
+    ("Cultura Brasil", "São Paulo", "MPB", "MP3", 128),
+    ("Rádio Senado", "Brasília", "Notícias", "MP3", 64),
+    ("BandNews FM", "São Paulo", "Notícias", "AAC", 64),
+];
+/// S11c's results for "mpb" (`online.js`, s11c-radio-busca).
+const MPB_RESULTS: [(&str, &str, &str, &str, u32); 4] = [
+    STATIONS[5],
+    STATIONS[6],
+    STATIONS[2],
+    ("Rádio MPB Brasil", "Curitiba", "MPB", "MP3", 128),
+];
+
+/// A station's stream in the captures (never played).
+fn station_url(name: &str) -> String {
+    let slug: String = name
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    format!("https://radio.example.com/{slug}")
+}
+
+/// The directory's answer for `stations` (the city as the country, the
+/// genre as the tags: the rows read as the mock-up's).
+fn stations_json(stations: &[(&str, &str, &str, &str, u32)]) -> Vec<u8> {
+    let list: Vec<serde_json::Value> = stations
+        .iter()
+        .map(|(name, city, genre, codec, kbps)| {
+            serde_json::json!({
+                "name": name,
+                "url": station_url(name),
+                "country": city,
+                "tags": genre,
+                "codec": codec,
+                "bitrate": kbps,
+            })
+        })
+        .collect();
+    serde_json::to_vec(&list).unwrap_or_default()
+}
+
+/// The Radio Browser directory of the captures: every station list asked
+/// is `body`; nothing else answers.
+struct Directory {
+    body: Vec<u8>,
+}
+
+impl archr_scraper::Http for Directory {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        if url.contains("/json/stations/") {
+            Ok(archr_scraper::Response {
+                status: 200,
+                body: self.body.clone(),
+            })
+        } else {
+            Err(archr_scraper::NetError::Failed)
+        }
+    }
+}
+
 /// Writes [`PLAYLISTS`] in `music/playlists`: the library's songs first,
 /// then songs that are not on the card, their lengths in `#EXTINF` so the
 /// list adds up to the mock-up's.
@@ -420,6 +494,20 @@ fn playlists(music: &Path, entries: &[Entry]) -> Result<(), String> {
             .and_then(|f| f.set_modified(now - std::time::Duration::from_secs(60 * age as u64)))
             .map_err(io)?;
     }
+    // The fifth row: "Rádios do Brasil · 9 estações", the oldest.
+    let mut text = String::from("#EXTM3U\n");
+    for (name, ..) in STATIONS {
+        text.push_str(&format!("#EXTINF:-1,{name}\n{}\n", station_url(name)));
+    }
+    let path = dir.join("Rádios do Brasil.m3u");
+    std::fs::write(&path, text).map_err(io)?;
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .and_then(|f| {
+            f.set_modified(now - std::time::Duration::from_secs(60 * PLAYLISTS.len() as u64))
+        })
+        .map_err(io)?;
     Ok(())
 }
 
@@ -653,6 +741,7 @@ impl Mockups {
                 },
             }
         });
+        self.radio(cx, id);
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),
@@ -664,12 +753,77 @@ impl Mockups {
                 query: "elis".into(),
             }),
             ScreenId::S08e => Some(Open::Bands(Box::new(spectrum_bands()))),
+            ScreenId::S11c => Some(Open::Search {
+                from: ScreenId::S11a,
+                query: "mpb".into(),
+            }),
             _ => None,
         };
     }
 }
 
 impl Mockups {
+    /// Rádio Online as S11a-S11c show it: the Brasil tab from the
+    /// directory (a fake one, its cache in the fixture), Antena 1 playing
+    /// "Djavan · Flor de Lis" and a favourite (S11a), Rádio Inconfidência
+    /// on its first try (S11b), the search for "mpb" (S11c).
+    fn radio(&self, cx: &mut Cx, id: ScreenId) {
+        if !matches!(id, ScreenId::S11a | ScreenId::S11b | ScreenId::S11c) {
+            return;
+        }
+        let body = if id == ScreenId::S11c {
+            stations_json(&MPB_RESULTS)
+        } else {
+            stations_json(&STATIONS)
+        };
+        cx.net = std::sync::Arc::new(crate::net::Net::new(
+            std::sync::Arc::new(Directory { body }),
+            self.root.join(format!("cache-{}", id.code())),
+            1 << 20,
+        ));
+        cx.radio_tab = crate::radio::RadioTab::Regional;
+        let radio = |n: usize| Snapshot {
+            kind: Some(Kind::Radio),
+            playing: true,
+            queue_len: STATIONS.len(),
+            index: n,
+            item: Some(Item {
+                path: station_url(STATIONS[n].0),
+                title: Some(STATIONS[n].0.into()),
+                artist: None,
+                album: None,
+                headers: Vec::new(),
+            }),
+            ..Snapshot::default()
+        };
+        match id {
+            ScreenId::S11a => {
+                cx.now_playing = Some(Snapshot {
+                    pos: 754.,
+                    stream_title: Some("Djavan · Flor de Lis".into()),
+                    ..radio(0)
+                });
+                cx.radio_favorites.toggle(&crate::radio::Station {
+                    uuid: None,
+                    name: STATIONS[0].0.into(),
+                    url: station_url(STATIONS[0].0),
+                    tags: String::new(),
+                    country: String::new(),
+                    codec: "STREAM".into(),
+                    bitrate: 0,
+                    favicon: None,
+                });
+            }
+            ScreenId::S11b => {
+                cx.now_playing = Some(Snapshot {
+                    reconnect: Some(archr_player_proto::Reconnect { attempt: 1, of: 3 }),
+                    ..radio(2)
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// The music player as S08a-S08d show it: Águas de Março at 1:21 of
     /// 3:32 with the first nine songs queued (Peixe Vivo at 1:02 of 2:15
     /// on S08b), shuffle on, volume at 70 %.
@@ -889,6 +1043,21 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ],
         // S09b and S09c: the line below the one set.
         ScreenId::S09b | ScreenId::S09c => &[Button::Down],
+        // S10e: Categoria.
+        ScreenId::S10e => &[Button::Down],
+        // S11c: the key "m".
+        ScreenId::S11c => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
         // S21c: the name typed, confirmed with START.
         ScreenId::S21c => &[Button::Start],
         _ => &[],

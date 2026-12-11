@@ -28,7 +28,8 @@ struct Entry {
     channels: Option<u32>,
 }
 
-/// The selected video track's codec and size, and the audio and subtitle
+/// The selected video track's codec and size (else the first one's: a
+/// stream opened without video), and the audio and subtitle
 /// tracks in mpv's order (at most [`MAX_TRACKS`]). Cover art shown as a
 /// video track (`albumart`) is not a video. Text that is not a track list
 /// gives nothing.
@@ -36,17 +37,27 @@ pub fn parse(json: &str) -> (Option<VideoInfo>, Vec<TrackInfo>) {
     let Ok(list) = serde_json::from_str::<Vec<Entry>>(json) else {
         return (None, Vec::new());
     };
-    let mut video = None;
+    // The selected video track, else the first one (a radio is opened
+    // with vid=no: its video track is listed unselected, and the app
+    // moves such a station to the video player).
+    let mut video: Option<(bool, VideoInfo)> = None;
     let mut tracks = Vec::new();
     for e in list {
         let track = match e.kind.as_str() {
             "video" => {
-                if e.selected && !e.albumart && video.is_none() {
-                    video = Some(VideoInfo {
-                        codec: e.codec.unwrap_or_default(),
-                        w: e.w.unwrap_or(0),
-                        h: e.h.unwrap_or(0),
-                    });
+                let better = match &video {
+                    None => true,
+                    Some((selected, _)) => e.selected && !selected,
+                };
+                if !e.albumart && better {
+                    video = Some((
+                        e.selected,
+                        VideoInfo {
+                            codec: e.codec.unwrap_or_default(),
+                            w: e.w.unwrap_or(0),
+                            h: e.h.unwrap_or(0),
+                        },
+                    ));
                 }
                 continue;
             }
@@ -70,7 +81,7 @@ pub fn parse(json: &str) -> (Option<VideoInfo>, Vec<TrackInfo>) {
             selected: e.selected,
         });
     }
-    (video, tracks)
+    (video.map(|(_, v)| v), tracks)
 }
 
 /// ISO 639-2 codes (bibliographic first, then terminology when they

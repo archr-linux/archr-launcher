@@ -40,6 +40,8 @@ const MOSAIC: usize = 4;
 #[derive(Clone, Debug, Default)]
 struct Summary {
     tracks: usize,
+    /// A radio list: its stations (shown as "N estações").
+    stations: Option<usize>,
     /// Seconds, when every song's length is known.
     secs: Option<u64>,
     /// Songs whose covers make the mosaic (different folders first).
@@ -77,6 +79,12 @@ fn known_lengths(cx: &Cx, paths: &[&Path]) -> HashMap<PathBuf, u32> {
 }
 
 fn summarize(cx: &Cx, path: &Path) -> Summary {
+    if let Some(stations) = playlists::stations(path) {
+        return Summary {
+            stations: Some(stations.len()),
+            ..Summary::default()
+        };
+    }
     let songs = playlists::load_timed(path).unwrap_or_default();
     let paths: Vec<&Path> = songs.iter().map(|(i, _)| Path::new(&i.path)).collect();
     let known = known_lengths(cx, &paths);
@@ -109,6 +117,7 @@ fn summarize(cx: &Cx, path: &Path) -> Summary {
     }
     Summary {
         tracks: songs.len(),
+        stations: None,
         secs: secs.filter(|_| !songs.is_empty()),
         covers,
     }
@@ -129,8 +138,15 @@ fn length(cx: &Cx, secs: u64) -> String {
     }
 }
 
-/// "18 faixas · 1 h 04 min".
+/// "18 faixas · 1 h 04 min", or "9 estações".
 fn subtitle(cx: &Cx, s: &Summary) -> String {
+    if let Some(n) = s.stations {
+        return cx.i18n.plural(
+            "player.count.stations",
+            n as f64,
+            &[("count", &n.to_string())],
+        );
+    }
     let count = cx.i18n.plural(
         "player.count.tracks",
         s.tracks as f64,
@@ -179,6 +195,16 @@ impl Playlists {
         self.lists.iter().map(|l| l.path.as_path()).collect()
     }
 
+    /// The second line of each row, in the order of [`Playlists::lists`].
+    pub fn subtitles(&mut self, cx: &Cx) -> Vec<String> {
+        (0..self.lists.len())
+            .map(|i| {
+                let sum = self.summary(cx, i);
+                subtitle(cx, &sum)
+            })
+            .collect()
+    }
+
     /// Whether the delete question is open.
     pub fn confirming(&self) -> bool {
         self.confirm.is_some()
@@ -195,6 +221,29 @@ impl Playlists {
         let Some(list) = self.lists.get(self.scroll.focus) else {
             return Nav::Stay;
         };
+        // A radio list: its stations as the radio's queue, on the radio
+        // screen (behind its notice, when that text was never accepted).
+        if let Some(stations) = playlists::stations(&list.path) {
+            let notice = crate::screens::notices::Notice::Radio;
+            if !notice.accepted(&cx.prefs) {
+                return crate::screens::notices::gate(cx, notice, ScreenId::S11a);
+            }
+            let sent = cx.daemon.send(Command::Load {
+                kind: Kind::Radio,
+                items: stations,
+                start: 0,
+                at: None,
+                lang: Some(cx.i18n.language().to_owned()),
+            });
+            return match sent {
+                Ok(()) => screens::open(ScreenId::S11a),
+                Err(e) => {
+                    log::warn!("Arch Player: {}: {e}", list.path.display());
+                    cx.say(cx.t("player.toast.play_failed"));
+                    Nav::Stay
+                }
+            };
+        }
         let items = match playlists::load(&list.path) {
             Ok(items) => items,
             Err(e) => {

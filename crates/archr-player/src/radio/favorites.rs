@@ -123,6 +123,10 @@ impl RadioFavorites {
             text.push_str(&url);
             text.push('\n');
         }
+        // The player's data folder may not exist yet (a first run).
+        if let Some(dir) = p.parent() {
+            fs::create_dir_all(dir)?;
+        }
         let tmp = p.with_extension("tsv.tmp");
         let written = File::create(&tmp)
             .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|()| f.sync_all()))

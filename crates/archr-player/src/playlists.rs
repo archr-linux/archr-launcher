@@ -239,6 +239,50 @@ pub fn load_timed(path: &Path) -> io::Result<Vec<(Item, Option<u32>)>> {
     Ok(items)
 }
 
+/// The stations of a radio list (S21's radio row, plan 2 Task 14's
+/// ruling): Some when every entry of the list at `path` is an http(s)
+/// stream URL, each with the `#EXTINF` name before it; None for a list
+/// with a song, a path or any other line, or with no entry. At most
+/// [`MAX_QUEUE`] stations.
+pub fn stations(path: &Path) -> Option<Vec<Item>> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut items = Vec::new();
+    let mut label: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim().trim_start_matches('\u{feff}').trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(info) = line.strip_prefix("#EXTINF:") {
+            label = info
+                .split_once(',')
+                .map(|(_, l)| crate::radio::clean_text(l))
+                .filter(|l| !l.is_empty());
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        let url = crate::radio::stream_url(line)?;
+        if items.len() < MAX_QUEUE {
+            items.push(Item {
+                path: url,
+                title: label.take(),
+                artist: None,
+                album: None,
+                headers: Vec::new(),
+            });
+        }
+    }
+    (!items.is_empty()).then_some(items)
+}
+
 /// Whether the song of `item` is gone (deleted, card or stick removed).
 pub fn missing(item: &Item) -> bool {
     !Path::new(&item.path).is_file()

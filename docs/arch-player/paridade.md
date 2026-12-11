@@ -21,7 +21,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F013 | Player de música com abas Letras / Fila / Pasta (S08). | S08 | doing | 2026-12-09 .10 (Task 18): S08a (start_archplayer.sh FILE): cover, album · year, title, artist, pills, progress; capture matches the mock-up; the rest needs the owner's checklist (teste.md). |
 | F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | doing | 2026-12-09 .10 (Task 18): S09a over a playing MKV: top bar, progress and dock drawn on the layer over mpv's window (capture), hidden again after ~3 s; the rest needs the owner's checklist (teste.md). |
 | F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3). Carregar playlist salva opens S21 since Task 14 (PC only). |
-| F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | todo |  |
+| F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | todo |  |
 | F018 | Seletor de provedor da aba +18 (PornHub / XVideos) (S12) (!). | S12 | todo |  |
 | F019 | Notícias: lista com miniaturas, 6 filtros e leitor de matéria (S13). | S13 | todo |  |
@@ -86,16 +86,16 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F078 | Troca de mídia anterior/próxima na fila de vídeo (L1/R1) e, no IPTV, de canal/episódio. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F079 | Modo "Apagar tela" (áudio continua, qualquer tecla religa). | - | doing | 2026-12-09 .10 (Task 18): a client armed with Pocket and killed with SIGKILL: the daemon set the backlight back (archr-levels 5 -> 73); SIGTERM/SIGINT/panic restores passed (tests/pocket.rs) on the console; the rest needs the owner's checklist (teste.md). |
 | F080 | Falha de reprodução: aviso e retorno à tela de origem (Rádio, Notícias, IPTV, Início). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
-| F081 | Radio-Browser: país regional por idioma (BR, US, ES, RU, FR, DE). | - | todo |  |
-| F082 | Radio-Browser: Brasil fixo, Mais ouvidas, Pop, Rock, Notícias. | - | todo |  |
-| F083 | Registro do clique `/json/url/<uuid>`. | - | todo |  |
-| F084 | Failover entre 4 hosts do Radio-Browser, timeout 7 s, limite 512 KB. | - | todo |  |
-| F085 | Rádios do usuário em `radios_usuario/` (`.pls .asx .m3u .m3u8`, 64 KB). | - | todo |  |
-| F086 | Favoritas em `radio-favorites.tsv` (até 40). | - | todo |  |
-| F087 | Busca local por nome, tags e país. | - | todo |  |
-| F088 | Logo da estação (<= 2 MB, JPEG/PNG) e "tocando agora" por metadados. | - | todo |  |
-| F089 | Reconexão automática (3 tentativas, 3/6/12 s, zera após 30 s estável). | - | todo |  |
-| F090 | Cache `radio-cache.tsv` (gravado; leitura não implementada no original). | - | todo |  |
+| F081 | Radio-Browser: país regional por idioma (BR, US, ES, RU, FR, DE). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F082 | Radio-Browser: Brasil fixo, Mais ouvidas, Pop, Rock, Notícias. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F083 | Registro do clique `/json/url/<uuid>`. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F084 | Failover entre 4 hosts do Radio-Browser, timeout 7 s, limite 512 KB. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F085 | Rádios do usuário em `radios_usuario/` (`.pls .asx .m3u .m3u8`, 64 KB). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F086 | Favoritas em `radio-favorites.tsv` (até 40). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F087 | Busca local por nome, tags e país. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F088 | Logo da estação (<= 2 MB, JPEG/PNG) e "tocando agora" por metadados. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F089 | Reconexão automática (3 tentativas, 3/6/12 s, zera após 30 s estável). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
+| F090 | Cache `radio-cache.tsv` (gravado; leitura não implementada no original). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F091 | Canais: catálogo Saimo + lista Ramys + iptv-org, fusão e dedupe (!). [Arch Player: free-to-air official + iptv-org + public-domain + user sources; no Saimo/Ramys] | - | todo |  |
 | F092 | Categorias de canais por idioma, Brasil, grupos, Mundial e Todos (!). | - | todo |  |
 | F093 | Parser M3U (tvg-id, tvg-logo, group-title, nome), apenas URLs http(s). | - | todo |  |
@@ -164,7 +164,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F156 | Sons das teclas (5 sons sintetizados), desligável. | - | todo |  |
 | F157 | 6 idiomas completos (PT-BR, EN, ES, RU, FR, DE) com tabela de tradução (completar o que o original deixou em PT). | - | todo |  |
 | F158 | Detecção do idioma pela região na 1ª execução (prometida, não implementada no original). | - | todo |  |
-| F159 | Rádio regional por idioma. | - | todo |  |
+| F159 | Rádio regional por idioma. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F160 | `settings.cfg` com 23 chaves (padrões na seção 2.12) e escrita atômica. | - | todo |  |
 | F161 | `preferences.cfg` (idioma e onboarding). | - | todo |  |
 | F162 | Tutorial e Novidades exibidos uma vez. | - | todo |  |

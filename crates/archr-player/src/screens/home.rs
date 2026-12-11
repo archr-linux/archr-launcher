@@ -1047,7 +1047,7 @@ impl Screen for Home {
         self.fetching.then(|| Instant::now() + POLL_EVERY)
     }
 
-    fn poll(&mut self, cx: &mut Cx) {
+    fn poll(&mut self, cx: &mut Cx) -> Nav {
         if let Some(jobs) = &self.jobs {
             for (_, (place, result)) in jobs.poll() {
                 self.fetching = false;
@@ -1067,5 +1067,6 @@ impl Screen for Home {
             self.dirty = true;
         }
         self.ask_forecast(cx);
+        Nav::Stay
     }
 }

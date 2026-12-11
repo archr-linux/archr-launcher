@@ -189,50 +189,11 @@ impl Screen for Search {
         let bottom = m.h as i32 - m.foot_h;
         let width = m.w as i32 - 2 * m.pad;
 
-        // The field (`.field`).
-        let field_h = m.px(40.);
-        let field = Rect::new(m.pad, top, width as u32, field_h as u32);
-        let accent = cx.theme.highlight_bg;
-        // The fill, then the 2 px border inside the box (CSS's border-box).
-        let radius = f.radius(field, field_h as f32 / 2.);
-        f.fill(
-            field,
-            radius,
-            Rgba {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0x66,
-            },
-        )?;
-        f.shapes
-            .ring(f.canvas, field, radius, m.px(2.) as f32, accent)?;
-        let mid = top + field_h / 2;
-        let icon = m.px(17.);
-        let mut x = m.pad + m.px(14.);
-        f.icon(
-            Glyph::Search,
-            ui::square(x + icon / 2, mid, icon),
-            cx.theme.text_secondary,
-        )?;
-        x += icon + m.px(8.);
-        let st = style(Face::Regular, m.px(17.) as u16, cx.theme.text);
-        let room = field.right() - m.px(14.) - m.px(10.) - x;
-        let text = self.kb.text();
-        let tw = (f.measure(text, st) as i32).min(room.max(0));
-        if !text.is_empty() {
-            ui::line(f, text, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
-            x += tw + m.px(8.);
-        }
-        f.fill(
-            Rect::new(x, mid - m.px(10.), m.px(2.) as u32, m.px(20.) as u32),
-            0.,
-            accent,
-        )?;
+        let field_bottom = field(f, cx, self.kb.text(), top)?;
 
         // The keyboard at the bottom, the results between.
         let kb_top = keyboard(f, cx, &self.kb, bottom, &cx.t("player.title.search"))?;
-        let res_top = top + field_h + m.px(8.);
+        let res_top = field_bottom + m.px(8.);
         let res_bottom = kb_top - m.px(8.);
         if self.results.is_empty() {
             let key = if self.kb.text().trim().is_empty() {
@@ -297,6 +258,52 @@ impl Screen for Search {
     fn touch(&mut self) {
         self.dirty = true;
     }
+}
+
+/// The search field (`.field`) at `top`, the full width: the icon, `text`
+/// and the caret; its bottom.
+pub(crate) fn field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32, String> {
+    let m = cx.m;
+    let width = m.w as i32 - 2 * m.pad;
+    let field_h = m.px(40.);
+    let field = Rect::new(m.pad, top, width as u32, field_h as u32);
+    let accent = cx.theme.highlight_bg;
+    // The fill, then the 2 px border inside the box (CSS's border-box).
+    let radius = f.radius(field, field_h as f32 / 2.);
+    f.fill(
+        field,
+        radius,
+        Rgba {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0x66,
+        },
+    )?;
+    f.shapes
+        .ring(f.canvas, field, radius, m.px(2.) as f32, accent)?;
+    let mid = top + field_h / 2;
+    let icon = m.px(17.);
+    let mut x = m.pad + m.px(14.);
+    f.icon(
+        Glyph::Search,
+        ui::square(x + icon / 2, mid, icon),
+        cx.theme.text_secondary,
+    )?;
+    x += icon + m.px(8.);
+    let st = style(Face::Regular, m.px(17.) as u16, cx.theme.text);
+    let room = field.right() - m.px(14.) - m.px(10.) - x;
+    let tw = (f.measure(text, st) as i32).min(room.max(0));
+    if !text.is_empty() {
+        ui::line(f, text, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
+        x += tw + m.px(8.);
+    }
+    f.fill(
+        Rect::new(x, mid - m.px(10.), m.px(2.) as u32, m.px(20.) as u32),
+        0.,
+        accent,
+    )?;
+    Ok(top + field_h)
 }
 
 /// Where each key of `kb` is drawn, row by row, the last row ending at

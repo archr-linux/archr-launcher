@@ -35,10 +35,16 @@ pub enum ScreenId {
     S09g,
     S10b,
     S10c,
+    /// Options › Rádio.
+    S10e,
     S10f,
-    /// Rádio Online and IPTV: what the home's cards open (Tasks 8 and 11
-    /// register them; not built yet).
+    /// Rádio Online (S11a), the same screen while a station connects
+    /// (S11b) and its search tab (S11c).
     S11a,
+    S11b,
+    S11c,
+    /// IPTV: what the home's card opens (Task 11 registers it; not built
+    /// yet).
     S12a,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
@@ -47,12 +53,12 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 34] = {
+    pub const ALL: [ScreenId; 37] = {
         use ScreenId::*;
         [
             S03a, S03b, S06a, S06b, S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a,
             S08b, S08c, S08d, S08e, S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b,
-            S10c, S10f, S11a, S12a, S21, S21c,
+            S10c, S10e, S10f, S11a, S11b, S11c, S12a, S21, S21c,
         ]
     };
 
@@ -89,8 +95,11 @@ impl ScreenId {
             S09g => "s09g",
             S10b => "s10b",
             S10c => "s10c",
+            S10e => "s10e",
             S10f => "s10f",
             S11a => "s11a",
+            S11b => "s11b",
+            S11c => "s11c",
             S12a => "s12a",
             S21 => "s21",
             S21c => "s21c",
@@ -130,8 +139,11 @@ impl ScreenId {
             S09g => "s09g-video-travado",
             S10b => "s10b-opcoes-video",
             S10c => "s10c-opcoes-musica",
+            S10e => "s10e-opcoes-radio",
             S10f => "s10f-opcoes-clima",
             S11a => "s11a-radio",
+            S11b => "s11b-radio-conectando",
+            S11c => "s11c-radio-busca",
             S12a => "s12a-iptv-grupos",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
@@ -204,6 +216,11 @@ pub trait Screen {
     fn playback(&mut self, _cx: &Cx) {
         self.touch();
     }
+    /// Background work the screen shows when done (lists being fetched):
+    /// captures wait for it, polling.
+    fn loading(&self) -> bool {
+        false
+    }
     /// When the screen wants to be looked at again with no input (a redraw
     /// put off); `dirty` turns true then.
     fn wake_at(&self) -> Option<std::time::Instant> {
@@ -211,8 +228,11 @@ pub trait Screen {
     }
     /// Once a loop, on the top screen: takes the results of background
     /// work it started (a lookup on [`crate::net::Jobs`]), which may show
-    /// a toast or change saved data.
-    fn poll(&mut self, _cx: &mut Cx) {}
+    /// a toast or change saved data, or move to another screen (a radio
+    /// station that turns out to carry video).
+    fn poll(&mut self, _cx: &mut Cx) -> Nav {
+        Nav::Stay
+    }
     /// L2 or R2 pressed.
     fn trigger(&mut self, _t: Trigger, _cx: &mut Cx) -> Nav {
         Nav::Stay
@@ -280,6 +300,13 @@ impl Stack {
     /// A button for the top screen; false when the app should exit.
     pub fn input(&mut self, b: Button, cx: &mut Cx, build: &mut Build<'_>) -> bool {
         let nav = self.top().input(b, cx);
+        self.apply(nav, cx, build)
+    }
+
+    /// The top screen's background work ([`Screen::poll`]); false when the
+    /// app should exit.
+    pub fn poll(&mut self, cx: &mut Cx, build: &mut Build<'_>) -> bool {
+        let nav = self.top().poll(cx);
         self.apply(nav, cx, build)
     }
 

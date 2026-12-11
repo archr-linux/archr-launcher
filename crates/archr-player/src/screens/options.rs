@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 pub enum Section {
     Video,
     Music,
+    Radio,
     Weather,
 }
 
@@ -67,6 +68,10 @@ pub enum Opt {
     WeatherSearch,
     WeatherStatusBar,
     WeatherClear,
+    RadioFavorite,
+    RadioCategory,
+    RadioRefresh,
+    Terms,
 }
 
 /// `media.js`, s10c-opcoes-musica.
@@ -98,6 +103,19 @@ pub const VIDEO_ROWS: [Opt; 10] = [
     Opt::Repeat,
     Opt::Resume,
     Opt::Sleep,
+    Opt::General,
+];
+
+/// `media.js`, s10e-opcoes-radio.
+pub const RADIO_ROWS: [Opt; 9] = [
+    Opt::RadioFavorite,
+    Opt::RadioCategory,
+    Opt::RadioRefresh,
+    Opt::Pocket,
+    Opt::Brightness,
+    Opt::Screensaver,
+    Opt::Sleep,
+    Opt::Terms,
     Opt::General,
 ];
 
@@ -258,6 +276,7 @@ impl Options {
         match self.section {
             Section::Video => &VIDEO_ROWS,
             Section::Music => &MUSIC_ROWS,
+            Section::Radio => &RADIO_ROWS,
             Section::Weather => &WEATHER_ROWS,
         }
     }
@@ -267,6 +286,7 @@ impl Options {
         match self.section {
             Section::Video => 1,
             Section::Music => 2,
+            Section::Radio => 4,
             Section::Weather => 5,
         }
     }
@@ -378,6 +398,30 @@ impl Options {
             cx.say(cx.t("player.toast.nothing_to_resume"));
             return Nav::Stay;
         };
+        // The last station: played again on the radio screen (behind its
+        // notice, when that text was never accepted).
+        if kind == Kind::Radio {
+            if crate::radio::stream_url(&item.path).is_none() {
+                cx.say(cx.t("player.toast.nothing_to_resume"));
+                return Nav::Stay;
+            }
+            let notice = crate::screens::notices::Notice::Radio;
+            if !notice.accepted(&cx.prefs) {
+                return crate::screens::notices::gate(cx, notice, ScreenId::S11a);
+            }
+            let station = crate::radio::Station {
+                uuid: None,
+                name: item.title.clone().unwrap_or_else(|| item.path.clone()),
+                url: item.path.clone(),
+                tags: String::new(),
+                country: String::new(),
+                codec: String::new(),
+                bitrate: 0,
+                favicon: None,
+            };
+            crate::screens::radio::play_station(cx, &[station], 0);
+            return crate::screens::open(ScreenId::S11a);
+        }
         if !Path::new(&item.path).is_file() {
             cx.say(cx.t("player.toast.nothing_to_resume"));
             return Nav::Stay;
@@ -439,6 +483,36 @@ impl Options {
                 cx.say(cx.t("player.toast.playlist_save_failed"));
             }
         }
+    }
+
+    /// F086: the station that plays in or out of the favourites.
+    fn favorite_station(&mut self, cx: &mut Cx) {
+        let item = cx
+            .now_playing
+            .as_ref()
+            .filter(|s| s.kind == Some(Kind::Radio))
+            .and_then(|s| s.item.clone());
+        let Some(item) = item else {
+            cx.say(cx.t("player.radio.nothing"));
+            return;
+        };
+        let station = crate::radio::Station {
+            uuid: None,
+            name: item.title.clone().unwrap_or_else(|| item.path.clone()),
+            url: item.path.clone(),
+            tags: String::new(),
+            country: String::new(),
+            codec: String::new(),
+            bitrate: 0,
+            favicon: None,
+        };
+        let key = match cx.radio_favorites.toggle(&station) {
+            crate::radio::favorites::Toggle::Added => "player.toast.favorite_added",
+            crate::radio::favorites::Toggle::Removed => "player.toast.favorite_removed",
+            crate::radio::favorites::Toggle::Full => "player.toast.favorites_full",
+        };
+        crate::screens::radio::save_favorites(cx);
+        cx.say(cx.t(key));
     }
 
     /// F037: marks or unmarks what plays.
@@ -523,6 +597,13 @@ impl Options {
                 cx.weather.in_status_bar = !cx.weather.in_status_bar;
                 cx.save_weather();
             }
+            // The seven tabs of Rádio Online (A steps forward).
+            Opt::RadioCategory => {
+                let all = crate::radio::RadioTab::ALL;
+                let at = all.iter().position(|t| *t == cx.radio_tab).unwrap_or(0) as i32;
+                let step = if up { 1 } else { -1 };
+                cx.radio_tab = all[(at + step).rem_euclid(all.len() as i32) as usize];
+            }
             // The rest open something: A only.
             _ if lr => {}
             Opt::Eq => return crate::screens::open(ScreenId::S08f),
@@ -533,6 +614,14 @@ impl Options {
             Opt::LoadPlaylist => return crate::screens::open(ScreenId::S21),
             Opt::Pocket => self.pocket_on(cx),
             Opt::Resume => return self.resume(cx),
+            Opt::RadioFavorite => self.favorite_station(cx),
+            // Back to the radio, which asks the directory again.
+            Opt::RadioRefresh => {
+                cx.radio_reload = true;
+                return Nav::Pop;
+            }
+            // The terms (S02, page 2) come with Task 18.
+            Opt::Terms => cx.say(cx.t("player.soon")),
             // The weather app (S15, S15b) is phase 6.
             Opt::WeatherOpen | Opt::WeatherSearch => cx.say(cx.t("player.soon")),
             Opt::WeatherIp => self.locate(cx),
@@ -573,6 +662,10 @@ impl Options {
             Opt::WeatherSearch => "player.opt.weather_search",
             Opt::WeatherStatusBar => "player.opt.weather_status_bar",
             Opt::WeatherClear => "player.opt.weather_clear",
+            Opt::RadioFavorite => "player.opt.radio_favorite",
+            Opt::RadioCategory => "player.opt.radio_category",
+            Opt::RadioRefresh => "player.opt.radio_refresh",
+            Opt::Terms => "player.opt.terms",
         }
     }
 
@@ -625,6 +718,17 @@ impl Options {
             ),
             Opt::Eq => Right::Go(Some(eq_name(cx, &s.eq))),
             Opt::WeatherStatusBar => Right::Toggle(cx.weather.in_status_bar),
+            Opt::RadioCategory => {
+                let v = crate::screens::radio::tab_label(
+                    cx,
+                    crate::screens::radio::Tab::List(cx.radio_tab),
+                );
+                if focus {
+                    Right::Stepper(v)
+                } else {
+                    Right::Value(v)
+                }
+            }
             // The saved city (the mock-up's "Belo Horizonte").
             Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
@@ -839,6 +943,7 @@ impl Screen for Options {
         match self.section {
             Section::Video => ScreenId::S10b,
             Section::Music => ScreenId::S10c,
+            Section::Radio => ScreenId::S10e,
             Section::Weather => ScreenId::S10f,
         }
     }
@@ -1015,9 +1120,9 @@ impl Screen for Options {
         self.looking.then(|| Instant::now() + POLL_EVERY)
     }
 
-    fn poll(&mut self, cx: &mut Cx) {
+    fn poll(&mut self, cx: &mut Cx) -> Nav {
         let Some(jobs) = &self.locating else {
-            return;
+            return Nav::Stay;
         };
         for (_, found) in jobs.poll() {
             self.looking = false;
@@ -1037,5 +1142,6 @@ impl Screen for Options {
                 }
             }
         }
+        Nav::Stay
     }
 }

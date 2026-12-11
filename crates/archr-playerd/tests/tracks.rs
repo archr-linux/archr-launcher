@@ -67,3 +67,16 @@ fn sub_langs_follow_the_app_language() {
     assert_eq!(sub_langs(""), None);
     assert_eq!(sub_langs("x,y"), None);
 }
+
+#[test]
+fn unselected_video_track_still_says_the_stream_has_video() {
+    // A radio is opened with vid=no: mpv lists its video track unselected.
+    // The app must still learn the station carries video (S09f, KPlayer's
+    // radio.h:780); cover art stays out.
+    let radio = r#"[{"id":1,"type":"video","albumart":true,"selected":false,"codec":"mjpeg"},{"id":2,"type":"video","albumart":false,"selected":false,"codec":"h264","demux-w":640,"demux-h":360},{"id":1,"type":"audio","selected":true,"codec":"aac"}]"#;
+    let video = parse(radio).0.expect("the stream's video track");
+    assert_eq!((video.codec.as_str(), video.w, video.h), ("h264", 640, 360));
+    // A selected track wins over an earlier unselected one.
+    let both = r#"[{"id":1,"type":"video","selected":false,"codec":"vp9","demux-w":320,"demux-h":180},{"id":2,"type":"video","selected":true,"codec":"h264","demux-w":1280,"demux-h":720}]"#;
+    assert_eq!(parse(both).0.unwrap().codec, "h264");
+}
