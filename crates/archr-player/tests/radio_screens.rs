@@ -753,3 +753,37 @@ fn focus_stays_where_the_user_put_it_while_a_station_plays() {
     s.playback(&cx);
     assert_eq!(s.focus(), 1);
 }
+
+/// A on the station that plays stops it, so the footer says so there;
+/// elsewhere (or while it is paused) A still says Tocar (owner, 2026-12-11).
+#[test]
+fn a_says_stop_on_the_station_that_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    my_stations(dir.path(), &MINE);
+    cx.radio_tab = RadioTab::Mine;
+    let mut s = RadioScreen::new(&mut cx);
+    settle(&mut s, &mut cx);
+    let a = |s: &RadioScreen| {
+        s.hints()
+            .iter()
+            .find(|(h, _)| *h == Hint::A)
+            .map(|(_, k)| *k)
+    };
+    assert_eq!(a(&s), Some("player.hint.play"));
+    cx.now_playing = Some(playing(MINE[0].1, MINE[0].0));
+    s.playback(&cx);
+    assert_eq!(
+        a(&s),
+        Some("player.hint.stop"),
+        "focus on the station that plays"
+    );
+    s.input(Button::Down, &mut cx);
+    assert_eq!(a(&s), Some("player.hint.play"), "another station");
+    s.input(Button::Up, &mut cx);
+    let mut paused = playing(MINE[0].1, MINE[0].0);
+    paused.playing = false;
+    cx.now_playing = Some(paused);
+    s.playback(&cx);
+    assert_eq!(a(&s), Some("player.hint.play"), "paused: A plays it again");
+}

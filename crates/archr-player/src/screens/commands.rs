@@ -648,6 +648,9 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                 binds: &[
                     (Hint::LR, "player.hint.category"),
                     (Hint::A, "player.hint.play"),
+                    // Not in controls.js: on the station that plays, A
+                    // stops it and says so (owner, 2026-12-11).
+                    (Hint::A, "player.hint.stop"),
                     (Hint::B, "player.hint.back"),
                     (Hint::X, "player.hint.favorite"),
                     (Hint::Y, "player.hint.refresh"),

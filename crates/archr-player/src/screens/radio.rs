@@ -61,6 +61,14 @@ const HINTS: &[(Hint, &str)] = &[
     (Hint::L2R2, "player.hint.station"),
     (Hint::B, "player.hint.back"),
 ];
+/// HINTS with A on the station that plays: A stops it there.
+const PLAYING_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.stop"),
+    (Hint::X, "player.hint.favorite"),
+    (Hint::Y, "player.hint.refresh"),
+    (Hint::L2R2, "player.hint.station"),
+    (Hint::B, "player.hint.back"),
+];
 /// `controls.js`, `radioBusy`.
 const BUSY_HINTS: &[(Hint, &str)] = &[
     (Hint::Start, "player.hint.pause"),
@@ -346,6 +354,8 @@ pub struct RadioScreen {
     /// The station that played at the last state: the focus follows only
     /// a change of station (L2/R2), not every update of the same one.
     followed: Option<String>,
+    /// The station that is sounding now (loaded and not paused).
+    sounding: Option<String>,
     spin_from: Instant,
     dirty: bool,
     /// What `radio-panel.json` was last written from (a hash): written
@@ -380,6 +390,7 @@ impl RadioScreen {
             to_video: None,
             moved: None,
             followed: None,
+            sounding: None,
             spin_from: Instant::now(),
             dirty: true,
             panel_key: None,
@@ -1372,6 +1383,13 @@ impl Screen for RadioScreen {
             Tab::Search => SEARCH_HINTS,
             Tab::List(_) if self.busy => BUSY_HINTS,
             Tab::List(_) if self.failed() => FAILED_HINTS,
+            Tab::List(_)
+                if self.sounding.is_some()
+                    && self.list.get(self.scroll.focus).map(|s| s.url.as_str())
+                        == self.sounding.as_deref() =>
+            {
+                PLAYING_HINTS
+            }
             Tab::List(_) => HINTS,
         }
     }
@@ -1397,6 +1415,12 @@ impl Screen for RadioScreen {
         }
         self.busy = busy;
         self.dirty = true;
+        self.sounding = cx
+            .now_playing
+            .as_ref()
+            .filter(|s| s.kind == Some(Kind::Radio) && s.playing && !s.stopped)
+            .and_then(|s| s.item.as_ref())
+            .map(|i| i.path.clone());
         let Some(s) = cx.now_playing.as_ref() else {
             return;
         };
