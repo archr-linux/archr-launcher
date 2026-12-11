@@ -13,6 +13,11 @@ libc = "0.2"
 log = "0.4"
 # Soloist's local WebSocket (127.0.0.1 only): no TLS, no URL parsing.
 tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+# Soloist's build from Spotify's server (plan 4, Task 4): the system curl
+# behind archr-scraper's Http seam, and the archive read here (gzip in
+# pure Rust; already in the workspace through archr-scraper's tests).
+archr-scraper = { path = "../archr-scraper" }
+flate2 = "1"
 
 [features]
 # FakeEngine, for the tests.

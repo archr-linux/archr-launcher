@@ -17,6 +17,7 @@
 //! The daemon never sends `deactivate`: Soloist answers it exactly like a
 //! takeover by another device, and `elsewhere` must mean another device.
 
+use super::install::{self, Build};
 use super::ws::{to_soloist, Bridge, Change, Out};
 use archr_player_proto::{Command, Snapshot, SpotifyError, SpotifyInfo, SpotifyState};
 use std::io::{self, BufRead, BufReader, ErrorKind};
@@ -25,6 +26,7 @@ use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -68,6 +70,9 @@ pub const EXIT_EXPIRED: i32 = 10;
 pub const START_VOLUME: u8 = 40;
 /// Soloist's cache cap in MB (`-z`; its minimum).
 pub const CACHE_MB: u32 = 100;
+/// A failed renewal is tried again after this long (on its own: renewal
+/// never needs the user).
+pub const RENEW_AGAIN: Duration = Duration::from_secs(3600);
 /// Largest message taken from Soloist (a full `queue_changed` is ~40 KB).
 const MAX_MESSAGE: usize = 1 << 20;
 
@@ -119,7 +124,19 @@ pub struct Supervisor {
     elsewhere_told: bool,
     renewer: Renewer,
     renewing: Option<(Receiver<RenewMsg>, u8)>,
+    /// The renewal under way is the quiet one at `RENEW_AT` (Soloist keeps
+    /// running, the state does not show it).
+    renew_bg: bool,
     renew_failed: bool,
+    /// When a failed renewal (either kind) is tried again.
+    renew_again_at: Option<Instant>,
+    /// The build in use (`install::current`), read again after a start,
+    /// a renewal and Soloist's expiry line.
+    build: Option<Build>,
+    /// Soloist logged its expiry: `build` is read again.
+    expiry_noted: Arc<AtomicBool>,
+    /// The build the running Soloist was started from.
+    run_build: Option<PathBuf>,
 }
 
 /// The build Task 4 installs.
@@ -259,13 +276,21 @@ pub fn device_name(root: &Path) -> String {
 }
 
 /// Soloist's output into the daemon's log, line by line, through
-/// `log_line_ok`.
-fn forward_log(pipe: impl io::Read + Send + 'static, key: Option<String>) {
+/// `log_line_ok`; its "client expires in N days" is kept with the build.
+fn forward_log(
+    pipe: impl io::Read + Send + 'static,
+    key: Option<String>,
+    root: PathBuf,
+    noted: Arc<AtomicBool>,
+) {
     let spawn = std::thread::Builder::new()
         .name("soloist-log".into())
         .spawn(move || {
             for line in BufReader::new(pipe).lines() {
                 let Ok(line) = line else { return };
+                if line.contains("client expires in") && install::note_expiry(&root, &line) {
+                    noted.store(true, Relaxed);
+                }
                 if log_line_ok(&line, key.as_deref()) {
                     log::info!("soloist: {line}");
                 }
@@ -335,6 +360,7 @@ impl Supervisor {
             Ok(n) if !n.trim().is_empty() => n.trim().to_owned(),
             _ => device,
         };
+        let dir_for_build = dir.clone();
         Supervisor {
             enabled: !dir.join("off").exists(),
             root: dir,
@@ -355,7 +381,12 @@ impl Supervisor {
                 Err("renewal not available in this build".into())
             }),
             renewing: None,
+            renew_bg: false,
             renew_failed: false,
+            renew_again_at: None,
+            build: install::current(&dir_for_build),
+            expiry_noted: Arc::new(AtomicBool::new(false)),
+            run_build: None,
         }
     }
 
@@ -434,9 +465,14 @@ impl Supervisor {
                 repeat_context: false,
             });
         info.device = self.device.clone();
+        info.valid_until = self
+            .build
+            .as_ref()
+            .and_then(|b| b.valid_until().duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
         info.state = if !self.enabled {
             SpotifyState::Off
-        } else if let Some((_, pct)) = &self.renewing {
+        } else if let Some((_, pct)) = self.renewing.as_ref().filter(|_| !self.renew_bg) {
             SpotifyState::Renewing { pct: *pct }
         } else if self.renew_failed {
             SpotifyState::Failed {
@@ -514,7 +550,11 @@ impl Supervisor {
     pub fn renew(&mut self) {
         if self.renewing.is_none() {
             self.stop();
-            self.start_renewal();
+            self.start_renewal(false);
+        } else if self.renew_bg {
+            // The quiet one becomes the user's: shown, Soloist waits.
+            self.renew_bg = false;
+            self.stop();
         }
     }
 
@@ -596,12 +636,28 @@ impl Supervisor {
         }
         match cmd.spawn() {
             Ok(mut child) => {
-                if let Some(out) = child.stdout.take() {
-                    forward_log(out, key.clone());
+                for pipe in [
+                    child
+                        .stdout
+                        .take()
+                        .map(|p| Box::new(p) as Box<dyn io::Read + Send>),
+                    child
+                        .stderr
+                        .take()
+                        .map(|p| Box::new(p) as Box<dyn io::Read + Send>),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    forward_log(
+                        pipe,
+                        key.clone(),
+                        self.root.clone(),
+                        self.expiry_noted.clone(),
+                    );
                 }
-                if let Some(err) = child.stderr.take() {
-                    forward_log(err, key);
-                }
+                self.run_build = std::fs::canonicalize(self.root.join("current")).ok();
+                self.build = install::current(&self.root);
                 log::info!("soloist started (pid {})", child.id());
                 self.run = Some(Running {
                     child,
@@ -629,7 +685,7 @@ impl Supervisor {
         self.next_start = Some(now + wait);
     }
 
-    fn start_renewal(&mut self) {
+    fn start_renewal(&mut self, background: bool) {
         let (tx, rx) = mpsc::channel();
         let renewer = self.renewer.clone();
         let root = self.root.clone();
@@ -646,11 +702,13 @@ impl Supervisor {
         match spawn {
             Ok(_) => {
                 self.renewing = Some((rx, 0));
+                self.renew_bg = background;
                 self.renew_failed = false;
+                self.renew_again_at = None;
             }
             Err(e) => {
                 log::warn!("soloist renewal: {e}");
-                self.renew_failed = true;
+                self.renew_ended(Err(e.to_string()), background, Instant::now());
             }
         }
     }
@@ -665,26 +723,72 @@ impl Supervisor {
                 Ok(RenewMsg::Progress(p)) => *pct = p,
                 Ok(RenewMsg::Done(r)) => {
                     self.renewing = None;
-                    match r {
-                        Ok(()) => {
-                            log::info!("soloist renewed");
-                            self.crashes = 0;
-                            self.next_start = Some(now);
-                        }
-                        Err(e) => {
-                            log::warn!("soloist renewal: {e}");
-                            self.renew_failed = true;
-                        }
-                    }
+                    self.renew_ended(r, self.renew_bg, now);
                     return true;
                 }
                 Err(TryRecvError::Empty) => return false,
                 Err(TryRecvError::Disconnected) => {
                     self.renewing = None;
-                    self.renew_failed = true;
+                    self.renew_ended(Err("renewal thread gone".into()), self.renew_bg, now);
                     return true;
                 }
             }
+        }
+    }
+
+    /// A renewal ended. The quiet one: on success Soloist restarts on the
+    /// new build when nothing plays; a failure stays quiet (the old build
+    /// still runs) and is tried again after `RENEW_AGAIN`. The user's or
+    /// the expired build's: started at once on success; a failure shows
+    /// (`failed: download`) and is tried again after `RENEW_AGAIN`.
+    fn renew_ended(&mut self, r: Result<(), String>, background: bool, now: Instant) {
+        self.renew_bg = false;
+        self.build = install::current(&self.root);
+        match r {
+            Ok(()) => {
+                log::info!("soloist renewed");
+                self.renew_again_at = None;
+                if background {
+                    if self.running() && !self.playing() {
+                        self.restart_now = true;
+                    }
+                } else {
+                    self.crashes = 0;
+                    self.next_start = Some(now);
+                }
+            }
+            Err(e) => {
+                log::warn!("soloist renewal: {e}");
+                self.renew_again_at = Some(now + RENEW_AGAIN);
+                if !background {
+                    self.renew_failed = true;
+                }
+            }
+        }
+    }
+
+    /// Renewals nobody asked for: the quiet one once the build is due
+    /// (`install::renew_due`) and nothing plays, and a failed one again
+    /// after `RENEW_AGAIN`. Never while offline.
+    fn renew_on_its_own(&mut self, now: Instant, changes: &mut Vec<Change>) {
+        if self.renewing.is_some() || !self.enabled || self.offline() || self.net_sig.is_none() {
+            return;
+        }
+        if self.renew_again_at.is_some_and(|t| now < t) {
+            return;
+        }
+        if self.renew_failed {
+            log::info!("soloist: renewing again");
+            self.start_renewal(false);
+            changes.push(Change::State);
+        } else if !self.playing()
+            && self
+                .build
+                .as_ref()
+                .is_some_and(|b| install::renew_due(b, SystemTime::now()))
+        {
+            log::info!("soloist: build due for renewal");
+            self.start_renewal(true);
         }
     }
 
@@ -788,7 +892,12 @@ impl Supervisor {
                 changes.push(Change::State);
                 if status.code() == Some(EXIT_EXPIRED) {
                     log::info!("soloist: build expired, renewing");
-                    self.start_renewal();
+                    if self.renewing.is_some() {
+                        // The quiet one under way becomes the one to wait for.
+                        self.renew_bg = false;
+                    } else {
+                        self.start_renewal(false);
+                    }
                 } else {
                     log::warn!("soloist exited: {status}");
                     if lived >= STABLE_AFTER {
@@ -803,10 +912,16 @@ impl Supervisor {
             changes.push(Change::State);
         }
 
+        if self.expiry_noted.swap(false, Relaxed) {
+            self.build = install::current(&self.root);
+            changes.push(Change::State);
+        }
+        self.renew_on_its_own(now, &mut changes);
+
         let playing = self.playing();
         let wanted = self.enabled
             && binary(&self.root).exists()
-            && self.renewing.is_none()
+            && (self.renewing.is_none() || self.renew_bg)
             && !self.renew_failed
             && (app_connected || playing);
 
@@ -872,6 +987,7 @@ impl Supervisor {
                 run.last_ping = now;
                 run.ping_out = None;
                 changes.push(Change::State);
+                self.started_once();
                 // Soloist sends auth_state on connect; read it now.
                 self.read_ws(now, changes);
             }
@@ -927,6 +1043,17 @@ impl Supervisor {
             self.stop();
             self.start(now);
             changes.push(Change::State);
+        }
+    }
+
+    /// The Soloist started from the build in use answers: older builds
+    /// can go (a new build replaces the old one only once it ran).
+    fn started_once(&mut self) {
+        let in_use = std::fs::canonicalize(self.root.join("current")).ok();
+        if in_use.is_some() && self.run_build == in_use {
+            if let Err(e) = install::prune(&self.root) {
+                log::warn!("soloist: old builds: {e}");
+            }
         }
     }
 

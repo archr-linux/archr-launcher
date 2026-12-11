@@ -14,6 +14,7 @@
 //! - `frag <json>`: that line padded with spaces to 10 KiB and sent as
 //!   fragmented frames of 4096 bytes (Soloist splits messages over 4 KiB);
 //! - `sleep <ms>`;
+//! - `say <text>`: that line on stderr (Soloist's log);
 //! - `close`: drop the client;
 //! - `hang`: never answer again (the process stays).
 //!
@@ -119,6 +120,7 @@ impl Fake {
             "raw" => self.text(arg),
             "frag" => self.frag(arg),
             "sleep" => std::thread::sleep(Duration::from_millis(arg.parse().unwrap())),
+            "say" => eprintln!("{arg}"),
             "close" => {
                 if let Some(mut ws) = self.ws.take() {
                     let _ = ws.close(None);
