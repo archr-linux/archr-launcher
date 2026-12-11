@@ -136,6 +136,14 @@ pub fn spotify_uri_ok(uri: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+/// The most tracks [`Command::SpotifyPlay`]'s `then` queues after its
+/// track (S33b plays from a track with the ones after it).
+pub const MAX_SPOTIFY_THEN: usize = 50;
+
+fn spotify_track_ok(uri: &str) -> bool {
+    uri.starts_with("spotify:track:") && spotify_uri_ok(uri)
+}
+
 fn spotify_name_ok(name: &str) -> bool {
     !name.trim().is_empty()
         && name.chars().count() <= MAX_SPOTIFY_NAME
@@ -385,6 +393,10 @@ pub enum Command {
     /// ([`spotify_uri_ok`]).
     SpotifyPlay {
         uri: String,
+        /// Tracks to queue after it, in order (`spotify:track:` URIs, at
+        /// most [`MAX_SPOTIFY_THEN`]); absent from older apps.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        then: Vec<String>,
     },
     /// "Tocar aqui": take the playback over to this console.
     SpotifyHere,
@@ -609,8 +621,15 @@ pub fn decode_request(line: &str) -> Result<Request, String> {
         Command::Load { items, .. } | Command::QueueAdd { items } if items.len() > MAX_QUEUE => {
             Err(format!("more than {MAX_QUEUE} items"))
         }
-        Command::SpotifyPlay { uri } if !spotify_uri_ok(uri) => {
+        Command::SpotifyPlay { uri, .. } if !spotify_uri_ok(uri) => {
             Err("not a spotify playlist, album or track uri".into())
+        }
+        Command::SpotifyPlay { then, .. }
+            if then.len() > MAX_SPOTIFY_THEN || !then.iter().all(|u| spotify_track_ok(u)) =>
+        {
+            Err(format!(
+                "then: at most {MAX_SPOTIFY_THEN} spotify track uris"
+            ))
         }
         Command::SpotifyRename { name } if !spotify_name_ok(name) => Err(format!(
             "spotify name: 1 to {MAX_SPOTIFY_NAME} characters, no control characters"

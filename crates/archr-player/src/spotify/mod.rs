@@ -3,6 +3,7 @@
 //! behind two seams ([`Env`]), so tests and captures run with fakes (no
 //! network, no Soloist).
 pub mod pair;
+pub mod webapi;
 
 use archr_playerd::spotify::install::{self, InstallError};
 use pair::{Form, PairServer, Received};
