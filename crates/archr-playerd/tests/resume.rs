@@ -15,6 +15,7 @@ fn item(path: &str) -> Item {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 

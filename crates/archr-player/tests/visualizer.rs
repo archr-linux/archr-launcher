@@ -24,6 +24,7 @@ fn cx_playing(playing: bool) -> Cx {
             artist: Some("Artist".into()),
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         }),
         pos: 10.,
         dur: Some(200.),

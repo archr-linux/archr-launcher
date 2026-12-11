@@ -31,6 +31,7 @@ fn item(path: &str) -> Item {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 
@@ -41,6 +42,7 @@ fn load(kind: Kind, paths: &[&str]) -> Command {
         start: 0,
         at: None,
         lang: None,
+        max_height: None,
     }
 }
 
@@ -449,6 +451,7 @@ fn tracks_event() -> EngineEvent {
             channels: None,
             selected: true,
         }],
+        variants: Vec::new(),
     }
 }
 
@@ -583,6 +586,7 @@ fn load_sets_the_subtitle_languages_before_opening() {
         start: 0,
         at: Some(0.0),
         lang: lang.map(Into::into),
+        max_height: None,
     };
     ok(pl.handle(C1, load(Some("pt_BR")), now));
     let calls = e.calls();
@@ -902,6 +906,7 @@ fn only_referer_and_user_agent_headers_pass() {
             start: 0,
             at: None,
             lang: None,
+            max_height: None,
         },
         now,
     ));
@@ -930,6 +935,7 @@ fn resume_keeps_last_radio_station() {
             start: 0,
             at: None,
             lang: None,
+            max_height: None,
         },
         now,
     ));
@@ -998,4 +1004,234 @@ fn spotify_is_never_loaded_into_mpv() {
         let r = pl.handle(C1, cmd, now);
         assert!(matches!(r, Reply::Err { .. }), "{r:?}");
     }
+}
+
+// ---------- Qualidade (S09h, S09i) ----------
+
+const DW_URL: &str = "https://dw.example/master.m3u8";
+
+/// DW's five sizes as `tracks::hls_variants` gives them (1080 playing,
+/// as mpv opens a master at hls-bitrate=max).
+fn dw_variants() -> Vec<archr_playerd::tracks::HlsVariant> {
+    archr_playerd::tracks::hls_variants(DW_LIST)
+}
+
+const DW_LIST: &str = r#"[
+ {"id":1,"type":"video","demux-h":270,"hls-bitrate":1061313},{"id":1,"type":"audio","hls-bitrate":1061313},
+ {"id":3,"type":"video","demux-h":360,"hls-bitrate":1661313},{"id":3,"type":"audio","hls-bitrate":1661313},
+ {"id":5,"type":"video","demux-h":540,"hls-bitrate":2141313},{"id":5,"type":"audio","hls-bitrate":2141313},
+ {"id":7,"type":"video","demux-h":720,"hls-bitrate":4061313},{"id":7,"type":"audio","hls-bitrate":4061313},
+ {"id":9,"type":"video","selected":true,"demux-h":1080,"hls-bitrate":6221313},{"id":9,"type":"audio","selected":true,"hls-bitrate":6221313}
+]"#;
+
+fn load_capped(kind: Kind, items: Vec<Item>, max_height: Option<u32>) -> Command {
+    Command::Load {
+        kind,
+        items,
+        start: 0,
+        at: None,
+        lang: None,
+        max_height,
+    }
+}
+
+/// mpv opened the master: its sizes, then the hook before decoding.
+fn preload(e: &FakeEngine) {
+    e.push(EngineEvent::Tracks {
+        video: None,
+        tracks: Vec::new(),
+        variants: dw_variants(),
+    });
+    e.push(EngineEvent::Preloaded);
+}
+
+fn heights(pl: &Player<FakeEngine, CountPower>) -> Vec<u32> {
+    pl.snapshot().variants.iter().map(|v| v.height).collect()
+}
+
+#[test]
+fn hls_cap_picks_the_variant_before_decoding() {
+    let (e, _, mut pl, now) = player("q-cap");
+    ok(pl.handle(
+        C1,
+        load_capped(Kind::Stream, vec![item(DW_URL)], Some(480)),
+        now,
+    ));
+    preload(&e);
+    pl.tick(now);
+    let calls = e.calls();
+    // 360p (ids 3), the tallest within 480, chosen before mpv goes on.
+    let pick = calls.iter().position(|c| c == "variant 3 3");
+    let go = calls.iter().position(|c| c == "preloaded");
+    assert!(pick.is_some() && go > pick, "{calls:?}");
+    assert_eq!(heights(&pl), [1080, 720, 540, 360, 270]);
+    let s = pl.snapshot();
+    assert_eq!(s.variant, None, "Automática");
+    assert_eq!(s.variant_now, Some(3));
+    assert!(s.variants.iter().all(|v| v.path.is_none()));
+}
+
+#[test]
+fn hls_without_a_cap_keeps_mpv_choice_and_always_goes_on() {
+    let (e, _, mut pl, now) = player("q-nocap");
+    ok(pl.handle(C1, load_capped(Kind::Stream, vec![item(DW_URL)], None), now));
+    preload(&e);
+    pl.tick(now);
+    assert!(!e.calls().iter().any(|c| c.starts_with("variant ")));
+    assert!(e.calls().contains(&"preloaded".to_string()));
+    assert_eq!(pl.snapshot().variant_now, Some(0), "1080 plays");
+    // A file with one size: the hook still lets mpv go on.
+    let (e, _, mut pl, now) = player("q-file");
+    ok(pl.handle(
+        C1,
+        load_capped(Kind::Video, vec![item("/v/a.mkv")], Some(480)),
+        now,
+    ));
+    e.push(EngineEvent::Preloaded);
+    pl.tick(now);
+    assert!(e.calls().contains(&"preloaded".to_string()));
+    assert!(pl.snapshot().variants.is_empty());
+}
+
+#[test]
+fn set_variant_switches_and_automatic_comes_back() {
+    let (e, _, mut pl, now) = player("q-set");
+    ok(pl.handle(
+        C1,
+        load_capped(Kind::Stream, vec![item(DW_URL)], Some(480)),
+        now,
+    ));
+    preload(&e);
+    pl.tick(now);
+    ok(pl.handle(C1, Command::SetVariant { variant: Some(1) }, now));
+    assert_eq!(e.calls().last().map(String::as_str), Some("variant 7 7"));
+    assert_eq!(pl.snapshot().variant, Some(1));
+    assert_eq!(pl.snapshot().variant_now, Some(1));
+    ok(pl.handle(C1, Command::SetVariant { variant: None }, now));
+    assert_eq!(e.calls().last().map(String::as_str), Some("variant 3 3"));
+    assert_eq!(pl.snapshot().variant, None);
+    assert_eq!(pl.snapshot().variant_now, Some(3));
+    assert!(matches!(
+        pl.handle(C1, Command::SetVariant { variant: Some(5) }, now),
+        Reply::Err { .. }
+    ));
+    // mpv's own word on what plays wins (its track-list after the switch).
+    let mut v = dw_variants();
+    for x in &mut v {
+        x.selected = x.size.height == 540;
+    }
+    e.push(EngineEvent::Tracks {
+        video: None,
+        tracks: Vec::new(),
+        variants: v,
+    });
+    pl.tick(now);
+    assert_eq!(pl.snapshot().variant_now, Some(2));
+    // Nothing to choose from: refused.
+    let (_, _, mut pl, now) = player("q-none");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mkv"]), now));
+    assert!(matches!(
+        pl.handle(C1, Command::SetVariant { variant: Some(0) }, now),
+        Reply::Err { .. }
+    ));
+}
+
+fn film(path: &str) -> Item {
+    let mut it = item(path);
+    it.variants = [(1080, "_1080.mp4"), (720, "_720.mp4"), (480, "_480.mp4")]
+        .iter()
+        .map(|(h, end)| archr_player_proto::Variant {
+            height: *h,
+            bitrate: None,
+            path: Some(format!("{}{end}", path.trim_end_matches(".mp4"))),
+        })
+        .collect();
+    it
+}
+
+#[test]
+fn item_variants_open_the_chosen_file_and_switch_where_it_was() {
+    let (e, _, mut pl, now) = player("q-files");
+    let url = "https://archive.example/metropolis.mp4";
+    ok(pl.handle(
+        C1,
+        load_capped(Kind::Video, vec![film(url)], Some(480)),
+        now,
+    ));
+    assert!(
+        e.calls()
+            .contains(&"open https://archive.example/metropolis_480.mp4 video 0".to_string()),
+        "{:?}",
+        e.calls()
+    );
+    let s = pl.snapshot();
+    // The item stays the app's (its resume key); the sizes lose their
+    // addresses on the wire.
+    assert_eq!(s.item.as_ref().map(|i| i.path.as_str()), Some(url));
+    assert_eq!(heights(&pl), [1080, 720, 480]);
+    assert!(s.variants.iter().all(|v| v.path.is_none()));
+    assert_eq!(s.variant_now, Some(2));
+    e.push(EngineEvent::Position {
+        pos: 1060.0,
+        dur: Some(8880.0),
+    });
+    pl.tick(now);
+    ok(pl.handle(C1, Command::SetVariant { variant: Some(0) }, now));
+    assert_eq!(
+        e.calls().last().map(String::as_str),
+        Some("open https://archive.example/metropolis_1080.mp4 video 1060")
+    );
+    assert_eq!(pl.snapshot().variant, Some(0));
+    assert_eq!(pl.snapshot().variant_now, Some(0));
+    // A file's own tracks (one size each) do not replace its sizes.
+    e.push(EngineEvent::Tracks {
+        video: None,
+        tracks: Vec::new(),
+        variants: Vec::new(),
+    });
+    pl.tick(now);
+    assert_eq!(heights(&pl), [1080, 720, 480]);
+}
+
+#[test]
+fn the_next_item_starts_on_automatic() {
+    let (e, _, mut pl, now) = player("q-next");
+    let items = vec![
+        film("https://archive.example/ep1.mp4"),
+        film("https://archive.example/ep2.mp4"),
+    ];
+    ok(pl.handle(C1, load_capped(Kind::Video, items, Some(720)), now));
+    ok(pl.handle(C1, Command::SetVariant { variant: Some(0) }, now));
+    ok(pl.handle(C1, Command::Next, now));
+    assert_eq!(
+        e.calls().last().map(String::as_str),
+        Some("open https://archive.example/ep2_720.mp4 video 0")
+    );
+    assert_eq!(pl.snapshot().variant, None);
+    assert_eq!(pl.snapshot().variant_now, Some(1));
+    // A new Load forgets the cap it does not carry.
+    ok(pl.handle(C1, load_capped(Kind::Stream, vec![item(DW_URL)], None), now));
+    preload(&e);
+    pl.tick(now);
+    assert!(!e.calls().iter().any(|c| c.starts_with("variant ")));
+}
+
+#[test]
+fn a_dropped_stream_comes_back_at_the_size_chosen() {
+    let (e, _, mut pl, t0) = player("q-retry");
+    let mut it = film("https://adult.example/v.mp4");
+    it.path = "https://adult.example/v_480.mp4".into();
+    ok(pl.handle(C1, load_capped(Kind::Stream, vec![it], Some(480)), t0));
+    ok(pl.handle(C1, Command::SetVariant { variant: Some(1) }, t0));
+    drop_stream(&e);
+    pl.tick(t0);
+    pl.tick(t0 + Duration::from_secs(4));
+    // Once by the pick, once by the try.
+    assert_eq!(
+        opens(&e, "https://adult.example/v_720.mp4"),
+        2,
+        "{:?}",
+        e.calls()
+    );
+    assert_eq!(opens(&e, "https://adult.example/v_480.mp4"), 1);
 }

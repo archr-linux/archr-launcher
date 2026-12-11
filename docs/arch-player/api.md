@@ -29,6 +29,7 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 - `stream_title` (F088): what the station says is playing (mpv's ICY title, else its media title when that is not just the URL), without control characters, at most 256 characters; absent when the station says nothing.
 - Item `headers` (optional, `[{"name":"Referer","value":"..."}]`): only `Referer` and `User-Agent` reach the stream (once each, value at most 1024 bytes, no control characters); any other header is dropped.
 - Resume keeps the last station played (`kind: radio`, position 0) as its last item, as it keeps the last music.
+- Quality (Qualidade, S09h/S09i): a video comes in sizes when it is an HLS master playlist (mpv lists each variant's video track with `demux-h` and `hls-bitrate`; one per height and bitrate is kept, the backup host's copies and sizes FFmpeg could not probe left out) or when its item carries `variants` (`[{"height":480,"bitrate":900000,"path":"https://…/a_480.mp4"}]`, two or more, each its own address: a public-domain film's files, a +18 video's streams; `path` is then the app's own pick, what an older daemon plays). `load`'s `max_height` (optional) is Automática's cap: the daemon plays the tallest size no taller than it (the higher bitrate between equals), the lowest when every size is taller; absent, an HLS master plays as mpv opens it (its highest bitrate) and an item's files from the tallest. An HLS variant is chosen in mpv's `on_preloaded` hook, before anything is decoded, with its muxed audio track (same `hls-bitrate`); an item's file is the address opened. `set_variant` with an index of the state's `variants` plays that size (HLS: mpv switches its tracks; a file: it is opened again where it was, a live one at its edge), `null` goes back to Automática; it holds for the item playing (the next one starts on Automática) and a stream that drops comes back at it. Refused when there is nothing to choose or the index is out of range; older daemons refuse the command.
 - A video played to 95 % of its length leaves the saved positions and joins `watched` in the resume file (`$HOME/.config/arch-player/resume.json`, newest first, at most 256 paths): the app reads it for the check on a series' chapters (S12e).
 
 ## Spotify (plan 4)
@@ -51,6 +52,7 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 
 ```
 {"id":1,"cmd":"load","kind":"music","items":[{"path":"/storage/roms/music/a.flac","title":"A","artist":"B","album":"C"}],"start":0,"at":null,"lang":"pt_BR"}
+{"id":27,"cmd":"load","kind":"stream","items":[{"path":"https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8","title":"DW English"}],"start":0,"max_height":480}
 {"id":26,"cmd":"load","kind":"radio","items":[{"path":"https://stream3.camara.leg.br/radiocamara1t64","title":"Rádio Câmara","headers":[{"name":"User-Agent","value":"ArchPlayer"}]}],"start":0}
 {"id":2,"cmd":"play"}
 {"id":3,"cmd":"pause"}
@@ -74,6 +76,8 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 {"id":21,"cmd":"ab_loop"}
 {"id":30,"cmd":"set_track","track":"audio","track_id":2}
 {"id":31,"cmd":"set_track","track":"sub","track_id":null}
+{"id":32,"cmd":"set_variant","variant":2}
+{"id":33,"cmd":"set_variant","variant":null}
 {"id":22,"cmd":"overlay","path":"/dev/shm/archr-player-osd","x":0,"y":345,"w":640,"h":134,"stride":2560}
 {"id":23,"cmd":"overlay_clear"}
 {"id":24,"cmd":"get_state"}
@@ -114,6 +118,11 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 - `load`'s `lang` (optional): the app's language (`pt_BR`). The daemon
   picks a subtitle in it (mpv `slang` `pt-BR,pt,por`), else the file's
   default or forced one, else none; absent keeps the last one sent.
+- `variants`, `variant`, `variant_now` (absent with one size and from
+  older daemons): the sizes, tallest first, at most 16
+  (`{"height":720,"bitrate":4061313}`, `bitrate` when known, never a
+  `path`); the user's pick (absent = Automática); the one playing (mpv's
+  selected track for HLS). See "Radio and streams".
 
 ## Events
 

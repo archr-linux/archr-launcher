@@ -80,3 +80,79 @@ fn unselected_video_track_still_says_the_stream_has_video() {
     let both = r#"[{"id":1,"type":"video","selected":false,"codec":"vp9","demux-w":320,"demux-h":180},{"id":2,"type":"video","selected":true,"codec":"h264","demux-w":1280,"demux-h":720}]"#;
     assert_eq!(parse(both).0.unwrap().codec, "h264");
 }
+
+/// As libmpv 0.38 on .14 lists DW English's master playlist (five sizes,
+/// each twice: the "-b" backup host), audio muxed in each variant.
+pub const DW: &str = r#"[
+ {"id":1,"type":"video","selected":false,"codec":"h264","demux-w":480,"demux-h":270,"hls-bitrate":1061313},
+ {"id":1,"type":"audio","selected":false,"codec":"aac","hls-bitrate":1061313},
+ {"id":2,"type":"video","selected":false,"codec":"h264","demux-w":480,"demux-h":270,"hls-bitrate":1061313},
+ {"id":2,"type":"audio","selected":false,"codec":"aac","hls-bitrate":1061313},
+ {"id":3,"type":"video","selected":false,"codec":"h264","demux-w":640,"demux-h":360,"hls-bitrate":1661313},
+ {"id":3,"type":"audio","selected":false,"codec":"aac","hls-bitrate":1661313},
+ {"id":4,"type":"video","selected":false,"codec":"h264","demux-w":640,"demux-h":360,"hls-bitrate":1661313},
+ {"id":4,"type":"audio","selected":false,"codec":"aac","hls-bitrate":1661313},
+ {"id":5,"type":"video","selected":false,"codec":"h264","demux-w":960,"demux-h":540,"hls-bitrate":2141313},
+ {"id":5,"type":"audio","selected":false,"codec":"aac","hls-bitrate":2141313},
+ {"id":6,"type":"video","selected":false,"codec":"h264","demux-w":960,"demux-h":540,"hls-bitrate":2141313},
+ {"id":6,"type":"audio","selected":false,"codec":"aac","hls-bitrate":2141313},
+ {"id":7,"type":"video","selected":false,"codec":"h264","demux-w":1280,"demux-h":720,"hls-bitrate":4061313},
+ {"id":7,"type":"audio","selected":false,"codec":"aac","hls-bitrate":4061313},
+ {"id":8,"type":"video","selected":false,"codec":"h264","demux-w":1280,"demux-h":720,"hls-bitrate":4061313},
+ {"id":8,"type":"audio","selected":false,"codec":"aac","hls-bitrate":4061313},
+ {"id":9,"type":"video","selected":true,"codec":"h264","demux-w":1920,"demux-h":1080,"hls-bitrate":6221313},
+ {"id":9,"type":"audio","selected":true,"codec":"aac","hls-bitrate":6221313},
+ {"id":10,"type":"video","selected":false,"codec":"h264","demux-w":1920,"demux-h":1080,"hls-bitrate":6221313},
+ {"id":10,"type":"audio","selected":false,"codec":"aac","hls-bitrate":6221313}
+]"#;
+
+#[test]
+fn hls_variants_one_per_size_tallest_first() {
+    use archr_playerd::tracks::hls_variants;
+    let v = hls_variants(DW);
+    let sizes: Vec<(u32, Option<u32>)> =
+        v.iter().map(|v| (v.size.height, v.size.bitrate)).collect();
+    assert_eq!(
+        sizes,
+        [
+            (1080, Some(6221313)),
+            (720, Some(4061313)),
+            (540, Some(2141313)),
+            (360, Some(1661313)),
+            (270, Some(1061313)),
+        ]
+    );
+    // The first of each pair (the main host), its audio by the same
+    // bitrate (muxed: switching both reads one variant only).
+    assert_eq!((v[3].video, v[3].audio), (3, Some(3)));
+    assert_eq!((v[0].video, v[0].audio), (9, Some(9)));
+    assert!(v[0].selected && !v[1].selected);
+    assert!(v.iter().all(|v| v.size.path.is_none()));
+    // A plain file (no hls-bitrate) and a stream with one size offer no
+    // choice.
+    assert!(hls_variants(LIST).is_empty());
+    let one = r#"[{"id":1,"type":"video","selected":true,"demux-h":1080,"hls-bitrate":5000000},{"id":1,"type":"audio","selected":true,"hls-bitrate":5000000}]"#;
+    assert!(hls_variants(one).is_empty());
+    // Audio in its own group (no audio of the variant's bitrate): video
+    // only, the audio left as mpv chose it.
+    let split = r#"[{"id":1,"type":"video","demux-h":720,"hls-bitrate":3000000},{"id":2,"type":"video","demux-h":360,"hls-bitrate":800000},{"id":1,"type":"audio","hls-bitrate":128000}]"#;
+    let v = hls_variants(split);
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[1].audio, None);
+    assert!(hls_variants("not json").is_empty());
+}
+
+#[test]
+fn hls_variants_without_a_size_are_left_out() {
+    use archr_playerd::tracks::hls_variants;
+    // .14, DW: FFmpeg could not probe the backup host's streams ("unspecified
+    // size"), so one of each pair came with no demux-h; nothing names it.
+    let list = r#"[{"id":1,"type":"video","demux-h":720,"hls-bitrate":3000000},{"id":2,"type":"video","hls-bitrate":3000000},{"id":3,"type":"video","demux-h":360,"hls-bitrate":800000},{"id":4,"type":"video","hls-bitrate":5000000}]"#;
+    let heights: Vec<u32> = hls_variants(list).iter().map(|v| v.size.height).collect();
+    assert_eq!(heights, [720, 360]);
+    // No size known at all: by bitrate, as mpv lists them.
+    let list = r#"[{"id":1,"type":"video","hls-bitrate":3000000},{"id":2,"type":"video","hls-bitrate":800000}]"#;
+    let v = hls_variants(list);
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[0].size.bitrate, Some(3000000));
+}

@@ -19,6 +19,7 @@
 use super::Channel;
 use crate::net::Net;
 use crate::radio::{clean_text, fold};
+use archr_player_proto::Variant;
 use archr_scraper::NetError;
 use serde::Deserialize;
 use serde_json::Value;
@@ -138,6 +139,8 @@ pub struct Episode {
     pub url: String,
     /// Seconds.
     pub runtime: Option<u32>,
+    /// Its sizes (Qualidade): [`sizes_of`]'s, empty with one.
+    pub variants: Vec<Variant>,
 }
 
 /// What a shelf shows (F095).
@@ -750,6 +753,48 @@ pub fn best_file_in(metadata: &[u8], max_height: u32, lang: &str) -> Option<Stri
     pick(files.iter(), max_height, lang).map(|f| download_url(&id, &f.name))
 }
 
+/// The sizes of `url`'s video (Qualidade, S09i): the item's files made
+/// from the same original as `url`'s file, one per height (H.264 first),
+/// tallest first, each with its address; empty when `url` is not one of
+/// the item's files or the video has one size.
+pub fn sizes_of(metadata: &[u8], url: &str) -> Vec<Variant> {
+    let Some((id, files, _)) = files(metadata) else {
+        return Vec::new();
+    };
+    let Some(file) = files.iter().find(|f| download_url(&id, &f.name) == url) else {
+        return Vec::new();
+    };
+    sizes_in(&id, &files, &file.original)
+}
+
+/// One file per height of `original`'s, tallest first (fewer than two:
+/// none).
+fn sizes_in(id: &str, files: &[File], original: &str) -> Vec<Variant> {
+    let mut best: Vec<&File> = Vec::new();
+    for f in files
+        .iter()
+        .filter(|f| f.original == original && f.height > 0)
+    {
+        match best.iter_mut().find(|b| b.height == f.height) {
+            Some(b) if f.h264 && !b.h264 => *b = f,
+            Some(_) => {}
+            None => best.push(f),
+        }
+    }
+    if best.len() < 2 {
+        return Vec::new();
+    }
+    best.sort_by_key(|f| std::cmp::Reverse(f.height));
+    best.truncate(archr_player_proto::MAX_VARIANTS);
+    best.iter()
+        .map(|f| Variant {
+            height: f.height,
+            bitrate: None,
+            path: Some(download_url(id, &f.name)),
+        })
+        .collect()
+}
+
 /// Numbers inside a name compared as numbers ("ch2" before "ch10").
 fn natural_key(name: &str) -> Vec<(u8, u64, String)> {
     let mut out = Vec::new();
@@ -896,6 +941,7 @@ pub fn episodes(metadata: &[u8], max_height: u32) -> Vec<Episode> {
             n: (i + 1) as u16,
             url: download_url(&id, &f.name),
             runtime: f.length,
+            variants: sizes_in(&id, &files, &f.original),
         })
         .collect()
 }

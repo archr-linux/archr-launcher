@@ -1629,6 +1629,7 @@ pub(crate) mod tests {
                 artist: Some("Elis Regina e Tom Jobim".into()),
                 album: None,
                 headers: Vec::new(),
+                variants: Vec::new(),
             }),
             pos: 81.0,
             dur: Some(212.0),

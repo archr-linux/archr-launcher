@@ -230,6 +230,7 @@ pub fn load_timed(path: &Path) -> io::Result<Vec<(Item, Option<u32>)>> {
             artist,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         };
         items.push((item, secs));
         if items.len() >= MAX_QUEUE {
@@ -277,6 +278,7 @@ pub fn stations(path: &Path) -> Option<Vec<Item>> {
                 artist: None,
                 album: None,
                 headers: Vec::new(),
+                variants: Vec::new(),
             });
         }
     }

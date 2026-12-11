@@ -136,6 +136,7 @@ fn playing(item: &str, title: &str) -> Snapshot {
             artist: None,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         }),
         pos: 12.,
         ..Snapshot::default()
@@ -668,6 +669,7 @@ fn resume_radio_opens_the_radio_screen() {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     };
     store.record(&item, Kind::Radio, 0., None);
     store.save().unwrap();

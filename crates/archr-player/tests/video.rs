@@ -21,6 +21,7 @@ fn video_item(path: &str) -> Item {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 
@@ -187,9 +188,10 @@ fn left_right_10_s_l2_r2_30_s() {
 }
 
 #[test]
-fn dock_has_eight_actions_in_order() {
+fn dock_has_nine_actions_in_order() {
     // `media.js` videoScreen: pause, gauge, ratio, languages, captions,
-    // sun-dim, repeat-2, lock (KPlayer's dock, F014).
+    // hd (Qualidade, 2026-12-11), sun-dim, repeat-2, lock (KPlayer's
+    // dock, F014).
     assert_eq!(
         DOCK,
         [
@@ -198,6 +200,7 @@ fn dock_has_eight_actions_in_order() {
             Action::Aspect,
             Action::Audio,
             Action::Subtitles,
+            Action::Quality,
             Action::Brightness,
             Action::AbLoop,
             Action::Lock,
@@ -210,9 +213,13 @@ fn dock_has_eight_actions_in_order() {
     // they move along it (wrapping).
     s.input(Button::Down, &mut cx);
     let sent = cx.daemon.sent().len();
-    for n in 1..=DOCK.len() {
+    // A local file has one size: Qualidade is greyed and passed over.
+    let usable: Vec<usize> = (0..DOCK.len())
+        .filter(|i| DOCK[*i] != Action::Quality)
+        .collect();
+    for n in 1..=usable.len() {
         s.input(Button::Right, &mut cx);
-        assert_eq!(s.dock_focus(), n % DOCK.len());
+        assert_eq!(s.dock_focus(), usable[n % usable.len()]);
     }
     s.input(Button::Left, &mut cx);
     assert_eq!(s.dock_focus(), DOCK.len() - 1);

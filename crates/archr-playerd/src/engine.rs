@@ -1,6 +1,7 @@
 //! What the state machine needs from the player backend (libmpv in
 //! production, `fake::FakeEngine` in tests).
 
+use crate::tracks::HlsVariant;
 use archr_player_proto::{Aspect, AudioInfo, Item, Kind, Track, TrackInfo, VideoInfo};
 use std::time::Duration;
 
@@ -26,7 +27,14 @@ pub enum EngineEvent {
     Tracks {
         video: Option<VideoInfo>,
         tracks: Vec<TrackInfo>,
+        /// An HLS master's sizes (`tracks::hls_variants`); empty for a
+        /// file or a stream of one size.
+        variants: Vec<HlsVariant>,
     },
+    /// A file is open and its tracks known, nothing decoded yet (mpv's
+    /// `on_preloaded` hook): the moment to pick a variant. The backend
+    /// waits until [`Engine::preloaded`].
+    Preloaded,
     /// The current file ended; `error` when it could not be played.
     EndOfFile {
         error: Option<String>,
@@ -48,6 +56,11 @@ pub trait Engine {
     /// One track by id; None turns it off.
     fn set_track(&mut self, track: Track, id: Option<i64>);
     fn ab_loop(&mut self);
+    /// Plays one HLS variant: its video track and, when muxed with it,
+    /// its audio track (mpv `vid`, `aid`).
+    fn select_variant(&mut self, video: i64, audio: Option<i64>);
+    /// Lets the file opened go on after [`EngineEvent::Preloaded`].
+    fn preloaded(&mut self);
     /// Subtitle languages to pick from on the next open (mpv `slang`).
     fn set_sub_langs(&mut self, langs: &str);
     fn overlay(&mut self, o: Option<&OverlaySpec>);
@@ -155,6 +168,13 @@ pub mod fake {
         }
         fn ab_loop(&mut self) {
             self.call("ab_loop".into());
+        }
+        fn select_variant(&mut self, video: i64, audio: Option<i64>) {
+            let audio = audio.map_or("-".into(), |a| a.to_string());
+            self.call(format!("variant {video} {audio}"));
+        }
+        fn preloaded(&mut self) {
+            self.call("preloaded".into());
         }
         fn set_sub_langs(&mut self, langs: &str) {
             self.call(format!("sub_langs {langs}"));

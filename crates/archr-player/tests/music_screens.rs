@@ -23,6 +23,7 @@ fn item(path: &Path) -> Item {
         artist: Some("Artist".into()),
         album: Some("Album".into()),
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 

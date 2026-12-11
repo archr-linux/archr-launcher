@@ -7,6 +7,7 @@ fn item(path: &str) -> Item {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 
@@ -18,6 +19,7 @@ fn every_command() -> Vec<Command> {
             start: 1,
             at: Some(12.5),
             lang: Some("pt_BR".into()),
+            max_height: Some(480),
         },
         Command::Play,
         Command::Pause,
@@ -68,6 +70,8 @@ fn every_command() -> Vec<Command> {
             stride: 2560,
         },
         Command::OverlayClear,
+        Command::SetVariant { variant: Some(2) },
+        Command::SetVariant { variant: None },
         Command::Pocket { level: Some(60) },
         Command::Pocket { level: None },
         Command::GetState,
@@ -143,6 +147,9 @@ fn snapshot_live_has_no_dur() {
         stream_title: None,
         reconnect: None,
         spotify: None,
+        variants: Vec::new(),
+        variant: None,
+        variant_now: None,
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
@@ -337,6 +344,7 @@ fn load_carries_the_app_language_optionally() {
         start: 0,
         at: None,
         lang: Some("pt_BR".into()),
+        max_height: None,
     };
     let line = encode(&Request {
         id: 1,
@@ -524,4 +532,99 @@ fn spotify_rename_checks_the_name() {
         let line = format!(r#"{{"id":1,"cmd":"spotify_rename","name":"{bad}"}}"#);
         assert!(decode_request(&line).is_err(), "{bad:?} accepted");
     }
+}
+
+fn v(height: u32, bitrate: Option<u32>) -> Variant {
+    Variant {
+        height,
+        bitrate,
+        path: None,
+    }
+}
+
+#[test]
+fn choose_takes_the_tallest_within_the_cap() {
+    // Highest first, as the daemon lists them (S09h).
+    let all = [
+        v(1080, Some(4_200_000)),
+        v(720, Some(2_100_000)),
+        v(480, Some(1_000_000)),
+        v(360, None),
+    ];
+    assert_eq!(choose(&all, Some(480)), Some(2));
+    assert_eq!(choose(&all, Some(720)), Some(1));
+    assert_eq!(choose(&all, Some(768)), Some(1), "a 1024x768 screen");
+    // No cap: the tallest.
+    assert_eq!(choose(&all, None), Some(0));
+    // Every variant taller than the cap: the lowest, never nothing.
+    assert_eq!(choose(&all, Some(240)), Some(3));
+    // Unordered and with the same height twice: the higher bitrate.
+    let mixed = [
+        v(480, Some(800_000)),
+        v(1080, None),
+        v(480, Some(1_200_000)),
+    ];
+    assert_eq!(choose(&mixed, Some(480)), Some(2));
+    // Unknown heights (0) only when no height is known.
+    let unknown = [v(0, Some(5_000_000)), v(360, None)];
+    assert_eq!(choose(&unknown, Some(1080)), Some(1));
+    let none_known = [v(0, Some(500_000)), v(0, Some(900_000))];
+    assert_eq!(
+        choose(&none_known, Some(480)),
+        Some(1),
+        "the higher bitrate"
+    );
+    assert_eq!(choose(&[], Some(480)), None);
+}
+
+#[test]
+fn quality_fields_are_optional_on_the_wire() {
+    // Absent when there is nothing to choose: older apps and daemons see
+    // the lines they knew.
+    let line = encode(&Event::State(Snapshot::default()));
+    for field in ["variants", "variant", "variant_now"] {
+        assert!(!line.contains(&format!("\"{field}\"")), "{line}");
+    }
+    assert!(!encode(&item("/a.mkv")).contains("variants"));
+    let load = Command::Load {
+        kind: Kind::Stream,
+        items: vec![item("https://tv.example/master.m3u8")],
+        start: 0,
+        at: None,
+        lang: None,
+        max_height: None,
+    };
+    assert!(!encode(&Request { id: 1, cmd: load }).contains("max_height"));
+    // An older app's Load has no cap.
+    let old = r#"{"id":1,"cmd":"load","kind":"stream","items":[{"path":"https://tv.example/a.m3u8"}],"start":0}"#;
+    match decode_request(old).unwrap().cmd {
+        Command::Load { max_height, .. } => assert_eq!(max_height, None),
+        c => panic!("{c:?}"),
+    }
+    // With them, they round-trip.
+    let snap = Event::State(Snapshot {
+        kind: Some(Kind::Stream),
+        variants: vec![v(1080, Some(4_200_000)), v(480, None)],
+        variant: Some(1),
+        variant_now: Some(1),
+        ..Snapshot::default()
+    });
+    let line = encode(&snap);
+    assert!(
+        line.contains(r#""variants":[{"height":1080,"bitrate":4200000},{"height":480}]"#),
+        "{line}"
+    );
+    assert_eq!(decode_event(&line).unwrap(), snap);
+    let mut it = item("https://archive.example/a.mp4");
+    it.variants = vec![Variant {
+        height: 480,
+        bitrate: None,
+        path: Some("https://archive.example/a_480.mp4".into()),
+    }];
+    let line = encode(&it);
+    assert!(
+        line.contains(r#""variants":[{"height":480,"path":"https://archive.example/a_480.mp4"}]"#),
+        "{line}"
+    );
+    assert_eq!(serde_json::from_str::<Item>(line.trim()).unwrap(), it);
 }

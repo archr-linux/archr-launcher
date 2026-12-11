@@ -28,6 +28,7 @@ fn media(name: &str) -> Item {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 
@@ -37,11 +38,21 @@ fn engine() -> (Mpv, &'static str) {
     (Mpv::new(hwdec), hwdec)
 }
 
+/// The engine's events, each opened file let go on past its
+/// `on_preloaded` hook (the daemon's state does that in production).
+fn pump(m: &mut Mpv, timeout: Duration) -> Vec<archr_playerd::engine::EngineEvent> {
+    let events = m.poll(timeout);
+    if events.contains(&archr_playerd::engine::EngineEvent::Preloaded) {
+        m.preloaded();
+    }
+    events
+}
+
 /// Polls for `secs`, failing on an error end of file.
 fn run(m: &mut Mpv, secs: u64) {
     let end = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < end {
-        for e in m.poll(Duration::from_millis(100)) {
+        for e in pump(m, Duration::from_millis(100)) {
             if let archr_playerd::engine::EngineEvent::EndOfFile { error: Some(e) } = e {
                 panic!("playback error: {e}");
             }
@@ -160,8 +171,8 @@ fn video_reports_tracks() {
     let end = Instant::now() + Duration::from_secs(4);
     let mut seen = None;
     while Instant::now() < end && seen.is_none() {
-        for e in m.poll(Duration::from_millis(100)) {
-            if let EngineEvent::Tracks { video, tracks } = e {
+        for e in pump(&mut m, Duration::from_millis(100)) {
+            if let EngineEvent::Tracks { video, tracks, .. } = e {
                 if video.is_some() {
                     seen = Some((video, tracks));
                 }
@@ -184,7 +195,7 @@ fn flac_reports_bit_depth() {
     let end = Instant::now() + Duration::from_secs(5);
     let mut audio = None;
     while Instant::now() < end && audio.is_none() {
-        for e in m.poll(Duration::from_millis(100)) {
+        for e in pump(&mut m, Duration::from_millis(100)) {
             if let archr_playerd::engine::EngineEvent::AudioInfo(a) = e {
                 if a.bits.is_some() {
                     audio = Some(a);
@@ -266,6 +277,7 @@ fn track_changes_keep_the_heap_flat() {
                 artist: None,
                 album: None,
                 headers: Vec::new(),
+                variants: Vec::new(),
             };
             m.open(&item, Kind::Music, 0.0).unwrap();
             run(&mut m, 3);
@@ -332,6 +344,7 @@ fn station(url: String) -> Item {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 
@@ -468,11 +481,12 @@ fn request_head_for(headers: Vec<archr_player_proto::Header>) -> String {
         artist: None,
         album: None,
         headers,
+        variants: Vec::new(),
     };
     m.open(&item, Kind::Stream, 0.0).unwrap();
     let end = Instant::now() + Duration::from_secs(10);
     while !got.is_finished() && Instant::now() < end {
-        let _ = m.poll(Duration::from_millis(100));
+        let _ = pump(&mut m, Duration::from_millis(100));
     }
     m.stop();
     got.join().unwrap()
@@ -508,4 +522,230 @@ fn stream_headers_reach_the_host() {
     );
     let plain = request_head_for(Vec::new());
     assert!(!plain.contains("Referer:"), "a Referer stayed: {plain:?}");
+}
+
+/// DW English's master playlist: five sizes, 270p to 1080p50 (the
+/// broadcaster's own multi-bitrate stream, crates/archr-player/data/iptv).
+const DW_MASTER: &str =
+    "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8";
+
+/// Qualidade: "Até 480p" (max_height 480) plays the tallest variant no
+/// taller than 480 from the first frame, and a pick switches it. Needs the
+/// session (a video window) and the network; $ARCHR_HLS_URL for another
+/// master playlist.
+#[test]
+#[ignore]
+fn hls_cap_plays_480p_or_less() {
+    struct NoPower;
+    impl Power for NoPower {
+        fn power_off(&mut self) {}
+    }
+    let dir = std::env::temp_dir().join(format!("archr-hls-live-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("sock");
+    let (s, store) = (sock.clone(), dir.join("resume.json"));
+    std::thread::spawn(move || {
+        let (m, _) = engine();
+        let p = Player::new(m, NoPower, ResumeStore::load(&store), Instant::now());
+        archr_playerd::server::serve(&s, p)
+    });
+    for _ in 0..200 {
+        if UnixStream::connect(&sock).is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let url = radio_url("ARCHR_HLS_URL", DW_MASTER);
+    // The app's connection owns the stream: kept open to the end.
+    let mut app = conn(&sock);
+    let load = format!(
+        r#"{{"id":2,"cmd":"load","kind":"stream","items":[{{"path":"{url}","title":"DW"}}],"start":0,"max_height":480}}"#
+    );
+    let reply = ask(&mut app, &load);
+    assert!(reply.contains("\"ok\""), "{reply}");
+    let end = Instant::now() + Duration::from_secs(40);
+    let playing = |s: &Snapshot| s.pos > 2.0 && s.video.as_ref().is_some_and(|v| v.h > 0);
+    let mut s = state(&sock);
+    while !playing(&s) {
+        assert!(Instant::now() < end, "no picture in 40 s: {s:?}");
+        std::thread::sleep(Duration::from_millis(250));
+        s = state(&sock);
+    }
+    let heights: Vec<u32> = s.variants.iter().map(|v| v.height).collect();
+    eprintln!(
+        "{url}: sizes {heights:?}, now {:?}, video {:?}",
+        s.variant_now, s.video
+    );
+    assert!(heights.len() >= 2, "no variants: {s:?}");
+    assert!(!heights.contains(&0), "a size nothing names: {heights:?}");
+    let now = s.variant_now.expect("variant_now");
+    assert!(heights[now] <= 480, "{heights:?} {now}");
+    assert_eq!(Some(now), proto_choose(&s, 480));
+    assert!(
+        s.video.as_ref().is_some_and(|v| v.h <= 480),
+        "{:?}",
+        s.video
+    );
+    // The tallest by hand: mpv switches its tracks while it plays.
+    let reply = ask(&mut app, r#"{"id":3,"cmd":"set_variant","variant":0}"#);
+    assert!(reply.contains("\"ok\""), "{reply}");
+    let end = Instant::now() + Duration::from_secs(30);
+    loop {
+        let s = state(&sock);
+        if s.video.as_ref().is_some_and(|v| v.h == heights[0]) && s.playing {
+            eprintln!("switched: {:?} at pos {}", s.video, s.pos);
+            assert_eq!(s.variant, Some(0));
+            break;
+        }
+        assert!(
+            Instant::now() < end,
+            "no switch to {} in 30 s: {s:?}",
+            heights[0]
+        );
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    ask(&mut app, r#"{"id":4,"cmd":"stop"}"#);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn proto_choose(s: &Snapshot, cap: u32) -> Option<usize> {
+    archr_player_proto::choose(&s.variants, Some(cap))
+}
+
+/// utime + stime of this process, in clock ticks.
+fn cpu_ticks() -> u64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+    let after = &stat[stat.rfind(')').unwrap() + 2..];
+    let f: Vec<&str> = after.split(' ').collect();
+    f[11].parse::<u64>().unwrap() + f[12].parse::<u64>().unwrap()
+}
+
+fn rss_now_mb() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())
+        .unwrap_or(0)
+        / 1024
+}
+
+fn num(m: &mut Mpv, prop: &str) -> f64 {
+    m.get_string(prop)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(f64::NAN)
+}
+
+/// One poll of `m`: the on_preloaded hook picks the variant within `cap`
+/// as `state.rs` does (hls_variants + choose) and lets mpv go on.
+fn pump_capped(m: &mut Mpv, cap: Option<u32>, chosen: &mut Option<u32>, url: &str) {
+    use archr_playerd::engine::EngineEvent;
+    for e in m.poll(Duration::from_millis(100)) {
+        match e {
+            EngineEvent::Preloaded => {
+                let list = m
+                    .get_string("track-list")
+                    .map(|j| archr_playerd::tracks::hls_variants(&j))
+                    .unwrap_or_default();
+                let sizes: Vec<archr_player_proto::Variant> =
+                    list.iter().map(|v| v.size.clone()).collect();
+                if let Some(i) = cap.and_then(|c| archr_player_proto::choose(&sizes, Some(c))) {
+                    m.select_variant(list[i].video, list[i].audio);
+                    *chosen = Some(list[i].size.height);
+                }
+                m.preloaded();
+            }
+            EngineEvent::EndOfFile { error: Some(e) } => panic!("{url}: {e}"),
+            _ => {}
+        }
+    }
+}
+
+/// Qualidade's measure (docs/arch-player/medidas-plano3.md): an HLS master
+/// ($ARCHR_HLS_URL, DW by default) played as the daemon plays it with the
+/// cap $ARCHR_HLS_CAP (`none`, `720`, `480`): the variant chosen in the
+/// on_preloaded hook as `state.rs` does (hls_variants + choose), the
+/// first frame and 10 s to settle, then $ARCHR_HLS_SECS (30) measured: mpv's frame rates and
+/// drops, this process's CPU (libmpv runs in it, as in the daemon) and
+/// RSS. One line on stderr. Needs the session and the network.
+#[test]
+#[ignore]
+fn hls_cap_frame_rate() {
+    let url = radio_url("ARCHR_HLS_URL", DW_MASTER);
+    let cap: Option<u32> = std::env::var("ARCHR_HLS_CAP")
+        .ok()
+        .and_then(|c| c.parse().ok());
+    let secs: u64 = std::env::var("ARCHR_HLS_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let (mut m, hwdec) = engine();
+    let item = Item {
+        path: url.clone(),
+        title: None,
+        artist: None,
+        album: None,
+        headers: Vec::new(),
+        variants: Vec::new(),
+    };
+    let t0 = Instant::now();
+    m.open(&item, Kind::Stream, 0.0).unwrap();
+    let mut chosen = None;
+    // The master opens slowly on the RK3326 (FFmpeg probes every
+    // variant, ~18 s for DW): up to 60 s for the first frame, then 10 s
+    // to settle.
+    let deadline = t0 + Duration::from_secs(60);
+    let mut first_frame = None;
+    while first_frame.is_none() {
+        assert!(Instant::now() < deadline, "{url}: no picture in 60 s");
+        pump_capped(&mut m, cap, &mut chosen, &url);
+        if m.get_string("video-params/h").is_some() {
+            first_frame = Some(t0.elapsed().as_millis());
+        }
+    }
+    let settle = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < settle {
+        pump_capped(&mut m, cap, &mut chosen, &url);
+    }
+    let (drops0, dec0, ticks0) = (
+        num(&mut m, "frame-drop-count"),
+        num(&mut m, "decoder-frame-drop-count"),
+        cpu_ticks(),
+    );
+    let start = Instant::now();
+    let mut fps_sum = 0.;
+    let mut fps_n = 0.;
+    let mut next = start + Duration::from_secs(1);
+    while start.elapsed() < Duration::from_secs(secs) {
+        pump_capped(&mut m, cap, &mut chosen, &url);
+        if Instant::now() >= next {
+            next += Duration::from_secs(1);
+            let f = num(&mut m, "estimated-vf-fps");
+            if f.is_finite() {
+                fps_sum += f;
+                fps_n += 1.;
+            }
+        }
+    }
+    let el = start.elapsed().as_secs_f64();
+    let drops = num(&mut m, "frame-drop-count") - drops0;
+    let dec = num(&mut m, "decoder-frame-drop-count") - dec0;
+    // SAFETY: plain sysconf query.
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+    let cpu = (cpu_ticks() - ticks0) as f64 / hz / el * 100.;
+    let container = num(&mut m, "container-fps");
+    let vf = if fps_n > 0. {
+        fps_sum / fps_n
+    } else {
+        f64::NAN
+    };
+    let shown = container - (drops + dec) / el;
+    eprintln!(
+        "hls cap={} hwdec={hwdec} chosen={chosen:?} h={} container_fps={container:.1} vf_fps={vf:.1} drops={drops} dec_drops={dec} shown_fps={shown:.1} cpu_pct={cpu:.0} rss_mb={} first_frame_ms={first_frame:?} secs={el:.0}",
+        cap.map_or("none".into(), |c| c.to_string()),
+        m.get_string("video-params/h").unwrap_or_default(),
+        rss_now_mb(),
+    );
+    m.stop();
 }

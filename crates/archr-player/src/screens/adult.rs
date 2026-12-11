@@ -400,7 +400,17 @@ enum Body {
 enum Got {
     List(Query, Result<Vec<AdultItem>, String>),
     Categories(Provider, Result<Vec<(String, String)>, String>),
-    Stream(Result<(String, Vec<archr_player_proto::Header>), String>),
+    #[allow(clippy::type_complexity)]
+    Stream(
+        Result<
+            (
+                String,
+                Vec<archr_player_proto::Header>,
+                Vec<archr_player_proto::Variant>,
+            ),
+            String,
+        >,
+    ),
 }
 
 const KEY_LIST: u64 = 1;
@@ -408,8 +418,6 @@ const KEY_CATS: u64 = 2;
 const KEY_STREAM: u64 = 3;
 /// `.ag`: three columns.
 const COLS: usize = 3;
-/// Where the console says what it is (the tallest video it plays well).
-const COMPATIBLE: &str = "/proc/device-tree/compatible";
 
 /// `controls.js`, `iptv` (the mock-up's footer: A, Y, B).
 const PROVIDER_HINTS: &[(Hint, &str)] = &[
@@ -653,10 +661,10 @@ impl AdultBrowser {
         };
         let net = Arc::clone(&cx.adult_net);
         let cancel = self.token();
-        let compatible = cx.at(COMPATIBLE);
+        // Qualidade padrão's cap: the stream an older daemon plays; the
+        // others go with it as the item's sizes.
+        let max = crate::quality::cap(cx).unwrap_or(u32::MAX);
         self.spawn(KEY_STREAM, move || {
-            let max =
-                adult::max_height_for(&std::fs::read_to_string(&compatible).unwrap_or_default());
             Got::Stream(adult::resolve(&net, &open, &item, max, &cancel))
         });
         cx.say(cx.t("player.adult.opening"));
@@ -697,7 +705,7 @@ impl AdultBrowser {
                     log::info!("Arch Player: +18 categories: {e}");
                     self.failed = true;
                 }
-                Got::Stream(Ok((url, headers))) => {
+                Got::Stream(Ok((url, headers, sizes))) => {
                     let Some(p) = self.provider else {
                         continue;
                     };
@@ -710,6 +718,7 @@ impl AdultBrowser {
                         artist: None,
                         album: None,
                         headers,
+                        variants: sizes,
                     };
                     cx.iptv_live.clear();
                     if crate::screens::load(cx, archr_player_proto::Kind::Stream, vec![item], 0) {

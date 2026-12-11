@@ -43,6 +43,9 @@ pub struct Prefs {
     /// F008, F162: the version whose news (S05) were last closed ("" is
     /// none).
     pub seen_version: String,
+    /// Qualidade padrão (S10b); None follows the chip
+    /// ([`crate::quality::device_default`]).
+    pub quality: Option<crate::quality::Quality>,
 }
 
 impl Default for Prefs {
@@ -59,6 +62,7 @@ impl Default for Prefs {
             onboarding_done: false,
             tutorial_done: false,
             seen_version: String::new(),
+            quality: None,
         }
     }
 }

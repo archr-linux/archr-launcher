@@ -480,6 +480,7 @@ fn footer_chip_only_while_something_is_open() {
         artist: None,
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     };
     cx.now_playing = Some(Snapshot {
         kind: Some(Kind::Music),

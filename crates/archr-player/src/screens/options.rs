@@ -84,6 +84,8 @@ pub enum Opt {
     Sleep,
     General,
     Aspect,
+    /// S10b: Qualidade padrão (Automática, Até 720p, Até 480p).
+    Quality,
     AudioTrack,
     Subtitles,
     Lock,
@@ -198,10 +200,12 @@ pub const MUSIC_ROWS: [Opt; 14] = [
     Opt::General,
 ];
 
-/// `media.js`, s10b-opcoes-video.
-pub const VIDEO_ROWS: [Opt; 10] = [
+/// `media.js`, s10b-opcoes-video-qualidade (Qualidade padrão after the
+/// picture's format, owner 2026-12-11).
+pub const VIDEO_ROWS: [Opt; 11] = [
     Opt::Speed,
     Opt::Aspect,
+    Opt::Quality,
     Opt::AudioTrack,
     Opt::Subtitles,
     Opt::Brightness,
@@ -570,6 +574,9 @@ impl Options {
             start: 0,
             at: Some(pos),
             lang: Some(cx.i18n.language().to_owned()),
+            max_height: matches!(kind, Kind::Video | Kind::Stream)
+                .then(|| crate::quality::cap(cx))
+                .flatten(),
         });
         match sent {
             Ok(()) => crate::screens::open(if kind == Kind::Video {
@@ -707,6 +714,12 @@ impl Options {
                 let aspect = cx.settings.aspect;
                 crate::screens::command(cx, Command::SetAspect { aspect });
                 cx.save_settings();
+            }
+            Opt::Quality => {
+                // The next video's or channel's (the Load's cap); what
+                // plays keeps its size until Qualidade on the dock.
+                cx.prefs.quality = Some(crate::quality::effective(cx).step(up));
+                cx.save_prefs();
             }
             Opt::Brightness => {
                 let now = self.brightness(cx);
@@ -898,6 +911,7 @@ impl Options {
             Opt::Sleep => "player.opt.sleep",
             Opt::General => "player.opt.general",
             Opt::Aspect => "player.opt.aspect",
+            Opt::Quality => "player.opt.quality",
             Opt::AudioTrack => "player.opt.audio_track",
             Opt::Subtitles => "player.opt.subtitles",
             Opt::Lock => "player.opt.lock",
@@ -968,6 +982,15 @@ impl Options {
                 Aspect::Fill => "player.aspect.fill",
                 Aspect::Stretch => "player.aspect.stretch",
             })),
+            Opt::Quality => {
+                let v = cx.t(crate::quality::effective(cx).label_key());
+                // s10b-opcoes-video-qualidade's `step`, drawn as Velocidade.
+                if focus {
+                    Right::Stepper(v)
+                } else {
+                    Right::Value(v)
+                }
+            }
             Opt::Brightness => {
                 let v = cx.i18n.format(
                     "player.percent",

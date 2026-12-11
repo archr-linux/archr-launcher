@@ -59,6 +59,7 @@ fn playing(kind: Kind) -> Snapshot {
             artist: None,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         }),
         ..Snapshot::default()
     }

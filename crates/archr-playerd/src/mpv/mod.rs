@@ -54,8 +54,12 @@ const TRACKS: u64 = 7;
 const FORMAT: u64 = 8;
 const ICY_TITLE: u64 = 9;
 const MEDIA_TITLE: u64 = 10;
+/// The `on_preloaded` hook (Qualidade: a variant chosen before decoding).
+const HOOK_PRELOADED: u64 = 11;
 
 pub struct Mpv {
+    /// The `on_preloaded` hook waiting for `preloaded` (its mpv id).
+    hook: Option<u64>,
     h: *mut ffi::mpv_handle,
     hwdec: &'static str,
     volume: u8,
@@ -95,6 +99,7 @@ fn err_text(code: i32) -> String {
 impl Mpv {
     pub fn new(hwdec: &'static str) -> Self {
         Mpv {
+            hook: None,
             h: ptr::null_mut(),
             hwdec,
             volume: 100,
@@ -175,6 +180,15 @@ impl Mpv {
             // SAFETY: live handle, NUL-terminated name.
             unsafe { ffi::mpv_observe_property(h, id, n.as_ptr(), fmt) };
         }
+        // Each file stops after it opened, before its decoders start, until
+        // `preloaded`: the daemon picks an HLS variant there (Qualidade).
+        let hook = cstr("on_preloaded")?;
+        // SAFETY: live handle, NUL-terminated name.
+        let r = unsafe { ffi::mpv_hook_add(h, HOOK_PRELOADED, hook.as_ptr(), 0) };
+        if r < 0 {
+            log::warn!("mpv on_preloaded hook: {}", err_text(r));
+        }
+        self.hook = None;
         self.set_prop("volume", &self.volume.to_string());
         self.set_prop("speed", &self.speed.to_string());
         if !self.slang.is_empty() {
@@ -330,6 +344,9 @@ impl Engine for Mpv {
         let online = matches!(kind, Kind::Radio | Kind::Stream);
         self.video_open = !audio_only;
         self.set_prop("vid", if audio_only { "no" } else { "auto" });
+        // A variant's audio track chosen for the last stream (select_variant)
+        // is not the next file's.
+        self.set_prop("aid", "auto");
         let display = if audio_only { "no" } else { "embedded-first" };
         self.set_prop("audio-display", display);
         let hwdec = if audio_only { "no" } else { self.hwdec };
@@ -426,6 +443,22 @@ impl Engine for Mpv {
         self.command(&["ab-loop"]);
     }
 
+    fn select_variant(&mut self, video: i64, audio: Option<i64>) {
+        self.set_prop("vid", &video.to_string());
+        if let Some(a) = audio {
+            self.set_prop("aid", &a.to_string());
+        }
+    }
+
+    fn preloaded(&mut self) {
+        if let Some(id) = self.hook.take() {
+            if !self.h.is_null() {
+                // SAFETY: live handle; id came from this hook's event.
+                unsafe { ffi::mpv_hook_continue(self.h, id) };
+            }
+        }
+    }
+
     fn set_sub_langs(&mut self, langs: &str) {
         self.slang = langs.to_owned();
         self.set_prop("slang", langs);
@@ -480,6 +513,31 @@ impl Engine for Mpv {
                         _ => {}
                     }
                 }
+                ffi::MPV_EVENT_HOOK if !e.data.is_null() => {
+                    // SAFETY: HOOK carries an mpv_event_hook.
+                    let hook = unsafe { &*(e.data as *const ffi::mpv_event_hook) };
+                    if e.reply_userdata != HOOK_PRELOADED {
+                        // SAFETY: live handle, the hook's own id.
+                        unsafe { ffi::mpv_hook_continue(self.h, hook.id) };
+                        continue;
+                    }
+                    self.hook = Some(hook.id);
+                    // The tracks as they are now (the notification may
+                    // come later), then the hook: the daemon picks and
+                    // lets mpv go on.
+                    if let Some(json) = self.get_string("track-list") {
+                        self.tracks = None;
+                        let (video, tracks) = crate::tracks::parse(&json);
+                        let variants = crate::tracks::hls_variants(&json);
+                        out.push(EngineEvent::Tracks {
+                            video,
+                            tracks,
+                            variants,
+                        });
+                    }
+                    out.push(EngineEvent::Preloaded);
+                    break;
+                }
                 ffi::MPV_EVENT_IDLE => out.push(EngineEvent::Idle),
                 ffi::MPV_EVENT_SHUTDOWN => {
                     self.shutdown();
@@ -496,7 +554,12 @@ impl Engine for Mpv {
         }
         if let Some(json) = self.tracks.take() {
             let (video, tracks) = crate::tracks::parse(&json);
-            out.push(EngineEvent::Tracks { video, tracks });
+            let variants = crate::tracks::hls_variants(&json);
+            out.push(EngineEvent::Tracks {
+                video,
+                tracks,
+                variants,
+            });
         }
         if self.audio_changed && self.audio.rate > 0 {
             self.audio_changed = false;
@@ -511,6 +574,7 @@ impl Engine for Mpv {
             unsafe { ffi::mpv_terminate_destroy(self.h) };
             self.h = ptr::null_mut();
         }
+        self.hook = None;
         self.video_open = false;
     }
 

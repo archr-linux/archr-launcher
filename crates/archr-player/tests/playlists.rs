@@ -21,6 +21,7 @@ fn item(path: &Path, title: &str, artist: Option<&str>) -> Item {
         artist: artist.map(Into::into),
         album: None,
         headers: Vec::new(),
+        variants: Vec::new(),
     }
 }
 

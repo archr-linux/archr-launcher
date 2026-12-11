@@ -91,6 +91,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S09e,
     ScreenId::S09f,
     ScreenId::S09g,
+    ScreenId::S09h,
+    ScreenId::S09i,
     ScreenId::S10a,
     ScreenId::S10b,
     ScreenId::S10c,
@@ -240,7 +242,9 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10j => Box::new(text_page::TextPage::credits(cx)),
         S21 => Box::new(playlists::Playlists::new(cx)),
         S21c => options::Options::naming_open(cx, crate::fixture::TAKEN_PLAYLIST),
-        S09a | S09b | S09c | S09d | S09e | S09f | S09g => Box::new(video::VideoScreen::new(cx, id)),
+        S09a | S09b | S09c | S09d | S09e | S09f | S09g | S09h | S09i => {
+            Box::new(video::VideoScreen::new(cx, id))
+        }
     }
 }
 
@@ -377,6 +381,7 @@ pub fn play_from(cx: &mut Cx, entries: &[usize], start: usize) -> bool {
                     artist: e.artist.clone(),
                     album: e.album.clone(),
                     headers: Vec::new(),
+                    variants: Vec::new(),
                 }
             })
             .collect();
@@ -410,6 +415,9 @@ pub fn load(cx: &mut Cx, kind: Kind, items: Vec<Item>, start: usize) -> bool {
         start,
         at,
         lang: Some(cx.i18n.language().to_owned()),
+        max_height: matches!(kind, Kind::Video | Kind::Stream)
+            .then(|| crate::quality::cap(cx))
+            .flatten(),
     });
     match sent {
         Ok(()) => {

@@ -34,7 +34,7 @@ use crate::screens::radio::{self as radio_screen, tint};
 use crate::screens::ui::{self, Icon, Lead, Logo, Row, Scroll, Trail};
 use crate::screens::vod::{favorite_key, Act, Body, Vod};
 use crate::screens::{self, adult, icons, library, Open};
-use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
+use archr_player_proto::{Command, Item, Kind, Variant, MAX_QUEUE};
 use archr_ui::keyboard::{Key, Mode};
 use archr_ui::kit::{Align, Face, Glyph, Keyboard, Rgba, Style};
 use sdl2::rect::Rect;
@@ -371,6 +371,7 @@ pub fn watch(cx: &mut Cx, chs: &[Channel], index: usize) -> Command {
                 artist,
                 album,
                 headers: Vec::new(),
+                variants: Vec::new(),
             }
         })
         .collect();
@@ -381,6 +382,7 @@ pub fn watch(cx: &mut Cx, chs: &[Channel], index: usize) -> Command {
         start: at - from,
         at: None,
         lang: Some(cx.i18n.language().to_owned()),
+        max_height: crate::quality::cap(cx),
     };
     if let Err(error) = cx.daemon.send(cmd.clone()) {
         log::warn!("Arch Player: iptv: {error}");
@@ -430,7 +432,7 @@ enum Loaded {
 /// What a title's files gave.
 enum Meta {
     /// A movie's best file.
-    Movie(Option<String>),
+    Movie(Option<String>, Vec<Variant>),
     /// A series' chapters, with which were watched to the end.
     Series(Vec<Episode>, Vec<bool>),
     Failed,
@@ -445,7 +447,7 @@ const KEY_VOD_MOVIES: u64 = 6;
 const KEY_VOD_SERIES: u64 = 7;
 const KEY_META: u64 = 8;
 
-/// Where the console says what it is (the tallest video it plays well).
+/// Where the console says what it is (the file a film is known by).
 const COMPATIBLE: &str = "/proc/device-tree/compatible";
 
 /// Whether `url` was watched to the end, from the daemon's resume file.
@@ -1031,11 +1033,14 @@ impl IptvScreen {
     fn load_meta(&mut self, cx: &Cx, kind: VodKind, title: Title, refresh: bool) {
         let net = Arc::clone(&cx.net);
         let cancel = self.jobs().token();
-        let compatible = cx.at(COMPATIBLE);
         let lang = cx.i18n.language().to_owned();
         let resume = cx.at(library::RESUME_PATH);
+        let compatible = cx.at(COMPATIBLE);
         self.meta_for = Some(title.id.clone());
         self.spawn(KEY_META, move || {
+            // The file a film is known by (its resume entry, what an older
+            // daemon plays) stays the chip's as before; the daemon plays
+            // the size Qualidade picks from the others (S09i).
             let max =
                 vod::max_height_for(&std::fs::read_to_string(&compatible).unwrap_or_default());
             let meta = match vod::fetch_meta(&net, &title.id, refresh, &cancel) {
@@ -1044,7 +1049,14 @@ impl IptvScreen {
                     Meta::Failed
                 }
                 Ok(body) => match kind {
-                    VodKind::Movies => Meta::Movie(vod::best_file_in(&body, max, &lang)),
+                    VodKind::Movies => {
+                        let url = vod::best_file_in(&body, max, &lang);
+                        let sizes = url
+                            .as_deref()
+                            .map(|u| vod::sizes_of(&body, u))
+                            .unwrap_or_default();
+                        Meta::Movie(url, sizes)
+                    }
                     VodKind::Series => {
                         let eps = vod::episodes(&body, max);
                         let store = archr_playerd::resume::ResumeStore::load(&resume);
@@ -1304,12 +1316,12 @@ impl IptvScreen {
     /// A title's files came: play the movie, or show the chapters.
     fn took_meta(&mut self, cx: &mut Cx, title: Title, meta: Meta) {
         match meta {
-            Meta::Movie(Some(url)) => {
-                if self.play_title(cx, &title, url) {
+            Meta::Movie(Some(url), sizes) => {
+                if self.play_title(cx, &title, url, sizes) {
                     self.go = Some(ScreenId::S09a);
                 }
             }
-            Meta::Movie(None) => cx.say(cx.t("player.vod.no_file")),
+            Meta::Movie(None, _) => cx.say(cx.t("player.vod.no_file")),
             Meta::Series(eps, _) if eps.is_empty() => cx.say(cx.t("player.vod.no_file")),
             Meta::Series(eps, watched) => {
                 self.series.open_series(title, eps, watched);
@@ -1322,13 +1334,14 @@ impl IptvScreen {
     }
 
     /// `url` of `title` as a video (it has a length: S09a, resume F077).
-    fn play_title(&mut self, cx: &mut Cx, title: &Title, url: String) -> bool {
+    fn play_title(&mut self, cx: &mut Cx, title: &Title, url: String, sizes: Vec<Variant>) -> bool {
         let item = Item {
             path: url,
             title: Some(title.title.clone()),
             artist: Some(title.collection.clone()),
             album: title.year.map(|y| y.to_string()),
             headers: Vec::new(),
+            variants: sizes,
         };
         screens::load(cx, Kind::Video, vec![item], 0)
     }
@@ -1354,7 +1367,7 @@ impl IptvScreen {
             Act::Open(t) => {
                 if let Some(url) = t.url.clone() {
                     // A user's item: its own address, as it is.
-                    if self.play_title(cx, &t, url) {
+                    if self.play_title(cx, &t, url, Vec::new()) {
                         return screens::open(ScreenId::S09a);
                     }
                 } else {
@@ -1408,6 +1421,7 @@ impl IptvScreen {
                 artist: Some(s.title.title.clone()),
                 album: s.title.year.map(|y| y.to_string()),
                 headers: Vec::new(),
+                variants: e.variants.clone(),
             })
             .collect();
         if screens::load(cx, Kind::Video, items, at - from) {

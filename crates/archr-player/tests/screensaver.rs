@@ -26,6 +26,7 @@ fn snap(kind: Kind, playing: bool) -> Snapshot {
             artist: Some("Artist".into()),
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         }),
         pos: 10.,
         dur: Some(200.),

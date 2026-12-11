@@ -13,6 +13,7 @@ pub mod nav;
 pub mod net;
 pub mod playlists;
 pub mod prefs;
+pub mod quality;
 pub mod radio;
 pub mod screens;
 pub mod settings;

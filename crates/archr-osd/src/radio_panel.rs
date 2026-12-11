@@ -208,11 +208,13 @@ impl RadioPanel {
                         artist: None,
                         album: None,
                         headers: Vec::new(),
+                        variants: Vec::new(),
                     })
                     .collect(),
                 start: self.row,
                 at: None,
                 lang: None,
+                max_height: None,
             }),
             PadKey::A | PadKey::Start => MiniAction::None,
         }

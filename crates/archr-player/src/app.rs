@@ -301,6 +301,9 @@ pub struct Cx {
     pub i18n: I18n,
     pub theme: Theme,
     pub m: Metrics,
+    /// The screen's height in pixels (Automática's cap, Qualidade): the
+    /// panel's, whatever area Adaptação de tela draws in.
+    pub screen_h: u32,
     pub now_playing: Option<Snapshot>,
     pub daemon: DaemonLink,
     pub library: LibraryHandle,
@@ -373,6 +376,7 @@ impl Cx {
             i18n: I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None),
             theme: Theme::builtin(),
             m: metrics(w, h),
+            screen_h: h,
             now_playing: None,
             daemon: DaemonLink::offline(),
             library: LibraryHandle::empty(),
@@ -843,6 +847,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             i18n: I18n::load(Path::new("/nonexistent"), Some(look.i18n.language()), None),
             theme: look.theme.fitted(job.w, job.h),
             m: metrics(job.w, job.h),
+            screen_h: job.h,
             now_playing: None,
             daemon: DaemonLink::offline(),
             library: LibraryHandle::empty(),
@@ -1170,6 +1175,7 @@ pub fn run(options: Options) -> Result<(), String> {
         i18n: look.i18n,
         theme: look.theme.fitted(m.w, m.h),
         m,
+        screen_h: h,
         now_playing: None,
         daemon: DaemonLink::start_with(Some(waker)),
         library: LibraryHandle::start(
@@ -1248,6 +1254,7 @@ pub fn run(options: Options) -> Result<(), String> {
             artist: tags.artist,
             album: tags.album,
             headers: Vec::new(),
+            variants: Vec::new(),
         };
         screens::load(&mut cx, *kind, vec![item], 0);
     }

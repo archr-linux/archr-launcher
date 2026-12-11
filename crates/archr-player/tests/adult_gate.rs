@@ -532,6 +532,7 @@ fn locking_hides_adult_everywhere() {
             artist: None,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         },
         Kind::Stream,
         120.,

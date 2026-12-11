@@ -2,8 +2,9 @@
 //! VIDEO_CSS). mpv shows the picture in its own window (path B); this
 //! screen draws only what goes over it, on a transparent layer
 //! (`crate::video`): the top bar (badge, title, what the file is, the
-//! status), the progress line (or "AO VIVO"), the dock of eight actions
-//! (F014), the pickers above it (S09b-S09e), the toasts and the footer.
+//! status), the progress line (or "AO VIVO"), the dock of nine actions
+//! (F014 and Qualidade), the pickers above it (S09b-S09e, S09h, S09i), the
+//! toasts and the footer.
 //!
 //! The controls hide ~3 s after the last button and stay while paused or
 //! while a picker is open (F076); hidden, nothing is drawn at all. Up and
@@ -20,7 +21,9 @@ use crate::screens::options::speed_text;
 use crate::screens::pickers::Choice;
 use crate::screens::ui::{self, Row, Trail};
 use crate::settings::{SPEED_MAX, SPEED_MIN, SPEED_STEP};
-use archr_player_proto::{Aspect, Command, Item, Kind, Snapshot, Track, TrackInfo, VideoInfo};
+use archr_player_proto::{
+    Aspect, Command, Item, Kind, Snapshot, Track, TrackInfo, Variant, VideoInfo,
+};
 use archr_ui::kit::{Align, Face, Rgba, Style};
 use sdl2::pixels::Color;
 use sdl2::rect::{FPoint, Rect};
@@ -48,40 +51,48 @@ pub enum Action {
     Aspect,
     Audio,
     Subtitles,
+    /// The stream's sizes (S09h, S09i); greyed and skipped by the focus
+    /// when it has one only.
+    Quality,
     Brightness,
     AbLoop,
     Lock,
 }
 
-/// `media.js` videoScreen: pause, gauge, ratio, languages, captions,
+/// `media.js` videoScreen: pause, gauge, ratio, languages, captions, hd,
 /// sun-dim, repeat-2, lock.
-pub const DOCK: [Action; 8] = [
+pub const DOCK: [Action; 9] = [
     Action::Play,
     Action::Speed,
     Action::Aspect,
     Action::Audio,
     Action::Subtitles,
+    Action::Quality,
     Action::Brightness,
     Action::AbLoop,
     Action::Lock,
 ];
 
-/// The pickers over the video (S09b-S09e).
+/// The pickers over the video (S09b-S09e, S09h-S09i).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pick {
     Speed,
     Aspect,
     Subtitles,
     Audio,
+    Quality,
 }
 
 impl Pick {
-    fn id(self) -> ScreenId {
+    /// `live`: Qualidade over a channel (S09h), else over a film (S09i).
+    fn id(self, live: bool) -> ScreenId {
         match self {
             Pick::Aspect => ScreenId::S09b,
             Pick::Speed => ScreenId::S09c,
             Pick::Subtitles => ScreenId::S09d,
             Pick::Audio => ScreenId::S09e,
+            Pick::Quality if live => ScreenId::S09h,
+            Pick::Quality => ScreenId::S09i,
         }
     }
 
@@ -91,17 +102,19 @@ impl Pick {
             Pick::Aspect => Action::Aspect,
             Pick::Subtitles => Action::Subtitles,
             Pick::Audio => Action::Audio,
+            Pick::Quality => Action::Quality,
         }
     }
 
     /// The picker's left edge in the mock-ups (`popList`, rem of the
-    /// 640-wide reference, the dock centred on 320).
+    /// 640-wide reference, the dock of nine centred on 320).
     fn left(self) -> f32 {
         match self {
-            Pick::Aspect => 150.,
-            Pick::Speed => 100.,
-            Pick::Subtitles => 260.,
-            Pick::Audio => 200.,
+            Pick::Aspect => 125.,
+            Pick::Speed => 75.,
+            Pick::Subtitles => 235.,
+            Pick::Audio => 175.,
+            Pick::Quality => 220.,
         }
     }
 
@@ -111,6 +124,16 @@ impl Pick {
             Pick::Speed => "player.opt.speed",
             Pick::Subtitles => "player.opt.subtitles",
             Pick::Audio => "player.video.audio",
+            Pick::Quality => "player.video.quality",
+        }
+    }
+
+    /// `.pop .r` is 36 high; Qualidade's `.pop.pq .r` 34 (five lines and
+    /// the note fit over the dock at 640x480).
+    fn row_h(self) -> f32 {
+        match self {
+            Pick::Quality => 34.,
+            _ => 36.,
         }
     }
 }
@@ -121,11 +144,17 @@ enum Value {
     Speed(f32),
     Aspect(Aspect),
     Track(Track, Option<i64>),
+    /// Qualidade: a size of the snapshot's list, None = Automática.
+    Variant(Option<usize>),
 }
 
 struct Pop {
     pick: Pick,
     items: Vec<String>,
+    /// Where each line's lighter part starts (Qualidade's " · 4,2 Mb/s").
+    dim_from: Vec<Option<usize>>,
+    /// Beside the first line, before its check (Qualidade's "agora 480p").
+    note: String,
     values: Vec<Value>,
     choice: Choice,
 }
@@ -197,6 +226,9 @@ struct View {
     dur: Option<u32>,
     video: Option<VideoInfo>,
     tracks: Vec<TrackInfo>,
+    variants: Vec<Variant>,
+    variant: Option<usize>,
+    variant_now: Option<usize>,
 }
 
 fn secs(d: Option<f64>) -> Option<u32> {
@@ -213,6 +245,9 @@ impl View {
                 dur: secs(s.dur),
                 video: s.video.clone(),
                 tracks: s.tracks.clone(),
+                variants: s.variants.clone(),
+                variant: s.variant,
+                variant_now: s.variant_now,
             },
             None => View::default(),
         }
@@ -227,6 +262,9 @@ impl View {
                     && self.dur == secs(s.dur)
                     && self.video == s.video
                     && self.tracks == s.tracks
+                    && self.variants == s.variants
+                    && self.variant == s.variant
+                    && self.variant_now == s.variant_now
             }
             None => *self == View::default(),
         }
@@ -300,6 +338,7 @@ impl VideoScreen {
             ScreenId::S09c => Some(Pick::Speed),
             ScreenId::S09d => Some(Pick::Subtitles),
             ScreenId::S09e => Some(Pick::Audio),
+            ScreenId::S09h | ScreenId::S09i => Some(Pick::Quality),
             _ => None,
         };
         if let Some(pick) = pick {
@@ -350,6 +389,21 @@ impl VideoScreen {
     /// The open picker's focused line.
     pub fn pop_focus(&self) -> usize {
         self.pop.as_ref().map_or(0, |p| p.choice.scroll.focus)
+    }
+
+    /// What the open picker says beside its first line ("agora 480p").
+    pub fn pop_note(&self) -> &str {
+        self.pop.as_ref().map_or("", |p| p.note.as_str())
+    }
+
+    /// What plays comes in two sizes or more: Qualidade is lit.
+    pub fn quality_available(&self) -> bool {
+        self.view.variants.len() >= 2
+    }
+
+    /// Dock action `i` can be focused (Qualidade only with sizes).
+    fn dock_usable(&self, i: usize) -> bool {
+        DOCK[i] != Action::Quality || self.quality_available()
     }
 
     /// Both loop points are set.
@@ -406,7 +460,7 @@ impl VideoScreen {
             }
             self.texts_of(cx);
             if let Some(pick) = self.pop.as_ref().map(|p| p.pick) {
-                if matches!(pick, Pick::Audio | Pick::Subtitles) {
+                if matches!(pick, Pick::Audio | Pick::Subtitles | Pick::Quality) {
                     let focus = self.pop_focus();
                     self.open_pick(cx, pick, now);
                     if let Some(p) = self.pop.as_mut() {
@@ -570,6 +624,13 @@ impl VideoScreen {
                     self.open_pick(cx, Pick::Audio, now);
                 }
             }
+            Action::Quality => {
+                if !self.quality_available() {
+                    // Greyed: one size only.
+                    return Nav::Stay;
+                }
+                self.open_pick(cx, Pick::Quality, now);
+            }
             Action::Brightness => self.brightness(cx),
             Action::AbLoop => {
                 crate::screens::command(cx, Command::AbLoop);
@@ -621,6 +682,8 @@ impl VideoScreen {
     }
 
     fn open_pick(&mut self, cx: &Cx, pick: Pick, now: Instant) {
+        let mut dim_from = Vec::new();
+        let mut note = String::new();
         let (items, values, selected): (Vec<String>, Vec<Value>, usize) = match pick {
             Pick::Speed => {
                 let n = ((SPEED_MAX - SPEED_MIN) / SPEED_STEP).round() as usize + 1;
@@ -675,13 +738,46 @@ impl VideoScreen {
                 }
                 (items, values, selected)
             }
+            Pick::Quality => {
+                let mut items = vec![cx.t("player.quality.auto")];
+                let mut values = vec![Value::Variant(None)];
+                dim_from.push(None);
+                for (i, v) in self.view.variants.iter().enumerate() {
+                    let (text, dim) = variant_name(cx, v);
+                    items.push(text);
+                    dim_from.push(dim);
+                    values.push(Value::Variant(Some(i)));
+                }
+                // Automática says what it plays; a size picked by hand
+                // has the check on it instead.
+                if self.view.variant.is_none() {
+                    let now_h = self
+                        .view
+                        .variant_now
+                        .and_then(|i| self.view.variants.get(i))
+                        .filter(|v| v.height > 0);
+                    if let Some(v) = now_h {
+                        let size = format!("{}p", v.height);
+                        note = cx.i18n.format("player.quality.now", &[("value", &size)]);
+                    }
+                }
+                let selected = self
+                    .view
+                    .variant
+                    .filter(|i| *i < self.view.variants.len())
+                    .map_or(0, |i| i + 1);
+                (items, values, selected)
+            }
         };
+        dim_from.resize(items.len(), None);
         let mut choice = Choice::new(selected, items.len());
         // The mock-ups open with the set line second.
         choice.scroll.top = selected.saturating_sub(1);
         self.pop = Some(Pop {
             pick,
             items,
+            dim_from,
+            note,
             values,
             choice,
         });
@@ -702,6 +798,9 @@ impl VideoScreen {
             }
             Value::Track(track, track_id) => {
                 crate::screens::command(cx, Command::SetTrack { track, track_id });
+            }
+            Value::Variant(variant) => {
+                crate::screens::command(cx, Command::SetVariant { variant });
             }
         }
     }
@@ -905,6 +1004,8 @@ impl VideoScreen {
             let x = dock.x() + pad + i as i32 * (item + gap);
             let lit = self.dock_lit() == Some(i);
             let on = *action == Action::AbLoop && self.ab > 0;
+            // `.dock .d.off`: opacity .3.
+            let off = !self.dock_usable(i);
             if lit {
                 f.fill(
                     Rect::new(x, mid - item / 2, item as u32, item as u32),
@@ -916,6 +1017,11 @@ impl VideoScreen {
                 BLACK
             } else if on {
                 cx.theme.highlight_bg
+            } else if off {
+                Rgba {
+                    a: (f32::from(cx.theme.text.a) * 0.3).round() as u8,
+                    ..cx.theme.text
+                }
             } else {
                 cx.theme.text
             };
@@ -926,6 +1032,7 @@ impl VideoScreen {
                 Action::Aspect => icons::RATIO,
                 Action::Audio => icons::LANGUAGES,
                 Action::Subtitles => icons::CAPTIONS,
+                Action::Quality => icons::HD,
                 Action::Brightness => icons::SUN_DIM,
                 Action::AbLoop => icons::REPEAT_2,
                 Action::Lock => icons::LOCK,
@@ -940,7 +1047,7 @@ impl VideoScreen {
             return Ok(());
         };
         let m = cx.m;
-        let (pad, row_h, gap) = (m.px(8.), m.px(36.), m.px(2.));
+        let (pad, row_h, gap) = (m.px(8.), m.px(pop.pick.row_h()), m.px(2.));
         let rows = pop.items.len().min(POP_ROWS);
         let caps = Style {
             face: Face::Semibold,
@@ -952,15 +1059,35 @@ impl VideoScreen {
         let caps_h = m.px(4.) + (f32::from(caps.size) * 1.25).round() as i32 + m.px(6.);
         // As wide as its widest line (focused: semibold), at least 200.
         let line = style(Face::Semibold, m.body_px, cx.theme.text);
+        // `.r .v` beside the first line (hint size, text2).
+        let value = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+        let note_w = if pop.note.is_empty() {
+            0
+        } else {
+            f.measure(&pop.note, value) as i32 + m.px(12.)
+        };
         let widest = pop
             .items
             .iter()
-            .map(|s| f.measure(s, line) as i32)
+            .enumerate()
+            .map(|(i, s)| f.measure(s, line) as i32 + if i == 0 { note_w } else { 0 })
             .max()
             .unwrap_or(0);
         let content = m.px(12.) + widest + m.px(12.) + m.px(18.) + m.px(12.);
-        let w = (content + 2 * pad + 2).max(m.px(200.));
-        let h = 2 + 2 * pad + caps_h + rows as i32 * (row_h + gap);
+        // Qualidade's `.pn`: the note under the lines, on one line (14,
+        // text2, 1.3 high, 5 above and 3 below, a hairline over it).
+        let foot = (pop.pick == Pick::Quality).then(|| cx.t("player.quality.note"));
+        let small = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+        let foot_lh = (f32::from(small.size) * 1.3).round() as i32;
+        let (foot_w, foot_h) = match &foot {
+            Some(t) => (
+                f.measure(t, small) as i32 + 2 * m.px(12.),
+                m.px(2.) + 1 + m.px(5.) + foot_lh + m.px(3.),
+            ),
+            None => (0, 0),
+        };
+        let w = (content.max(foot_w) + 2 * pad + 2).max(m.px(200.));
+        let h = 2 + 2 * pad + caps_h + rows as i32 * (row_h + gap) + foot_h;
         let bottom = m.h as i32 - m.foot_h - m.px(116.);
         // `Metrics::px` keeps a size at 1 px or more: an offset left of
         // the middle is negative.
@@ -991,15 +1118,59 @@ impl VideoScreen {
         y += caps_h + gap;
         let first = pop.choice.scroll.view(pop.items.len(), 1, rows);
         for (n, i) in (first..pop.items.len().min(first + rows)).enumerate() {
-            let mut row = Row::new(&pop.items[i]);
+            // A size's bitrate (" · 4,2 Mb/s") in text2 after its height.
+            let text = &pop.items[i];
+            let split = pop.dim_from[i].filter(|at| *at < text.len());
+            let (bright, dim) = match split {
+                Some(at) => text.split_at(at),
+                None => (text.as_str(), ""),
+            };
+            let mut row = Row::new(bright);
             row.focus = i == pop.choice.scroll.focus;
             row.trail = if i == pop.choice.selected {
                 Trail::CheckAccent
             } else {
                 Trail::None
             };
+            if i == 0 && !pop.note.is_empty() {
+                row.value = Some(&pop.note);
+            }
             let ry = y + n as i32 * (row_h + gap);
-            ui::row(f, cx, Rect::new(inner_x, ry, inner_w, row_h as u32), &row)?;
+            let rect = Rect::new(inner_x, ry, inner_w, row_h as u32);
+            ui::row(f, cx, rect, &row)?;
+            if !dim.is_empty() {
+                let face = if row.focus {
+                    Face::Semibold
+                } else {
+                    Face::Regular
+                };
+                let bst = style(face, m.body_px, cx.theme.text);
+                let dst = style(face, m.body_px, cx.theme.text_secondary);
+                let dx = inner_x + m.px(12.) + f.measure(bright, bst) as i32;
+                let lh = line_h(dst.size) as i32;
+                let dw = (f.measure(dim, dst) as i32 + 1)
+                    .min(rect.right() - dx)
+                    .max(1);
+                f.text(
+                    dim,
+                    dst,
+                    Rect::new(dx, ry + row_h / 2 - lh / 2, dw as u32, lh as u32),
+                    Align::Left,
+                )?;
+            }
+        }
+        if let Some(t) = foot {
+            let top = y + rows as i32 * (row_h + gap) - gap + m.px(2.);
+            f.fill(Rect::new(inner_x, top, inner_w, 1), 0., white(0x1F))?;
+            let lh = line_h(small.size) as i32;
+            let ty = top + 1 + m.px(5.) + (foot_lh - lh) / 2;
+            let tw = (f.measure(&t, small) as i32 + 1).min(inner_w as i32 - 2 * m.px(12.));
+            f.text(
+                &t,
+                small,
+                Rect::new(inner_x + m.px(12.), ty, tw.max(1) as u32, lh as u32),
+                Align::Left,
+            )?;
         }
         Ok(())
     }
@@ -1129,6 +1300,27 @@ fn sub_line(item: &Item, view: &View) -> String {
     parts.join(" · ")
 }
 
+/// A size as Qualidade lists it: "1080p · 4,2 Mb/s" (bitrate to one
+/// decimal, the locale's comma), "360p" without one; with where its
+/// lighter part starts.
+pub fn variant_name(cx: &Cx, v: &Variant) -> (String, Option<usize>) {
+    let size = if v.height > 0 {
+        format!("{}p", v.height)
+    } else {
+        "?".to_owned()
+    };
+    match v.bitrate.filter(|b| *b > 0) {
+        Some(b) => {
+            let mbps =
+                format!("{:.1}", f64::from(b) / 1_000_000.).replace('.', &cx.t("player.decimal"));
+            let rate = cx.i18n.format("player.quality.rate", &[("value", &mbps)]);
+            let at = size.len();
+            (format!("{size} · {rate}"), Some(at))
+        }
+        None => (size, None),
+    }
+}
+
 /// mpv's codec names as people know them.
 fn codec_name(codec: &str) -> String {
     match codec {
@@ -1213,7 +1405,7 @@ impl Screen for VideoScreen {
         if self.locked {
             ScreenId::S09g
         } else if let Some(p) = &self.pop {
-            p.pick.id()
+            p.pick.id(self.view.live())
         } else if self.view.live() {
             ScreenId::S09f
         } else {
@@ -1268,11 +1460,16 @@ impl Screen for VideoScreen {
                 let right = b == Button::Right;
                 if self.line == Line::Dock && !hidden {
                     let n = DOCK.len();
-                    self.dock = if right {
-                        (self.dock + 1) % n
-                    } else {
-                        (self.dock + n - 1) % n
-                    };
+                    loop {
+                        self.dock = if right {
+                            (self.dock + 1) % n
+                        } else {
+                            (self.dock + n - 1) % n
+                        };
+                        if self.dock_usable(self.dock) {
+                            break;
+                        }
+                    }
                 } else {
                     self.seek(cx, if right { SEEK_SHORT } else { -SEEK_SHORT });
                 }

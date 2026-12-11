@@ -50,6 +50,9 @@ pub enum ScreenId {
     S09e,
     S09f,
     S09g,
+    /// Qualidade over a live channel (S09h) and a film (S09i).
+    S09h,
+    S09i,
     /// Options › Geral.
     S10a,
     S10b,
@@ -133,7 +136,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 81] = {
+    pub const ALL: [ScreenId; 83] = {
         use ScreenId::*;
         [
             S00,
@@ -187,6 +190,8 @@ impl ScreenId {
             S09e,
             S09f,
             S09g,
+            S09h,
+            S09i,
             S10a,
             S10b,
             S10c,
@@ -260,6 +265,8 @@ impl ScreenId {
             S09e => "s09e",
             S09f => "s09f",
             S09g => "s09g",
+            S09h => "s09h",
+            S09i => "s09i",
             S10a => "s10a",
             S10b => "s10b",
             S10c => "s10c",
@@ -333,8 +340,10 @@ impl ScreenId {
             S09e => "s09e-video-audio",
             S09f => "s09f-video-ao-vivo",
             S09g => "s09g-video-travado",
+            S09h => "s09h-video-qualidade",
+            S09i => "s09i-video-qualidade-filme",
             S10a => "s10a-opcoes-geral",
-            S10b => "s10b-opcoes-video",
+            S10b => "s10b-opcoes-video-qualidade",
             S10c => "s10c-opcoes-musica",
             S10d => "s10d-opcoes-iptv",
             S10e => "s10e-opcoes-radio",
@@ -366,10 +375,13 @@ impl ScreenId {
         }
     }
 
-    /// The video player's screens (S09a-S09g).
+    /// The video player's screens (S09a-S09i).
     pub fn video(self) -> bool {
         use ScreenId::*;
-        matches!(self, S09a | S09b | S09c | S09d | S09e | S09f | S09g)
+        matches!(
+            self,
+            S09a | S09b | S09c | S09d | S09e | S09f | S09g | S09h | S09i
+        )
     }
 
     /// `s07a`, `S07A` or a mock-up slug.

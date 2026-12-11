@@ -155,6 +155,57 @@ pub struct Item {
     /// apps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<Header>,
+    /// The same video at other sizes, each its own address (a public
+    /// domain film's files, a +18 video's streams), `path` set on each;
+    /// the daemon plays the one [`choose`] picks within the Load's
+    /// `max_height`, or the user's ([`Command::SetVariant`]). `path`
+    /// above is the app's own pick, what an older daemon plays. Absent
+    /// for one size only. At most [`MAX_VARIANTS`] are used.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<Variant>,
+}
+
+/// Most variants a snapshot lists and an item carries.
+pub const MAX_VARIANTS: usize = 16;
+
+/// One size of a video: a variant of an HLS master playlist or one of an
+/// item's files (Qualidade, S09h/S09i).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Variant {
+    /// Lines of picture (480 for 854x480); 0 when unknown.
+    pub height: u32,
+    /// Bits per second, as the playlist says; None when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<u32>,
+    /// Its own address (an item's variants); None in a snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// The variant Automática plays: the tallest no taller than `max_height`
+/// (all of them with None), the higher bitrate between equals; when
+/// every one is taller, the lowest. Variants of unknown height (0) only
+/// when no height is known, then by bitrate. None for an empty list.
+pub fn choose(variants: &[Variant], max_height: Option<u32>) -> Option<usize> {
+    let key = |i: usize| (variants[i].height, variants[i].bitrate.unwrap_or(0));
+    let known: Vec<usize> = (0..variants.len())
+        .filter(|&i| variants[i].height > 0)
+        .collect();
+    if known.is_empty() {
+        return (0..variants.len()).max_by_key(|&i| key(i));
+    }
+    let cap = max_height.unwrap_or(u32::MAX);
+    known
+        .iter()
+        .copied()
+        .filter(|&i| variants[i].height <= cap)
+        .max_by_key(|&i| key(i))
+        .or_else(|| {
+            known
+                .iter()
+                .copied()
+                .min_by_key(|&i| (variants[i].height, u32::MAX - key(i).1))
+        })
 }
 
 /// F040.
@@ -204,6 +255,11 @@ pub enum Command {
         /// keeps what the daemon had.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lang: Option<String>,
+        /// Automática's cap (Qualidade padrão, the screen): of a stream's
+        /// or an item's variants the daemon plays the tallest no taller
+        /// than this. None (older apps) plays the tallest.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_height: Option<u32>,
     },
     Play,
     Pause,
@@ -263,6 +319,13 @@ pub enum Command {
         track_id: Option<i64>,
     },
     AbLoop,
+    /// Qualidade: one of the snapshot's `variants` by its index, or None
+    /// for Automática (the Load's cap). Holds for the item playing; the
+    /// next item starts on Automática. Older daemons refuse it as
+    /// unknown.
+    SetVariant {
+        variant: Option<usize>,
+    },
     Overlay {
         path: String,
         x: i32,
@@ -429,6 +492,17 @@ pub struct Snapshot {
     /// daemons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spotify: Option<SpotifyInfo>,
+    /// The sizes what plays comes in, tallest first, `path` None (at
+    /// most [`MAX_VARIANTS`]); absent with one size only and from older
+    /// daemons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<Variant>,
+    /// The user's pick in `variants`; None = Automática.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<usize>,
+    /// The one playing now (Automática's "agora 480p").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_now: Option<usize>,
 }
 
 impl Default for Snapshot {
@@ -454,6 +528,9 @@ impl Default for Snapshot {
             stream_title: None,
             reconnect: None,
             spotify: None,
+            variants: Vec::new(),
+            variant: None,
+            variant_now: None,
         }
     }
 }

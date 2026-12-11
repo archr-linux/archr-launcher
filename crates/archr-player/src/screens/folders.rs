@@ -202,6 +202,7 @@ impl Line {
             artist: self.artist.clone(),
             album: self.album.clone(),
             headers: Vec::new(),
+            variants: Vec::new(),
         }
     }
 }

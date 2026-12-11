@@ -7,8 +7,10 @@ use crate::queue::Queue;
 use crate::reconnect::Policy;
 use crate::resume::ResumeStore;
 use crate::sleep::Sleep;
+use crate::tracks::HlsVariant;
 use archr_player_proto::{
-    Command, Event, Header, Item, Kind, Reconnect, Reply, SleepAction, Snapshot,
+    choose, Command, Event, Header, Item, Kind, Reconnect, Reply, SleepAction, Snapshot, Variant,
+    MAX_VARIANTS,
 };
 use std::time::{Duration, Instant};
 
@@ -125,6 +127,42 @@ pub fn allowed_headers(headers: Vec<Header>) -> Vec<Header> {
     out
 }
 
+/// What to open for `item`: with its own files (two or more, the first
+/// [`MAX_VARIANTS`]), the one `pick` names, else Automática's within
+/// `cap`, as an item with that address; with the sizes the snapshot
+/// lists (no addresses) and the one opened. Else the item as it is.
+fn sized(
+    item: &Item,
+    pick: Option<usize>,
+    cap: Option<u32>,
+) -> (Item, Vec<Variant>, Option<usize>) {
+    let files: Vec<&Variant> = item
+        .variants
+        .iter()
+        .filter(|v| v.path.as_deref().is_some_and(|p| !p.is_empty()))
+        .take(MAX_VARIANTS)
+        .collect();
+    if files.len() < 2 {
+        return (item.clone(), Vec::new(), None);
+    }
+    let sizes: Vec<Variant> = files
+        .iter()
+        .map(|v| Variant {
+            height: v.height,
+            bitrate: v.bitrate,
+            path: None,
+        })
+        .collect();
+    let i = pick
+        .filter(|i| *i < files.len())
+        .or_else(|| choose(&sizes, cap))
+        .unwrap_or(0);
+    let mut file = item.clone();
+    file.path = files[i].path.clone().unwrap_or_default();
+    file.variants.clear();
+    (file, sizes, Some(i))
+}
+
 fn with_allowed_headers(mut items: Vec<Item>) -> Vec<Item> {
     for it in &mut items {
         if !it.headers.is_empty() {
@@ -166,6 +204,10 @@ pub struct Player<E: Engine, P: Power> {
     changed: bool,
     pending: Vec<Event>,
     seed: u64,
+    /// Automática's cap, from the last Load.
+    max_height: Option<u32>,
+    /// The open HLS master's sizes as mpv lists them (tracks to select).
+    hls: Vec<HlsVariant>,
 }
 
 impl<E: Engine, P: Power> Player<E, P> {
@@ -194,7 +236,27 @@ impl<E: Engine, P: Power> Player<E, P> {
             changed: false,
             pending: Vec::new(),
             seed,
+            max_height: None,
+            hls: Vec::new(),
         }
+    }
+
+    /// The item playing carries its own files (not an HLS master).
+    fn item_sized(&self) -> bool {
+        self.snap
+            .item
+            .as_ref()
+            .is_some_and(|i| i.variants.len() >= 2)
+    }
+
+    /// HLS variant `i` of the snapshot's list plays now.
+    fn play_variant(&mut self, i: usize) {
+        let Some(v) = self.hls.get(i) else {
+            return;
+        };
+        self.engine.select_variant(v.video, v.audio);
+        self.snap.variant_now = Some(i);
+        self.changed = true;
     }
 
     pub fn snapshot(&self) -> &Snapshot {
@@ -232,7 +294,9 @@ impl<E: Engine, P: Power> Player<E, P> {
                 start,
                 at,
                 lang,
+                max_height,
             } => {
+                self.max_height = max_height;
                 if items.is_empty() {
                     return Err("nothing to play".into());
                 }
@@ -390,6 +454,45 @@ impl<E: Engine, P: Power> Player<E, P> {
             Command::CycleTrack { track } => self.engine.cycle(track),
             Command::SetTrack { track, track_id } => self.engine.set_track(track, track_id),
             Command::AbLoop => self.engine.ab_loop(),
+            Command::SetVariant { variant } => {
+                let n = self.snap.variants.len();
+                if n == 0 {
+                    return Err("one size only".into());
+                }
+                if variant.is_some_and(|i| i >= n) {
+                    return Err("no such variant".into());
+                }
+                self.snap.variant = variant;
+                let Some(i) = variant.or_else(|| choose(&self.snap.variants, self.max_height))
+                else {
+                    return Ok(());
+                };
+                if !self.open {
+                    return Ok(());
+                }
+                if !self.hls.is_empty() {
+                    self.play_variant(i);
+                } else {
+                    // An item's own file: opened where it was (live: at
+                    // its edge).
+                    let kind = self.snap.kind.unwrap_or(Kind::Video);
+                    let at = if self.snap.dur.is_some() {
+                        self.snap.pos
+                    } else {
+                        0.0
+                    };
+                    let item = self
+                        .queue
+                        .as_ref()
+                        .and_then(|q| q.current())
+                        .map(|(_, it)| sized(it, Some(i), None).0)
+                        .ok_or("nothing loaded")?;
+                    self.engine.open(&item, kind, at)?;
+                    self.snap.pos = at;
+                    self.snap.variant_now = Some(i);
+                    self.release_at = Some(now + RELEASE_AFTER);
+                }
+            }
             Command::Overlay {
                 path,
                 x,
@@ -447,12 +550,44 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.snap.audio = Some(a);
                     self.changed = true;
                 }
-                EngineEvent::Tracks { video, tracks } => {
+                EngineEvent::Tracks {
+                    video,
+                    tracks,
+                    variants,
+                } => {
                     if self.snap.video != video || self.snap.tracks != tracks {
                         self.snap.video = video;
                         self.snap.tracks = tracks;
                         self.changed = true;
                     }
+                    // An item's own files keep their sizes; a master's
+                    // come from mpv, whose selection says what plays.
+                    if !variants.is_empty() && !self.item_sized() {
+                        let now_idx = variants.iter().position(|v| v.selected);
+                        let sizes: Vec<Variant> = variants.iter().map(|v| v.size.clone()).collect();
+                        if sizes != self.snap.variants || now_idx.is_some() {
+                            self.snap.variants = sizes;
+                            if now_idx.is_some() {
+                                self.snap.variant_now = now_idx;
+                            }
+                            self.changed = true;
+                        }
+                        self.hls = variants;
+                    }
+                }
+                EngineEvent::Preloaded => {
+                    // Automática with no cap leaves mpv's own pick (the
+                    // tallest, hls-bitrate=max); the backend always goes on.
+                    if !self.hls.is_empty() {
+                        let pick = self.snap.variant.or_else(|| {
+                            self.max_height
+                                .and_then(|cap| choose(&self.snap.variants, Some(cap)))
+                        });
+                        if let Some(i) = pick {
+                            self.play_variant(i);
+                        }
+                    }
+                    self.engine.preloaded();
                 }
                 EngineEvent::EndOfFile { error } => self.end_of_file(error, now),
                 EngineEvent::Idle => {}
@@ -567,6 +702,7 @@ impl<E: Engine, P: Power> Player<E, P> {
     fn open_current(&mut self, mut at: f64, now: Instant) {
         let (repeat, shuffle) = (self.snap.repeat, self.snap.shuffle);
         let kind = self.snap.kind.unwrap_or(Kind::Music);
+        let cap = self.max_height;
         loop {
             let Some(q) = self.queue.as_mut() else {
                 return self.halt(now);
@@ -575,8 +711,14 @@ impl<E: Engine, P: Power> Player<E, P> {
                 return self.halt(now);
             };
             self.live = true;
-            match self.engine.open(item, kind, at) {
+            // A new item starts on Automática.
+            let (file, sizes, now_idx) = sized(item, None, cap);
+            match self.engine.open(&file, kind, at) {
                 Ok(()) => {
+                    self.snap.variants = sizes;
+                    self.snap.variant = None;
+                    self.snap.variant_now = now_idx;
+                    self.hls.clear();
                     self.open = true;
                     self.stopped_at = None;
                     self.release_at = Some(now + RELEASE_AFTER);
@@ -652,7 +794,9 @@ impl<E: Engine, P: Power> Player<E, P> {
             return self.halt(now);
         };
         self.live = true;
-        match self.engine.open(item, kind, 0.0) {
+        // At the size chosen (an HLS pick comes back by the hook).
+        let (file, _, _) = sized(item, self.snap.variant, self.max_height);
+        match self.engine.open(&file, kind, 0.0) {
             Ok(()) => {
                 self.open = true;
                 self.release_at = Some(now + RELEASE_AFTER);

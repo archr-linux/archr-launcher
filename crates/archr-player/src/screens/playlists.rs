@@ -234,6 +234,7 @@ impl Playlists {
                 start: 0,
                 at: None,
                 lang: Some(cx.i18n.language().to_owned()),
+                max_height: None,
             });
             return match sent {
                 Ok(()) => screens::open(ScreenId::S11a),

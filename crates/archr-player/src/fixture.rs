@@ -1043,6 +1043,7 @@ impl Mockups {
                 ),
                 album: Some("Elis & Tom".into()),
                 headers: Vec::new(),
+                variants: Vec::new(),
             }),
             pos: if home { 81. } else { 0. },
             dur: home.then_some(212.),
@@ -1089,12 +1090,15 @@ impl Mockups {
                     artist: Some("Cantigas de Minas".into()),
                     album: Some("Cantigas de Minas".into()),
                     headers: Vec::new(),
+                    variants: Vec::new(),
                 }),
                 pos: 62.,
                 dur: Some(135.),
                 ..Snapshot::default()
             });
         }
+        // S10b's Qualidade padrão: the R36S's (s10b-opcoes-video-qualidade).
+        cx.prefs.quality = Some(crate::quality::Quality::Max480);
         // The choices S08f, S08g, S10b and S10c show.
         cx.settings = crate::settings::Settings {
             eq: "rock".into(),
@@ -1192,7 +1196,7 @@ impl Mockups {
                 .unwrap_or(crate::iptv::user::USER_DIR),
         );
         let _ = std::fs::remove_dir_all(&user);
-        if id == ScreenId::S09f {
+        if matches!(id, ScreenId::S09f | ScreenId::S09h) {
             cx.iptv_live = vec![crate::iptv::Channel {
                 name: "NASA TV".into(),
                 url: "nasa-tv.m3u8".into(),
@@ -1297,6 +1301,7 @@ impl Mockups {
                 artist: None,
                 album: None,
                 headers: Vec::new(),
+                variants: Vec::new(),
             }),
             ..Snapshot::default()
         };
@@ -1349,6 +1354,7 @@ impl Mockups {
                 artist: Some("Cantigas de Minas".into()),
                 album: Some("Cantigas de Minas".into()),
                 headers: Vec::new(),
+                variants: Vec::new(),
             };
             (vec![item], 62., 135.)
         } else {
@@ -1363,6 +1369,7 @@ impl Mockups {
                     artist: Some(artist.into()),
                     album: e.album.clone(),
                     headers: Vec::new(),
+                    variants: Vec::new(),
                 })
                 .collect();
             (items, 81., 212.)
@@ -1390,9 +1397,16 @@ impl Mockups {
 impl Mockups {
     /// The video as S09a-S09g show it (`media.js`, videoScreen): Trilha
     /// Serra do Cipó at 12:08 of 35:39, Metropolis with its subtitles
-    /// (S09d), the show with its audio tracks (S09e), NASA TV live (S09f).
+    /// (S09d) and its three sizes picked by hand (S09i), the show with its
+    /// audio tracks (S09e), NASA TV live (S09f) with its four sizes
+    /// (S09h: Automática playing 480p; `media.js` Q_LIVE, Q_FILM).
     fn video(&self, cx: &mut Cx, id: ScreenId) {
-        use archr_player_proto::{Track, TrackInfo, VideoInfo};
+        use archr_player_proto::{Track, TrackInfo, Variant, VideoInfo};
+        let size = |height, bitrate| Variant {
+            height,
+            bitrate,
+            path: None,
+        };
         let videos = self.root.join("storage/roms/videos");
         let track =
             |track, id, lang: Option<&str>, title: Option<&str>, channels, selected| TrackInfo {
@@ -1409,6 +1423,7 @@ impl Mockups {
             artist: artist.map(Into::into),
             album: album.map(Into::into),
             headers: Vec::new(),
+            variants: Vec::new(),
         };
         let mut snap = Snapshot {
             kind: Some(Kind::Video),
@@ -1431,7 +1446,16 @@ impl Mockups {
             ..Snapshot::default()
         };
         match id {
-            ScreenId::S09d => {
+            ScreenId::S09d | ScreenId::S09i => {
+                snap.variants = vec![
+                    size(1080, Some(3_800_000)),
+                    size(720, Some(1_900_000)),
+                    size(480, Some(900_000)),
+                ];
+                if id == ScreenId::S09i {
+                    snap.variant = Some(2);
+                }
+                snap.variant_now = Some(2);
                 snap.item = Some(item(
                     "Metropolis (1927).mp4",
                     "Metropolis",
@@ -1472,7 +1496,14 @@ impl Mockups {
                     ),
                 ];
             }
-            ScreenId::S09f => {
+            ScreenId::S09f | ScreenId::S09h => {
+                snap.variants = vec![
+                    size(1080, Some(4_200_000)),
+                    size(720, Some(2_100_000)),
+                    size(480, Some(1_000_000)),
+                    size(360, None),
+                ];
+                snap.variant_now = Some(2);
                 snap.kind = Some(Kind::Stream);
                 snap.item = Some(Item {
                     path: "nasa-tv.m3u8".into(),
@@ -1480,6 +1511,7 @@ impl Mockups {
                     artist: Some("Agora: ISS Live".into()),
                     album: Some("14:00 – 16:00".into()),
                     headers: Vec::new(),
+                    variants: Vec::new(),
                 });
                 (snap.pos, snap.dur) = (42., None);
                 snap.tracks.clear();
@@ -1495,9 +1527,9 @@ impl Mockups {
 pub fn video_art(id: ScreenId) -> Option<&'static str> {
     match id {
         ScreenId::S09a | ScreenId::S09b | ScreenId::S09c | ScreenId::S09g => Some("serra"),
-        ScreenId::S09d => Some("metropolis"),
+        ScreenId::S09d | ScreenId::S09i => Some("metropolis"),
         ScreenId::S09e => Some("show"),
-        ScreenId::S09f => Some("nasa"),
+        ScreenId::S09f | ScreenId::S09h => Some("nasa"),
         _ => None,
     }
 }
@@ -1545,8 +1577,12 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
             Button::Right,
             Button::Right,
         ],
-        // S09b and S09c: the line below the one set.
+        // S09b and S09c: the line below the one set; S09h: 720p, two
+        // below Automática.
         ScreenId::S09b | ScreenId::S09c => &[Button::Down],
+        ScreenId::S09h => &[Button::Down, Button::Down],
+        // S10b: Qualidade padrão (s10b-opcoes-video-qualidade).
+        ScreenId::S10b => &[Button::Down, Button::Down],
         // S03d: "Tenho 18 anos ou mais" on, Confirmar focused.
         ScreenId::S03d => &[Button::A, Button::Down, Button::Down],
         // S22: two of four; S22b: three; its confirmation: one.

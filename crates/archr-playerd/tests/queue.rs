@@ -9,6 +9,7 @@ fn items(n: usize) -> Vec<Item> {
             artist: None,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         })
         .collect()
 }

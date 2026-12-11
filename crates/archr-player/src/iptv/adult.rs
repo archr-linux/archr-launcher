@@ -16,7 +16,7 @@
 //! section is locked.
 use crate::net::Net;
 use crate::screens::adult::AdultPass;
-use archr_player_proto::Header;
+use archr_player_proto::{Header, Variant};
 use archr_scraper::{Http, NetError, Response};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -581,6 +581,29 @@ pub fn pick(streams: &[(u32, String)], max: u32) -> Option<String> {
         .map(|(_, u)| u.clone())
 }
 
+/// `streams` as an item's sizes (Qualidade): one per known height,
+/// `chosen` for its own, tallest first; fewer than two give none.
+pub fn sizes(streams: &[(u32, String)], chosen: &str) -> Vec<Variant> {
+    let mut out: Vec<Variant> = Vec::new();
+    for (h, url) in streams.iter().filter(|(h, u)| *h > 0 && allowed(u)) {
+        match out.iter_mut().find(|v| v.height == *h) {
+            Some(v) if url == chosen => v.path = Some(url.clone()),
+            Some(_) => {}
+            None => out.push(Variant {
+                height: *h,
+                bitrate: None,
+                path: Some(url.clone()),
+            }),
+        }
+    }
+    if out.len() < 2 {
+        return Vec::new();
+    }
+    out.sort_by_key(|v| std::cmp::Reverse(v.height));
+    out.truncate(archr_player_proto::MAX_VARIANTS);
+    out
+}
+
 // ---------- XVideos ----------
 
 /// The tags page's tags: (slug, label), the [`XV_TOP_TAGS`] with most
@@ -841,17 +864,18 @@ pub fn categories(
 /// the headers its host expects (F101, F104, F105). PornHub: the embed
 /// page first (light, 480 lines), the watch page when the console takes
 /// more; XVideos: the variant of its HLS master within `max`, else its
-/// MP4s.
+/// MP4s. With the other sizes found (Qualidade: [`sizes`]).
 pub fn resolve(
     net: &Net,
     _open: &AdultPass,
     item: &AdultItem,
     max: u32,
     cancel: &AtomicBool,
-) -> Result<(String, Vec<Header>), String> {
+) -> Result<(String, Vec<Header>, Vec<Variant>), String> {
     if !allowed(&item.page) {
         return Err("address outside the allowed hosts".into());
     }
+    let mut found: Vec<(u32, String)> = Vec::new();
     let url = match item.provider {
         Provider::PornHub => {
             let id = item
@@ -881,7 +905,9 @@ pub fn resolve(
                     }
                 }
             }
-            pick(&streams, max)
+            let url = pick(&streams, max);
+            found = streams;
+            url
         }
         Provider::XVideos => {
             let body = fetch(net, &item.page, PAGE_LIMIT, cancel)?;
@@ -889,7 +915,9 @@ pub fn resolve(
             let from_hls = media.hls.as_ref().and_then(|master| {
                 let body = fetch(net, master, MASTER_LIMIT, cancel).ok()?;
                 let variants = hls_variants(&String::from_utf8_lossy(&body), master);
-                pick(&variants, max).or_else(|| Some(master.clone()))
+                let url = pick(&variants, max).or_else(|| Some(master.clone()));
+                found = variants;
+                url
             });
             let mp4 = if max >= 720 {
                 media.high.or(media.low)
@@ -900,7 +928,8 @@ pub fn resolve(
         }
     };
     let url = url.filter(|u| allowed(u)).ok_or("no stream")?;
-    Ok((url, headers(item.provider)))
+    let sizes = sizes(&found, &url);
+    Ok((url, headers(item.provider), sizes))
 }
 
 // ---------- the session ----------

@@ -377,6 +377,7 @@ impl Bridge {
                 artist,
                 album: t.album.clone(),
                 headers: Vec::new(),
+                variants: Vec::new(),
             }),
             pos: self.pos_ms(now_ms) as f64 / 1000.0,
             dur: track.and_then(|t| t.dur_ms).map(|d| d as f64 / 1000.0),

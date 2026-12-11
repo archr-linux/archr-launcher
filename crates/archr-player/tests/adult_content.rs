@@ -299,7 +299,7 @@ fn resolve_picks_quality_by_soc() {
         runtime: None,
     };
     // RK3326: the embed page's 480 is enough, the big page is not read.
-    let (url, _) = adult::resolve(&net, &pass, &ph, 480, &c).unwrap();
+    let (url, _, _) = adult::resolve(&net, &pass, &ph, 480, &c).unwrap();
     assert_eq!(
         url,
         "https://ee-h.phncdn.com/fixture/480P_2000K.mp4/master.m3u8?t=x"
@@ -310,7 +310,7 @@ fn resolve_picks_quality_by_soc() {
         .iter()
         .all(|u| !u.contains("view_video")));
     // RK3562: 720 from the video's page (the foreign and http ones out).
-    let (url, _) = adult::resolve(&net, &pass, &ph, 720, &c).unwrap();
+    let (url, _, _) = adult::resolve(&net, &pass, &ph, 720, &c).unwrap();
     assert_eq!(
         url,
         "https://ev-h.phncdn.com/fixture/720P_4000K.mp4/master.m3u8"
@@ -322,16 +322,32 @@ fn resolve_picks_quality_by_soc() {
         thumb: None,
         runtime: None,
     };
-    let (url, _) = adult::resolve(&net, &pass, &xv, 480, &c).unwrap();
+    let (url, _, _) = adult::resolve(&net, &pass, &xv, 480, &c).unwrap();
     assert_eq!(
         url,
         "https://hls-cdn77.xvideos-cdn.com/fixture/hls-480p-fixture.m3u8?e=1"
     );
-    let (url, _) = adult::resolve(&net, &pass, &xv, 720, &c).unwrap();
+    let (url, _, sizes) = adult::resolve(&net, &pass, &xv, 720, &c).unwrap();
     assert_eq!(
         url,
         "https://hls-cdn77.xvideos-cdn.com/fixture/hls-720p-fixture.m3u8?e=1"
     );
+    // Qualidade (S09h): every size the master offers, tallest first, the
+    // one chosen among them.
+    let heights: Vec<u32> = sizes.iter().map(|v| v.height).collect();
+    // (360p lives on a host outside the allow-list: left out.)
+    assert_eq!(heights, [1080, 720, 480]);
+    assert!(sizes
+        .iter()
+        .any(|v| v.path.as_deref() == Some(url.as_str())));
+    assert!(sizes.iter().all(|v| v.path.as_deref().is_some_and(allowed)));
+    // PornHub's: what the pages held, one per height.
+    let (url, _, sizes) = adult::resolve(&net, &pass, &ph, 720, &c).unwrap();
+    let heights: Vec<u32> = sizes.iter().map(|v| v.height).collect();
+    assert_eq!(heights, [1080, 720, 480, 240]);
+    assert!(sizes
+        .iter()
+        .any(|v| v.path.as_deref() == Some(url.as_str())));
     // The choice itself: the tallest within the bound, else the lowest.
     let s = vec![
         (1080, "a".to_string()),
@@ -372,7 +388,7 @@ fn headers_only_referer_and_user_agent() {
         thumb: None,
         runtime: None,
     };
-    let (_, h) = adult::resolve(&net, &pass, &xv, 480, &cancel()).unwrap();
+    let (_, h, _) = adult::resolve(&net, &pass, &xv, 480, &cancel()).unwrap();
     assert_eq!(h, adult::headers(Provider::XVideos));
     assert_eq!(h[0].value, "https://www.xvideos.com/");
 }

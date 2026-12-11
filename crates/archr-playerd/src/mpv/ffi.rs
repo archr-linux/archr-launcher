@@ -21,6 +21,13 @@ pub const MPV_EVENT_SHUTDOWN: mpv_event_id = 1;
 pub const MPV_EVENT_END_FILE: mpv_event_id = 7;
 pub const MPV_EVENT_IDLE: mpv_event_id = 11;
 pub const MPV_EVENT_PROPERTY_CHANGE: mpv_event_id = 22;
+pub const MPV_EVENT_HOOK: mpv_event_id = 25;
+
+#[repr(C)]
+pub struct mpv_event_hook {
+    pub name: *const c_char,
+    pub id: u64,
+}
 
 pub type mpv_end_file_reason = c_int;
 pub const MPV_END_FILE_REASON_EOF: mpv_end_file_reason = 0;
@@ -80,4 +87,11 @@ extern "C" {
     pub fn mpv_wait_event(ctx: *mut mpv_handle, timeout: f64) -> *mut mpv_event;
     pub fn mpv_error_string(error: c_int) -> *const c_char;
     pub fn mpv_free(data: *mut c_void);
+    pub fn mpv_hook_add(
+        ctx: *mut mpv_handle,
+        reply_userdata: u64,
+        name: *const c_char,
+        priority: c_int,
+    ) -> c_int;
+    pub fn mpv_hook_continue(ctx: *mut mpv_handle, id: u64) -> c_int;
 }

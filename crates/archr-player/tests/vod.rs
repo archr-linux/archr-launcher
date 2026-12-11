@@ -392,6 +392,10 @@ fn s12d_shelf_a_plays_as_video_with_resume() {
     assert_eq!(kind, Kind::Video, "a film has a length: the video player");
     assert_eq!(start, 0);
     assert_eq!(items[0].path, url);
+    // Its sizes go with it (Qualidade, S09i): the daemon plays the one the
+    // cap picks, the path stays the film's name for resume.
+    let heights: Vec<u32> = items[0].variants.iter().map(|v| v.height).collect();
+    assert_eq!(heights, [1080, 720, 240]);
     assert_eq!(items[0].title.as_deref(), Some("His Girl Friday"));
     assert_eq!(at, Some(600.0), "goes on where it stopped (F077)");
     // L1/R1 still change the tab.
@@ -644,4 +648,53 @@ fn device_picks_the_largest_height() {
     );
     assert_eq!(vod::max_height_for("rockchip,rk3326\0"), 720);
     assert_eq!(vod::max_height_for(""), 720);
+}
+
+/// Qualidade (S09i): a film's sizes are its files made from the same
+/// original, one per height, tallest first, each its own address.
+#[test]
+fn a_films_sizes_are_its_derivatives() {
+    let meta = fixture("metadata-movie.json");
+    let base = "https://archive.org/download/his_girl_friday/";
+    let sizes =
+        archr_player::iptv::vod::sizes_of(&meta, &format!("{base}his_girl_friday%20720.mp4"));
+    let got: Vec<(u32, &str)> = sizes
+        .iter()
+        .map(|v| (v.height, v.path.as_deref().unwrap_or("")))
+        .collect();
+    let want_1080 = format!("{base}his_girl_friday.ia.mp4");
+    let want_720 = format!("{base}his_girl_friday%20720.mp4");
+    let want_240 = format!("{base}his_girl_friday_512kb.mp4");
+    assert_eq!(
+        got,
+        [
+            (1080, want_1080.as_str()),
+            (720, want_720.as_str()),
+            (240, want_240.as_str()),
+        ],
+        "never the Ogg, never the MPEG-2 original"
+    );
+    // A file the item does not have, or an item of one size: none.
+    assert!(
+        archr_player::iptv::vod::sizes_of(&meta, "https://archive.org/download/x/y.mp4").is_empty()
+    );
+    let one = serde_json::json!({
+        "metadata": {"identifier": "doc_1950"},
+        "files": [{"name": "doc.mp4", "source": "original", "format": "h.264", "height": "480"}]
+    })
+    .to_string();
+    assert!(archr_player::iptv::vod::sizes_of(
+        one.as_bytes(),
+        "https://archive.org/download/doc_1950/doc.mp4"
+    )
+    .is_empty());
+    // A serial's chapters carry their own.
+    let eps = episodes(&fixture("metadata-serial.json"), 720);
+    let heights: Vec<u32> = eps[0].variants.iter().map(|v| v.height).collect();
+    assert!(heights.len() >= 2, "{heights:?}");
+    assert!(heights.windows(2).all(|w| w[0] > w[1]), "{heights:?}");
+    assert!(eps[0]
+        .variants
+        .iter()
+        .any(|v| v.path.as_deref() == Some(eps[0].url.as_str())));
 }

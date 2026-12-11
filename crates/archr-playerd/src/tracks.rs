@@ -1,7 +1,7 @@
 //! mpv's `track-list` (read as JSON text) as the snapshot's tracks and
 //! video info. Pure, so the host tests it without libmpv.
 
-use archr_player_proto::{Track, TrackInfo, VideoInfo, MAX_TRACKS};
+use archr_player_proto::{Track, TrackInfo, Variant, VideoInfo, MAX_TRACKS, MAX_VARIANTS};
 use serde::Deserialize;
 
 /// The fields of one `track-list` entry we read.
@@ -82,6 +82,81 @@ pub fn parse(json: &str) -> (Option<VideoInfo>, Vec<TrackInfo>) {
         });
     }
     (video.map(|(_, v)| v), tracks)
+}
+
+/// One size of an HLS master playlist as mpv lists it: its video track
+/// and the audio track muxed with it (same `hls-bitrate`), when there is
+/// one.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HlsVariant {
+    pub size: Variant,
+    pub video: i64,
+    pub audio: Option<i64>,
+    /// mpv plays its video track.
+    pub selected: bool,
+}
+
+/// The `track-list` entries that carry `hls-bitrate`.
+#[derive(Deserialize)]
+struct HlsEntry {
+    id: i64,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    selected: bool,
+    #[serde(default, rename = "demux-h")]
+    h: Option<u32>,
+    #[serde(default, rename = "hls-bitrate")]
+    bitrate: Option<u32>,
+}
+
+/// The sizes of an HLS master playlist in `json` (mpv's `track-list`):
+/// one per height and bitrate (a backup host repeats them: the first is
+/// kept), tallest first, at most [`MAX_VARIANTS`]. Empty for a file, a
+/// stream of one size, or text that is not a track list.
+pub fn hls_variants(json: &str) -> Vec<HlsVariant> {
+    let Ok(list) = serde_json::from_str::<Vec<HlsEntry>>(json) else {
+        return Vec::new();
+    };
+    let mut out: Vec<HlsVariant> = Vec::new();
+    for e in list.iter().filter(|e| e.kind == "video") {
+        let Some(bitrate) = e.bitrate.filter(|b| *b > 0) else {
+            continue;
+        };
+        let height = e.h.unwrap_or(0);
+        if let Some(seen) = out
+            .iter_mut()
+            .find(|v| v.size.height == height && v.size.bitrate == Some(bitrate))
+        {
+            seen.selected |= e.selected;
+            continue;
+        }
+        let audio = list
+            .iter()
+            .find(|a| a.kind == "audio" && a.bitrate == Some(bitrate))
+            .map(|a| a.id);
+        out.push(HlsVariant {
+            size: Variant {
+                height,
+                bitrate: Some(bitrate),
+                path: None,
+            },
+            video: e.id,
+            audio,
+            selected: e.selected,
+        });
+    }
+    // A size nothing names (FFmpeg could not probe that stream) is left
+    // out when others have theirs.
+    if out.iter().any(|v| v.size.height > 0) {
+        out.retain(|v| v.size.height > 0);
+    }
+    if out.len() < 2 {
+        return Vec::new();
+    }
+    out.sort_by_key(|v| std::cmp::Reverse((v.size.height, v.size.bitrate.unwrap_or(0))));
+    out.truncate(MAX_VARIANTS);
+    out
 }
 
 /// ISO 639-2 codes (bibliographic first, then terminology when they

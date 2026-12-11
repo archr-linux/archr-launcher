@@ -354,6 +354,7 @@ fn live(url: &str, name: &str) -> Snapshot {
             artist: None,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         }),
         pos: 30.,
         ..Snapshot::default()

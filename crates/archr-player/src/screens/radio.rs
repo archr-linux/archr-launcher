@@ -130,6 +130,7 @@ pub fn station_items(list: &[Station]) -> Vec<Item> {
             artist: None,
             album: None,
             headers: Vec::new(),
+            variants: Vec::new(),
         })
         .collect()
 }
@@ -145,6 +146,7 @@ pub fn play_station(cx: &mut Cx, list: &[Station], index: usize) -> Command {
         start,
         at: None,
         lang: Some(cx.i18n.language().to_owned()),
+        max_height: None,
     };
     if let Err(error) = cx.daemon.send(cmd.clone()) {
         log::warn!("Arch Player: radio: {error}");
