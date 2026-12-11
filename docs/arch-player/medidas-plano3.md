@@ -117,3 +117,44 @@ both baselines' CPU and with no drop in mpv; the start is the network's
 between these two started in 28 ms at 60 s: the daemon's resume (F077)
 took the URL up where run 1 stopped; its file was cleared before run 2.
 .16 not measured (the owner's console).
+
+## The screensaver (Task 17, step 6)
+
+2026-12-11, .14 (R36S Soysauce, RK3326, libmali), speaker muted (as
+found), no buttons. A test copy of `archr-player` 0.15.15 (release,
+cross-built with the distribution's RK3326 toolchain) in `/storage/ap-t17`
+(removed after; the installed app untouched), music (`/storage/ap-mem/m1.mp3`,
+repeat one) loaded through the installed daemon's socket, each screen
+opened with `--screen`, `ARCH_PLAYER_FRAMES=1`, 20 s per run: the two
+10 s windows' frames and p50/p95 ms per frame, the app's CPU over 10.5 s
+(% of one core), RSS at the end. The style came from a test
+`preferences.json` written between runs (none was there before; removed
+after). The SoC at 60-63 °C.
+
+| Screen | Frames / 10 s | p50 | p95 | CPU | RSS |
+|---|---|---|---|---|---|
+| S08a (Tocando, the idle screen S17 replaces) | 34-37 | 5.8-6.8 ms | 8.8-10.9 ms | 3 % | 55 MB |
+| S10c (Opções) | 38 | 5.8 ms | 8.5 ms | 1 % | 53 MB |
+| S08e (visualizer, style 1, for reference) | 287-291 | 3.8-3.9 ms | 6.3-6.5 ms | 16 % | 54 MB |
+| S17 Automático (styles 1-2 in 20 s) | 288-290 | 2.8 ms | 4.2-4.3 ms | 13 % | 55 MB |
+| S17 1 Barras e Ondas | 287-290 | 2.7 ms | 4.1 ms | 12 % | 54 MB |
+| S17 2 Alquimia | 288-291 | 3.2 ms | 4.6-4.7 ms | 14 % | 54 MB |
+| S17 3 Bateria / Pulso | 288-290 | 3.0-3.1 ms | 4.1-4.5 ms | 13 % | 54 MB |
+| S17 4 Espectro | 288-290 | 2.3-2.4 ms | 3.4-3.8 ms | 11 % | 54 MB |
+| S17 5 Plenitude | 288-291 | 3.5 ms | 4.8-4.9 ms | 14 % | 55 MB |
+| S17 6 Ambience / Cosmos | 289-291 | 3.0-3.1 ms | 4.4-4.5 ms | 13 % | 55 MB |
+| S17 7 Túnel Neon | 288-290 | 2.5-2.6 ms | 3.8-4.3 ms | 12 % | 54 MB |
+| S17 8 Chuva Matrix | 289-291 | 3.2-3.4 ms | 4.8 ms | 14 % | 54 MB |
+| S17 9 Chama / Fogo | 288-291 | 3.6-3.7 ms | 4.9-5.2 ms | 15 % | 55 MB |
+| S17 10 Prisma 3D | 288-291 | 2.7-2.8 ms | 3.8-4.3 ms | 12 % | 54 MB |
+| S17 11 Galáxia Espiral | 288-290 | 3.9-4.1 ms | 5.4-5.6 ms | 15 % | 54 MB |
+
+Every style holds the 30 frames a second it asks for (`visualizer::FPS`)
+with p95 under 6 ms, so none needs fewer particles (plan 2's 33 ms rule);
+S17 costs less per frame than S08e (no cover wash) and 11-15 % of one core
+against S08a's 3 % (an animated screen against one drawn 4 times a
+second: what the screensaver is; KPlayer's drew every frame too). It starts
+only with music or radio playing and never over the video or the pocket
+mode, and the loop is not woken for it otherwise. This closes plan 2's open
+per-style measurement (Task 12 step 5) for .14 libmali; .14 panfrost and
+.16 were not measured (the brief: .14 only).

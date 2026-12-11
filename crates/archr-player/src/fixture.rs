@@ -264,6 +264,8 @@ pub struct Mockups {
     /// S08b's song, with its `.lrc` (not in the library: it would add an
     /// artist to S07c).
     peixe: PathBuf,
+    /// S17's: the same song, its `.lrc` holding the mock-up's line.
+    saver: PathBuf,
 }
 
 /// S08c's queue: the artists as `media.js` SONGS writes them.
@@ -286,6 +288,13 @@ const PEIXE_LRC: &str = "[ti:Peixe Vivo]
 [00:58.00]Como poderei viver
 [01:06.00]sem a tua, sem a tua,
 [01:12.00]sem a tua companhia?
+";
+
+/// S17's lyrics (`media.js`, s17-protetor): the mock-up's line at 1:02.
+const SAVER_LRC: &str = "[ti:Peixe Vivo]
+[00:40.00]Como pode o peixe vivo viver fora da água fria?
+[00:58.00]Como poderei viver sem a tua companhia?
+[01:12.00]Os pastores desta aldeia já me fazem zombaria
 ";
 
 fn io(e: std::io::Error) -> String {
@@ -968,6 +977,10 @@ impl Mockups {
         sized(&peixe, 6_000_000)?;
         cover(&peixe.with_extension("png"), "peixe", 256, 256)?;
         std::fs::write(peixe.with_extension("lrc"), PEIXE_LRC).map_err(io)?;
+        let saver = music.join("Cantigas de Minas/Peixe Vivo (protetor).flac");
+        sized(&saver, 6_000_000)?;
+        cover(&saver.with_extension("png"), "peixe", 256, 256)?;
+        std::fs::write(saver.with_extension("lrc"), SAVER_LRC).map_err(io)?;
         playlists(&music, &entries)?;
         let builtin = root.join(
             crate::iptv::sources::BUILTIN_PATH
@@ -990,6 +1003,7 @@ impl Mockups {
             favorites,
             playing,
             peixe,
+            saver,
         })
     }
 
@@ -1063,6 +1077,24 @@ impl Mockups {
         if id.video() {
             self.video(cx, id);
         }
+        // S17: Peixe Vivo at 1:02, its line in the middle.
+        if id == ScreenId::S17 {
+            cx.now_playing = Some(Snapshot {
+                kind: Some(Kind::Music),
+                playing: true,
+                queue_len: 1,
+                item: Some(Item {
+                    path: self.saver.to_string_lossy().into_owned(),
+                    title: Some("Peixe Vivo".into()),
+                    artist: Some("Cantigas de Minas".into()),
+                    album: Some("Cantigas de Minas".into()),
+                    headers: Vec::new(),
+                }),
+                pos: 62.,
+                dur: Some(135.),
+                ..Snapshot::default()
+            });
+        }
         // The choices S08f, S08g, S10b and S10c show.
         cx.settings = crate::settings::Settings {
             eq: "rock".into(),
@@ -1085,11 +1117,11 @@ impl Mockups {
             source: crate::weather::LocSource::Manual,
         };
         cx.weather = crate::weather::WeatherStore {
-            location: (id == ScreenId::S10f || home).then(|| bh.clone()),
+            location: (id == ScreenId::S10f || id == ScreenId::S17 || home).then(|| bh.clone()),
             in_status_bar: false,
         };
         // S06's sky: 27°, partly cloudy, 29° / 18°, rain from 17 h.
-        cx.forecast = home.then(|| {
+        cx.forecast = (home || id == ScreenId::S17).then(|| {
             let hour = |hour, code, temp_c| crate::weather::Hour { hour, code, temp_c };
             crate::weather::Forecast {
                 place: bh,
@@ -1122,6 +1154,8 @@ impl Mockups {
                 query: "elis".into(),
             }),
             ScreenId::S08e => Some(Open::Bands(Box::new(spectrum_bands()))),
+            // S17: music at an everyday level under the lyrics.
+            ScreenId::S17 => Some(Open::Bands(Box::new(spectrum_bands().map(|b| b * 0.5)))),
             ScreenId::S11c => Some(Open::Search {
                 from: ScreenId::S11a,
                 query: "mpb".into(),

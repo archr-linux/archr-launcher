@@ -20,7 +20,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F012 | Busca por teclado virtual na Biblioteca (S07, S23). | S07,S23 | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F013 | Player de música com abas Letras / Fila / Pasta (S08). | S08 | doing | 2026-12-09 .10 (Task 18): S08a (start_archplayer.sh FILE): cover, album · year, title, artist, pills, progress; capture matches the mock-up; the rest needs the owner's checklist (teste.md). |
 | F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | doing | 2026-12-09 .10 (Task 18): S09a over a playing MKV: top bar, progress and dock drawn on the layer over mpv's window (capture), hidden again after ~3 s; the rest needs the owner's checklist (teste.md). |
-| F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3). Carregar playlist salva opens S21 since Task 14 (PC only). 2026-12-11 (plan 3, Task 15, PC only): Geral (S10a) built with its 16 rows; "Configurações gerais" of S10b-S10e and the home's Y/SELECT open it. 2026-12-11 (Task 16, PC only): Sobre (S10i: version, Baseado no KPlayer, Licença, Créditos e licenças) built, reached from S10a's "Sobre o Arch Player" row (before Sair, where KPlayer's root had "Verificar atualizações"); Créditos e licenças opens S10j (two pages; `data/CREDITS` has the full text). Atualização (S10g) is not built (owner's decision 6). |
+| F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3). Carregar playlist salva opens S21 since Task 14 (PC only). 2026-12-11 (plan 3, Task 15, PC only): Geral (S10a) built with its 16 rows; "Configurações gerais" of S10b-S10e and the home's Y/SELECT open it. 2026-12-11 (Task 16, PC only): Sobre (S10i: version, Baseado no KPlayer, Licença, Créditos e licenças) built, reached from S10a's "Sobre o Arch Player" row (before Sair, where KPlayer's root had "Verificar atualizações"); Créditos e licenças opens S10j (two pages; `data/CREDITS` has the full text). Atualização (S10g) is not built (owner's decision 6). 2026-12-11 (plan 3, Task 17, PC only): Protetor de tela (S10h: Tempo para ativar, Visualizador, Relógio data e clima, Letras, Iniciar agora) built; Protetor de tela of S10c/S10e opens it. |
 | F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | doing | 2026-12-11 (plan 3 Task 11): S12a groups, S12b channels with now/next, S12c guide, S12f user lists, S12g address keyboard, S12k search built (+18 locked until Task 13); Task 12: Filmes/Séries S12d shelf, S12e episodes, s12l empty category; tests and captures on the PC; needs console evidence. |
 | F018 | Seletor de provedor da aba +18 (PornHub / XVideos) (S12) (!). | S12 | doing | 2026-12-11 (plan 3 Task 14): S12i lists PornHub and XVideos once the gate is open, A opens a provider (S12j); tests and captures on the PC with neutral fixtures; no console run (no adult content on the test consoles): needs the owner's checklist. |
@@ -29,7 +29,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F021 | Clima: setup (IP/manual), busca por teclado, previsão (S15). | S15 | todo |  |
 | F022 | Gerenciador de Arquivos: navegar, arquivo compactado, editor, lista de mídia, PDF (S16). | S16 | todo |  |
 | F023 | Modais do gerenciador: ações, apagar, teclado, progresso, atalhos de pastas, executar, menu do editor, sair do editor, escolha de PDF (S16). | S16 | todo |  |
-| F024 | Protetor de tela com 10 visualizadores + Auto e HUD (S17). | S17 | todo |  |
+| F024 | Protetor de tela com 10 visualizadores + Auto e HUD (S17). | S17 | doing | 2026-12-11 (plan 3, Task 17, PC only): S17 built (11 styles + Automático, clock/date/weather, lyric line, strip with cover, title/artist or Rádio Online · Ao vivo, live eq bars, badge n/11 · name); captures match s17 at 3 sizes; console run: medidas-plano3.md. |
 | F025 | Casa Smart: lista, configuração do dispositivo, teclado de código, QR (S18). | S18 | todo |  |
 | F026 | Wi-Fi Transfer com QR, PIN e lista de recebidos (S19). | S19 | todo |  |
 | F027 | Diagnóstico do Sistema e Backup/Restauração (S20). | S20 | todo |  |
@@ -67,11 +67,11 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F059 | Visualizador 8: Chama / Fogo. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F060 | Visualizador 9: Prisma 3D. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F061 | Visualizador 10: Galáxia Espiral. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
-| F062 | Modo Auto (troca a cada 18 s) e troca ao vivo com L1/R1. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
-| F063 | Relógio, data por extenso e selo de clima sobre o protetor. | - | todo |  |
-| F064 | Letras sincronizadas sobre o protetor. | - | todo |  |
-| F065 | Ativação por ociosidade (Desativado, 30 s, 60 s, 2 min, 5 min) só com áudio/rádio tocando. | - | todo |  |
-| F066 | Início manual do protetor pelas Opções. | - | todo |  |
+| F062 | Modo Auto (troca a cada 18 s) e troca ao vivo com L1/R1. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. 2026-12-11 (plan 3, Task 17, PC only): S17's Automático walks the 11 styles every 18 s; L1/R1 on S17 walk Automático + 11 and save. |
+| F063 | Relógio, data por extenso e selo de clima sobre o protetor. | - | doing | 2026-12-11 (plan 3, Task 17, PC only): clock, long date (player.home.date) and the weather badge (saved place only, Cx::forecast, refreshed by S17 itself past its TTL); Y toggles, saved. |
+| F064 | Letras sincronizadas sobre o protetor. | - | doing | 2026-12-11 (plan 3, Task 17, PC only): the playing .lrc line in the middle (two lines at most), "Aguardando a letra…" before the first, plain lyrics' first four lines; X toggles, saved. |
+| F065 | Ativação por ociosidade (Desativado, 30 s, 60 s, 2 min, 5 min) só com áudio/rádio tocando. | - | doing | 2026-12-11 (plan 3, Task 17, PC only): app loop's Idle: Desativado/30 s/60 s/2 min/5 min (S10h, default 30 s), music or radio playing and not paused, never over video, itself, the pocket mode or a full stack; the loop wakes only when it could come. |
+| F066 | Início manual do protetor pelas Opções. | - | doing | 2026-12-11 (plan 3, Task 17, PC only): S10h "Iniciar agora" pushes S17 (also with nothing playing). |
 | F067 | Reprodução de vídeo com decodificação por callbacks, escalonada ao dispositivo (teto 1080p). | - | done | 2026-12-09 .10 (Task 18): the daemon played H.264 480p/720p and H.265 720p full screen through libmpv, 3 runs each (bench-player.sh). |
 | F068 | Aspecto: original, preencher com corte, esticar. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F069 | Faixa de áudio: ciclar faixas. | - | doing | 2026-12-09 .10 (Task 18): mpv_live video_reports_tracks passed; the picker needs a person; the rest needs the owner's checklist (teste.md). |
@@ -171,7 +171,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F163 | Log em `log.txt`. | - | todo |  |
 | F164 | Código de saída de erro com mensagens ("Falha na reprodução. Consulte log.txt"). | - | todo |  |
 | F165 | Teclado virtual com 4 a 6 fileiras por tela, D-pad e B. | - | todo |  |
-| F166 | Respeito ao protetor de tela: qualquer tecla reinicia o temporizador; START global. | - | todo |  |
+| F166 | Respeito ao protetor de tela: qualquer tecla reinicia o temporizador; START global. | - | doing | 2026-12-11 (plan 3, Task 17, PC only): every key and L2/R2 restart the count; START pauses inside S17, any other key leaves it. |
 | F167 | Parar com segurança: salvar configurações, retomada, handoff ao jogo, reinício do aparelho quando pedido. | - | todo |  |
 | S00 | Boot splash (antes de tudo) | S00 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S01 | Boas-vindas (modo 5) — primeira execução | S01 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
@@ -183,14 +183,14 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | S07 | Biblioteca "Músicas e Vídeos" (modo 0) e sub-vistas | S07 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 .10 (Task 18): S07a capture on the console beside the mock-up (only the mini chip differs, see medidas-plano2.md); the rest needs the owner's checklist (teste.md). |
 | S08 | Reprodutor de música (modo 4) | S08 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 .10 (Task 18): S08a, S08e and S10c captures on the console beside the mock-ups; the rest needs the owner's checklist (teste.md). |
 | S09 | Reprodutor de vídeo (modo 1), inclui IPTV, notícias em vídeo e vídeo de arquivos | S09 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) 2026-12-09 .10 (Task 18): S09a capture on the console: controls on the layer over the video; the rest needs the owner's checklist (teste.md). |
-| S10 | Opções (modo 2) — 9 seções | S10 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE); todo (plan 3): row Protetor de tela opens nothing until S10h exists; 2026-12-11 (Task 15, PC only): S10a built, Configurações gerais opens it 2026-12-11 (Task 16, PC only): S10i and S10j built; S10g dropped (decision 6). |
+| S10 | Opções (modo 2) — 9 seções | S10 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE); todo (plan 3): row Protetor de tela opens nothing until S10h exists; 2026-12-11 (Task 15, PC only): S10a built, Configurações gerais opens it 2026-12-11 (Task 16, PC only): S10i and S10j built; S10g dropped (decision 6). 2026-12-11 (plan 3, Task 17, PC only): S10h built. |
 | S11 | Rádio Online (modo 7) | S11 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S12 | IPTV (modo 8) — 5 vistas e 5 fontes | S12 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S13 | Notícias (modo 15) e leitor de matéria | S13 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S14 | Placar da Bola (modo 9) e detalhes da partida | S14 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S15 | Clima (modo 11) — 3 vistas | S15 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S16 | Gerenciador de Arquivos "Arquivos" (modo 16) — 5 vistas e 9 modais | S16 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
-| S17 | Protetor de tela (modo 13) | S17 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
+| S17 | Protetor de tela (modo 13) | S17 | doing | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE); 2026-12-11 (plan 3, Task 17, PC only): built (screens/screensaver.rs), captures match the mock-up at 640x480, 720x720, 1024x768. |
 | S18 | Casa Smart (modo 20) — 4 vistas | S18 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S19 | Wi-Fi Transfer (modo 17) | S19 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |
 | S20 | Diagnóstico e Backup (modo 18) | S20 | todo | mockup approved 2026-12-08 (artifact 5PcWSfpuziY5rbRBTvmRoE) |

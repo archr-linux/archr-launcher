@@ -9,7 +9,7 @@ use crate::layout::{metrics, Metrics};
 use crate::library::covers::CoverCache;
 use crate::library::favorites::{Favorites, FAVORITES_PATH};
 use crate::library::LibraryHandle;
-use crate::nav::{ScreenId, Stack};
+use crate::nav::{Nav, ScreenId, Stack};
 use crate::net::{Net, CACHE_BUDGET, CACHE_PATH};
 use crate::prefs::{Prefs, PREFS_PATH};
 use crate::radio::favorites::{self as radio_favorites, RadioFavorites};
@@ -1257,6 +1257,9 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut frames = Frames::new();
     let mut triggers = Triggers::default();
     let mut video = VideoLayer::default();
+    // F065, F166: the screensaver after the idle time of S10h; any key
+    // starts the count again.
+    let mut idle = crate::screens::screensaver::Idle::new(Instant::now());
 
     loop {
         let now = Instant::now();
@@ -1278,6 +1281,10 @@ pub fn run(options: Options) -> Result<(), String> {
             let left = at.saturating_duration_since(now).as_millis() as u32;
             timeout = timeout.min(left.max(1));
         }
+        // The screensaver's time, only while it could come.
+        if let Some(left) = idle.wait(&cx, &stack, now) {
+            timeout = timeout.min((left.as_millis() as u32).max(1));
+        }
         let mut pressed = None;
         let mut trigger = None;
         if let Some(event) = idle_wait(&mut pump, timeout) {
@@ -1296,6 +1303,9 @@ pub fn run(options: Options) -> Result<(), String> {
             }
         }
         let pressed = pressed.or_else(|| repeat.poll(Instant::now()));
+        if pressed.is_some() || trigger.is_some() {
+            idle.touch(Instant::now());
+        }
         if let Some(button) = pressed {
             clicks.press(button, &cx);
             if !stack.input(button, &mut cx, &mut build) {
@@ -1345,6 +1355,9 @@ pub fn run(options: Options) -> Result<(), String> {
             stack.top().touch();
         }
         follow_daemon(&mut stack, &mut cx);
+        if idle.due(&cx, &stack, Instant::now()) {
+            stack.apply(Nav::Push(ScreenId::S17), &mut cx, &mut build);
+        }
         if cx.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
             cx.toast = None;
             stack.top().touch();

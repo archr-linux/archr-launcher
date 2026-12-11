@@ -22,6 +22,7 @@ pub mod pin;
 pub mod playlists;
 mod queue;
 pub mod radio;
+pub mod screensaver;
 pub(crate) mod search;
 pub mod text_page;
 pub mod ui;
@@ -74,6 +75,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S10d,
     ScreenId::S10e,
     ScreenId::S10f,
+    ScreenId::S10h,
     ScreenId::S10i,
     ScreenId::S10j,
     ScreenId::S11a,
@@ -91,6 +93,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S12j,
     ScreenId::S12k,
     ScreenId::S12l,
+    ScreenId::S17,
     ScreenId::S21,
     ScreenId::S21c,
     ScreenId::S22,
@@ -109,7 +112,8 @@ pub enum Open {
     Folder(PathBuf),
     /// S07i, B going back to `from`, with `query` typed.
     Search { from: ScreenId, query: String },
-    /// S08e showing these bands, standing still (captures of the mock-up).
+    /// S08e or S17 showing these bands, standing still (captures of the
+    /// mock-ups).
     Bands(Box<[f32; crate::viz::BANDS]>),
     /// A notice (S03) and the screen it leads to once accepted.
     Then(ScreenId),
@@ -184,6 +188,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10d => options::Options::open(cx, options::Section::Iptv),
         S10e => options::Options::open(cx, options::Section::Radio),
         S10f => options::Options::open(cx, options::Section::Weather),
+        S10h => options::Options::open(cx, options::Section::Screensaver),
+        S17 => Box::new(screensaver::Screensaver::new(cx)),
         S10i => options::Options::open(cx, options::Section::About),
         S10j => Box::new(text_page::TextPage::credits(cx)),
         S21 => Box::new(playlists::Playlists::new(cx)),

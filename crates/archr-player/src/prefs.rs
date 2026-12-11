@@ -34,6 +34,8 @@ pub struct Prefs {
     pub mini_player: bool,
     /// F156: "Sons das teclas", the theme's navigation sounds (on).
     pub key_sounds: bool,
+    /// F065, F062-F064: the screensaver (S10h, S17).
+    pub saver: SaverPrefs,
 }
 
 impl Default for Prefs {
@@ -46,7 +48,54 @@ impl Default for Prefs {
             display: crate::layout::Display::Auto,
             mini_player: true,
             key_sounds: true,
+            saver: SaverPrefs::default(),
         }
+    }
+}
+
+/// The screensaver's choices (KPlayer's `ss_timeout_idx`, `ss_viz_style`,
+/// `ss_show_clock`, `ss_show_lyrics`, with its defaults: 30 s, Auto, both
+/// overlays on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SaverPrefs {
+    /// Idle time before it starts; None is "Desativado". Kept in seconds.
+    #[serde(with = "secs")]
+    pub after: Option<std::time::Duration>,
+    /// The style's place in [`crate::viz::Style::ALL`]; None is Auto (a
+    /// new one every [`crate::screens::screensaver::AUTO_EVERY`]).
+    pub style: Option<usize>,
+    /// "Relógio, data e clima".
+    pub clock: bool,
+    /// "Letras sobre o visualizador".
+    pub lyrics: bool,
+}
+
+impl Default for SaverPrefs {
+    fn default() -> Self {
+        SaverPrefs {
+            after: Some(std::time::Duration::from_secs(30)),
+            style: None,
+            clock: true,
+            lyrics: true,
+        }
+    }
+}
+
+/// `Option<Duration>` as whole seconds (`null` is off).
+mod secs {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::time::Duration;
+
+    pub fn serialize<S: Serializer>(d: &Option<Duration>, s: S) -> Result<S::Ok, S::Error> {
+        match d {
+            Some(d) => s.serialize_some(&d.as_secs()),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Duration>, D::Error> {
+        Ok(Option::<u64>::deserialize(d)?.map(Duration::from_secs))
     }
 }
 

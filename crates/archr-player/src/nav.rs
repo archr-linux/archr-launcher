@@ -48,6 +48,8 @@ pub enum ScreenId {
     /// Options › Rádio.
     S10e,
     S10f,
+    /// Options › Protetor de tela.
+    S10h,
     /// Options › Sobre.
     S10i,
     /// The credits and licences (Sobre › Créditos e licenças).
@@ -77,6 +79,8 @@ pub enum ScreenId {
     S12j,
     S12k,
     S12l,
+    /// The screensaver (F024).
+    S17,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
     /// mock-ups): no screen of its own, only a capture.
@@ -89,7 +93,7 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 59] = {
+    pub const ALL: [ScreenId; 61] = {
         use ScreenId::*;
         [
             S03a,
@@ -129,6 +133,7 @@ impl ScreenId {
             S10d,
             S10e,
             S10f,
+            S10h,
             S10i,
             S10j,
             S11a,
@@ -146,6 +151,7 @@ impl ScreenId {
             S12j,
             S12k,
             S12l,
+            S17,
             S21,
             S21c,
             S22,
@@ -195,6 +201,7 @@ impl ScreenId {
             S10d => "s10d",
             S10e => "s10e",
             S10f => "s10f",
+            S10h => "s10h",
             S10i => "s10i",
             S10j => "s10j",
             S11a => "s11a",
@@ -212,6 +219,7 @@ impl ScreenId {
             S12j => "s12j",
             S12k => "s12k",
             S12l => "s12l",
+            S17 => "s17",
             S21 => "s21",
             S21c => "s21c",
             S22 => "s22",
@@ -261,6 +269,7 @@ impl ScreenId {
             S10d => "s10d-opcoes-iptv",
             S10e => "s10e-opcoes-radio",
             S10f => "s10f-opcoes-clima",
+            S10h => "s10h-opcoes-protetor",
             S10i => "s10i-opcoes-sobre",
             S10j => "s10j-creditos",
             S11a => "s11a-radio",
@@ -278,6 +287,7 @@ impl ScreenId {
             S12j => "s12j-iptv-18-itens",
             S12k => "s12k-iptv-busca",
             S12l => "s12l-vod-vazio",
+            S17 => "s17-protetor",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
             S22 => "s22-pin",

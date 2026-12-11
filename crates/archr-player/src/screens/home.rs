@@ -125,6 +125,7 @@ pub struct Moment {
     /// 1-12.
     pub month: u8,
     pub hour: u8,
+    pub minute: u8,
 }
 
 impl Moment {
@@ -134,6 +135,7 @@ impl Moment {
         day: 8,
         month: 12,
         hour: 14,
+        minute: 32,
     };
 
     pub fn now() -> Option<Moment> {
@@ -147,6 +149,7 @@ impl Moment {
             day: tm.tm_mday.clamp(1, 31) as u8,
             month: (tm.tm_mon.clamp(0, 11) + 1) as u8,
             hour: tm.tm_hour.clamp(0, 23) as u8,
+            minute: tm.tm_min.clamp(0, 59) as u8,
         })
     }
 }
@@ -235,7 +238,7 @@ pub fn greeting_key(now: Option<&Now>, hour: u8) -> &'static str {
 }
 
 /// A WMO code's icon and its colour (the mock-up's cloud-sun is #FFD60A).
-fn sky_icon(code: u8) -> (&'static str, Rgba) {
+pub(crate) fn sky_icon(code: u8) -> (&'static str, Rgba) {
     let rgb = |r, g, b| Rgba { r, g, b, a: 255 };
     match code {
         0 => (icons::SUN, rgb(0xFF, 0xD6, 0x0A)),
@@ -261,7 +264,7 @@ fn tracking(em: f32, size: u16) -> i16 {
 }
 
 /// The forecast the home shows: only the saved place's.
-fn forecast_for(cx: &Cx) -> Option<&Now> {
+pub(crate) fn forecast_for(cx: &Cx) -> Option<&Now> {
     let place = cx.weather.location.as_ref()?;
     cx.forecast
         .as_ref()
@@ -281,6 +284,78 @@ struct Layout {
     cols: usize,
 }
 
+/// The saved place's forecast, fetched on a worker into [`Cx::forecast`]:
+/// the home's, and the screensaver's (S17) while it stays on for long.
+#[derive(Default)]
+pub struct Forecaster {
+    jobs: Option<Jobs<ForecastJob>>,
+    fetching: bool,
+    /// The last forecast asked: for which place, when, and whether it
+    /// failed (the card says so).
+    asked: Option<(Location, Instant)>,
+    failed: bool,
+}
+
+impl Forecaster {
+    /// Asks for the forecast of the saved place when none is shown, it is
+    /// older than [`FORECAST_TTL`] or the place changed; a failed ask
+    /// waits [`RETRY`].
+    pub fn ask(&mut self, cx: &Cx) {
+        if self.fetching {
+            return;
+        }
+        let Some(place) = cx.weather.location.clone() else {
+            return;
+        };
+        let fresh =
+            forecast_for(cx).is_some_and(|n| n.at.elapsed().map_or(true, |age| age < FORECAST_TTL));
+        if fresh {
+            return;
+        }
+        if let Some((asked, at)) = &self.asked {
+            if *asked == place && at.elapsed() < RETRY {
+                return;
+            }
+        }
+        let jobs = self.jobs.get_or_insert_with(Jobs::new);
+        let net = Arc::clone(&cx.net);
+        let cancel = jobs.token();
+        let at = place.clone();
+        if jobs.spawn(0, move || {
+            let now = weather::now(&net, &at, &cancel);
+            (at, now)
+        }) {
+            self.fetching = true;
+            self.failed = false;
+            self.asked = Some((place, Instant::now()));
+        }
+    }
+
+    /// Takes the answer into [`Cx::forecast`]; true when one came.
+    pub fn poll(&mut self, cx: &mut Cx) -> bool {
+        let mut came = false;
+        if let Some(jobs) = &self.jobs {
+            for (_, (place, result)) in jobs.poll() {
+                self.fetching = false;
+                came = true;
+                match result {
+                    Ok(now) => cx.forecast = Some(Forecast { place, now }),
+                    Err(e) => {
+                        log::info!("Arch Player: forecast: {e}");
+                        self.failed = true;
+                    }
+                }
+            }
+        }
+        came
+    }
+
+    /// While fetching: when to look for the answer.
+    pub fn wake_at(&self) -> Option<Instant> {
+        self.fetching.then(|| Instant::now() + POLL_EVERY)
+    }
+}
+
 pub struct Home {
     /// `--screen s06b` and its capture: inverted whatever the file says.
     forced: Option<bool>,
@@ -291,12 +366,7 @@ pub struct Home {
     /// weather card).
     col: usize,
     dirty: bool,
-    jobs: Option<Jobs<ForecastJob>>,
-    fetching: bool,
-    /// The last forecast asked: for which place, when, and whether it
-    /// failed (the card says so).
-    asked: Option<(Location, Instant)>,
-    failed: bool,
+    forecaster: Forecaster,
     /// The saved place the card was drawn for.
     place: Option<Location>,
     /// The library's counts at a generation (tracks, videos).
@@ -343,10 +413,7 @@ impl Home {
             focus: 0,
             col: 0,
             dirty: true,
-            jobs: None,
-            fetching: false,
-            asked: None,
-            failed: false,
+            forecaster: Forecaster::default(),
             place: cx.weather.location.clone(),
             counts: None,
             shown: None,
@@ -364,7 +431,7 @@ impl Home {
 
     /// No forecast is being fetched.
     pub fn idle(&self) -> bool {
-        !self.fetching
+        !self.forecaster.fetching
     }
 
     /// The forecast the weather card shows (the saved place's only).
@@ -380,38 +447,8 @@ impl Home {
         }
     }
 
-    /// Asks for the forecast of the saved place when none is shown, it is
-    /// older than [`FORECAST_TTL`] or the place changed; a failed ask
-    /// waits [`RETRY`].
     fn ask_forecast(&mut self, cx: &Cx) {
-        if self.fetching {
-            return;
-        }
-        let Some(place) = cx.weather.location.clone() else {
-            return;
-        };
-        let fresh =
-            forecast_for(cx).is_some_and(|n| n.at.elapsed().map_or(true, |age| age < FORECAST_TTL));
-        if fresh {
-            return;
-        }
-        if let Some((asked, at)) = &self.asked {
-            if *asked == place && at.elapsed() < RETRY {
-                return;
-            }
-        }
-        let jobs = self.jobs.get_or_insert_with(Jobs::new);
-        let net = Arc::clone(&cx.net);
-        let cancel = jobs.token();
-        let at = place.clone();
-        if jobs.spawn(0, move || {
-            let now = weather::now(&net, &at, &cancel);
-            (at, now)
-        }) {
-            self.fetching = true;
-            self.failed = false;
-            self.asked = Some((place, Instant::now()));
-        }
+        self.forecaster.ask(cx);
     }
 
     fn cols(cx: &Cx) -> usize {
@@ -939,7 +976,7 @@ impl Home {
             ),
             (Some(place), None) => (
                 place.city.clone(),
-                cx.t(if self.failed {
+                cx.t(if self.forecaster.failed {
                     "player.home.weather_failed"
                 } else {
                     "player.home.weather_loading"
@@ -1044,22 +1081,12 @@ impl Screen for Home {
     }
 
     fn wake_at(&self) -> Option<Instant> {
-        self.fetching.then(|| Instant::now() + POLL_EVERY)
+        self.forecaster.wake_at()
     }
 
     fn poll(&mut self, cx: &mut Cx) -> Nav {
-        if let Some(jobs) = &self.jobs {
-            for (_, (place, result)) in jobs.poll() {
-                self.fetching = false;
-                self.dirty = true;
-                match result {
-                    Ok(now) => cx.forecast = Some(Forecast { place, now }),
-                    Err(e) => {
-                        log::info!("Arch Player: forecast: {e}");
-                        self.failed = true;
-                    }
-                }
-            }
+        if self.forecaster.poll(cx) {
+            self.dirty = true;
         }
         if cx.weather.location != self.place {
             // The place changed (Options › Clima): the card redraws.

@@ -106,53 +106,23 @@ fn layout(m: &Metrics) -> Layout {
     }
 }
 
-pub struct Visualizer {
-    style: Style,
-    lyrics_on: bool,
-    clock_on: bool,
+/// The spectrum both the visualizer (S08e) and the screensaver (S17)
+/// draw from: the default sink's monitor, KPlayer's generator, or the
+/// mock-up's bands standing still. Each screen owns its own, so the
+/// capture stops when the screen goes.
+pub struct Stage {
     source: Source,
     capture: Option<Capture>,
     synthetic: Synthetic,
     bands: [f32; BANDS],
     peaks: [f32; BANDS],
     opened: Instant,
-    next: Instant,
-    dirty: bool,
-    track: Option<PathBuf>,
-    /// The cover asked for: the track (kept, so asking allocates nothing).
-    asked: Vec<PathBuf>,
-    lyrics: Option<Lyrics>,
-    looked: bool,
-    texts: Texts,
-    wash: Wash,
 }
 
-impl Visualizer {
-    /// S08e with the default sink's monitor, or the mock-up's bands when
-    /// a capture of the mock-ups asks for them.
-    pub fn new(cx: &mut Cx) -> Self {
-        if let Some(Open::Bands(bands)) = &cx.pending {
-            let bands = **bands;
-            cx.pending = None;
-            let mut v = Self::with_source(cx, None);
-            v.source = Source::Frozen;
-            v.bands = bands;
-            v.peaks = bands;
-            // The mock-up's style: "4/10 · Espectro".
-            v.style = Style::Spectrum;
-            v.make_badge(cx);
-            return v;
-        }
-        Self::with_source(cx, Capture::start())
-    }
-
-    /// S08e fed by `capture`; KPlayer's generator without one.
-    pub fn with_source(cx: &mut Cx, capture: Option<Capture>) -> Self {
-        let now = Instant::now();
-        let mut v = Visualizer {
-            style: Style::Bars,
-            lyrics_on: false,
-            clock_on: false,
+impl Stage {
+    /// Fed by `capture`; KPlayer's generator without one.
+    pub fn new(capture: Option<Capture>) -> Self {
+        Stage {
             source: if capture.is_some() {
                 Source::Live
             } else {
@@ -162,36 +132,18 @@ impl Visualizer {
             synthetic: Synthetic::new(""),
             bands: [0.; BANDS],
             peaks: [0.; BANDS],
-            opened: now,
-            next: now,
-            dirty: true,
-            track: None,
-            asked: Vec::with_capacity(1),
-            lyrics: None,
-            looked: false,
-            texts: Texts::default(),
-            wash: Wash::default(),
-        };
-        v.make_badge(cx);
-        v.observe(cx);
-        v
+            opened: Instant::now(),
+        }
     }
 
-    /// The style's badge ("4/11 · Espectro").
-    pub fn badge(&self) -> &str {
-        &self.texts.badge
-    }
-
-    pub fn style(&self) -> Style {
-        self.style
-    }
-
-    pub fn lyrics_shown(&self) -> bool {
-        self.lyrics_on
-    }
-
-    pub fn clock_shown(&self) -> bool {
-        self.clock_on
+    /// The mock-up's `bands`, standing still (captures).
+    pub fn frozen(bands: [f32; BANDS]) -> Self {
+        Stage {
+            source: Source::Frozen,
+            bands,
+            peaks: bands,
+            ..Self::new(None)
+        }
     }
 
     pub fn source(&self) -> Source {
@@ -204,6 +156,26 @@ impl Visualizer {
 
     pub fn peaks(&self) -> &[f32; BANDS] {
         &self.peaks
+    }
+
+    /// When it was made: the styles' clock starts there.
+    pub fn opened(&self) -> Instant {
+        self.opened
+    }
+
+    /// Seconds since it was made at `now` (0 while frozen: the mock-up's
+    /// picture).
+    pub fn t(&self, now: Instant) -> f32 {
+        if self.source == Source::Frozen {
+            0.
+        } else {
+            now.saturating_duration_since(self.opened).as_secs_f32()
+        }
+    }
+
+    /// The generator's tempo follows the title (F051).
+    pub fn retitle(&mut self, title: &str) {
+        self.synthetic.retitle(title);
     }
 
     /// The spectrum at `t` seconds after opening: the capture's latest,
@@ -236,6 +208,101 @@ impl Visualizer {
         }
     }
 
+    /// Draws `style` on `area` at `t`.
+    pub fn draw(&self, style: Style, f: &mut Frame, area: Rect, t: f32) -> Result<(), String> {
+        viz::draw(style, f, area, &self.bands, &self.peaks, t)
+    }
+}
+
+pub struct Visualizer {
+    style: Style,
+    lyrics_on: bool,
+    clock_on: bool,
+    stage: Stage,
+    next: Instant,
+    dirty: bool,
+    track: Option<PathBuf>,
+    /// The cover asked for: the track (kept, so asking allocates nothing).
+    asked: Vec<PathBuf>,
+    lyrics: Option<Lyrics>,
+    looked: bool,
+    texts: Texts,
+    wash: Wash,
+}
+
+impl Visualizer {
+    /// S08e with the default sink's monitor, or the mock-up's bands when
+    /// a capture of the mock-ups asks for them.
+    pub fn new(cx: &mut Cx) -> Self {
+        if let Some(Open::Bands(bands)) = &cx.pending {
+            let bands = **bands;
+            cx.pending = None;
+            let mut v = Self::with_source(cx, None);
+            v.stage = Stage::frozen(bands);
+            // The mock-up's style: "4/10 · Espectro".
+            v.style = Style::Spectrum;
+            v.make_badge(cx);
+            return v;
+        }
+        Self::with_source(cx, Capture::start())
+    }
+
+    /// S08e fed by `capture`; KPlayer's generator without one.
+    pub fn with_source(cx: &mut Cx, capture: Option<Capture>) -> Self {
+        let now = Instant::now();
+        let mut v = Visualizer {
+            style: Style::Bars,
+            lyrics_on: false,
+            clock_on: false,
+            stage: Stage::new(capture),
+            next: now,
+            dirty: true,
+            track: None,
+            asked: Vec::with_capacity(1),
+            lyrics: None,
+            looked: false,
+            texts: Texts::default(),
+            wash: Wash::default(),
+        };
+        v.make_badge(cx);
+        v.observe(cx);
+        v
+    }
+
+    /// The style's badge ("4/11 · Espectro").
+    pub fn badge(&self) -> &str {
+        &self.texts.badge
+    }
+
+    pub fn style(&self) -> Style {
+        self.style
+    }
+
+    pub fn lyrics_shown(&self) -> bool {
+        self.lyrics_on
+    }
+
+    pub fn clock_shown(&self) -> bool {
+        self.clock_on
+    }
+
+    pub fn source(&self) -> Source {
+        self.stage.source()
+    }
+
+    pub fn bands(&self) -> &[f32; BANDS] {
+        self.stage.bands()
+    }
+
+    pub fn peaks(&self) -> &[f32; BANDS] {
+        self.stage.peaks()
+    }
+
+    /// The spectrum at `t` seconds after opening ([`Stage::advance`]).
+    pub fn advance(&mut self, cx: &Cx, t: f32) {
+        self.stage.advance(cx, t);
+    }
+
     fn make_badge(&mut self, cx: &Cx) {
         self.texts.badge = format!(
             "{}/{} · {}",
@@ -259,7 +326,7 @@ impl Visualizer {
         self.texts.artist = item
             .and_then(|i| i.artist.clone())
             .unwrap_or_else(|| cx.t("player.artist.unknown"));
-        self.synthetic.retitle(&self.texts.title);
+        self.stage.retitle(&self.texts.title);
         self.lyrics = None;
         self.looked = false;
         if self.lyrics_on {
@@ -538,16 +605,12 @@ impl Screen for Visualizer {
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
         let now = Instant::now();
         self.observe(cx);
-        let t = if self.source == Source::Frozen {
-            0.
-        } else {
-            now.duration_since(self.opened).as_secs_f32()
-        };
-        self.advance(cx, t);
+        let t = self.stage.t(now);
+        self.stage.advance(cx, t);
         let l = layout(&cx.m);
         f.covers.request(&self.asked, l.row.height());
         draw_wash(&mut self.wash, f, cx, self.track.as_deref())?;
-        viz::draw(self.style, f, l.stage, &self.bands, &self.peaks, t)?;
+        self.stage.draw(self.style, f, l.stage, t)?;
         let mut top = l.stage.y();
         if self.clock_on {
             top = self.draw_clock(f, cx, l.stage, t)?;
@@ -571,7 +634,7 @@ impl Screen for Visualizer {
     }
 
     fn dirty(&self) -> bool {
-        self.dirty || (self.source != Source::Frozen && Instant::now() >= self.next)
+        self.dirty || (self.stage.source() != Source::Frozen && Instant::now() >= self.next)
     }
 
     fn touch(&mut self) {
@@ -583,6 +646,6 @@ impl Screen for Visualizer {
     }
 
     fn wake_at(&self) -> Option<Instant> {
-        (self.source != Source::Frozen).then_some(self.next)
+        (self.stage.source() != Source::Frozen).then_some(self.next)
     }
 }

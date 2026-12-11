@@ -6,9 +6,8 @@
 //! (`controls.js`, `options`). A changed value goes to the daemon and to
 //! the settings file at once; nothing is written while only moving.
 //!
-//! Protetor de tela (S10h, Task 17) is shown and opens nothing yet;
-//! "Configurações gerais" of every section opens Geral (S10a) in its
-//! place. "Salvar fila como playlist" opens the name keyboard and saves
+//! "Protetor de tela" (S10c, S10e) opens S10h in the section's place,
+//! as "Configurações gerais" of every section opens Geral (S10a). "Salvar fila como playlist" opens the name keyboard and saves
 //! the queue under the name typed; "Carregar playlist salva" opens S21.
 //!
 //! S10a (Geral): brightness and the sleep timer as elsewhere, Adaptação de
@@ -23,6 +22,10 @@
 //! worker ([`Jobs`]) and says the city in a toast; "Abrir o Clima" and
 //! "Pesquisar cidade" toast "Em breve" until the weather app (S15, phase 6).
 //!
+//! S10h (Protetor de tela, F065, F062-F064, F066): when it starts, the
+//! style (Automático or one of the eleven), the clock and lyrics
+//! overlays, all saved in `preferences.json`, and "Iniciar agora" (S17).
+//!
 //! S10i (Sobre), reached from S10a's "Sobre o Arch Player" (before Sair,
 //! where KPlayer's root had "Verificar atualizações": the player is
 //! updated with the system): the version, KPlayer's author, the licence,
@@ -36,6 +39,7 @@ use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
 use crate::screens::iptv::IptvRequest;
 use crate::screens::pickers::{eq_name, sleep_label};
+use crate::screens::screensaver as saver;
 use crate::screens::ui::{self, Icon, Row, Scroll, Trail};
 use crate::settings::{next_aspect, next_repeat, step_speed, BRIGHTNESS_MIN, BRIGHTNESS_STEP};
 use crate::weather::{locate_by_ip, Location};
@@ -56,6 +60,8 @@ pub enum Section {
     Iptv,
     Radio,
     Weather,
+    /// S10h: the screensaver.
+    Screensaver,
     /// S10i: the version, KPlayer, the licence, the credits (S10j).
     About,
 }
@@ -121,6 +127,12 @@ pub enum Opt {
     AboutKplayer,
     AboutLicence,
     Credits,
+    /// S10h's rows.
+    SaverAfter,
+    SaverStyle,
+    SaverClock,
+    SaverLyrics,
+    SaverStart,
 }
 
 /// `media.js`, s10a-opcoes-geral, and the way to Sobre before Sair.
@@ -158,6 +170,15 @@ pub const ABOUT_ROWS: [Opt; 4] = [
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const KPLAYER_AUTHOR: &str = "kaiaum01";
 pub const LICENCE: &str = "GPL-2.0";
+
+/// `media.js`, s10h-opcoes-protetor.
+pub const SAVER_ROWS: [Opt; 5] = [
+    Opt::SaverAfter,
+    Opt::SaverStyle,
+    Opt::SaverClock,
+    Opt::SaverLyrics,
+    Opt::SaverStart,
+];
 
 /// `media.js`, s10c-opcoes-musica.
 pub const MUSIC_ROWS: [Opt; 14] = [
@@ -382,6 +403,7 @@ impl Options {
             Section::Radio => &RADIO_ROWS,
             Section::Weather => &WEATHER_ROWS,
             Section::About => &ABOUT_ROWS,
+            Section::Screensaver => &SAVER_ROWS,
         }
     }
 
@@ -394,6 +416,7 @@ impl Options {
             Section::Iptv => 3,
             Section::Radio => 4,
             Section::Weather => 5,
+            Section::Screensaver => 6,
             Section::About => 7,
         }
     }
@@ -768,6 +791,24 @@ impl Options {
                 cx.prefs.key_sounds = !cx.prefs.key_sounds;
                 cx.save_prefs();
             }
+            // F065: Desativado, 30 s, 60 s, 2 min, 5 min (A steps forward).
+            Opt::SaverAfter => {
+                cx.prefs.saver.after = saver::step_after(cx.prefs.saver.after, up);
+                cx.save_prefs();
+            }
+            // F062: Automático and the eleven styles (A steps forward).
+            Opt::SaverStyle => {
+                cx.prefs.saver.style = saver::step_style(cx.prefs.saver.style, up);
+                cx.save_prefs();
+            }
+            Opt::SaverClock => {
+                cx.prefs.saver.clock = !cx.prefs.saver.clock;
+                cx.save_prefs();
+            }
+            Opt::SaverLyrics => {
+                cx.prefs.saver.lyrics = !cx.prefs.saver.lyrics;
+                cx.save_prefs();
+            }
             // The rest open something: A only.
             _ if lr => {}
             Opt::Language | Opt::Theme => cx.say(cx.t("player.options.system_owned")),
@@ -831,8 +872,10 @@ impl Options {
                 cx.save_weather();
                 cx.say(cx.t("player.weather.cleared"));
             }
-            // S10h comes with Task 17.
-            Opt::Screensaver => {}
+            // S10h in the section's place, as "Configurações gerais".
+            Opt::Screensaver => return Nav::Replace(ScreenId::S10h),
+            // F066: S17 now, whatever plays.
+            Opt::SaverStart => return Nav::Push(ScreenId::S17),
         }
         Nav::Stay
     }
@@ -892,6 +935,11 @@ impl Options {
             Opt::AboutKplayer => "player.about.kplayer",
             Opt::AboutLicence => "player.about.licence",
             Opt::Credits => "player.about.credits",
+            Opt::SaverAfter => "player.saver.after",
+            Opt::SaverStyle => "player.saver.style",
+            Opt::SaverClock => "player.saver.clock",
+            Opt::SaverLyrics => "player.saver.lyrics",
+            Opt::SaverStart => "player.saver.start",
         }
     }
 
@@ -1001,6 +1049,18 @@ impl Options {
                 "player.iptv.adult_state_locked"
             })),
             Opt::AdultPin => Right::Toggle(cx.prefs.adult.pin_on_open),
+            // A stepper on the focused row (s10h `step`).
+            Opt::SaverAfter => {
+                let v = saver::after_label(cx, cx.prefs.saver.after);
+                if focus {
+                    Right::Stepper(v)
+                } else {
+                    Right::Value(v)
+                }
+            }
+            Opt::SaverStyle => Right::Value(saver::style_label(cx, cx.prefs.saver.style)),
+            Opt::SaverClock => Right::Toggle(cx.prefs.saver.clock),
+            Opt::SaverLyrics => Right::Toggle(cx.prefs.saver.lyrics),
             // The saved city (the mock-up's "Belo Horizonte").
             Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
@@ -1207,6 +1267,7 @@ impl Screen for Options {
             Section::Iptv => ScreenId::S10d,
             Section::Radio => ScreenId::S10e,
             Section::Weather => ScreenId::S10f,
+            Section::Screensaver => ScreenId::S10h,
             Section::About => ScreenId::S10i,
         }
     }
