@@ -1037,6 +1037,9 @@ impl IptvScreen {
         let resume = cx.at(library::RESUME_PATH);
         let compatible = cx.at(COMPATIBLE);
         self.meta_for = Some(title.id.clone());
+        // On exec.log (crate::logging): which step a title that does not
+        // open stopped at.
+        log::info!("Arch Player: vod: {} asked ({kind:?})", title.id);
         self.spawn(KEY_META, move || {
             // The file a film is known by (its resume entry, what an older
             // daemon plays) stays the chip's as before; the daemon plays
@@ -1059,6 +1062,12 @@ impl IptvScreen {
                     }
                     VodKind::Series => {
                         let eps = vod::episodes(&body, max);
+                        log::info!(
+                            "Arch Player: vod: {}: {} chapters of {} bytes",
+                            title.id,
+                            eps.len(),
+                            body.len()
+                        );
                         let store = archr_playerd::resume::ResumeStore::load(&resume);
                         let watched = eps.iter().map(|e| store.watched(&e.url)).collect();
                         Meta::Series(eps, watched)

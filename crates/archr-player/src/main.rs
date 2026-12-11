@@ -120,6 +120,7 @@ fn main_() -> Result<(), String> {
 
 fn main() {
     archr_player::tune_memory();
+    archr_player::logging::init();
     if let Err(error) = main_() {
         eprintln!("archr-player: {error}");
         std::process::exit(1);
