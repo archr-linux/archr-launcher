@@ -1,0 +1,30 @@
+# Qualidade on .14 (R36S Soysauce, RK3326, libmali, hwdec=no), 2026-12-11.
+# mpv_live hls_cap_frame_rate over DW English's master playlist
+# (https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8:
+# 1080p, 720p, 540p, 360p, 270p, all 50 fps, each twice for its "-b" host),
+# the variant chosen in the on_preloaded hook as state.rs does; measured
+# for 30 s after the first frame and 10 s more. cpu_pct: the process that
+# runs libmpv, % of one core (four cores: 400). shown_fps: container_fps -
+# (drops + dec_drops) / 30 s (NaN when container-fps was unreadable at the
+# end: 50 - 619/30 = 29.4). temp_start: the SoC at the start (the script
+# waited up to 2 min for <= 63 C).
+# Block 1: 2 runs with 2142cf0f's choice (no bitrate budget); its first
+# cap=720 met nine unnamed sizes at the hook and chose nothing (h=1080):
+# the case the budget fixes, left out of the medians.
+# Block 2: 3 runs with c3178b88's.
+hls cap=none hwdec=no chosen=None h=1080 container_fps=50.0 vf_fps=50.0 drops=853 dec_drops=0 shown_fps=21.6 cpu_pct=272 rss_mb=392 first_frame_ms=Some(17996) secs=30 temp_start=62916
+hls cap=480 hwdec=no chosen=Some(360) h=360 container_fps=50.0 vf_fps=50.0 drops=0 dec_drops=0 shown_fps=50.0 cpu_pct=108 rss_mb=291 first_frame_ms=Some(21974) secs=30 temp_start=64166
+hls cap=720 hwdec=no chosen=None h=1080 container_fps=NaN vf_fps=50.0 drops=760 dec_drops=0 shown_fps=NaN cpu_pct=285 rss_mb=283 first_frame_ms=Some(21001) secs=30 temp_start=62916
+hls cap=none hwdec=no chosen=None h=1080 container_fps=50.0 vf_fps=50.0 drops=1025 dec_drops=0 shown_fps=15.9 cpu_pct=231 rss_mb=389 first_frame_ms=Some(22179) secs=30 temp_start=62500
+hls cap=480 hwdec=no chosen=Some(360) h=360 container_fps=50.0 vf_fps=50.0 drops=14 dec_drops=0 shown_fps=49.5 cpu_pct=117 rss_mb=245 first_frame_ms=Some(22843) secs=30 temp_start=63333
+hls cap=720 hwdec=no chosen=Some(720) h=720 container_fps=50.0 vf_fps=50.0 drops=1105 dec_drops=0 shown_fps=13.2 cpu_pct=201 rss_mb=305 first_frame_ms=Some(24862) secs=30 temp_start=80000
+---
+hls cap=none hwdec=no chosen=None h=1080 container_fps=NaN vf_fps=50.0 drops=619 dec_drops=0 shown_fps=NaN cpu_pct=303 rss_mb=296 first_frame_ms=Some(22056) secs=30 temp_start=62916
+hls cap=480 hwdec=no chosen=Some(360) h=360 container_fps=50.0 vf_fps=50.0 drops=0 dec_drops=0 shown_fps=50.0 cpu_pct=109 rss_mb=246 first_frame_ms=Some(23514) secs=30 temp_start=69230
+hls cap=720 hwdec=no chosen=Some(720) h=720 container_fps=50.0 vf_fps=50.0 drops=1068 dec_drops=0 shown_fps=14.4 cpu_pct=245 rss_mb=305 first_frame_ms=Some(22290) secs=30 temp_start=66153
+hls cap=none hwdec=no chosen=None h=1080 container_fps=50.0 vf_fps=50.0 drops=754 dec_drops=0 shown_fps=25.0 cpu_pct=266 rss_mb=388 first_frame_ms=Some(22947) secs=30 temp_start=63750
+hls cap=480 hwdec=no chosen=Some(360) h=360 container_fps=50.0 vf_fps=50.0 drops=1 dec_drops=0 shown_fps=50.0 cpu_pct=115 rss_mb=291 first_frame_ms=Some(33478) secs=30 temp_start=75000
+hls cap=720 hwdec=no chosen=Some(720) h=720 container_fps=50.0 vf_fps=50.0 drops=1116 dec_drops=0 shown_fps=12.9 cpu_pct=271 rss_mb=329 first_frame_ms=Some(23529) secs=30 temp_start=62916
+hls cap=none hwdec=no chosen=None h=1080 container_fps=50.0 vf_fps=50.0 drops=789 dec_drops=0 shown_fps=23.7 cpu_pct=265 rss_mb=393 first_frame_ms=Some(21763) secs=30 temp_start=63750
+hls cap=480 hwdec=no chosen=Some(360) h=360 container_fps=50.0 vf_fps=50.0 drops=28 dec_drops=0 shown_fps=49.1 cpu_pct=110 rss_mb=234 first_frame_ms=Some(22305) secs=30 temp_start=64166
+hls cap=720 hwdec=no chosen=Some(720) h=720 container_fps=50.0 vf_fps=50.0 drops=1109 dec_drops=0 shown_fps=13.1 cpu_pct=195 rss_mb=306 first_frame_ms=Some(23542) secs=30 temp_start=81538

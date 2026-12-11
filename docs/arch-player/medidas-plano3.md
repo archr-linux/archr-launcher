@@ -324,3 +324,34 @@ buffered part: 2.5 s, 5.5 s, 11.5 s in the first seconds), and
 `set_speed 0.5` on Rádio Câmara was accepted. None of this section's
 measures used a speed other than 1x (the bench restarts the daemon before
 each case).
+
+## Qualidade on .14 (0.16.2, 2026-12-11)
+
+DW English's official master playlist (1080p, 720p, 540p, 360p and 270p,
+all 50 fps, H.264, audio muxed) on the R36S Soysauce (.14, libmali,
+`hwdec=no`: software decoding), the size chosen in mpv's `on_preloaded`
+hook exactly as the daemon chooses it (`tracks::hls_variants` and
+`choose`), through `mpv_live hls_cap_frame_rate` (libmpv in the test
+process: the socket API has no drop counts); the installed daemon and app
+were not touched. 30 s measured after the first frame and 10 s more;
+median of 5 runs (4 for Até 720p: one run of the first binary met nine
+unnamed sizes at the hook and chose nothing, the case the bitrate budget
+fixes). Raw lines: `raw/quality-14.txt`. France 24's official URLs are
+single media playlists (`master_5000`; no master is reachable): one size,
+Qualidade greyed, nothing to measure.
+
+| Cap (what plays) | shown fps of 50 | drops / 30 s | CPU (% of one core) | RSS MB | first frame |
+|---|---|---|---|---|---|
+| none: before Qualidade (1080p50) | 23.7 | 789 | 266 | 389 | 22.1 s |
+| Até 720p (720p50) | 13.2 | 1107 | 223 | 306 | 23.5 s |
+| Até 480p, and Automática on the 480-line screen (360p50) | 50.0 | 1 | 110 | 246 | 22.8 s |
+
+Até 480p holds the stream's full 50 fps (0 to 28 drops in 30 s) at less
+than half the CPU and 140 MB less than today's 1080p, which shows half
+its frames. 720p50 is worse than 1080p here (the SoC heats past 80 °C on
+back-to-back runs and throttles; DW's 720p is 4 Mb/s at 50 fps): on the
+R36S "Até 720p" is for 25/30 fps channels and films, and the device
+default stays "Até 480p". The first frame takes 22-23 s whatever the
+size: FFmpeg probes every variant of the master before the hook (one
+opening in four, 33 s). DW has no 480p: the cap plays its 360p (540p is
+taller than 480).
