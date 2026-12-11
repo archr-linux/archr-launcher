@@ -12,6 +12,11 @@ archr-player-proto = { path = "../archr-player-proto" }
 # The equalizer's curves (eq::PRESETS) and the resume file (resume.rs);
 # no features: no libmpv.
 archr-playerd = { path = "../archr-playerd" }
+# The fetch layer (net.rs): the system curl through the Http seam.
+archr-scraper = { path = "../archr-scraper" }
+archr-io = { path = "../archr-io" }
+# Disk cache names (SHA-256 of the URL, so no URL is ever written).
+sha2 = "0.10"
 sdl2 = { version = "0.38", features = ["ttf", "image"] }
 lofty = "0.22"
 # Cover decoding: only the two formats covers come in.

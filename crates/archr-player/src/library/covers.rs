@@ -135,6 +135,15 @@ pub fn decode_job(audio: &Path, max_side: u32) -> (Option<image::RgbaImage>, Opt
     (image, palette)
 }
 
+/// A picture held in memory (remote art: logos, posters) fitted in
+/// `max_side`, through the same capped decoder as covers, then the heap's
+/// free pages back to the kernel.
+pub fn decode_bytes(bytes: &[u8], max_side: u32) -> Option<image::RgbaImage> {
+    let image = decode(Cursor::new(bytes), max_side.max(1), Path::new("remote art"));
+    archr_playerd::mem::trim();
+    image
+}
+
 /// Finds and decodes in one pass (the worker's job): an embedded picture
 /// is read once.
 fn cover_image(audio: &Path, max_side: u32) -> Option<image::RgbaImage> {

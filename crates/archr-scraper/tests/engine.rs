@@ -1156,3 +1156,61 @@ fn a_game_on_the_second_card_gets_its_art_and_gamelist_there() {
         assert_eq!(xml.matches("<game>").count(), 1, "{xml}");
     }
 }
+
+#[test]
+fn any_host_curl_takes_public_http_and_https_only() {
+    let _path = PATH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let never = AtomicBool::new(false);
+    let curl = Curl {
+        tmp: dir.path().join("tmp"),
+        user_agent: "ua".into(),
+        hosts: archr_scraper::ANY_HOST,
+    };
+    std::env::set_var("PATH", format!("{}:/usr/bin:/bin", dir.path().display()));
+    fake_curl(dir.path(), "200 ");
+    for good in [
+        "http://radio.example.com:8000/logo.png",
+        "https://Stations.Example.org/list.m3u?x=1",
+        "http://192.168.0.10/a.png",
+    ] {
+        assert!(archr_scraper::public_url(good), "{good}");
+        let response = curl.get(good, 1024, &never).unwrap();
+        assert_eq!(response.body, b"hello");
+    }
+    let args = fs::read_to_string(dir.path().join("args")).unwrap();
+    assert!(args.contains("--proto =http,https"), "{args}");
+    for bad in [
+        "file:///etc/passwd",
+        "rtmp://live.example.com/x",
+        "javascript:alert(1)",
+        "ftp://example.com/x",
+        "http://user:pass@example.com/x",
+        "http:///x",
+        "http://exa mple.com/x",
+        "http://example.com/x\nhelp",
+        "http://example.com:80a/x",
+    ] {
+        assert!(!archr_scraper::public_url(bad), "{bad}");
+        assert!(curl.get(bad, 1024, &never).is_err(), "{bad}");
+    }
+    // A redirect may leave the host, never the schemes.
+    fake_curl(dir.path(), "302 file:///etc/passwd");
+    assert!(curl.get("http://example.com/", 1024, &never).is_err());
+    // The star is no host for the gated mode.
+    assert!(!archr_scraper::trusted_on(
+        "https://example.com/",
+        archr_scraper::ANY_HOST
+    ));
+    // Gated curls keep https alone.
+    let gated = Curl {
+        tmp: dir.path().join("tmp"),
+        user_agent: "ua".into(),
+        hosts: &["example.org"],
+    };
+    fake_curl(dir.path(), "200 ");
+    gated.get("https://example.org/x", 1024, &never).unwrap();
+    let args = fs::read_to_string(dir.path().join("args")).unwrap();
+    assert!(args.contains("--proto =https "), "{args}");
+    assert!(gated.get("http://example.org/x", 1024, &never).is_err());
+}

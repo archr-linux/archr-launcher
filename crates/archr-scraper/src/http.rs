@@ -82,6 +82,35 @@ pub fn trusted_on(url: &str, hosts: &[&str]) -> bool {
             .any(|h| host == *h || host.strip_suffix(h).is_some_and(|s| s.ends_with('.')))
 }
 
+/// `Curl::hosts` for clients whose URLs carry no credentials (Arch
+/// Player's directories, logos and the user's own lists): any public
+/// `public_url`, http or https. Never a host for `trusted_on`.
+pub const ANY_HOST: &[&str] = &["*"];
+
+/// An http or https URL with a plain host (letters, digits, dots, dashes),
+/// an optional numeric port and no userinfo, fragment, backslash, quote,
+/// space or control character.
+pub fn public_url(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let clean = url
+        .bytes()
+        .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\\' | b'#'));
+    let authority = rest.split(['/', '?']).next().unwrap_or("");
+    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+    let plain = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    let port_ok = !authority.contains(':')
+        || (!port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit()));
+    clean && plain && port_ok
+}
+
 /// Percent-encoding for query strings and form bodies.
 pub fn encode(text: &str) -> String {
     text.bytes()
@@ -125,11 +154,24 @@ impl Drop for Reaped {
 pub struct Curl {
     pub tmp: PathBuf,
     pub user_agent: String,
-    /// Hosts every hop must stay on (`trusted_on`).
+    /// Hosts every hop must stay on (`trusted_on`), or [`ANY_HOST`]:
+    /// every hop a `public_url`, http allowed.
     pub hosts: &'static [&'static str],
 }
 
 impl Curl {
+    fn open(&self) -> bool {
+        self.hosts == ANY_HOST
+    }
+
+    fn allowed(&self, url: &str) -> bool {
+        if self.open() {
+            public_url(url)
+        } else {
+            trusted_on(url, self.hosts)
+        }
+    }
+
     fn once(
         &self,
         url: &str,
@@ -138,7 +180,7 @@ impl Curl {
         cancel: &AtomicBool,
         seen: &mut dyn FnMut(u64),
     ) -> Result<(u16, String, Vec<u8>), NetError> {
-        if !trusted_on(url, self.hosts) {
+        if !self.allowed(url) {
             return Err(NetError::Failed);
         }
         std::fs::create_dir_all(&self.tmp).map_err(fail)?;
@@ -173,7 +215,7 @@ impl Curl {
                 "--max-redirs",
                 "0",
                 "--proto",
-                "=https",
+                if self.open() { "=http,https" } else { "=https" },
             ])
             .args([
                 "--connect-timeout",

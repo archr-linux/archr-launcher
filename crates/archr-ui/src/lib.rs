@@ -1,5 +1,8 @@
 //! Resolution-independent launcher presentation types.
 
+/// The workspace's version (the launcher's and the player's, SemVer).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[cfg(test)]
 static SDL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

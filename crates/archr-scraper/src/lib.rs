@@ -22,5 +22,8 @@ pub use engine::{
     available, image_ext, Engine, Event, Job, Media, Options, Progress, Report, Stop, Timing,
     UserInfo,
 };
-pub use http::{encode, trusted, trusted_on, Curl, Http, NetError, Response, SCREENSCRAPER};
+pub use http::{
+    encode, public_url, trusted, trusted_on, Curl, Http, NetError, Response, ANY_HOST,
+    SCREENSCRAPER,
+};
 pub use systems::system_id;

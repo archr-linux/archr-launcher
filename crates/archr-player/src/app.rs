@@ -1,15 +1,18 @@
 //! The app: the context every screen sees, the frame it draws on, the
 //! loop and the off-screen captures (`--capture`, tests/captures.rs).
+use crate::art::RemoteArt;
 use crate::daemon::DaemonLink;
 use crate::layout::{metrics, Metrics};
 use crate::library::covers::CoverCache;
 use crate::library::favorites::{Favorites, FAVORITES_PATH};
 use crate::library::LibraryHandle;
 use crate::nav::{ScreenId, Stack};
+use crate::net::{Net, CACHE_BUDGET, CACHE_PATH};
 use crate::screens::{self, Open};
 use crate::settings::{Settings, BRIGHTNESS_MIN, SETTINGS_PATH};
 use archr_config::SystemCfg;
 use archr_player_proto::Snapshot;
+use archr_scraper::Curl;
 use archr_ui::appearance::Appearance;
 use archr_ui::i18n::I18n;
 use archr_ui::kit::{
@@ -303,6 +306,9 @@ pub struct Cx {
     pub settings: Settings,
     /// System tools (brightness) run off the render thread.
     pub tools: Tools,
+    /// The fetch layer (disk cache, stale copies): used from worker
+    /// threads only, never from the render thread.
+    pub net: Arc<Net>,
 }
 
 impl Cx {
@@ -322,6 +328,7 @@ impl Cx {
             root: None,
             settings: Settings::default(),
             tools: Tools::recording(),
+            net: Arc::new(Net::offline()),
         }
     }
 
@@ -383,6 +390,9 @@ pub struct Frame<'a, 'f, 't> {
     /// Covers of what is on screen: asked for while drawing, decoded off
     /// the render thread.
     pub covers: &'a mut CoverCache<'t>,
+    /// Pictures from URLs (logos, posters): asked for while drawing,
+    /// fetched and decoded off the render thread.
+    pub art: &'a mut RemoteArt<'t>,
     /// Every text drawn, while capturing.
     pub boxes: Option<&'a mut Vec<TextBox>>,
 }
@@ -708,8 +718,10 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             root: Some(nowhere.clone()),
             settings: Settings::default(),
             tools: Tools::recording(),
+            net: Arc::new(Net::offline()),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
+        let mut art = RemoteArt::new(Arc::clone(&cx.net));
         match (job.fixture, &mockups) {
             (Fixture::Mockups, Some(fx)) => fx.apply(&mut cx, job.id),
             _ => cx.daemon = DaemonLink::recording(),
@@ -751,6 +763,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
                     shapes: &mut shapes,
                     status: &status,
                     covers: &mut covers,
+                    art: &mut art,
                     boxes: Some(&mut boxes),
                 };
                 match &poster {
@@ -760,11 +773,12 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
                 }
                 screen.draw(&mut frame, &cx)?;
             }
-            if covers.idle() || Instant::now() >= until {
+            if (covers.idle() && art.idle()) || Instant::now() >= until {
                 break;
             }
-            while !covers.idle() && Instant::now() < until {
+            while !(covers.idle() && art.idle()) && Instant::now() < until {
                 covers.poll();
+                art.poll(&creator);
                 std::thread::sleep(Duration::from_millis(2));
             }
         }
@@ -956,8 +970,18 @@ pub fn run(options: Options) -> Result<(), String> {
         root: root.clone(),
         settings: Settings::load(&at(root.as_deref(), SETTINGS_PATH)),
         tools: Tools::spawn(),
+        net: Arc::new(Net::new(
+            Arc::new(Curl {
+                tmp: at(root.as_deref(), CACHE_PATH).join(".curl"),
+                user_agent: crate::net::user_agent(),
+                hosts: archr_scraper::ANY_HOST,
+            }),
+            at(root.as_deref(), CACHE_PATH),
+            CACHE_BUDGET,
+        )),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
+    let mut art = RemoteArt::new(Arc::clone(&cx.net));
     let cfg = SystemCfg::load(&at(root.as_deref(), SYSTEM_CFG)).ok();
     let buttons = cfg
         .as_ref()
@@ -1002,8 +1026,8 @@ pub fn run(options: Options) -> Result<(), String> {
         } else {
             1000
         };
-        // Covers being decoded: look for them once a frame.
-        if !covers.idle() {
+        // Covers and remote art being decoded: look for them once a frame.
+        if !covers.idle() || !art.idle() {
             timeout = timeout.min(16);
         }
         if let Some(t) = &cx.toast {
@@ -1076,6 +1100,9 @@ pub fn run(options: Options) -> Result<(), String> {
         if covers.poll() {
             stack.top().touch();
         }
+        if art.poll(&creator) {
+            stack.top().touch();
+        }
         if stack.over_video() && video.layer.is_none() && !video.failed {
             match crate::video::LayerSink::connect() {
                 Ok(sink) => video.layer = Some(crate::video::Layer::new(Box::new(sink))),
@@ -1113,6 +1140,7 @@ pub fn run(options: Options) -> Result<(), String> {
                         shapes: &mut shapes,
                         status: &status,
                         covers: &mut covers,
+                        art: &mut art,
                         boxes: None,
                     };
                     // A screen over the video (Options) covers it whole.
@@ -1149,6 +1177,7 @@ pub fn run(options: Options) -> Result<(), String> {
                 shapes: &mut shapes,
                 status: &status,
                 covers: &mut covers,
+                art: &mut art,
                 boxes: None,
             };
             crate::chrome::background(&mut frame, &cx)?;
