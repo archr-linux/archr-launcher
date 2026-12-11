@@ -91,8 +91,9 @@ fn a_on_track_loads_folder_queue_starting_there() {
 fn l1_r1_cycle_tabs_in_mockup_order() {
     use ScreenId::*;
     // media.js LIB_TABS: Músicas, Vídeos, Artistas, Álbuns, Pastas (its
-    // first view is Locais), Favoritas, Busca.
-    let order = [S07a, S07b, S07c, S07d, S07g, S07h, S07i];
+    // first view is Locais), Favoritas, Spotify (spotify.js, tabsSp: not
+    // set up, S30a), Busca.
+    let order = [S07a, S07b, S07c, S07d, S07g, S07h, S30a, S07i];
     let mut cx = cx_with(vec![entry("/m/A/1.mp3", "One", "X", "Al", Some(1))]);
     let mut s = stack(&mut cx, S07a);
     for want in &order[1..] {
@@ -109,7 +110,7 @@ fn l1_r1_cycle_tabs_in_mockup_order() {
     assert!(press(&mut s, &mut cx, Button::L));
     assert_eq!(s.top_id(), S07i);
     assert!(press(&mut s, &mut cx, Button::L));
-    assert_eq!(s.top_id(), S07h);
+    assert_eq!(s.top_id(), S30a);
     // Left/Right move the tabs on the song lists too (controls.js, LR).
     let mut s = stack(&mut cx, S07a);
     assert!(press(&mut s, &mut cx, Button::Right));

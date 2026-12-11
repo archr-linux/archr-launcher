@@ -90,8 +90,8 @@ const SEARCH_HINTS: &[(Hint, &str)] = &[
 /// How often the screen looks for its lists while they load.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 /// The spinner's step while a station connects.
-const SPIN_EVERY: Duration = Duration::from_millis(110);
-const SPIN_FRAMES: u32 = 8;
+pub(crate) const SPIN_EVERY: Duration = Duration::from_millis(110);
+pub(crate) const SPIN_FRAMES: u32 = 8;
 /// The side card (`.rd`, 200 wide; the logo 110).
 const SIDE_W: f32 = 200.;
 const SIDE_LOGO: f32 = 110.;
@@ -1229,10 +1229,10 @@ impl RadioScreen {
 }
 
 /// `.spin`'s ring (28, border 3).
-const SPIN_RING: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"28\" height=\"28\" viewBox=\"0 0 28 28\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><circle cx=\"14\" cy=\"14\" r=\"12.5\"/></svg>";
+pub(crate) const SPIN_RING: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"28\" height=\"28\" viewBox=\"0 0 28 28\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><circle cx=\"14\" cy=\"14\" r=\"12.5\"/></svg>";
 
 /// The spinner's lit quarter, turned `frame` eighths of a turn.
-fn spin_arc(frame: u32) -> String {
+pub(crate) fn spin_arc(frame: u32) -> String {
     let turn = std::f32::consts::TAU / SPIN_FRAMES as f32 * frame as f32;
     let at = |deg: f32| {
         let a = deg.to_radians() + turn;

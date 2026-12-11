@@ -104,6 +104,23 @@ pub enum ScreenId {
     S22,
     S22b,
     S22bConfirm,
+    /// The library's Spotify tab, not set up (S30a), and its "Saiba mais"
+    /// (S30b).
+    S30a,
+    S30b,
+    /// Setting Spotify up: what is needed (S31a), the key by the phone
+    /// (S31b) or the keyboard (S31c), the download (S31d), done (S31e),
+    /// Spotify's terms over S31a (S31f).
+    S31a,
+    S31b,
+    S31c,
+    S31d,
+    S31e,
+    S31f,
+    /// The account behind the key is not Premium (S34a); the key was
+    /// refused (S34b). Both over S31b.
+    S34a,
+    S34b,
 }
 
 /// The pages of the commands (S04), one mock-up each
@@ -136,7 +153,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 83] = {
+    pub const ALL: [ScreenId; 94] = {
         use ScreenId::*;
         [
             S00,
@@ -164,6 +181,7 @@ impl ScreenId {
             S04(13),
             S04(14),
             S04(15),
+            S04(16),
             S05,
             S06a,
             S06b,
@@ -222,6 +240,16 @@ impl ScreenId {
             S22,
             S22b,
             S22bConfirm,
+            S30a,
+            S30b,
+            S31a,
+            S31b,
+            S31c,
+            S31d,
+            S31e,
+            S31f,
+            S34a,
+            S34b,
         ]
     };
 
@@ -297,6 +325,16 @@ impl ScreenId {
             S22 => "s22",
             S22b => "s22b",
             S22bConfirm => "s22b-confirmar",
+            S30a => "s30a",
+            S30b => "s30b",
+            S31a => "s31a",
+            S31b => "s31b",
+            S31c => "s31c",
+            S31d => "s31d",
+            S31e => "s31e",
+            S31f => "s31f",
+            S34a => "s34a",
+            S34b => "s34b",
         }
     }
 
@@ -372,6 +410,16 @@ impl ScreenId {
             S22 => "s22-pin",
             S22b => "s22b-pin-definir",
             S22bConfirm => "s22b-pin-confirmar",
+            S30a => "s30a-spotify-nao-configurado",
+            S30b => "s30b-spotify-saiba-mais",
+            S31a => "s31a-spotify-requisitos",
+            S31b => "s31b-spotify-chave-qr",
+            S31c => "s31c-spotify-chave-teclado",
+            S31d => "s31d-spotify-baixando",
+            S31e => "s31e-spotify-pronto",
+            S31f => "s31f-spotify-termos",
+            S34a => "s34a-spotify-sem-premium",
+            S34b => "s34b-spotify-chave-invalida",
         }
     }
 

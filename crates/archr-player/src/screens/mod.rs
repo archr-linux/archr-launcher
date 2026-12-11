@@ -26,6 +26,7 @@ mod queue;
 pub mod radio;
 pub mod screensaver;
 pub(crate) mod search;
+pub mod spotify;
 pub mod text_page;
 pub mod ui;
 pub mod video;
@@ -65,6 +66,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S04(13),
     ScreenId::S04(14),
     ScreenId::S04(15),
+    ScreenId::S04(16),
     ScreenId::S05,
     ScreenId::S06a,
     ScreenId::S06b,
@@ -123,6 +125,16 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S22,
     ScreenId::S22b,
     ScreenId::S22bConfirm,
+    ScreenId::S30a,
+    ScreenId::S30b,
+    ScreenId::S31a,
+    ScreenId::S31b,
+    ScreenId::S31c,
+    ScreenId::S31d,
+    ScreenId::S31e,
+    ScreenId::S31f,
+    ScreenId::S34a,
+    ScreenId::S34b,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -151,6 +163,10 @@ pub enum Open {
     Terms { page: usize, from: ScreenId },
     /// S00 standing still with its first chips lit (the mock-up).
     SplashAt(usize),
+    /// The Spotify setup at this view (S31a-S31f, S34a, S34b).
+    Spotify(spotify::SetupView),
+    /// S31c with this typed (the mock-up's capture).
+    SpotifyTyped(String),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -245,27 +261,35 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S09a | S09b | S09c | S09d | S09e | S09f | S09g | S09h | S09i => {
             Box::new(video::VideoScreen::new(cx, id))
         }
+        S30a | S30b => Box::new(spotify::SpotifyTab::new(cx, id)),
+        S31a | S31b | S31c | S31d | S31e | S31f | S34a | S34b => {
+            Box::new(spotify::SpotifySetup::open(cx, id))
+        }
     }
 }
 
-/// The library tabs in the mock-ups' order (`media.js`, LIB_TABS); the
-/// Pastas tab opens on Locais (S07g), its folders (S07f) inside it.
-pub const TABS: [ScreenId; 7] = [
+/// The library tabs in the mock-ups' order (`media.js`, LIB_TABS, and
+/// Spotify before the search: `spotify.js`, `tabsSp`); the Pastas tab
+/// opens on Locais (S07g), its folders (S07f) inside it; the Spotify tab
+/// opens on what [`spotify::spotify_tab`] says.
+pub const TABS: [ScreenId; 8] = [
     ScreenId::S07a,
     ScreenId::S07b,
     ScreenId::S07c,
     ScreenId::S07d,
     ScreenId::S07g,
     ScreenId::S07h,
+    ScreenId::S30a,
     ScreenId::S07i,
 ];
 
-/// Position of `id` in the tab bar (S07f is the Pastas tab too).
+/// Position of `id` in the tab bar (S07f is the Pastas tab too, S30b
+/// the Spotify tab).
 pub fn tab_of(id: ScreenId) -> usize {
-    let id = if id == ScreenId::S07f {
-        ScreenId::S07g
-    } else {
-        id
+    let id = match id {
+        ScreenId::S07f => ScreenId::S07g,
+        ScreenId::S30b => ScreenId::S30a,
+        id => id,
     };
     TABS.iter().position(|t| *t == id).unwrap_or(0)
 }
@@ -275,7 +299,10 @@ pub fn tab_of(id: ScreenId) -> usize {
 pub fn tab_step(cx: &mut Cx, from: ScreenId, step: i32) -> Nav {
     let n = TABS.len() as i32;
     let at = (tab_of(from) as i32 + step).rem_euclid(n) as usize;
-    let to = TABS[at];
+    let mut to = TABS[at];
+    if to == ScreenId::S30a {
+        to = spotify::spotify_tab(cx);
+    }
     if to == ScreenId::S07i {
         cx.pending = Some(Open::Search {
             from,

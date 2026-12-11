@@ -347,7 +347,7 @@ pub fn key_rects_sized(
     let unit = (width - 9 * gap) as f32 / 10.;
     let n = rows.len() as i32;
     let top = bottom - n * key_h - (n - 1) * gap;
-    let fill = matches!(kb.mode, Mode::Search | Mode::Url);
+    let fill = matches!(kb.mode, Mode::Search | Mode::Url | Mode::Key);
     rows.iter()
         .enumerate()
         .map(|(r, keys)| {
@@ -449,6 +449,8 @@ pub(crate) fn keyboard_sized(
                 Key::Cancel => cx.t("player.hint.back"),
                 // S12g's Apagar is a word, the search's a glyph.
                 Key::Back if kb.mode == Mode::Url => cx.t("player.hint.erase"),
+                // S31c's capitals key is a word (`aA`).
+                Key::Shift if kb.mode == Mode::Key => "aA".to_owned(),
                 Key::Shift => {
                     f.icon(Glyph::Shift, ui::square(mid.x(), mid.y(), icon), ink)?;
                     String::new()

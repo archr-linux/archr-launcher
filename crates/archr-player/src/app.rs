@@ -366,6 +366,9 @@ pub struct Cx {
     /// What the +18 section fetched in this session, in memory only;
     /// emptied when it is locked.
     pub adult: crate::iptv::adult::Session,
+    /// Spotify's key page and installer (plan 4): the console's, fakes in
+    /// tests and captures.
+    pub spotify: crate::spotify::Env,
 }
 
 impl Cx {
@@ -404,6 +407,7 @@ impl Cx {
             adult_from_options: false,
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
+            spotify: crate::spotify::Env::offline(),
         }
     }
 
@@ -875,6 +879,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             adult_from_options: false,
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
+            spotify: crate::spotify::Env::offline(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -1223,6 +1228,7 @@ pub fn run(options: Options) -> Result<(), String> {
         adult_from_options: false,
         adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
         adult: Default::default(),
+        spotify: crate::spotify::Env::system(),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));

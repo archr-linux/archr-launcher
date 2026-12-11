@@ -1179,8 +1179,106 @@ impl Mockups {
                 page: 1,
                 from: ScreenId::S10a,
             }),
-            _ => None,
+            // S31c: the mock-up's first twelve characters typed.
+            ScreenId::S31c => Some(Open::SpotifyTyped("7f3a9c04e1b2".into())),
+            id => crate::screens::spotify::SetupView::of(id).map(Open::Spotify),
         };
+        Self::spotify(cx, id);
+    }
+
+    /// The Spotify screens (S30a-S34b): the mock-ups' key page (address,
+    /// PIN), a download standing at 64 %, S31e's name and date.
+    fn spotify(cx: &mut Cx, id: ScreenId) {
+        use ScreenId::*;
+        if !matches!(
+            id,
+            S30a | S30b | S31a | S31b | S31c | S31d | S31e | S31f | S34a | S34b
+        ) {
+            return;
+        }
+        cx.spotify = spotify_env();
+        if id == S31e {
+            // 9 March 2027, noon UTC.
+            let until = 20_886 * 86_400 + 12 * 3_600;
+            cx.now_playing = Some(Snapshot {
+                spotify: Some(archr_player_proto::SpotifyInfo {
+                    state: archr_player_proto::SpotifyState::Waiting,
+                    device: SPOTIFY_DEVICE.into(),
+                    controller: None,
+                    cover: None,
+                    album: None,
+                    year: None,
+                    valid_until: Some(until),
+                    repeat_context: false,
+                }),
+                stopped: true,
+                ..Snapshot::default()
+            });
+        }
+    }
+}
+
+/// The console's name in the mock-ups (`spotify.js`, DEVICE).
+pub const SPOTIFY_DEVICE: &str = "Arch R (R36S)";
+
+/// The mock-ups' key page: 192.168.3.14:8080, PIN 482 917.
+struct MockPage;
+
+impl crate::spotify::Pairing for MockPage {
+    fn poll(&mut self) -> Option<crate::spotify::pair::Received> {
+        None
+    }
+    fn url(&self) -> String {
+        "http://192.168.3.14:8080/?p=482917".into()
+    }
+    fn address(&self) -> String {
+        "192.168.3.14:8080".into()
+    }
+    fn pin(&self) -> String {
+        "482 917".into()
+    }
+    fn change_pin(&mut self) -> String {
+        self.pin()
+    }
+    fn running(&self) -> bool {
+        true
+    }
+}
+
+/// A download that stands at 64 % until it is cancelled (s31d).
+struct MockInstaller;
+
+impl crate::spotify::Installer for MockInstaller {
+    fn install(
+        &self,
+        _: &Path,
+        progress: &mut dyn FnMut(u8),
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<(), archr_playerd::spotify::install::InstallError> {
+        progress(64);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !cancel.load(std::sync::atomic::Ordering::SeqCst) && std::time::Instant::now() < until
+        {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Err(archr_playerd::spotify::install::InstallError::Cancelled)
+    }
+    fn set_key(
+        &self,
+        _: &Path,
+        _: &str,
+    ) -> Result<(), archr_playerd::spotify::install::InstallError> {
+        Ok(())
+    }
+}
+
+/// The Spotify seams of the captures: no network, no Soloist.
+pub fn spotify_env() -> crate::spotify::Env {
+    crate::spotify::Env {
+        pair: std::sync::Arc::new(
+            |_, _| Ok(Box::new(MockPage) as Box<dyn crate::spotify::Pairing>),
+        ),
+        installer: std::sync::Arc::new(MockInstaller),
     }
 }
 
@@ -1624,6 +1722,14 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ],
         // S21c: the name typed, confirmed with START.
         ScreenId::S21c => &[Button::Start],
+        // S31c: the key "f".
+        ScreenId::S31c => &[
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
         _ => &[],
     }
 }

@@ -213,6 +213,8 @@ pub enum Lead<'p> {
     /// A picture from a URL `w` x `h` reference px, rounded 8, filling
     /// its box (a series' poster beside its chapters, s12e).
     Thumb(&'p str, f32, f32),
+    /// A plain icon (`.r .ic`: 19, the secondary text colour).
+    Glyph(Icon),
 }
 
 /// The picture at `url` filling `rect` (cut to its shape), rounded
@@ -325,6 +327,9 @@ pub struct Row<'a> {
     /// The row's own `fill` stays under the focus ring (S05's `.nv .r`
     /// outranks `.r.focus`'s fill).
     pub keep_fill: bool,
+    /// The value's colour (S31d's green "ok"); the secondary text's when
+    /// None.
+    pub value_ink: Option<Rgba>,
 }
 
 impl<'a> Row<'a> {
@@ -342,6 +347,7 @@ impl<'a> Row<'a> {
             cover_side: 0,
             danger: false,
             keep_fill: false,
+            value_ink: None,
         }
     }
 }
@@ -447,6 +453,11 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             )?;
             x += w + gap;
         }
+        Lead::Glyph(mark) => {
+            let i = m.px(19.);
+            icon(f, *mark, square(x + i / 2, mid, i), cx.theme.text_secondary)?;
+            x += i + gap;
+        }
         Lead::Tile(color, mark) => {
             let s = m.px(30.);
             let tile = Rect::new(x, mid - s / 2, s as u32, s as u32);
@@ -515,7 +526,11 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
         Trail::None => {}
     }
     if let Some(v) = row.value {
-        let st = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+        let st = style(
+            Face::Regular,
+            m.hint_px,
+            row.value_ink.unwrap_or(cx.theme.text_secondary),
+        );
         let w = f.measure(v, st) as i32;
         let lh = line_h(st.size);
         f.text(
@@ -797,19 +812,23 @@ pub fn tab_chrome(
         .map(|k| chrome::Tab::Text(cx.t(k)))
         .collect();
     tabs.push(chrome::Tab::Icon(Glyph::Search));
-    let top = chrome::tabs(f, cx, &tabs, active)?;
+    // Eight tabs: each loses 4 px a side so the capsule and its L1/R1
+    // keys still fit 640 px (`spotify.js`, SP_CSS).
+    let top = chrome::tabs_padded(f, cx, &tabs, active, 8.)?;
     chrome::footer(f, cx, hints)?;
     Ok((top, cx.m.h as i32 - cx.m.foot_h))
 }
 
-/// The mock-ups' tabs (`media.js`, LIB_TABS), search as an icon.
-pub const TAB_LABELS: [&str; 6] = [
+/// The mock-ups' tabs (`media.js`, LIB_TABS, and `spotify.js`'s Spotify
+/// before the search), search as an icon.
+pub const TAB_LABELS: [&str; 7] = [
     "player.tab.music",
     "player.tab.videos",
     "player.tab.artists",
     "player.tab.albums",
     "player.tab.folders",
     "player.tab.favorites",
+    "player.tab.spotify",
 ];
 
 /// `controls.js`, `confirm`: the hints under a question.

@@ -231,12 +231,24 @@ pub enum Tab {
 /// The tab capsule under the top bar, L1 and R1 at its sides; the y where
 /// the content starts.
 pub fn tabs(f: &mut Frame, cx: &Cx, tabs: &[Tab], active: usize) -> Result<i32, String> {
+    tabs_padded(f, cx, tabs, active, 12.)
+}
+
+/// [`tabs`] with `pad` reference px each side of a tab's label (`.tb`,
+/// 12; the library's eight tabs with Spotify, 8: `spotify.js`, SP_CSS).
+pub fn tabs_padded(
+    f: &mut Frame,
+    cx: &Cx,
+    tabs: &[Tab],
+    active: usize,
+    pad: f32,
+) -> Result<i32, String> {
     let m = &cx.m;
     let pane = glass(cx);
     let st = style(Face::Semibold, m.hint_px, cx.theme.text_secondary);
     let on = style(Face::Semibold, m.hint_px, cx.theme.text);
     let icon = m.hint_px as i32;
-    let (pad_in, gap_in, tab_pad) = (m.px(3.), m.px(2.), m.px(12.));
+    let (pad_in, gap_in, tab_pad) = (m.px(3.), m.px(2.), m.px(pad));
     let widths: Vec<i32> = tabs
         .iter()
         .map(|t| match t {

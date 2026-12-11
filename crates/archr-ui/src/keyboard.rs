@@ -16,6 +16,9 @@ pub enum Mode {
     /// Arch Player's address of a list (S12g): the address pieces on top,
     /// Apagar, Limpar, Voltar and Salvar at the bottom.
     Url,
+    /// Arch Player's Soloist key (S31c): digits, letters and "-", aA,
+    /// Limpar and Salvar.
+    Key,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -135,6 +138,25 @@ const URL: Layer = &[
     chars!("z" "x" "c" "v" "b" "n" "m" "7" "8" "9"),
     &[Key::Back, Key::Clear, Key::Cancel, Key::Submit],
 ];
+/// Arch Player's Soloist key (S31c, `s31c-spotify-chave-teclado`): a
+/// key is letters, digits, "-" and "_" (capitals through aA).
+const KEY: Layer = &[
+    chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
+    chars!("q" "w" "e" "r" "t" "y" "u" "i" "o" "p"),
+    chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "-"),
+    &[
+        Key::Shift,
+        Key::Char("z"),
+        Key::Char("x"),
+        Key::Char("c"),
+        Key::Char("v"),
+        Key::Char("b"),
+        Key::Char("n"),
+        Key::Char("m"),
+        Key::Back,
+    ],
+    &[Key::Clear, Key::Submit],
+];
 const IPV4: Layer = &[
     chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
     &[Key::Char("."), Key::Back, Key::Submit],
@@ -240,6 +262,8 @@ impl Keyboard {
             },
             (Mode::Url, Key::Submit) => 96.,
             (Mode::Url, _) => 80.,
+            (Mode::Key, Key::Clear) => 80.,
+            (Mode::Key, Key::Submit) => 96.,
             _ => key.width(),
         }
     }
@@ -253,6 +277,7 @@ impl Keyboard {
             (Mode::Hex, _) => HEX,
             (Mode::Search, _) => SEARCH,
             (Mode::Url, _) => URL,
+            (Mode::Key, _) => KEY,
             (_, 1) => SYMBOLS,
             (_, 2) => MORE,
             _ => LETTERS,
@@ -295,7 +320,7 @@ impl Keyboard {
         // The search keyboard's rows fill the width of ten letters.
         let gaps = 6. * (keys.len() as f32 - 1.);
         let fill = match self.mode {
-            Mode::Search | Mode::Url => {
+            Mode::Search | Mode::Url | Mode::Key => {
                 (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>()
             }
             _ => 1.,
@@ -555,6 +580,48 @@ mod tests {
             None,
             "empty is not saved"
         );
+    }
+    /// Arch Player's Soloist key keyboard (S31c, `s31c-spotify-chave-teclado`):
+    /// digits on top, the letters with "-" after l, aA (one-shot capitals)
+    /// and the erase key around z-m, Limpar and Salvar at the bottom, every
+    /// row filling the width by the mock-up's flex weights.
+    #[test]
+    fn key_layout_follows_the_player_mockup() {
+        let mut keyboard = Keyboard::new(Mode::Key, String::new());
+        let rows = keyboard.rows();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0], chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"));
+        assert_eq!(rows[1], LETTERS[0]);
+        assert_eq!(rows[2], chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "-"));
+        assert_eq!(rows[3], LETTERS[2]);
+        assert_eq!(rows[4], &[Key::Clear, Key::Submit]);
+        let weights =
+            |r: &[Key]| -> Vec<f32> { r.iter().map(|&k| keyboard.width(k) / 40.).collect() };
+        assert_eq!(weights(rows[3])[0], 1.4);
+        assert_eq!(weights(rows[3])[8], 1.4);
+        assert_eq!(weights(rows[4]), vec![2., 2.4]);
+        // A key is long (Soloist's are 32+ characters); shown as typed.
+        assert!(keyboard.max >= 128);
+        press(&mut keyboard, Key::Char("7"));
+        press(&mut keyboard, Key::Shift);
+        press(&mut keyboard, Key::Char("f"));
+        press(&mut keyboard, Key::Char("-"));
+        assert_eq!(keyboard.text(), "7F-");
+        assert_eq!(keyboard.display(), "7F-");
+        assert_eq!(press(&mut keyboard, Key::Submit), Some("7F-".into()));
+        assert_eq!(keyboard.handle(Button::Start), Some("7F-".into()));
+        assert_eq!(press(&mut keyboard, Key::Clear), None);
+        assert_eq!(keyboard.text(), "");
+        assert_eq!(keyboard.handle(Button::Start), None, "empty is not saved");
+        // Down from aA lands on Limpar, from ⌫ on Salvar.
+        keyboard.row = 3;
+        keyboard.column = 0;
+        keyboard.handle(Button::Down);
+        assert_eq!(keyboard.selected(), (4, 0));
+        keyboard.row = 3;
+        keyboard.column = 8;
+        keyboard.handle(Button::Down);
+        assert_eq!(keyboard.selected(), (4, 1));
     }
     #[test]
     fn byte_limit_is_enforced() {
