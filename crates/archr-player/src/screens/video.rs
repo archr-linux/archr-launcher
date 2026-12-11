@@ -142,14 +142,14 @@ const HINTS: &[(Hint, &str)] = &[
     (Hint::X, "player.hint.hide"),
     (Hint::Y, "player.hint.options"),
     (Hint::L2R2, "player.hint.seek30"),
-    (Hint::B, "player.hint.stop"),
+    (Hint::B, "player.hint.exit"),
 ];
 const HINTS_LIVE: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.execute"),
     (Hint::L1R1, "player.hint.media"),
     (Hint::X, "player.hint.hide"),
     (Hint::Y, "player.hint.options"),
-    (Hint::B, "player.hint.stop"),
+    (Hint::B, "player.hint.exit"),
 ];
 const HINTS_PICK: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.apply"),
@@ -316,6 +316,17 @@ impl VideoScreen {
     /// The lit dock action.
     pub fn dock_focus(&self) -> usize {
         self.dock
+    }
+
+    /// Whether Left/Right seek (the progress bar has the focus).
+    pub fn progress_focused(&self) -> bool {
+        self.line == Line::Progress
+    }
+
+    /// The dock action drawn lit: only while the dock has the focus, so
+    /// the arrows' target is always the one that shows it.
+    pub fn dock_lit(&self) -> Option<usize> {
+        (self.line == Line::Dock).then_some(self.dock)
     }
 
     /// The picker open, if any.
@@ -805,8 +816,11 @@ impl VideoScreen {
         let st = style(Face::Regular, size, cx.theme.text_secondary);
         let lh = line_h(size) as i32;
         let times_top = bottom - lh;
-        let bh = m.px(6.);
-        let bar_top = times_top - m.px(6.) - bh;
+        // With the focus (Left/Right seek) the bar is thicker and carries a
+        // knob at the position; without it, the thin bar of the mock-up.
+        let focused = self.progress_focused();
+        let bh = if focused { m.px(8.) } else { m.px(6.) };
+        let bar_top = times_top - m.px(6.) - m.px(6.) / 2 - bh / 2;
         let bar = Rect::new(x, bar_top, w as u32, bh as u32);
         f.fill(bar, bh as f32 / 2., white(0x2E))?;
         let fraction = cx
@@ -819,6 +833,15 @@ impl VideoScreen {
             f.fill(
                 Rect::new(x, bar_top, filled as u32, bh as u32),
                 bh as f32 / 2.,
+                cx.theme.text,
+            )?;
+        }
+        if focused {
+            let knob = m.px(16.);
+            let cx_ = (x + filled).clamp(x + knob / 2, x + w - knob / 2);
+            f.fill(
+                ui::square(cx_, bar_top + bh / 2, knob),
+                knob as f32 / 2.,
                 cx.theme.text,
             )?;
         }
@@ -845,7 +868,7 @@ impl VideoScreen {
         let mid = dock.y() + dock.height() as i32 / 2;
         for (i, action) in DOCK.iter().enumerate() {
             let x = dock.x() + pad + i as i32 * (item + gap);
-            let lit = i == self.dock;
+            let lit = self.dock_lit() == Some(i);
             let on = *action == Action::AbLoop && self.ab > 0;
             if lit {
                 f.fill(

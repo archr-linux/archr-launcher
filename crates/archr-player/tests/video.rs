@@ -701,3 +701,49 @@ fn load_sends_the_app_language_for_subtitles() {
         c => panic!("{c:?}"),
     }
 }
+
+/// B stops the video and leaves it (KPlayer's "parar e voltar"): its hint
+/// says so, on the file and the live footers (owner, 2026-12-10: "Parar"
+/// read as staying on the paused picture).
+#[test]
+fn b_hint_says_it_leaves_the_video() {
+    for live in [false, true] {
+        let mut cx = cx_video(true);
+        if live {
+            let mut snap = snapshot(Kind::Stream, 42., None, true);
+            snap.tracks.clear();
+            cx.now_playing = Some(snap);
+        }
+        let s = VideoScreen::new(&mut cx, ScreenId::S09a);
+        assert_eq!(s.live(), live);
+        let b = s
+            .hints()
+            .iter()
+            .find(|(h, _)| *h == Hint::B)
+            .map(|(_, k)| *k);
+        assert_eq!(b, Some("player.hint.exit"), "live={live}");
+    }
+}
+
+/// Up/Down move the focus between the progress bar (Left/Right seek) and
+/// the dock (Left/Right pick an action); only the focused line is lit, so
+/// the person sees which one the arrows drive (owner, 2026-12-10).
+#[test]
+fn only_the_focused_line_is_lit() {
+    let mut cx = cx_video(true);
+    let mut s = VideoScreen::new(&mut cx, ScreenId::S09a);
+    assert!(s.progress_focused());
+    assert_eq!(
+        s.dock_lit(),
+        None,
+        "no dock action lit while the bar has the focus"
+    );
+    s.input(Button::Down, &mut cx);
+    assert!(!s.progress_focused());
+    assert_eq!(s.dock_lit(), Some(0));
+    s.input(Button::Right, &mut cx);
+    assert_eq!(s.dock_lit(), Some(1));
+    s.input(Button::Up, &mut cx);
+    assert!(s.progress_focused());
+    assert_eq!(s.dock_lit(), None);
+}
