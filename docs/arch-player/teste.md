@@ -17,21 +17,23 @@ and series; `CREDITS`, the full credits), `mpv-*` rev 4 (with libmpv,
 which the daemon needs) and, for the mini-player card and its Radio panel
 over games, `archr-osd` from the launcher at the same revision.
 
-Today's build, 0.15.17 (c5bf775e), 2026-12-11 (plan 3, Task 20):
-`/home/douglas/archr-build/tmp/pkg-ap01517-rk3326/out/` and
-`/home/douglas/archr-build/tmp/pkg-ap01517-rk3562/out/`
-(`arch-player-0.git20261211T103442.c5bf775-1-aarch64.pkg.tar.zst`), built
-by `build-ap0517.sh` (the distribution's toolchain and sysroot per SoC;
+Today's build, 0.15.18 (2a502166), 2026-12-11 (plan 3, Task 20; 0.15.17
+plus the daemon fix that resets the speed on every new item):
+`/home/douglas/archr-build/tmp/pkg-ap01518-rk3326/out/` and
+`/home/douglas/archr-build/tmp/pkg-ap01518-rk3562/out/`
+(`arch-player-0.git20261211T105624.2a50216-1-aarch64.pkg.tar.zst`), built
+by `build-ap0518.sh` (the distribution's toolchain and sysroot per SoC;
 the same files as `package.mk` in `feat/arch-player-pkg`); the matching
-`archr-osd` is `/storage/ap/archr-osd-01517` on .14 and .16 (one binary
-for both SoCs).
+`archr-osd` is `/storage/ap/archr-osd-01518` on .14 and .16 (one binary
+for both SoCs). The measures in `medidas-plano3.md` were taken with
+0.15.17 (c5bf775e, `pkg-ap01517-*`, still in `/storage/ap/`).
 
 ### State of the test consoles (2026-12-11)
 
 | Console | arch-player | mpv | archr-osd | Back to before |
 |---|---|---|---|---|
-| .14 R36S Soysauce (libmali) | 0.15.17 by `pacman -U` (was 0.15.9, de3989a) | rev 4 | the player's 0.15.17 (`/storage/ap/archr-osd-01517`) | `pacman -U /storage/ap/arch-player-0.git20261210T123749.de3989a-1-aarch64.pkg.tar.zst`; `install -m755 /storage/ap/backup-01517/archr-osd.before /usr/bin/archr-osd` (launcher 0.13.2's) |
-| .16 RG43V PRO (RK3562) | 0.15.17 by `pacman -U` (was 0.15.9, de3989a) | rev 4 | launcher 0.13.2's (not replaced: the owner's console; the player's is in `/storage/ap/archr-osd-01517`) | `pacman -U /storage/ap/arch-player-0.git20261210T123749.de3989a-1-aarch64.pkg.tar.zst` |
+| .14 R36S Soysauce (libmali) | 0.15.18 by `pacman -U` (was 0.15.9 de3989a, then 0.15.17 c5bf775) | rev 4 | the player's 0.15.18 (`/storage/ap/archr-osd-01518`) | `pacman -U /storage/ap/arch-player-0.git20261210T123749.de3989a-1-aarch64.pkg.tar.zst`; `install -m755 /storage/ap/backup-01517/archr-osd.before /usr/bin/archr-osd` (launcher 0.13.2's) |
+| .16 RG43V PRO (RK3562) | 0.15.18 by `pacman -U` (was 0.15.9 de3989a, then 0.15.17 c5bf775) | rev 4 | launcher 0.13.2's (not replaced: the owner's console; the player's is in `/storage/ap/archr-osd-01518`) | `pacman -U /storage/ap/arch-player-0.git20261210T123749.de3989a-1-aarch64.pkg.tar.zst` |
 
 Before 0.15.17 `oficiais.m3u` was copied by hand into
 `/usr/share/arch-player/iptv/` (owned by no package); that copy is kept in
@@ -43,7 +45,7 @@ puts the channel list back for that build (it had no movie catalogue).
 Rows 20 and 33 (the card and the Radio panel over a game) need the
 player's `archr-osd`:
 `cp /usr/bin/archr-osd /storage/ap-backup/archr-osd` then
-`install -m755 /storage/ap/archr-osd-01517 /usr/bin/archr-osd` and restart
+`install -m755 /storage/ap/archr-osd-01518 /usr/bin/archr-osd` and restart
 it as below; back: `install -m755 /storage/ap-backup/archr-osd /usr/bin/archr-osd`
 (or `pacman -S archr-launcher`).
 
@@ -54,9 +56,9 @@ cp /usr/bin/archr-osd /storage/ap-backup/archr-osd
 pacman -Q mpv > /storage/ap-backup/mpv.version
 pkill -x archr-player   # only if the app is open
 pacman -U --noconfirm /storage/ap/mpv-*.pkg.tar.zst \
-  /storage/ap/arch-player-0.git20261211T103442.c5bf775-1-aarch64.pkg.tar.zst
+  /storage/ap/arch-player-0.git20261211T105624.2a50216-1-aarch64.pkg.tar.zst
 systemctl daemon-reload; systemctl restart archr-playerd
-install -m755 /storage/ap/archr-osd-01517 /usr/bin/archr-osd
+install -m755 /storage/ap/archr-osd-01518 /usr/bin/archr-osd
 s=$(ls /var/run/0-runtime-dir/sway-ipc.*.sock | head -n 1); pkill -x archr-osd; SWAYSOCK="$s" swaymsg exec archr-osd
 grep "EGL vendor" /var/log/sway.log   # still "ARM": sway untouched
 ```

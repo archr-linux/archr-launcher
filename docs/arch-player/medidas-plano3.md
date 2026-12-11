@@ -308,3 +308,19 @@ idle after the restart, 19 MB after its idle release, 22-24 MB while the
 owner played a station and then music himself (min 25-27); `archr-osd`
 (launcher 0.13.2's) 10 MB; the app was not opened in that time, so its
 20-minute watch on .16 is left for when the owner is not using it.
+
+### 0.15.18: the playback speed (2026-12-11)
+
+The owner saw radio, IPTV and films play in slow motion on .16 after
+choosing 0.5x in a video's Velocidade picker: the daemon kept the speed
+for every item loaded after it (its state on .16 read `speed 0.5`). Those
+slow streams were this bug, not decoding. 0.15.18 (2a502166) resets the
+speed to 1x on every new Load; it is installed on .14 and .16 and was
+checked on .14 over the socket (no buttons): a video set to 0.5, then a
+radio loaded → `speed 1.0`. The second half of the fix, refusing another
+speed for live playback, does not hold on the console: it tests
+`dur == null`, but mpv reports a growing duration for a radio stream (the
+buffered part: 2.5 s, 5.5 s, 11.5 s in the first seconds), and
+`set_speed 0.5` on Rádio Câmara was accepted. None of this section's
+measures used a speed other than 1x (the bench restarts the daemon before
+each case).
