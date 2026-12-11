@@ -111,12 +111,23 @@ struct HlsEntry {
 }
 
 /// The sizes of an HLS master playlist in `json` (mpv's `track-list`):
-/// one per height and bitrate (a backup host repeats them: the first is
-/// kept), tallest first, at most [`MAX_VARIANTS`]. Empty for a file, a
-/// stream of one size, or text that is not a track list.
+/// one per bitrate (a backup host repeats each: one copy is kept, the one
+/// mpv named the size of when only one was), highest bitrate first, at
+/// most [`MAX_VARIANTS`]. A size mpv could not probe yet stays with
+/// height 0 ([`archr_player_proto::choose`] reads its bitrate). Each with
+/// its muxed audio track (same `hls-bitrate`, the same id first). Empty
+/// for a file, a stream of one size, or text that is not a track list.
 pub fn hls_variants(json: &str) -> Vec<HlsVariant> {
     let Ok(list) = serde_json::from_str::<Vec<HlsEntry>>(json) else {
         return Vec::new();
+    };
+    let audio_of = |id: i64, bitrate: u32| {
+        let same = |a: &&HlsEntry| a.kind == "audio" && a.bitrate == Some(bitrate);
+        list.iter()
+            .filter(same)
+            .find(|a| a.id == id)
+            .or_else(|| list.iter().find(same))
+            .map(|a| a.id)
     };
     let mut out: Vec<HlsVariant> = Vec::new();
     for e in list.iter().filter(|e| e.kind == "video") {
@@ -124,17 +135,20 @@ pub fn hls_variants(json: &str) -> Vec<HlsVariant> {
             continue;
         };
         let height = e.h.unwrap_or(0);
-        if let Some(seen) = out
-            .iter_mut()
-            .find(|v| v.size.height == height && v.size.bitrate == Some(bitrate))
-        {
+        let seen = out.iter_mut().find(|v| {
+            v.size.bitrate == Some(bitrate)
+                && (v.size.height == height || v.size.height == 0 || height == 0)
+        });
+        if let Some(seen) = seen {
             seen.selected |= e.selected;
+            if seen.size.height == 0 && height > 0 {
+                // The copy whose size mpv knows.
+                seen.size.height = height;
+                seen.video = e.id;
+                seen.audio = audio_of(e.id, bitrate);
+            }
             continue;
         }
-        let audio = list
-            .iter()
-            .find(|a| a.kind == "audio" && a.bitrate == Some(bitrate))
-            .map(|a| a.id);
         out.push(HlsVariant {
             size: Variant {
                 height,
@@ -142,19 +156,14 @@ pub fn hls_variants(json: &str) -> Vec<HlsVariant> {
                 path: None,
             },
             video: e.id,
-            audio,
+            audio: audio_of(e.id, bitrate),
             selected: e.selected,
         });
-    }
-    // A size nothing names (FFmpeg could not probe that stream) is left
-    // out when others have theirs.
-    if out.iter().any(|v| v.size.height > 0) {
-        out.retain(|v| v.size.height > 0);
     }
     if out.len() < 2 {
         return Vec::new();
     }
-    out.sort_by_key(|v| std::cmp::Reverse((v.size.height, v.size.bitrate.unwrap_or(0))));
+    out.sort_by_key(|v| std::cmp::Reverse((v.size.bitrate.unwrap_or(0), v.size.height)));
     out.truncate(MAX_VARIANTS);
     out
 }

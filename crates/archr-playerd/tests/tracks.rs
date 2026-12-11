@@ -143,16 +143,37 @@ fn hls_variants_one_per_size_tallest_first() {
 }
 
 #[test]
-fn hls_variants_without_a_size_are_left_out() {
+fn hls_variants_keep_sizes_mpv_could_not_name() {
     use archr_playerd::tracks::hls_variants;
-    // .14, DW: FFmpeg could not probe the backup host's streams ("unspecified
-    // size"), so one of each pair came with no demux-h; nothing names it.
-    let list = r#"[{"id":1,"type":"video","demux-h":720,"hls-bitrate":3000000},{"id":2,"type":"video","hls-bitrate":3000000},{"id":3,"type":"video","demux-h":360,"hls-bitrate":800000},{"id":4,"type":"video","hls-bitrate":5000000}]"#;
+    // .14, DW, one opening in four: at on_preloaded FFmpeg had not probed
+    // most streams ("unspecified size"), nine of ten without demux-h. A
+    // bitrate is one size whether or not either copy was named; the ones
+    // nothing names stay (height 0), by bitrate, highest first.
+    let list = r#"[
+     {"id":1,"type":"video","hls-bitrate":1061313},{"id":2,"type":"video","hls-bitrate":1061313},
+     {"id":3,"type":"video","hls-bitrate":1661313},{"id":4,"type":"video","hls-bitrate":1661313},
+     {"id":5,"type":"video","hls-bitrate":2141313},{"id":6,"type":"video","demux-h":540,"hls-bitrate":2141313},
+     {"id":7,"type":"video","hls-bitrate":4061313},{"id":8,"type":"video","hls-bitrate":4061313},
+     {"id":9,"type":"video","selected":true,"hls-bitrate":6221313},{"id":10,"type":"video","hls-bitrate":6221313}
+    ]"#;
+    let v = hls_variants(list);
+    let got: Vec<(u32, Option<u32>, i64)> = v
+        .iter()
+        .map(|v| (v.size.height, v.size.bitrate, v.video))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (0, Some(6221313), 9),
+            (0, Some(4061313), 7),
+            (540, Some(2141313), 6),
+            (0, Some(1661313), 3),
+            (0, Some(1061313), 1),
+        ]
+    );
+    assert!(v[0].selected);
+    // A named copy gives its pair the size, whichever comes first.
+    let list = r#"[{"id":1,"type":"video","demux-h":720,"hls-bitrate":3000000},{"id":2,"type":"video","hls-bitrate":3000000},{"id":3,"type":"video","demux-h":360,"hls-bitrate":800000}]"#;
     let heights: Vec<u32> = hls_variants(list).iter().map(|v| v.size.height).collect();
     assert_eq!(heights, [720, 360]);
-    // No size known at all: by bitrate, as mpv lists them.
-    let list = r#"[{"id":1,"type":"video","hls-bitrate":3000000},{"id":2,"type":"video","hls-bitrate":800000}]"#;
-    let v = hls_variants(list);
-    assert_eq!(v.len(), 2);
-    assert_eq!(v[0].size.bitrate, Some(3000000));
 }

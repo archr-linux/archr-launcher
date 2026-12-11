@@ -272,3 +272,14 @@ fn s10b_has_the_default_quality_saved() {
         "Automática"
     );
 }
+
+#[test]
+fn a_size_mpv_could_not_name_shows_its_bitrate() {
+    // DW on .14, one opening in four: most sizes unknown at the start.
+    let (cx, _dir) = cx_on(R36S, 640, 480);
+    let (text, dim) = archr_player::screens::video::variant_name(&cx, &v(0, Some(4_061_313)));
+    assert_eq!(text, "4,1 Mb/s");
+    assert_eq!(dim, None);
+    let (text, dim) = archr_player::screens::video::variant_name(&cx, &v(720, None));
+    assert_eq!((text.as_str(), dim), ("720p", None));
+}

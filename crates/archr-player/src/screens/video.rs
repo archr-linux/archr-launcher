@@ -1301,23 +1301,22 @@ fn sub_line(item: &Item, view: &View) -> String {
 }
 
 /// A size as Qualidade lists it: "1080p · 4,2 Mb/s" (bitrate to one
-/// decimal, the locale's comma), "360p" without one; with where its
-/// lighter part starts.
+/// decimal, the locale's comma), "360p" without one, "4,1 Mb/s" when mpv
+/// has not named its size; with where its lighter part starts.
 pub fn variant_name(cx: &Cx, v: &Variant) -> (String, Option<usize>) {
-    let size = if v.height > 0 {
-        format!("{}p", v.height)
-    } else {
-        "?".to_owned()
-    };
-    match v.bitrate.filter(|b| *b > 0) {
-        Some(b) => {
-            let mbps =
-                format!("{:.1}", f64::from(b) / 1_000_000.).replace('.', &cx.t("player.decimal"));
-            let rate = cx.i18n.format("player.quality.rate", &[("value", &mbps)]);
+    let rate = v.bitrate.filter(|b| *b > 0).map(|b| {
+        let mbps =
+            format!("{:.1}", f64::from(b) / 1_000_000.).replace('.', &cx.t("player.decimal"));
+        cx.i18n.format("player.quality.rate", &[("value", &mbps)])
+    });
+    match (v.height, rate) {
+        (0, Some(rate)) => (rate, None),
+        (h, Some(rate)) => {
+            let size = format!("{h}p");
             let at = size.len();
             (format!("{size} · {rate}"), Some(at))
         }
-        None => (size, None),
+        (h, None) => (format!("{h}p"), None),
     }
 }
 

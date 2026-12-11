@@ -565,9 +565,25 @@ fn choose_takes_the_tallest_within_the_cap() {
         v(480, Some(1_200_000)),
     ];
     assert_eq!(choose(&mixed, Some(480)), Some(2));
-    // Unknown heights (0) only when no height is known.
+    // A size mpv could not name (0): the cap read as a bitrate budget,
+    // the usual H.264 ladder (480 lines: 2 Mb/s; 720: 4,5; 1080: 8).
+    // DW at .14's on_preloaded, one opening in four:
+    let dw = [
+        v(0, Some(6_221_313)),
+        v(0, Some(4_061_313)),
+        v(540, Some(2_141_313)),
+        v(0, Some(1_661_313)),
+        v(0, Some(1_061_313)),
+    ];
+    assert_eq!(choose(&dw, Some(480)), Some(3), "1,7 Mb/s: DW's 360p");
+    assert_eq!(choose(&dw, Some(720)), Some(1), "4,1 Mb/s: its 720p");
+    assert_eq!(choose(&dw, Some(768)), Some(1));
+    assert_eq!(choose(&dw, Some(1080)), Some(0));
+    assert_eq!(choose(&dw, None), Some(0));
+    assert_eq!(choose(&dw, Some(240)), Some(4), "nothing fits: the lowest");
     let unknown = [v(0, Some(5_000_000)), v(360, None)];
-    assert_eq!(choose(&unknown, Some(1080)), Some(1));
+    assert_eq!(choose(&unknown, Some(1080)), Some(0));
+    assert_eq!(choose(&unknown, Some(480)), Some(1));
     let none_known = [v(0, Some(500_000)), v(0, Some(900_000))];
     assert_eq!(
         choose(&none_known, Some(480)),

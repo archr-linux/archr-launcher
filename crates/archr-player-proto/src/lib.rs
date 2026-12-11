@@ -184,28 +184,53 @@ pub struct Variant {
 
 /// The variant Automática plays: the tallest no taller than `max_height`
 /// (all of them with None), the higher bitrate between equals; when
-/// every one is taller, the lowest. Variants of unknown height (0) only
-/// when no height is known, then by bitrate. None for an empty list.
+/// every one is taller, the lowest. When a size is unknown (height 0: mpv
+/// could not probe that stream yet) the cap is read as a bitrate budget
+/// ([`bitrate_budget`]) for those: the highest bitrate that fits, else
+/// the lowest. None for an empty list.
 pub fn choose(variants: &[Variant], max_height: Option<u32>) -> Option<usize> {
-    let key = |i: usize| (variants[i].height, variants[i].bitrate.unwrap_or(0));
-    let known: Vec<usize> = (0..variants.len())
-        .filter(|&i| variants[i].height > 0)
-        .collect();
-    if known.is_empty() {
-        return (0..variants.len()).max_by_key(|&i| key(i));
+    if variants.is_empty() {
+        return None;
     }
     let cap = max_height.unwrap_or(u32::MAX);
-    known
-        .iter()
-        .copied()
-        .filter(|&i| variants[i].height <= cap)
+    let all = 0..variants.len();
+    if variants.iter().all(|v| v.height > 0) {
+        let key = |i: usize| (variants[i].height, variants[i].bitrate.unwrap_or(0));
+        return all
+            .clone()
+            .filter(|&i| variants[i].height <= cap)
+            .max_by_key(|&i| key(i))
+            .or_else(|| all.min_by_key(|&i| (variants[i].height, u32::MAX - key(i).1)));
+    }
+    let budget = bitrate_budget(cap);
+    let fits = |v: &Variant| match (v.height, v.bitrate) {
+        (h, _) if h > 0 => h <= cap,
+        (_, Some(b)) => b <= budget,
+        _ => false,
+    };
+    let key = |i: usize| (variants[i].bitrate.unwrap_or(0), variants[i].height);
+    all.clone()
+        .filter(|&i| fits(&variants[i]))
         .max_by_key(|&i| key(i))
         .or_else(|| {
-            known
-                .iter()
-                .copied()
-                .min_by_key(|&i| (variants[i].height, u32::MAX - key(i).1))
+            all.min_by_key(|&i| (variants[i].bitrate.unwrap_or(u32::MAX), variants[i].height))
         })
+}
+
+/// The bits per second a picture `max_height` lines tall takes at most
+/// in the usual H.264 ladders (Apple's HLS authoring: 360p 1 Mb/s, 480p
+/// 2, 720p 4,5, 1080p 8): how [`choose`] reads its cap for a size mpv
+/// has not named.
+pub fn bitrate_budget(max_height: u32) -> u32 {
+    match max_height {
+        0..=359 => 800_000,
+        360..=479 => 1_200_000,
+        480..=575 => 2_000_000,
+        576..=719 => 2_500_000,
+        720..=1079 => 4_500_000,
+        1080..=1439 => 8_000_000,
+        _ => u32::MAX,
+    }
 }
 
 /// F040.
