@@ -723,3 +723,33 @@ fn screen_writes_the_mini_player_panel() {
         "X marks it at once"
     );
 }
+
+/// The focus moves freely while a station plays: state updates (a new
+/// stream title every few seconds) no longer pull it back to the station
+/// that plays; only a change of station (L2/R2) moves it (owner,
+/// 2026-12-11).
+#[test]
+fn focus_stays_where_the_user_put_it_while_a_station_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    my_stations(dir.path(), &MINE);
+    cx.radio_tab = RadioTab::Mine;
+    let mut s = RadioScreen::new(&mut cx);
+    settle(&mut s, &mut cx);
+    cx.now_playing = Some(playing(MINE[0].1, MINE[0].0));
+    s.playback(&cx);
+    assert_eq!(s.focus(), 0);
+    s.input(Button::Down, &mut cx);
+    s.input(Button::Down, &mut cx);
+    assert_eq!(s.focus(), 2);
+    // A new title from the same station: the focus stays.
+    let mut snap = playing(MINE[0].1, MINE[0].0);
+    snap.stream_title = Some("Artist - Song".into());
+    cx.now_playing = Some(snap);
+    s.playback(&cx);
+    assert_eq!(s.focus(), 2, "a state update pulled the focus back");
+    // L2/R2 moved the radio to the next station: the focus follows.
+    cx.now_playing = Some(playing(MINE[1].1, MINE[1].0));
+    s.playback(&cx);
+    assert_eq!(s.focus(), 1);
+}

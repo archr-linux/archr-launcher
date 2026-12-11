@@ -343,6 +343,9 @@ pub struct RadioScreen {
     to_video: Option<(Vec<Item>, usize)>,
     /// The URL already moved to the video player (once).
     moved: Option<String>,
+    /// The station that played at the last state: the focus follows only
+    /// a change of station (L2/R2), not every update of the same one.
+    followed: Option<String>,
     spin_from: Instant,
     dirty: bool,
     /// What `radio-panel.json` was last written from (a hash): written
@@ -376,6 +379,7 @@ impl RadioScreen {
             busy: connecting(cx).is_some(),
             to_video: None,
             moved: None,
+            followed: None,
             spin_from: Instant::now(),
             dirty: true,
             panel_key: None,
@@ -1413,10 +1417,14 @@ impl Screen for RadioScreen {
             self.moved = Some(item.path.clone());
             self.to_video = Some((items, start));
         }
-        // L2/R2 moved the radio: the focus follows on its tab.
-        if let Some(at) = self.list.iter().position(|st| st.url == item.path) {
-            if s.kind == Some(Kind::Radio) && self.tab != Tab::Search && !self.in_results {
-                self.scroll.focus = at;
+        // L2/R2 moved the radio: the focus follows on its tab, once per
+        // station; a new title of the same one leaves it where it is.
+        if self.followed.as_deref() != Some(item.path.as_str()) {
+            self.followed = Some(item.path.clone());
+            if let Some(at) = self.list.iter().position(|st| st.url == item.path) {
+                if s.kind == Some(Kind::Radio) && self.tab != Tab::Search && !self.in_results {
+                    self.scroll.focus = at;
+                }
             }
         }
     }
