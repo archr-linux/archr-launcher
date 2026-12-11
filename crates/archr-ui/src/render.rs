@@ -16,7 +16,7 @@ use crate::{
 };
 pub use details::Art;
 pub use scene::Clip;
-mod apps;
+pub(crate) mod apps;
 mod cheevos;
 mod control;
 mod details;

@@ -10,6 +10,7 @@ pub use crate::input::{map_event, Repeat};
 pub use crate::keyboard::Keyboard;
 pub use crate::pad::Remap;
 pub use crate::primitives::Geometry;
+pub use crate::render::apps::{draw_qr, qr_layout, QrLayout};
 pub use crate::startup::StartupTrace;
 pub use crate::text::{Align, Face, FacePaths, Hinting, PreparedText, Style, TextCache};
 pub use crate::theme::{Rgba, Theme};

@@ -553,7 +553,6 @@ impl Ui<'_, '_> {
     /// light, whatever the theme), a sign-in code to compare, the text and
     /// the address it opens.
     fn app_qr(&mut self, qr: &crate::apps::Qr, theme: &Theme) -> Result<(), String> {
-        use qrcodegen::{QrCode, QrCodeEcc};
         self.scrim(theme, 1.2)?;
         let tall = self.frame.reference().1;
         let width = 352.;
@@ -603,12 +602,11 @@ impl Ui<'_, '_> {
             self.label(&qr.title, (Face::Semibold, 16., theme.text), at)?;
         }
         y += 22. + 10.;
-        // Whole pixels per module, four modules of quiet zone each side.
-        if let Ok(code) = QrCode::encode_text(&qr.value, QrCodeEcc::Medium) {
-            let n = code.size();
-            let box_px = self.px(side);
-            let module = (box_px / (n + 8)).max(1);
-            let drawn = module * (n + 8);
+        // Whole pixels per module, four modules of quiet zone each side
+        // (`qr_layout`, shared with Arch Player's key page).
+        let box_px = self.px(side);
+        if let Some(code) = qr_layout(&qr.value, box_px as u32) {
+            let drawn = code.drawn;
             let x0 = self.px(320.) - drawn / 2;
             let y0 = self.px(y) + (box_px - drawn) / 2;
             let paper = Rect::new(x0, y0, drawn as u32, drawn as u32);
@@ -619,21 +617,9 @@ impl Ui<'_, '_> {
                 a: 255,
             };
             self.rounded(paper, self.px(8.) as f32, white, None)?;
-            let dark: Vec<Rect> = (0..n)
-                .flat_map(|my| (0..n).map(move |mx| (mx, my)))
-                .filter(|&(mx, my)| code.get_module(mx, my))
-                .map(|(mx, my)| {
-                    Rect::new(
-                        x0 + (mx + 4) * module,
-                        y0 + (my + 4) * module,
-                        module as u32,
-                        module as u32,
-                    )
-                })
-                .collect();
             self.canvas
                 .set_draw_color(sdl2::pixels::Color::RGB(0, 0, 0));
-            self.canvas.fill_rects(&dark)?;
+            self.canvas.fill_rects(&code.dark_rects(x0, y0))?;
         }
         y += side + 10.;
         if code {
@@ -760,4 +746,68 @@ mod tests {
             "all fit"
         );
     }
+}
+
+/// One QR code laid out in whole pixels per module, with four modules of
+/// quiet zone each side (what phone cameras need): the launcher's
+/// `screen.qr` and Arch Player's key page (S31b, S33d) draw the same code.
+pub struct QrLayout {
+    /// Modules per side, quiet zone not counted (from the text's length).
+    pub modules: i32,
+    /// Pixels per module, at least 1.
+    pub module: i32,
+    /// The side of the code with its quiet zone, in pixels.
+    pub drawn: i32,
+    dark: Vec<(i32, i32)>,
+}
+
+impl QrLayout {
+    /// The dark modules' squares, the code's top-left corner (quiet zone
+    /// included) at `(x0, y0)`.
+    pub fn dark_rects(&self, x0: i32, y0: i32) -> Vec<Rect> {
+        let m = self.module;
+        self.dark
+            .iter()
+            .map(|&(mx, my)| Rect::new(x0 + (mx + 4) * m, y0 + (my + 4) * m, m as u32, m as u32))
+            .collect()
+    }
+}
+
+/// `text` as a QR code (error correction M) fitting a `side` pixel box;
+/// None when the text is too long for any QR version.
+pub fn qr_layout(text: &str, side: u32) -> Option<QrLayout> {
+    use qrcodegen::{QrCode, QrCodeEcc};
+    let code = QrCode::encode_text(text, QrCodeEcc::Medium).ok()?;
+    let n = code.size();
+    let module = (side as i32 / (n + 8)).max(1);
+    let dark = (0..n)
+        .flat_map(|my| (0..n).map(move |mx| (mx, my)))
+        .filter(|&(mx, my)| code.get_module(mx, my))
+        .collect();
+    Some(QrLayout {
+        modules: n,
+        module,
+        drawn: module * (n + 8),
+        dark,
+    })
+}
+
+/// `text` as a QR code centred in `rect`: a `paper` square (the quiet
+/// zone included) and `ink` modules.
+pub fn draw_qr(
+    canvas: &mut sdl2::render::WindowCanvas,
+    text: &str,
+    rect: Rect,
+    ink: Rgba,
+    paper: Rgba,
+) -> Result<(), String> {
+    let layout = qr_layout(text, rect.width().min(rect.height()))
+        .ok_or_else(|| "text too long for a QR code".to_owned())?;
+    let x0 = rect.x() + (rect.width() as i32 - layout.drawn) / 2;
+    let y0 = rect.y() + (rect.height() as i32 - layout.drawn) / 2;
+    let color = |c: Rgba| sdl2::pixels::Color::RGBA(c.r, c.g, c.b, c.a);
+    canvas.set_draw_color(color(paper));
+    canvas.fill_rect(Rect::new(x0, y0, layout.drawn as u32, layout.drawn as u32))?;
+    canvas.set_draw_color(color(ink));
+    canvas.fill_rects(&layout.dark_rects(x0, y0))
 }

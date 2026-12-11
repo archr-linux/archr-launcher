@@ -18,6 +18,7 @@ pub mod quality;
 pub mod radio;
 pub mod screens;
 pub mod settings;
+pub mod spotify;
 pub mod video;
 pub mod viz;
 pub mod weather;
