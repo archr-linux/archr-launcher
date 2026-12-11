@@ -968,6 +968,14 @@ impl Session {
         Ok(list)
     }
 
+    /// How many liked songs (one entry asked: S33a's count).
+    pub fn liked_count(&mut self) -> Result<u32, ApiError> {
+        let v = self.get("/me/tracks?limit=1&offset=0")?;
+        let n = v["total"].as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32;
+        self.liked_total = Some(n);
+        Ok(n)
+    }
+
     /// A playlist's tracks (only the user's own playlists list them).
     pub fn playlist_tracks(&mut self, id: &str) -> Result<Vec<Track>, ApiError> {
         if !id_ok(id) {

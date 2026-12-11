@@ -579,7 +579,17 @@ fn now_playing(
     let ax = x + m.px(4.);
     let art_rect = Rect::new(ax, mid - art / 2, art as u32, art as u32);
     let radius = f.radius(art_rect, 7. * m.scale);
-    match f.covers.any(std::path::Path::new(&item.path)) {
+    // Spotify's track: its cover from Spotify's server (RemoteArt).
+    let spotify_cover = cx
+        .now_playing
+        .as_ref()
+        .filter(|s| s.kind == Some(archr_player_proto::Kind::Spotify))
+        .and_then(|s| s.spotify.as_ref()?.cover.clone());
+    let texture = match &spotify_cover {
+        Some(url) => f.art.get(url, art as u32),
+        None => f.covers.any(std::path::Path::new(&item.path)),
+    };
+    match texture {
         Some(texture) => {
             let q = texture.query();
             let crop = crate::screens::ui::fill_crop(

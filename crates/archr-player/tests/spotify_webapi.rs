@@ -463,6 +463,11 @@ fn liked_and_playlist_tracks_parse() {
     assert_eq!(t.ms, 181_000);
     assert_eq!(t.image.as_deref(), Some("https://i.scdn.co/image/album-1"));
     assert_eq!(s.liked_total(), Some(3));
+    let n = fake.seen().len();
+    assert_eq!(s.liked_count(), Ok(3));
+    let seen = fake.seen();
+    assert_eq!(seen.len(), n + 1);
+    assert_eq!(seen[n].query("limit").as_deref(), Some("1"));
     let items = s.playlist_tracks("P000000000000000000001").unwrap();
     assert_eq!(items.len(), 3);
     assert_eq!(items[0].name, "Track 11");

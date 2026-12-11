@@ -374,6 +374,8 @@ pub struct Options {
     /// S10k's "Esquecer chave e desligar?": open, and whether Esquecer
     /// (true) or Cancelar has the focus.
     forget: Option<bool>,
+    /// S10k's "Desconectar a biblioteca?" (as `forget`).
+    unlink: Option<bool>,
     /// "Usar localização do meu IP"'s worker (made on first use).
     locating: Option<Jobs<Result<Location, String>>>,
     /// Its answer has not come yet.
@@ -399,6 +401,7 @@ impl Options {
             level_drawn: 0,
             asked_level: false,
             forget: None,
+            unlink: None,
             locating: None,
             looking: false,
             dirty: true,
@@ -488,8 +491,22 @@ impl Options {
             cx.say(cx.t("player.spotify.forget_failed"));
             return Nav::Stay;
         }
+        cx.spotify.web.reload();
         cx.say(cx.t("player.spotify.forgotten"));
         Nav::Pop
+    }
+
+    /// Desconectar: the library's login gone; Spotify stays set up.
+    fn unlink_library(&mut self, cx: &mut Cx) -> Nav {
+        let root = cx.at(crate::spotify::ROOT_PATH);
+        if let Err(e) = crate::spotify::webapi::forget(&root) {
+            log::warn!("Arch Player: unlink the Spotify library: {}", e.kind());
+            cx.say(cx.t("player.spotify.forget_failed"));
+            return Nav::Stay;
+        }
+        cx.spotify.web.reload();
+        cx.say(cx.t("player.spotify.unlinked"));
+        Nav::Stay
     }
 
     /// The section's place in [`Options::sections`].
@@ -976,7 +993,13 @@ impl Options {
             // S32c on its own; B comes back here.
             Opt::SpotifyName => return Nav::Push(ScreenId::S32c),
             // Task 8 (S33a, S33d).
-            Opt::SpotifyLibrary => cx.say(cx.t("player.soon")),
+            Opt::SpotifyLibrary => {
+                if crate::spotify::webapi::linked(&cx.at(crate::spotify::ROOT_PATH)) {
+                    self.unlink = Some(true);
+                } else {
+                    return Nav::Push(ScreenId::S33d);
+                }
+            }
             // Back to the Spotify screen: S34c follows the state.
             Opt::SpotifyRenew => {
                 crate::screens::command(cx, Command::SpotifyRenew);
@@ -1198,7 +1221,13 @@ impl Options {
             Opt::SpotifyKeep => {
                 Right::Toggle(Self::spotify_info(cx).is_some_and(|i| i.keep_in_games))
             }
-            Opt::SpotifyLibrary => Right::Go(Some(cx.t("player.spotify.library_off"))),
+            Opt::SpotifyLibrary => Right::Go(Some(cx.t(
+                if crate::spotify::webapi::linked(&cx.at(crate::spotify::ROOT_PATH)) {
+                    "player.spotify.library_on"
+                } else {
+                    "player.spotify.library_off"
+                },
+            ))),
             Opt::SpotifyVersion => Right::Value(
                 Self::spotify_info(cx)
                     .and_then(|i| i.valid_until)
@@ -1512,6 +1541,20 @@ impl Screen for Options {
             self.pocket_off(cx);
             return Nav::Stay;
         }
+        if let Some(ok) = self.unlink.take() {
+            return match b {
+                Button::Left | Button::Right => {
+                    self.unlink = Some(!ok);
+                    Nav::Stay
+                }
+                Button::A if ok => self.unlink_library(cx),
+                Button::A | Button::B => Nav::Stay,
+                _ => {
+                    self.unlink = Some(ok);
+                    Nav::Stay
+                }
+            };
+        }
         if let Some(ok) = self.forget.take() {
             return match b {
                 Button::Left | Button::Right => {
@@ -1671,6 +1714,20 @@ impl Screen for Options {
                 (group_bottom - group_top).max(1) as u32,
             ),
         )?;
+        if let Some(ok) = self.unlink {
+            return ui::ask(
+                f,
+                cx,
+                &ui::Ask {
+                    glyph: Glyph::Alert,
+                    title: &cx.t("player.spotify.unlink_title"),
+                    text: &cx.t("player.spotify.unlink_text"),
+                    action: &cx.t("player.spotify.unlink_action"),
+                },
+                ok,
+            )
+            .and_then(|()| ui::toast(f, cx));
+        }
         if let Some(ok) = self.forget {
             return ui::ask(
                 f,
@@ -1690,7 +1747,7 @@ impl Screen for Options {
     }
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
-        if self.replace.is_some() || self.forget.is_some() {
+        if self.replace.is_some() || self.forget.is_some() || self.unlink.is_some() {
             ui::ASK_HINTS
         } else if self.naming.is_some() {
             NAME_HINTS

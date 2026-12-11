@@ -215,6 +215,42 @@ pub enum Lead<'p> {
     Thumb(&'p str, f32, f32),
     /// A plain icon (`.r .ic`: 19, the secondary text colour).
     Glyph(Icon),
+    /// Spotify's liked songs (`spotify.js`, likedRow): a tile of `size`
+    /// reference px, the violet-to-pink gradient, a white heart.
+    Liked(f32),
+    /// A picture from a URL in a circle of `size` reference px (an
+    /// artist, s33c).
+    Round(&'p str, f32),
+}
+
+/// The liked songs' gradient (`linear-gradient(140deg, #5E5CE6, #BF5AF2
+/// 60%, #FF375F)`, its two ends: `shaded` takes two colours).
+pub const LIKED: archr_ui::theme::Gradient = archr_ui::theme::Gradient {
+    from: Rgba {
+        r: 0x5E,
+        g: 0x5C,
+        b: 0xE6,
+        a: 0xFF,
+    },
+    to: Rgba {
+        r: 0xFF,
+        g: 0x37,
+        b: 0x5F,
+        a: 0xFF,
+    },
+    // CSS's 140deg (0 is left to right here, CSS's 90).
+    angle: 50.,
+};
+
+/// The liked songs' tile at `rect`, rounded `radius`, its heart `icon` px.
+pub fn liked_tile(f: &mut Frame, rect: Rect, radius: f32, icon: i32) -> Result<(), String> {
+    f.shapes.shaded(f.canvas, rect, radius, &LIKED, None)?;
+    let c = rect.center();
+    f.svg(
+        crate::screens::icons::HEART_FILLED,
+        square(c.x(), c.y(), icon),
+        white(0xFF),
+    )
 }
 
 /// The picture at `url` filling `rect` (cut to its shape), rounded
@@ -457,6 +493,33 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             let i = m.px(19.);
             icon(f, *mark, square(x + i / 2, mid, i), cx.theme.text_secondary)?;
             x += i + gap;
+        }
+        Lead::Liked(size) => {
+            let s = m.px(*size);
+            let tile = Rect::new(x, mid - s / 2, s as u32, s as u32);
+            // `.tile-ic`'s white heart (the outline), 17 px.
+            f.shapes
+                .shaded(f.canvas, tile, 6. * m.scale, &LIKED, None)?;
+            let c = tile.center();
+            f.svg(
+                crate::screens::icons::HEART,
+                square(c.x(), c.y(), m.px(17.)),
+                white(0xFF),
+            )?;
+            x += s + gap;
+        }
+        Lead::Round(url, size) => {
+            let s = m.px(*size);
+            picture(
+                f,
+                cx,
+                url,
+                row.cover_side.max(s as u32),
+                Rect::new(x, mid - s / 2, s as u32, s as u32),
+                s as f32 / 2.,
+                Icon::Svg(crate::screens::icons::MUSIC),
+            )?;
+            x += s + gap;
         }
         Lead::Tile(color, mark) => {
             let s = m.px(30.);

@@ -1181,6 +1181,9 @@ impl Mockups {
             }),
             // S31c: the mock-up's first twelve characters typed.
             ScreenId::S31c => Some(Open::SpotifyTyped("7f3a9c04e1b2".into())),
+            // S33b: the liked songs; S33c: "céu" searched.
+            ScreenId::S33b => Some(Open::SpotifyLiked),
+            ScreenId::S33c => Some(Open::SpotifySearch("céu".into())),
             id => crate::screens::spotify::SetupView::of(id).map(Open::Spotify),
         };
         Self::spotify(cx, id);
@@ -1230,7 +1233,10 @@ impl Mockups {
         use archr_player_proto::{SpotifyInfo, SpotifyState};
         use ScreenId::*;
         let root = cx.at(crate::spotify::ROOT_PATH);
-        if !matches!(id, S32a | S32b | S32c | S34c | S34d | S34e | S10k) {
+        if !matches!(
+            id,
+            S32a | S32b | S32c | S34c | S34d | S34e | S10k | S33a | S33b | S33c | S33d
+        ) {
             let _ = std::fs::remove_dir_all(&root);
             return;
         }
@@ -1243,6 +1249,30 @@ impl Mockups {
         if let Err(e) = made {
             log::warn!("fixture: {}: {e}", root.display());
         }
+        // The library linked (S10k's "Conectada", S33a-S33c), not on S33d;
+        // the Web API answers with the mock-ups' playlists and songs.
+        let _ = crate::spotify::webapi::forget(&root);
+        if matches!(id, S10k | S33a | S33b | S33c) {
+            let link = crate::spotify::webapi::Link {
+                client_id: "fixture".into(),
+                tokens: crate::spotify::webapi::Tokens {
+                    access: "fixture".into(),
+                    refresh: "fixture".into(),
+                    expires_at: u64::MAX / 2,
+                    first_login: 0,
+                },
+            };
+            if let Err(e) = crate::spotify::webapi::save(&root, &link) {
+                log::warn!("fixture: {}: {}", root.display(), e.kind());
+            }
+        }
+        cx.spotify.web = crate::spotify::library::Web::new(
+            std::sync::Arc::new(MockWebApi),
+            crate::spotify::webapi::Endpoints::spotify(),
+        );
+        cx.spotify.link_page = std::sync::Arc::new(|_, _| {
+            Ok(Box::new(MockLinkPage) as Box<dyn crate::spotify::Pairing>)
+        });
         cx.net = std::sync::Arc::new(crate::net::Net::new(
             std::sync::Arc::new(SpotifyCovers),
             self.root.join(format!("cache-{}", id.code())),
@@ -1320,6 +1350,8 @@ impl Mockups {
                 s
             }
             S34d => waiting(SpotifyState::Offline),
+            // Sina playing here (the library's now-playing and S33b's bars).
+            S33a | S33b | S33c => track("luz", SpotifyState::Active, true, 131.),
             _ => waiting(SpotifyState::Waiting),
         });
     }
@@ -1343,12 +1375,165 @@ impl archr_scraper::Http for SpotifyCovers {
         let Some(key) = url.strip_prefix(SPOTIFY_COVERS) else {
             return Err(archr_scraper::NetError::Failed);
         };
-        let img = paint(key, 300, 300);
+        // A playlist's picture: Spotify's 2x2 mosaic of four covers.
+        let img = match key.strip_prefix("mosaic-") {
+            Some(keys) => {
+                let parts: Vec<image::RgbaImage> =
+                    keys.split('.').map(|k| paint(k, 150, 150)).collect();
+                image::RgbaImage::from_fn(300, 300, |x, y| {
+                    let n = (y / 150 * 2 + x / 150) as usize;
+                    parts.get(n).map_or(image::Rgba([0, 0, 0, 255]), |p| {
+                        *p.get_pixel(x % 150, y % 150)
+                    })
+                })
+            }
+            None => paint(key, 300, 300),
+        };
         let mut body = Vec::new();
         image::codecs::png::PngEncoder::new(&mut body)
             .write_image(img.as_raw(), 300, 300, image::ExtendedColorType::Rgba8)
             .map_err(|_| archr_scraper::NetError::Failed)?;
         Ok(archr_scraper::Response { status: 200, body })
+    }
+}
+
+/// The mock-ups' library (`spotify.js`, TRACKS and PLAYLISTS) as the Web
+/// API answers it.
+struct MockWebApi;
+
+/// `spotify.js`, TRACKS: key, title, artist, length.
+const SP_TRACKS: [(&str, &str, &str, u32); 10] = [
+    ("luz", "Sina", "Djavan", 252),
+    ("caju", "Caju", "Liniker", 316),
+    ("portas", "Calma", "Marisa Monte", 221),
+    ("refazenda", "Refazenda", "Gilberto Gil", 202),
+    ("baiana", "Lucro", "BaianaSystem", 238),
+    ("anavitoria", "Trevo", "Anavitória", 199),
+    ("ceu", "Malemolência", "Céu", 220),
+    ("milcoisas", "Realmente Lindo", "Tim Bernardes", 226),
+    ("racional", "Imunização Racional", "Tim Maia", 237),
+    (
+        "tabua",
+        "Os Alquimistas Estão Chegando",
+        "Jorge Ben Jor",
+        171,
+    ),
+];
+
+/// `spotify.js`, PLAYLISTS: name, songs, the mosaic's covers.
+const SP_PLAYLISTS: [(&str, u32, [&str; 4]); 6] = [
+    ("Viagem de carro", 64, ["caju", "baiana", "tabua", "luz"]),
+    (
+        "Samba de domingo",
+        38,
+        ["refazenda", "clube", "racional", "elis"],
+    ),
+    (
+        "Para estudar",
+        51,
+        ["milcoisas", "ceu", "anavitoria", "peixe"],
+    ),
+    ("Pra correr", 27, ["baiana", "fatal", "caju", "racional"]),
+    ("Anos 70", 112, ["transa", "clube", "elis", "fatal"]),
+    ("Acústico", 19, ["anavitoria", "portas", "milcoisas", "luz"]),
+];
+
+fn sp_image(key: &str) -> serde_json::Value {
+    serde_json::json!([{"url": format!("{SPOTIFY_COVERS}{key}"), "width": 300, "height": 300}])
+}
+
+fn sp_track(key: &str, title: &str, artist: &str, secs: u32) -> serde_json::Value {
+    serde_json::json!({
+        "uri": format!("spotify:track:fixture{key}"),
+        "name": title,
+        "artists": [{"name": artist}],
+        "album": {"name": title, "images": sp_image(key)},
+        "duration_ms": u64::from(secs) * 1000,
+    })
+}
+
+impl crate::spotify::webapi::Api for MockWebApi {
+    fn send(
+        &self,
+        req: &crate::spotify::webapi::Req,
+    ) -> Result<crate::spotify::webapi::Resp, archr_scraper::NetError> {
+        use serde_json::json;
+        let Some(path) = req.url.strip_prefix("https://api.spotify.com/v1") else {
+            return Err(archr_scraper::NetError::Failed);
+        };
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
+        let body = match path {
+            "/me/playlists" => json!({
+                "items": SP_PLAYLISTS.iter().enumerate().map(|(i, (name, n, keys))| json!({
+                    "id": format!("fixturepl{i}"),
+                    "uri": format!("spotify:playlist:fixturepl{i}"),
+                    "name": name,
+                    "items": {"total": n},
+                    "images": sp_image(&format!("mosaic-{}", keys.join("."))),
+                })).collect::<Vec<_>>(),
+                "total": SP_PLAYLISTS.len(),
+            }),
+            "/me/tracks" => {
+                let n = if query.contains("limit=1&") {
+                    1
+                } else {
+                    SP_TRACKS.len()
+                };
+                json!({
+                    "items": SP_TRACKS.iter().take(n).map(|(k, t, a, s)| json!({
+                        "track": sp_track(k, t, a, *s),
+                    })).collect::<Vec<_>>(),
+                    "total": 248,
+                })
+            }
+            "/search" => json!({
+                "tracks": {"items": [
+                    sp_track("ceu", "Malemolência", "Céu", 220),
+                    sp_track("anavitoria", "Varanda Suspensa", "Céu", 200),
+                ]},
+                "albums": {"items": [{
+                    "uri": "spotify:album:fixturevagarosa",
+                    "name": "Vagarosa",
+                    "artists": [{"name": "Céu"}],
+                    "images": sp_image("peixe"),
+                }]},
+                "artists": {"items": [{
+                    "uri": "spotify:artist:fixtureceu",
+                    "name": "Céu",
+                    "images": sp_image("luz"),
+                }]},
+            }),
+            _ => return Err(archr_scraper::NetError::Failed),
+        };
+        Ok(crate::spotify::webapi::Resp {
+            status: 200,
+            retry_after: None,
+            body: body.to_string().into_bytes(),
+        })
+    }
+}
+
+/// S33d's page: 192.168.3.14:8080, PIN 305 664 (the mock-up's).
+struct MockLinkPage;
+
+impl crate::spotify::Pairing for MockLinkPage {
+    fn poll(&mut self) -> Option<crate::spotify::pair::Received> {
+        None
+    }
+    fn url(&self) -> String {
+        "http://192.168.3.14:8080/?p=305664".into()
+    }
+    fn address(&self) -> String {
+        "192.168.3.14:8080".into()
+    }
+    fn pin(&self) -> String {
+        "305 664".into()
+    }
+    fn change_pin(&mut self) -> String {
+        self.pin()
+    }
+    fn running(&self) -> bool {
+        true
     }
 }
 
@@ -1413,6 +1598,7 @@ pub fn spotify_env() -> crate::spotify::Env {
             |_, _| Ok(Box::new(MockPage) as Box<dyn crate::spotify::Pairing>),
         ),
         installer: std::sync::Arc::new(MockInstaller),
+        ..crate::spotify::Env::offline()
     }
 }
 
@@ -1859,6 +2045,22 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         // S10k: Continuar tocando nos jogos.
         ScreenId::S10k => &[Button::Down],
         // S32c: Salvar (the bottom row's last key).
+        // S33a: the first playlist (Viagem de carro).
+        ScreenId::S33a => &[Button::Down],
+        // S33b: Caju, the second song (the first plays).
+        ScreenId::S33b => &[Button::Down],
+        // S33c: the key "n" (the mock-up's [2, 7]).
+        ScreenId::S33c => &[
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
         ScreenId::S32c => &[
             Button::Down,
             Button::Down,

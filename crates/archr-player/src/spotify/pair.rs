@@ -32,6 +32,10 @@ const MAX_HEAD: usize = 4096;
 /// How often the thread looks at the stop flag while it waits.
 const TICK: Duration = Duration::from_millis(50);
 
+/// What the phone is sent to once the Client ID is in (S33d: Spotify's
+/// login, [`super::webapi::authorize_url`]), from the Client ID.
+pub type Next = Box<dyn Fn(&str) -> String + Send>;
+
 /// Which value the page asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -122,6 +126,17 @@ impl PairServer {
     }
 
     pub fn start_with(form: Form, lang: &str, bind: Bind) -> io::Result<Self> {
+        Self::start_with_next(form, lang, bind, None)
+    }
+
+    /// [`PairServer::start_with`] whose answer to an accepted Client ID
+    /// links to `next` of it (Spotify's login).
+    pub fn start_with_next(
+        form: Form,
+        lang: &str,
+        bind: Bind,
+        next: Option<Next>,
+    ) -> io::Result<Self> {
         let listener = listen(bind.ip, bind.ports.clone())?;
         listener.set_nonblocking(true)?;
         let addr = listener.local_addr()?;
@@ -140,6 +155,7 @@ impl PairServer {
             shared: shared.clone(),
             tx,
             stop: stop.clone(),
+            next,
         };
         let thread = std::thread::Builder::new()
             .name("spotify-pair".into())
@@ -199,7 +215,7 @@ impl Drop for PairServer {
 /// The address the default route leaves from: a UDP socket "connected"
 /// to a documentation address (RFC 5737; nothing is sent) reads it from
 /// the routing table.
-fn lan_ip() -> io::Result<IpAddr> {
+pub fn lan_ip() -> io::Result<IpAddr> {
     let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     s.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
     let ip = s.local_addr()?.ip();
@@ -256,6 +272,9 @@ struct Texts {
     new_pin: String,
     bad_value: String,
     error: String,
+    /// The Client ID's answer: what comes next, and the link's label.
+    ok_client_id: String,
+    login: String,
 }
 
 impl Texts {
@@ -267,7 +286,10 @@ impl Texts {
             Form::SoloistKey => (t("title_key"), t("hint_key"), t("label_key")),
             Form::ClientId => (
                 t("title_client_id"),
-                t("hint_client_id"),
+                escape(&i.format(
+                    "player.spotify.page.hint_client_id",
+                    &[("redirect", super::webapi::REDIRECT)],
+                )),
                 t("label_client_id"),
             ),
         };
@@ -283,6 +305,8 @@ impl Texts {
             new_pin: t("new_pin"),
             bad_value: t("bad_value"),
             error: t("error"),
+            ok_client_id: t("ok_client_id"),
+            login: t("login"),
         }
     }
 }
@@ -309,6 +333,7 @@ label{display:block;font-size:14px;color:#b8b8c0;margin:14px 0 6px}\
 input{box-sizing:border-box;width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid #3a3a44;background:#17171d;color:#f2f2f5}\
 input.pin{font-family:ui-monospace,monospace;letter-spacing:.2em}\
 button{margin-top:20px;width:100%;font:inherit;font-weight:600;padding:13px;border:0;border-radius:24px;background:#f2f2f5;color:#0b0b0f}\
+.btn{display:block;box-sizing:border-box;margin-top:20px;width:100%;text-align:center;text-decoration:none;font-weight:600;padding:13px;border-radius:24px;background:#f2f2f5;color:#0b0b0f}\
 .msg{padding:12px;border-radius:10px;background:#26262e;color:#f2f2f5;margin:0 0 16px}";
 
 struct Server {
@@ -319,6 +344,7 @@ struct Server {
     shared: Arc<Mutex<Shared>>,
     tx: Sender<Received>,
     stop: Arc<AtomicBool>,
+    next: Option<Next>,
 }
 
 /// One answer: status, reason, body.
@@ -556,12 +582,19 @@ impl Server {
             log::info!("spotify pair: value refused (wrong shape)");
             return self.page(400, Some(&self.texts.bad_value), Some(&pin));
         };
+        let link = match (&got, &self.next) {
+            (Received::ClientId(id), Some(next)) => Some(next(id)),
+            _ => None,
+        };
         if self.tx.send(got).is_err() {
             return self.page(400, Some(&self.texts.error), None);
         }
         Answer {
             code: 200,
-            body: self.done_page(),
+            body: match link {
+                Some(link) => self.login_page(&link),
+                None => self.done_page(),
+            },
             done: true,
         }
     }
@@ -602,6 +635,18 @@ impl Server {
 
     fn done_page(&self) -> String {
         self.shell(&format!("<h1>{}</h1>", self.texts.ok))
+    }
+
+    /// The Client ID taken: on to Spotify's login (a link: the CSP lets a
+    /// link out, not a form).
+    fn login_page(&self, link: &str) -> String {
+        self.shell(&format!(
+            "<h1>{}</h1><p>{}</p><a class=\"btn\" href=\"{}\" rel=\"noreferrer\">{}</a>",
+            self.texts.ok,
+            self.texts.ok_client_id,
+            escape(link),
+            self.texts.login
+        ))
     }
 
     fn plain(&self, code: u16) -> Answer {

@@ -168,8 +168,10 @@ fn recorded_states_walk_the_screens() {
     let mut b = Bridge::new();
     b.on_message(&fixture("rec-auth_state-logged-out.json"));
     w.cx.now_playing = Some(b.snapshot(0));
-    let first = spotify_tab_of(&w.cx);
-    let mut s = stack(&mut w.cx, first);
+    // Task 8: unlinked, the tab links the account first (S33d); the
+    // phone's screen (S33d's "Agora não") follows the state.
+    assert_eq!(spotify_tab_of(&w.cx), ScreenId::S33d);
+    let mut s = stack(&mut w.cx, ScreenId::S32a);
     assert_eq!(s.top_id(), ScreenId::S32a);
     for name in [
         "rec-auth_state.json",
@@ -203,18 +205,19 @@ fn tab_opens_the_player_once_set_up() {
     let mut w = world();
     w.cx.now_playing = Some(snap(SpotifyState::Active, true));
     assert_eq!(spotify_tab_of(&w.cx), ScreenId::S32b);
-    // No word from the daemon yet: the wait.
+    // No word from the daemon yet, the library not linked: linking it
+    // (Task 8; S32a is S33d's "Agora não").
     w.cx.now_playing = None;
-    assert_eq!(spotify_tab_of(&w.cx), ScreenId::S32a);
-    // S30a set up (back from the setup) gives way to the player.
+    assert_eq!(spotify_tab_of(&w.cx), ScreenId::S33d);
+    // S30a set up (back from the setup) gives way to it.
     let mut s = stack(&mut w.cx, ScreenId::S30a);
     poll(&mut s, &mut w.cx);
-    assert_eq!(s.top_id(), ScreenId::S32a);
+    assert_eq!(s.top_id(), ScreenId::S33d);
     assert_eq!(s.depth(), 1);
 }
 
 #[test]
-fn done_connects_by_phone() {
+fn done_connects_the_account() {
     let mut w = world();
     w.cx.now_playing = Some(snap(SpotifyState::Waiting, false));
     // The tab, then the setup's last step over it.
@@ -234,12 +237,14 @@ fn done_connects_by_phone() {
         &mut |id, cx: &mut Cx| screens::build(id, cx),
     );
     assert_eq!(s.top_id(), ScreenId::S31e);
-    // A "Conectar pelo celular": S32a where the tab was.
+    // A "Conectar a conta" (Task 8): linking the account where the tab was.
     assert!(press(&mut s, &mut w.cx, Button::A));
     poll(&mut s, &mut w.cx);
-    assert_eq!(s.top_id(), ScreenId::S32a);
+    assert_eq!(s.top_id(), ScreenId::S33d);
     assert_eq!(s.depth(), 2, "home, then the Spotify screen");
-    // B goes home, not back to S30a.
+    // B "Agora não": the phone's screen; B again goes home, not to S30a.
+    assert!(press(&mut s, &mut w.cx, Button::B));
+    assert_eq!(s.top_id(), ScreenId::S32a);
     assert!(press(&mut s, &mut w.cx, Button::B));
     assert_eq!(s.top_id(), ScreenId::S06a);
 }
@@ -287,7 +292,7 @@ fn select_opens_s10k_and_b_leaves() {
         w.cx.now_playing = Some(snap(state, false));
         let mut s = stack(&mut w.cx, ScreenId::S06a);
         s.apply(
-            archr_player::nav::Nav::Push(spotify_tab_of(&w.cx)),
+            archr_player::nav::Nav::Push(archr_player::screens::spotify_play::screen_of(&w.cx)),
             &mut w.cx,
             &mut |id, cx: &mut Cx| screens::build(id, cx),
         );

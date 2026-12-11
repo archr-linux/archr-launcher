@@ -1,7 +1,9 @@
-//! Spotify in the app (plan 4): `pair`, the console's key page, and what
-//! the setup screens (S31a-S31e) work through: the page and the installer
-//! behind two seams ([`Env`]), so tests and captures run with fakes (no
-//! network, no Soloist).
+//! Spotify in the app (plan 4): `pair`, the console's key page, `webapi`
+//! and `library`, the Spotify account's library (S33a-S33d), and what the
+//! screens work through: the page, the installer and the Web API behind
+//! seams ([`Env`]), so tests and captures run with fakes (no network, no
+//! Soloist).
+pub mod library;
 pub mod pair;
 pub mod webapi;
 
@@ -99,30 +101,50 @@ impl Installer for Cdn {
 
 /// Starts the key page for a form, in a language.
 pub type StartPairing = Arc<dyn Fn(Form, &str) -> io::Result<Box<dyn Pairing>> + Send + Sync>;
+/// Starts S33d's page (the Client ID) in a language; the accepted Client
+/// ID's answer links the phone to `next` of it (Spotify's login).
+pub type StartLinkPage =
+    Arc<dyn Fn(&str, pair::Next) -> io::Result<Box<dyn Pairing>> + Send + Sync>;
 
-/// What the setup screens reach the world through.
+/// What the Spotify screens reach the world through.
 #[derive(Clone)]
 pub struct Env {
     pub pair: StartPairing,
     pub installer: Arc<dyn Installer>,
+    pub link_page: StartLinkPage,
+    /// The account's library (Web API), shared by every screen.
+    pub web: library::Web,
 }
 
 impl Env {
-    /// The console's: the LAN page and Spotify's CDN.
-    pub fn system() -> Self {
+    /// The console's: the LAN page, Spotify's CDN, Spotify's Web API
+    /// (curl's temporary files in `tmp`).
+    pub fn system(tmp: &Path) -> Self {
         Env {
             pair: Arc::new(|form, lang| {
                 PairServer::start(form, lang).map(|p| Box::new(p) as Box<dyn Pairing>)
             }),
             installer: Arc::new(Cdn),
+            link_page: Arc::new(|lang, next| {
+                pair::PairServer::start_with_next(
+                    Form::ClientId,
+                    lang,
+                    PairServer::default_bind(pair::lan_ip()?),
+                    Some(next),
+                )
+                .map(|p| Box::new(p) as Box<dyn Pairing>)
+            }),
+            web: library::Web::system(tmp.to_path_buf()),
         }
     }
 
-    /// Nothing reachable (tests' default): no page, no download.
+    /// Nothing reachable (tests' default): no page, no download, no API.
     pub fn offline() -> Self {
         Env {
             pair: Arc::new(|_, _| Err(io::ErrorKind::NetworkUnreachable.into())),
             installer: Arc::new(Offline),
+            link_page: Arc::new(|_, _| Err(io::ErrorKind::NetworkUnreachable.into())),
+            web: library::Web::offline(),
         }
     }
 }

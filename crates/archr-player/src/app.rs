@@ -1228,7 +1228,9 @@ pub fn run(options: Options) -> Result<(), String> {
         adult_from_options: false,
         adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
         adult: Default::default(),
-        spotify: crate::spotify::Env::system(),
+        spotify: crate::spotify::Env::system(
+            &at(root.as_deref(), crate::spotify::ROOT_PATH).join("tmp"),
+        ),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));
