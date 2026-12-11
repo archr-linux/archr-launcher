@@ -441,3 +441,71 @@ fn radio_survives_the_app() {
     ask(&mut conn(&sock), r#"{"id":3,"cmd":"stop"}"#);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The request head mpv sends for a stream with `headers`: a one-shot
+/// listener on 127.0.0.1 answers 404 and hands back what it read up to the
+/// blank line.
+fn request_head_for(headers: Vec<archr_player_proto::Header>) -> String {
+    use std::io::Read;
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let got = std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut head = Vec::new();
+        let mut b = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap_or(0) == 1 {
+            head.push(b[0]);
+        }
+        let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+        String::from_utf8_lossy(&head).into_owned()
+    });
+    let (mut m, _) = engine();
+    let item = Item {
+        path: format!("http://127.0.0.1:{port}/neutral.m3u8"),
+        title: None,
+        artist: None,
+        album: None,
+        headers,
+    };
+    m.open(&item, Kind::Stream, 0.0).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while !got.is_finished() && Instant::now() < end {
+        let _ = m.poll(Duration::from_millis(100));
+    }
+    m.stop();
+    got.join().unwrap()
+}
+
+/// A stream's Referer and User-Agent reach the host as fields of the
+/// request head (an HLS host that checks the Referer answers 404 to its
+/// segments without it); a stream without headers sends no Referer.
+#[test]
+#[ignore]
+fn stream_headers_reach_the_host() {
+    let h = |name: &str, value: &str| archr_player_proto::Header {
+        name: name.into(),
+        value: value.into(),
+    };
+    let head = request_head_for(vec![
+        h("Referer", "https://www.example.com/"),
+        h("User-Agent", "Mozilla/5.0 (X11; Linux aarch64) Example/1.0"),
+    ]);
+    let lines: Vec<&str> = head.split("\r\n").collect();
+    let end = lines
+        .iter()
+        .position(|l| l.is_empty())
+        .unwrap_or(lines.len());
+    let fields = &lines[..end];
+    assert!(
+        fields.contains(&"Referer: https://www.example.com/"),
+        "no Referer among the request fields: {fields:?}"
+    );
+    assert!(
+        fields.contains(&"User-Agent: Mozilla/5.0 (X11; Linux aarch64) Example/1.0"),
+        "no User-Agent among the request fields: {fields:?}"
+    );
+    let plain = request_head_for(Vec::new());
+    assert!(!plain.contains("Referer:"), "a Referer stayed: {plain:?}");
+}

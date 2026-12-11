@@ -337,8 +337,11 @@ impl Engine for Mpv {
         let demux = if online { DEMUX_STREAM } else { DEMUX_FILE };
         self.set_prop("demuxer-max-bytes", demux);
         // Only Referer and User-Agent ever get here (state::allowed_headers);
-        // appended one by one: a User-Agent holds commas.
-        self.set_prop("http-header-fields", "");
+        // appended one by one: a User-Agent holds commas. Emptied with
+        // `clr`: setting the list to "" leaves one empty field, which ends
+        // the request head before them (a host that checks the Referer
+        // then refuses the stream).
+        self.command(&["change-list", "http-header-fields", "clr", ""]);
         for h in &item.headers {
             let field = format!("{}: {}", h.name, h.value);
             self.command(&["change-list", "http-header-fields", "append", &field]);
