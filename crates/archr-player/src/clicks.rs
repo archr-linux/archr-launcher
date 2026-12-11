@@ -89,6 +89,9 @@ const PARK_AFTER: Duration = Duration::from_secs(3);
 const MAX_CHUNKS: usize = 16;
 /// Presses waiting for the thread; more are dropped.
 const QUEUE: usize = 4;
+/// How long dropping the [`Mixer`] waits for the thread to close the
+/// output (a close takes one buffer, ~23 ms).
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
 enum Msg {
     Play(PathBuf, u8),
@@ -97,23 +100,39 @@ enum Msg {
 
 /// The SDL_mixer output on its own thread, opened at the first sound and
 /// closed after [`PARK_AFTER`] of quiet or when media starts.
+///
+/// Dropping it waits for the thread to close the output: the app's `Sdl`
+/// is dropped after it, and SDL_Quit closing the device while the thread
+/// still closes it joins the device's thread twice and hangs the exit.
 pub struct Mixer {
     tx: Option<SyncSender<Msg>>,
+    /// Told when the thread has closed the output and ended.
+    done: Option<mpsc::Receiver<()>>,
 }
 
 impl Mixer {
     pub fn new() -> Self {
-        Mixer { tx: None }
+        Mixer {
+            tx: None,
+            done: None,
+        }
     }
 
     fn send(&mut self, msg: Msg) {
         if self.tx.is_none() {
             let (tx, rx) = mpsc::sync_channel(QUEUE);
+            let (done_tx, done_rx) = mpsc::channel();
             let spawned = std::thread::Builder::new()
                 .name("key-sounds".into())
-                .spawn(move || run(rx));
+                .spawn(move || {
+                    run(rx);
+                    let _ = done_tx.send(());
+                });
             match spawned {
-                Ok(_) => self.tx = Some(tx),
+                Ok(_) => {
+                    self.tx = Some(tx);
+                    self.done = Some(done_rx);
+                }
                 Err(e) => {
                     log::warn!("Arch Player: key sounds: {e}");
                     return;
@@ -125,6 +144,22 @@ impl Mixer {
                 Ok(()) | Err(TrySendError::Full(_)) => {}
                 Err(TrySendError::Disconnected(_)) => self.tx = None,
             }
+        }
+    }
+}
+
+impl Drop for Mixer {
+    fn drop(&mut self) {
+        let Some(tx) = self.tx.take() else {
+            return;
+        };
+        drop(tx);
+        let closed = self
+            .done
+            .take()
+            .is_some_and(|done| done.recv_timeout(CLOSE_WAIT).is_ok());
+        if !closed {
+            log::warn!("Arch Player: key sounds: the output did not close");
         }
     }
 }

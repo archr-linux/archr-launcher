@@ -1115,7 +1115,8 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut display = prefs.display;
     let (mut view, m) = crate::layout::viewport(display, w, h);
     let base_theme = look.theme.clone();
-    // Sons das teclas (F156): the theme's, on their own thread.
+    // Sons das teclas (F156): the theme's, on their own thread. Declared
+    // after `sdl`, so it is dropped (the output closed) before SDL_Quit.
     let mut clicks = crate::clicks::KeySounds::new(
         std::mem::take(&mut look.sounds),
         look.sounds_on,
