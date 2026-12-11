@@ -158,3 +158,153 @@ only with music or radio playing and never over the video or the pocket
 mode, and the loop is not woken for it otherwise. This closes plan 2's open
 per-style measurement (Task 12 step 5) for .14 libmali; .14 panfrost and
 .16 were not measured (the brief: .14 only).
+
+## 0.15.17 on .14 and .16 (Task 20, 2026-12-11)
+
+The package `arch-player-0.git20261211T103442.c5bf775-1` (c5bf775e,
+0.15.17) installed by `pacman -U` on both consoles; `archr-playerd`
+restarted, still `WantedBy=sway.service`/`PartOf=sway.service`, sway not
+restarted (`EGL vendor: ARM` in `/var/log/sway.log` on both). The
+player's `archr-osd` 0.15.17 replaced the launcher's on .14 only. No
+buttons; the speaker muted for every playback (.14 was muted, .16 was
+not: muted only during its short runs and put back). Raw lines in
+`raw/player-01517-*.txt`, `raw/start-01517.txt`, `raw/screens-01517.txt`.
+.16 is the owner's console: only short runs there (start, screens with no
+playback, two music cases and one radio, passive RSS sampling).
+
+### The daemon against plan 2 (bench-player.sh, median of 3; .16 one or two runs)
+
+| Case | .14 0.14.1 | .14 0.15.17 | .16 0.14.1 | .16 0.15.17 |
+|---|---|---|---|---|
+| mp3-320k start_ms | 286 | 290 (first run 820: files just copied) | 153 | 165 (first run 303, same reason) |
+| mp3-320k cpu / rss | 8 / 23 | 8 / 23 | 3 / 23 | 3 / 23 |
+| flac start_ms | 272 | 278 | 161 | 167 |
+| flac cpu / rss | 8 / 22 | 7-8 / 22 | 3 / 22 | 3 / 22 |
+| h264-480p start_ms | 2597 | 2540 | 1351 | - |
+| h264-480p cpu / rss | 89 / 142 | 89 / 142-143 | 47 / 149 | - |
+| h264-720p start_ms | 2614 | 2634 | 1428 | - |
+| h264-720p cpu / rss | 115 / 172 | 115-116 / 171-172 | 65 / 179 | - |
+| h265-720p start_ms | 2631 (2607-2735) | 2748 (2689-2765) | 1397 | - |
+| h265-720p cpu / rss | 275 / 190 | 277-282 / 169-191 | 123 / 175 | - |
+
+Every row is within plan 2's run-to-run spread (h265's ranges overlap);
+the system's mpv on the same files is 1173-3909 ms on .14 (baseline).
+
+### Radio, channels and a film through the installed daemon (.14, median of 3)
+
+`NAME=KIND:URL` cases of `bench-player.sh` (start = the load to a new
+playing stream in pipewire, 20 s limit; CPU and RSS after 30 s):
+
+| Case | Kind | start_ms (runs) | cpu | rss | tpos at 30 s | Reference |
+|---|---|---|---|---|---|---|
+| Rádio Jovem Pan (zeno.fm AAC 128k) | radio | 2126 (2359, 2126, 2062) | 9 | 25 | 30 | Task 8, 0.15.6: 2380-2650, 9.6 % |
+| Rádio Câmara (official) | radio | 982 (1057, 506, 982) | 6-7 | 24 | 30 | - |
+| TV Cultura (H.264 960x540) | stream | 5735 (5735, 4433, 5776) | 92-106 | 153-155 | 30 | Task 11: 5247, 109 %, 153 MB; mpv 5198, 118 % |
+| France 24 Français (1080p) | stream | 3528 (3528, 3496, 3583) | 88-299 | 231 | 10 / 29 / 30 | Task 11: 3437, 281 %; mpv 5400, 314 % |
+| Metropolis (archive.org, 704x528) | video | 7325 (7180, 8463, 7325) | 61-62 | 171-172 | 30 | Task 12: 6977 / 8668; mpv 8047 / 7492 |
+
+.16: Rádio Câmara 809 ms, 3 %, 24 MB (one run). The network is most of
+every start here (TV Cultura's runs span 4.4-5.8 s, Task 11's single run
+falls inside); CPU and RSS are at or below Tasks 8, 11 and 12. France 24
+in 1080p is still beyond the RK3326's software decoding (the first run
+stalled at 10 s; Task 11 saw the same in mpv).
+
+### The app's start (start-console.sh)
+
+Window = the app's window in sway's tree, polled every 20 ms (plan 2's
+"app window"); the screen grabbed with grim (~0.4 s per image on the
+RK3326, so it only confirms what is on screen). "warm" = onboarding,
+tutorial and news already seen (S00, then S06a); "first" = no
+`preferences.json`; `s07a` = `--screen S07a`, plan 2's entry; "cold" =
+page cache dropped first. `preferences.json` put back as found.
+
+| Start | .14 window ms | .14 on screen at the first image | .16 window ms | .16 on screen |
+|---|---|---|---|---|
+| warm, cached (5) | 639-709 (median 660) | S06a at 858-909 | 421-434 (428) | S06a at 585-599 |
+| first run, cached | 688, 740 | S01 at 875-918 | 459 | S01 at 595 |
+| `--screen S07a`, cached (5) | 661-703 (694) | S07a | 461-500 (476) | S07a |
+| warm, cold cache | 1998-2215 (2093) | S06a | 1248-1322 (1267) | S06a |
+| first run, cold cache | 2026 (one run at 78 °C: 4843) | S01 | - | - |
+| `--screen S07a`, cold cache | 1983-2054 (2025) | S07a | 1239-1331 (1270) | S07a |
+
+Plan 2's app window: 668 ms on .14 (S07a), 456 ms on .16. The home
+with its splash comes up as fast as the plan-2 entry screen: the splash
+lasts a frame or two (the warm-ups only read kept files), no image ever
+caught it. Cold, both pay the same ~1.3 s (.14) / ~0.8 s (.16) of
+reading libraries and fonts from the card.
+
+### The app per screen (screens-console.sh; window, CPU, RSS, ms/frame)
+
+Plan 2's screens, three passes on .14, beside 0.14.1:
+
+| Screen | .14 0.14.1 window | .14 0.15.17 window | cpu | rss | ms/frame p50 / p95 (0.14.1 → 0.15.17) |
+|---|---|---|---|---|---|
+| S07a | 668 | 669-681 | 0 | 52 | - |
+| S08a | 773 | 761-816 | 2-3 | 55 | 5.1-5.8 / 9.0-9.7 → 5.2-6.9 / 8.3-11.8 |
+| S08e | 827 | 852-899 | 17 | 54 | 3.8 / 6.1-6.7 → 3.9-4.2 / 6.2-6.6 |
+| S09a | 508 | 492-542 | 0-1 | 58-59 | - |
+| S10c | 681 | 692-718 | 3 | 53-54 | 6.4 / 8.3-9.5 → 6.0-6.3 / 8.2-9.6 |
+
+The windows are 0-70 ms later than 0.14.1's single runs of the day
+before, so both apps ran interleaved on .14, five starts each, same
+daemon, music playing (0.14.2 extracted from its package to a test
+folder, removed after):
+
+| Screen | 0.14.2 window ms (median) | 0.15.17 (median) |
+|---|---|---|
+| S08e | 817-913 (861) | 862-910 (888) |
+| S08a | 638-701 (669) | 676-718 (706) |
+| S10c | 659-758 (664) | 675-735 (702) |
+| S07a | 658-682 (663) | 663-712 (674) |
+
+So 11-38 ms later per start (a 6.6 MB binary against 5.0 MB: radio,
+IPTV, guide, notices, options, first run), inside the 10-50 ms the plan
+lets go; ms per frame and RSS unchanged.
+
+Plan 3's screens (one pass; .16 without S17, which needs music):
+
+| Screen | .14 window | .14 cpu / rss | .14 ms/frame | .16 window | .16 rss | .16 ms/frame |
+|---|---|---|---|---|---|---|
+| S06a | 755 | 0 / 54 | - (still) | 461 | 57 | - |
+| S10a | 718 | 0 / 53 | - | 491 | 58 | - |
+| S11a | 690 | 0 / 55 | - | 501 | 59 | 11 frames, 3.5 / 33.4 (logos arriving) |
+| S12a | 715 | 0 / 57 | - | 430 | 61 | - |
+| S12c | 729 | 0 / 56 | 6 frames, 12.3 / 44.0 (the guide arriving) | 466 | 59 | - |
+| S12d | 769 | 0 / 57 | - | 462 | 61 | 14 frames, 3.3 / 33.4 (posters) |
+| S17 (music) | 892 | 13 / 54 | 287-290 frames, 2.8 / 4.5-4.6 | - | - | - |
+
+The lists, guide and posters come from the network on workers; the
+frames drawn while they arrive stay under 45 ms and the screens are still
+afterwards. On .16 the app's files (`cache/`, `radio-panel.json`) written
+by these runs were removed after, leaving its folder as found.
+
+### RSS over time (rss-radio-console.sh; MB, rss/anon)
+
+.14: Rádio Jovem Pan as `Kind::Radio` through the installed daemon
+(restarted), the app open on S12c (the IPTV guide, lists and guide
+fetched by the app) for 20 minutes, then the app closed and the radio on
+for 20 more. Raw: `raw/rss-radio-14-01517.txt`.
+
+| Moment | daemon | app | archr-osd 0.15.17 | MemAvailable |
+|---|---|---|---|---|
+| fresh daemon, idle | 36/12 | - | 4/1 | - |
+| radio, app open, min 1-5 | 26-30 / 19-23 | 58-60 / 14-15 | 4/1 | 554-572 |
+| radio, app open, min 6-13 | 30/23 | 60-62 / 15-17 | 4/1 | 554-575 |
+| radio, app open, min 14-19 | 30/23 | **63/17 flat** | 4/1 | 549-564 |
+| radio, app closed, min 20-39 | 30-31 / 23-24 | - | 4/1 | 571-615 |
+
+Radio played the whole 40 minutes (the position grew 60 s a minute; no
+reconnect, `NRestarts=0`) and kept playing when the app closed, as the
+audio policy wants. The daemon on radio is flat at 30-31 MB, below its
+music level of plan 2 (32-34) and mpv's 54-55. The app with the guide
+open grows 58 → 63 MB over the first 14 minutes (anon 14 → 17) and is
+then flat; plan 2's app on S08a ended at 62-64 MB (0.14.2). Not a stop;
+the 5 MB are worth a look in a later plan if they keep growing over
+hours (the guide's now/next refresh is the only work on that screen).
+
+.16 (the owner's console, passive only: nothing started, one line a
+minute for 40 minutes; raw `raw/rss-passive-16-01517.txt`): daemon 36 MB
+idle after the restart, 19 MB after its idle release, 22-24 MB while the
+owner played a station and then music himself (min 25-27); `archr-osd`
+(launcher 0.13.2's) 10 MB; the app was not opened in that time, so its
+20-minute watch on .16 is left for when the owner is not using it.

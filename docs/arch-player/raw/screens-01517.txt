@@ -1,0 +1,36 @@
+# screens-console.sh on .14, plan 2 set (3 passes)
+S07a window_ms=681 app_cpu_pct=0 app_rss_mb=52 frames=[] temp=65C
+S08a window_ms=816 app_cpu_pct=2 app_rss_mb=55 frames=[36 in 10 s, p50 6.0 ms, p95 10.6 ms;34 in 10 s, p50 5.2 ms, p95 9.0 ms;] temp=65C
+S08e window_ms=899 app_cpu_pct=17 app_rss_mb=54 frames=[288 in 10 s, p50 4.0 ms, p95 6.6 ms;291 in 10 s, p50 4.2 ms, p95 6.5 ms;] temp=66C
+S09a window_ms=492 app_cpu_pct=0 app_rss_mb=59 frames=[] temp=64C
+S10c window_ms=718 app_cpu_pct=3 app_rss_mb=54 frames=[38 in 10 s, p50 6.3 ms, p95 9.6 ms;34 in 10 s, p50 6.3 ms, p95 8.7 ms;] temp=65C
+S07a window_ms=669 app_cpu_pct=0 app_rss_mb=52 frames=[] temp=63C
+S08a window_ms=761 app_cpu_pct=3 app_rss_mb=55 frames=[37 in 10 s, p50 6.2 ms, p95 10.8 ms;34 in 10 s, p50 6.9 ms, p95 8.3 ms;] temp=63C
+S08e window_ms=852 app_cpu_pct=17 app_rss_mb=54 frames=[289 in 10 s, p50 3.9 ms, p95 6.4 ms;291 in 10 s, p50 3.9 ms, p95 6.4 ms;] temp=65C
+S09a window_ms=542 app_cpu_pct=1 app_rss_mb=58 frames=[] temp=80C
+S10c window_ms=692 app_cpu_pct=3 app_rss_mb=53 frames=[38 in 10 s, p50 6.3 ms, p95 8.9 ms;33 in 10 s, p50 6.0 ms, p95 8.2 ms;] temp=62C
+S07a window_ms=672 app_cpu_pct=0 app_rss_mb=52 frames=[] temp=61C
+S08a window_ms=767 app_cpu_pct=3 app_rss_mb=55 frames=[36 in 10 s, p50 5.8 ms, p95 11.8 ms;34 in 10 s, p50 6.2 ms, p95 8.6 ms;] temp=62C
+S08e window_ms=892 app_cpu_pct=17 app_rss_mb=54 frames=[287 in 10 s, p50 4.0 ms, p95 6.3 ms;291 in 10 s, p50 4.0 ms, p95 6.2 ms;] temp=64C
+S09a window_ms=516 app_cpu_pct=0 app_rss_mb=59 frames=[] temp=63C
+S10c window_ms=704 app_cpu_pct=3 app_rss_mb=54 frames=[38 in 10 s, p50 6.2 ms, p95 9.4 ms;34 in 10 s, p50 6.5 ms, p95 9.0 ms;] temp=63C
+# screens-console.sh plan3 on .14
+S06a window_ms=755 app_cpu_pct=0 app_rss_mb=54 frames=[] temp=62C
+S10a window_ms=718 app_cpu_pct=0 app_rss_mb=53 frames=[] temp=62C
+S11a window_ms=690 app_cpu_pct=0 app_rss_mb=55 frames=[] temp=61C
+S12a window_ms=715 app_cpu_pct=0 app_rss_mb=57 frames=[] temp=63C
+S12c window_ms=729 app_cpu_pct=0 app_rss_mb=56 frames=[6 in 10 s, p50 12.3 ms, p95 44.0 ms;] temp=60C
+S12d window_ms=769 app_cpu_pct=0 app_rss_mb=57 frames=[] temp=62C
+S17 window_ms=892 app_cpu_pct=13 app_rss_mb=54 frames=[287 in 10 s, p50 2.8 ms, p95 4.5 ms;290 in 10 s, p50 2.8 ms, p95 4.6 ms;] temp=65C
+# NOPLAY=1 screens-console.sh plan3 on .16
+S06a window_ms=461 app_cpu_pct=0 app_rss_mb=57 frames=[] temp=57C
+S10a window_ms=491 app_cpu_pct=0 app_rss_mb=58 frames=[] temp=57C
+S11a window_ms=501 app_cpu_pct=0 app_rss_mb=59 frames=[11 in 10 s, p50 3.5 ms, p95 33.4 ms;] temp=56C
+S12a window_ms=430 app_cpu_pct=0 app_rss_mb=61 frames=[] temp=57C
+S12c window_ms=466 app_cpu_pct=0 app_rss_mb=59 frames=[] temp=58C
+S12d window_ms=462 app_cpu_pct=0 app_rss_mb=61 frames=[14 in 10 s, p50 3.3 ms, p95 33.4 ms;] temp=57C
+# window ms, 0.14.2 app (a3a9445) and 0.15.17 interleaved on .14, same daemon, music playing
+S08e old(0.14.2)=[913 861 823 877 817 ] new(0.15.17)=[888 862 897 871 910 ]
+S08a old(0.14.2)=[701 682 669 638 645 ] new(0.15.17)=[696 676 710 718 706 ]
+S10c old(0.14.2)=[668 663 664 758 659 ] new(0.15.17)=[727 735 702 675 684 ]
+S07a old(0.14.2)=[663 669 682 659 658 ] new(0.15.17)=[663 682 712 664 674 ]

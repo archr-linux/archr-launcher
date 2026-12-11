@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Run on the console as root: bash -s < tools/arch-player/screens-console.sh (medidas-plano2.md, 0.14.1).
+# Run on the console as root: bash -s [plan3] < tools/arch-player/screens-console.sh (medidas-plano2.md, 0.14.1;
+# with plan3: plan 3's screens, medidas-plano3.md).
 # screens-console.sh — on the console: the installed app per screen, as the .10 rows
 # (ARCH_PLAYER_FRAMES=1, 20 s per screen, started by script, no buttons).
 # Prints one line per screen. Speaker muted during the run.
@@ -40,11 +41,23 @@ one() { # label, music(yes/no), args...
   kill $pid; wait $pid 2>/dev/null
   echo "$label window_ms=$win app_cpu_pct=$(( (b - a) * 100 / 1050 )) app_rss_mb=$rss frames=[$fr] temp=$(( $(cat /sys/class/thermal/thermal_zone0/temp) / 1000 ))C"
 }
-one S07a no --screen S07a
-one S08a no --open "$FLAC"
-one S08e yes --screen S08e
-one S09a no --open "$MKV"
-one S10c yes --screen S10c
+if [ "${1:-plan2}" = plan3 ]; then
+  # plan 3's screens (medidas-plano3.md, Task 20): the lists come from the
+  # network or the player's cache, as a user opening them.
+  one S06a no --screen S06a
+  one S10a no --screen S10a
+  one S11a no --screen S11a
+  one S12a no --screen S12a
+  one S12c no --screen S12c
+  one S12d no --screen S12d
+  [ "${NOPLAY:-}" = 1 ] || one S17 yes --screen S17   # NOPLAY=1: no playback at all
+else
+  one S07a no --screen S07a
+  one S08a no --open "$FLAC"
+  one S08e yes --screen S08e
+  one S09a no --open "$MKV"
+  one S10c yes --screen S10c
+fi
 pkill -x archr-player
 send '{"id":9,"cmd":"stop"}'
 send '{"id":2,"cmd":"set_repeat","mode":"off"}'

@@ -1,0 +1,135 @@
+# start-console.sh on .14 (0.15.17, 2026-12-11)
+run=1 mode=s07a cold=no window_ms=661 rss_mb_at_6s=53 temp=66C
+  00028 7491ac7b
+  00862 c3d61699
+run=2 mode=s07a cold=no window_ms=694 rss_mb_at_6s=53 temp=68C
+  00026 7491ac7b
+  00851 c3d61699
+run=3 mode=s07a cold=no window_ms=702 rss_mb_at_6s=53 temp=66C
+  00031 7491ac7b
+  00866 c3d61699
+  05053 5a252f59
+run=4 mode=s07a cold=no window_ms=703 rss_mb_at_6s=53 temp=68C
+  00028 66f38d7d
+  00844 5a252f59
+run=5 mode=s07a cold=no window_ms=667 rss_mb_at_6s=53 temp=69C
+  00030 66f38d7d
+  00886 5a252f59
+run=1 mode=warm cold=no window_ms=639 rss_mb_at_6s=54 temp=68C
+  00024 66f38d7d
+  00909 70926000
+run=2 mode=warm cold=no window_ms=709 rss_mb_at_6s=54 temp=67C
+  00027 66f38d7d
+  00890 70926000
+run=3 mode=warm cold=no window_ms=690 rss_mb_at_6s=54 temp=69C
+  00024 66f38d7d
+  00859 70926000
+run=4 mode=warm cold=no window_ms=658 rss_mb_at_6s=54 temp=68C
+  00025 66f38d7d
+  00880 70926000
+run=5 mode=warm cold=no window_ms=660 rss_mb_at_6s=54 temp=68C
+  00024 66f38d7d
+  00858 70926000
+run=1 mode=first cold=no window_ms=740 rss_mb_at_6s=54 temp=68C
+  00027 cfdb22bb
+  00918 5026f54f
+run=2 mode=first cold=no window_ms=688 rss_mb_at_6s=54 temp=70C
+  00027 cfdb22bb
+  00875 5026f54f
+run=1 mode=s07a cold=yes window_ms=1994 rss_mb_at_6s=53 temp=66C
+  00036 cfdb22bb
+  02327 56167f85
+run=2 mode=s07a cold=yes window_ms=2054 rss_mb_at_6s=53 temp=67C
+  00035 cfdb22bb
+  02384 56167f85
+run=3 mode=s07a cold=yes window_ms=1983 rss_mb_at_6s=53 temp=68C
+  00034 cfdb22bb
+  02357 56167f85
+run=4 mode=s07a cold=yes window_ms=2025 rss_mb_at_6s=53 temp=69C
+  00038 cfdb22bb
+  02308 56167f85
+run=5 mode=s07a cold=yes window_ms=2044 rss_mb_at_6s=53 temp=67C
+  00036 c8d992c6
+  02375 8dd63a75
+run=1 mode=warm cold=yes window_ms=2009 rss_mb_at_6s=54 temp=69C
+  00036 c8d992c6
+  02353 8ce41611
+run=2 mode=warm cold=yes window_ms=1998 rss_mb_at_6s=54 temp=69C
+  00038 c8d992c6
+  02327 8ce41611
+run=3 mode=warm cold=yes window_ms=2093 rss_mb_at_6s=54 temp=68C
+  00041 c8d992c6
+  02337 8ce41611
+run=4 mode=warm cold=yes window_ms=2192 rss_mb_at_6s=54 temp=76C
+  00054 c8d992c6
+  02469 8ce41611
+run=5 mode=warm cold=yes window_ms=2215 rss_mb_at_6s=54 temp=79C
+  00042 c8d992c6
+  02444 8ce41611
+run=1 mode=first cold=yes window_ms=4843 rss_mb_at_6s=54 temp=78C
+  00026 eb865fff
+  05177 250792d7
+run=2 mode=first cold=yes window_ms=2026 rss_mb_at_6s=54 temp=71C
+  00056 eb865fff
+  02355 250792d7
+# start-console.sh on .16
+run=1 mode=s07a cold=no window_ms=463 rss_mb_at_6s=60 temp=59C
+  00013 3305d590
+  00641 9157a424
+  01214 ac9b8725
+run=2 mode=s07a cold=no window_ms=485 rss_mb_at_6s=61 temp=60C
+  00012 3305d590
+  00580 9157a424
+  01126 ac9b8725
+run=3 mode=s07a cold=no window_ms=476 rss_mb_at_6s=62 temp=60C
+  00016 2c5aa62b
+  00588 468531ee
+  01146 e119d392
+run=4 mode=s07a cold=no window_ms=461 rss_mb_at_6s=61 temp=61C
+  00015 2c5aa62b
+  00625 468531ee
+  01186 e119d392
+run=5 mode=s07a cold=no window_ms=500 rss_mb_at_6s=61 temp=62C
+  00015 2c5aa62b
+  00618 468531ee
+  01171 e119d392
+run=1 mode=warm cold=no window_ms=434 rss_mb_at_6s=59 temp=61C
+  00013 2c5aa62b
+  00585 86033379
+run=2 mode=warm cold=no window_ms=423 rss_mb_at_6s=59 temp=63C
+  00016 2c5aa62b
+  00599 86033379
+run=3 mode=warm cold=no window_ms=428 rss_mb_at_6s=58 temp=62C
+  00013 2c5aa62b
+  00604 86033379
+run=4 mode=warm cold=no window_ms=434 rss_mb_at_6s=59 temp=62C
+  00014 2c5aa62b
+  00596 86033379
+run=5 mode=warm cold=no window_ms=421 rss_mb_at_6s=58 temp=62C
+  00015 2c5aa62b
+  00604 86033379
+  03943 84a32173
+run=1 mode=first cold=no window_ms=459 rss_mb_at_6s=57 temp=62C
+  00015 5a3dde13
+  00595 dc7a701a
+run=1 mode=s07a cold=yes window_ms=1270 rss_mb_at_6s=62 temp=62C
+  00030 5a3dde13
+  01379 cc3ffbdc
+  01943 df8b1e45
+run=2 mode=s07a cold=yes window_ms=1331 rss_mb_at_6s=61 temp=63C
+  00029 5a3dde13
+  01342 cc3ffbdc
+  01916 df8b1e45
+run=3 mode=s07a cold=yes window_ms=1239 rss_mb_at_6s=62 temp=63C
+  00031 5a3dde13
+  01364 cc3ffbdc
+  01942 df8b1e45
+run=1 mode=warm cold=yes window_ms=1267 rss_mb_at_6s=58 temp=63C
+  00030 5a3dde13
+  01372 84a32173
+run=2 mode=warm cold=yes window_ms=1322 rss_mb_at_6s=59 temp=64C
+  00048 5a3dde13
+  01939 84a32173
+run=3 mode=warm cold=yes window_ms=1248 rss_mb_at_6s=59 temp=63C
+  00030 2e997d05
+  01359 9a6a910c

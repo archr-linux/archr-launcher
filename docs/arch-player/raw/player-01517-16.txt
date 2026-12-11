@@ -1,0 +1,5 @@
+16 archr-playerd mp3-320k start_ms=303 cpu_pct=3 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=55C
+16 archr-playerd flac start_ms=167 cpu_pct=3 rss_mb=22 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1416MHz temp=55C
+16 archr-playerd radio-camara start_ms=809 cpu_pct=3 rss_mb=24 drops=n/a tpos=30 playing=true video=- cpu=ondemand@2016MHz temp=55C
+16 archr-playerd mp3-320k start_ms=165 cpu_pct=3 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@2016MHz temp=55C
+16 archr-playerd mp3-320k start_ms=165 cpu_pct=3 rss_mb=23 drops=n/a tpos=30 playing=true video=- cpu=ondemand@1200MHz temp=55C

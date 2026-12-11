@@ -3,6 +3,13 @@
 #
 # bench-player.sh HOST [RUNS] [CASES]
 #
+# A case is a file of tools/arch-player/media, or NAME=KIND:URL for an
+# online radio or channel (plan 3): KIND radio (Kind::Radio, no owner) or
+# stream (IPTV, Kind::Stream, owned by the held connection) or video (a
+# public-domain film, Kind::Video, as S12d plays it), e.g.
+#   cultura=stream:https://player-tvcultura.stream.uol.com.br/live/tvcultura.m3u8
+# URL cases wait up to 20 s for the sound (the network is in the start).
+#
 # Arch Player against the baseline (bench-baseline.sh): the same media,
 # guards and output format, driving archr-playerd's socket (`archr-playerd
 # send`), never buttons. HOST is the last octet or a full address (root
@@ -40,7 +47,11 @@ sshpass -e scp -q "${O[@]}" "${media}"/* "root@${host}:/storage/roms/mplayer/ben
 remote=$(cat <<'EOF'
 export XDG_RUNTIME_DIR=/var/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1
 export PIPEWIRE_RUNTIME_DIR=/run/pipewire
-file=/storage/roms/mplayer/bench/$1
+case "$1" in
+  *=radio:*|*=stream:*|*=video:*) spec=${1#*=}; kind=${spec%%:*}; file=${spec#*:}; limit=20000 ;;
+  *) file=/storage/roms/mplayer/bench/$1; limit=10000
+     case "${file}" in *.mp3|*.flac) kind=music ;; *) kind=video ;; esac ;;
+esac
 fail() { echo "error=$1"; exit 1; }
 if systemctl is-active -q battload || systemctl is-active -q battlog; then fail battery-load-test; fi
 pkill -x mpv; pkill -x gmu.bin; pkill -x archr-player; sleep 0.5
@@ -55,7 +66,6 @@ systemctl restart archr-playerd
 for _ in $(seq 50); do archr-playerd send '{"id":0,"cmd":"get_state"}' >/dev/null 2>&1 && break; sleep 0.1; done
 pid=$(systemctl show -p MainPID --value archr-playerd)
 [ -n "${pid}" ] && [ "${pid}" != 0 ] || fail no-daemon
-case "${file}" in *.mp3|*.flac) kind=music ;; *) kind=video ;; esac
 before=$(pactl list short sink-inputs 2>/dev/null | awk '{printf "%s ", $1}')
 playing_new() {
   pactl list sink-inputs 2>/dev/null | awk -v old=" ${before} " '
@@ -69,7 +79,7 @@ t0=$(date +%s%N)
   | socat - "UNIX-CONNECT:${XDG_RUNTIME_DIR}/archr-playerd.sock" >/tmp/bench-ap.reply 2>&1 &
 holder=$!
 start=timeout
-while [ $(( ($(date +%s%N) - t0) / 1000000 )) -lt 10000 ]; do
+while [ $(( ($(date +%s%N) - t0) / 1000000 )) -lt "${limit}" ]; do
   if playing_new; then start=$(( ($(date +%s%N) - t0) / 1000000 )); break; fi
   sleep 0.02
 done
@@ -92,6 +102,7 @@ EOF
 
 for run in $(seq 1 "${runs}"); do
   for c in ${cases}; do
-    echo "${host##*.} archr-playerd ${c%.*} $(xin "bash -s ${c}" <<<"${remote}" 2>>"${here}/bench-${host##*.}.err" | tail -1)"
+    case "${c}" in *=*) label=${c%%=*} ;; *) label=${c%.*} ;; esac
+    echo "${host##*.} archr-playerd ${label} $(xin "bash -s '${c}'" <<<"${remote}" 2>>"${here}/bench-${host##*.}.err" | tail -1)"
   done
 done

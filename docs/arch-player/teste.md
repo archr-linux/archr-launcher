@@ -1,4 +1,4 @@
-# Arch Player: test edition (plan 2)
+# Arch Player: test edition (plans 2 and 3)
 
 For the owner and testers. Nothing here reaches users: the package is
 installed by hand, the entry appears only for whoever copies it, and
@@ -7,29 +7,43 @@ changelog rule in `CLAUDE.md` applies).
 
 ## Install (RK3326 and RK3562)
 
-Packages (built from `feat/arch-player`, see `medidas-plano2.md`):
+Packages (built from `feat/arch-player`, see `medidas-plano3.md`):
 `arch-player-*.pkg.tar.zst` (the app, the daemon, `start_archplayer.sh`,
 `archr-playerd.service` linked in `sway.service.wants`: it starts with
-sway and never brings sway up, since 0.14.1), `mpv-*` rev 4 (with
-libmpv, which the daemon needs) and, for the mini-player card over games,
-`archr-osd` from the launcher at the same revision.
+sway and never brings sway up, since 0.14.1; since plan 3 also the data
+the app reads in `/usr/share/arch-player/`: `iptv/oficiais.m3u`, the
+built-in channels; `vod/dominio-publico.toml`, the public-domain movies
+and series; `CREDITS`, the full credits), `mpv-*` rev 4 (with libmpv,
+which the daemon needs) and, for the mini-player card and its Radio panel
+over games, `archr-osd` from the launcher at the same revision.
 
-Today's build, 0.14.2 (a3a94455), 2026-12-10:
-`/home/douglas/archr-build/tmp/pkg-ap0142-rk3326/out/` and
-`/home/douglas/archr-build/tmp/pkg-ap0142-rk3562/out/`
-(`arch-player-0.git20261210T123749.a3a9445-1-aarch64.pkg.tar.zst`); the
-matching `archr-osd` binary is `/storage/ap/archr-osd-0141` on .14 and .16.
+Today's build, 0.15.17 (c5bf775e), 2026-12-11 (plan 3, Task 20):
+`/home/douglas/archr-build/tmp/pkg-ap01517-rk3326/out/` and
+`/home/douglas/archr-build/tmp/pkg-ap01517-rk3562/out/`
+(`arch-player-0.git20261211T103442.c5bf775-1-aarch64.pkg.tar.zst`), built
+by `build-ap0517.sh` (the distribution's toolchain and sysroot per SoC;
+the same files as `package.mk` in `feat/arch-player-pkg`); the matching
+`archr-osd` is `/storage/ap/archr-osd-01517` on .14 and .16 (one binary
+for both SoCs).
 
-### State of the test consoles (2026-12-10)
+### State of the test consoles (2026-12-11)
 
 | Console | arch-player | mpv | archr-osd | Back to before |
 |---|---|---|---|---|
-| .14 R36S Soysauce (libmali) | 0.14.2 by `pacman -U` (was 862dd2d, then 0.14.1) | rev 4 | launcher 0.13.2's (no player card) | `pacman -R arch-player`, or the previous build: `pacman -U /storage/ap/arch-player-0.git20261210T040022.862dd2d-1-aarch64.pkg.tar.zst`; replaced files in `/storage/ap/backup-0141/` |
-| .16 RG43V PRO (RK3562) | 0.14.2 by `pacman -U` (first install 0.14.1) | rev 4 | launcher 0.13.2's (no player card) | `pacman -R arch-player` |
+| .14 R36S Soysauce (libmali) | 0.15.17 by `pacman -U` (was 0.15.9, de3989a) | rev 4 | the player's 0.15.17 (`/storage/ap/archr-osd-01517`) | `pacman -U /storage/ap/arch-player-0.git20261210T123749.de3989a-1-aarch64.pkg.tar.zst`; `install -m755 /storage/ap/backup-01517/archr-osd.before /usr/bin/archr-osd` (launcher 0.13.2's) |
+| .16 RG43V PRO (RK3562) | 0.15.17 by `pacman -U` (was 0.15.9, de3989a) | rev 4 | launcher 0.13.2's (not replaced: the owner's console; the player's is in `/storage/ap/archr-osd-01517`) | `pacman -U /storage/ap/arch-player-0.git20261210T123749.de3989a-1-aarch64.pkg.tar.zst` |
 
-Checklist row 20 (the card over a game) needs the player's `archr-osd`:
+Before 0.15.17 `oficiais.m3u` was copied by hand into
+`/usr/share/arch-player/iptv/` (owned by no package); that copy is kept in
+`/storage/ap/backup-01517/oficiais.m3u` and the package now owns the file.
+Going back to de3989a takes the data files away with the package:
+`install -Dm644 /storage/ap/backup-01517/oficiais.m3u /usr/share/arch-player/iptv/oficiais.m3u`
+puts the channel list back for that build (it had no movie catalogue).
+
+Rows 20 and 33 (the card and the Radio panel over a game) need the
+player's `archr-osd`:
 `cp /usr/bin/archr-osd /storage/ap-backup/archr-osd` then
-`install -m755 /storage/ap/archr-osd-0141 /usr/bin/archr-osd` and restart
+`install -m755 /storage/ap/archr-osd-01517 /usr/bin/archr-osd` and restart
 it as below; back: `install -m755 /storage/ap-backup/archr-osd /usr/bin/archr-osd`
 (or `pacman -S archr-launcher`).
 
@@ -38,11 +52,18 @@ it as below; back: `install -m755 /storage/ap-backup/archr-osd /usr/bin/archr-os
 mkdir -p /storage/ap-backup
 cp /usr/bin/archr-osd /storage/ap-backup/archr-osd
 pacman -Q mpv > /storage/ap-backup/mpv.version
-pacman -U --noconfirm /storage/ap/mpv-*.pkg.tar.zst /storage/ap/arch-player-*.pkg.tar.zst
-install -m755 /storage/ap/archr-osd /usr/bin/archr-osd
+pkill -x archr-player   # only if the app is open
+pacman -U --noconfirm /storage/ap/mpv-*.pkg.tar.zst \
+  /storage/ap/arch-player-0.git20261211T103442.c5bf775-1-aarch64.pkg.tar.zst
+systemctl daemon-reload; systemctl restart archr-playerd
+install -m755 /storage/ap/archr-osd-01517 /usr/bin/archr-osd
 s=$(ls /var/run/0-runtime-dir/sway-ipc.*.sock | head -n 1); pkill -x archr-osd; SWAYSOCK="$s" swaymsg exec archr-osd
-systemctl start archr-playerd
+grep "EGL vendor" /var/log/sway.log   # still "ARM": sway untouched
 ```
+
+If `pacman -U` stops on `/usr/share/arch-player/iptv/oficiais.m3u exists
+in filesystem` (a hand copy from before 0.15.17), move that file to
+`/storage/ap/` and run it again.
 
 Opt-in entry: `cp "/usr/share/arch-player/Arch Player (teste).sh" /storage/roms/ports/`
 then refresh the game list. Delete that file to remove the entry.
@@ -56,8 +77,11 @@ saved in `/storage/roms/music/playlists/`; player data in
 
 ## Rollback
 
-`pacman -R arch-player` takes the app, the daemon, its unit and the
-`sway.service.wants` link away; the rest below only if it was done.
+`pacman -R arch-player` takes the app, the daemon, its unit, the
+`sway.service.wants` link and the data in `/usr/share/arch-player/` away;
+the rest below only if it was done. To go back one build instead, install
+the previous package kept in `/storage/ap/` with `pacman -U` (the table
+above names it per console).
 
 ```sh
 systemctl stop archr-playerd
@@ -68,7 +92,10 @@ s=$(ls /var/run/0-runtime-dir/sway-ipc.*.sock | head -n 1); pkill -x archr-osd; 
 #   pacman -U /var/cache/pacman/pkg/mpv-<version in mpv.version>*.pkg.tar.zst
 #   (or `pacman -S mpv` from repo-stable)
 rm -f "/storage/roms/ports/Arch Player (teste).sh"
-rm -rf /storage/.config/arch-player   # optional: index, settings, resume
+rm -rf /storage/.config/arch-player   # optional: index, settings, resume,
+#   preferences.json (first run, notices, +18 gate and PIN), radio and IPTV
+#   favourites, radio-panel.json, the network cache
+# The user's own lists stay: /storage/roms/radios/, /storage/roms/iptv/
 # Test media copied for Task 18 on .10 (remove when done):
 #   /storage/roms/music/{Elis & Tom/, big-cover-24.flac}
 #   /storage/roms/videos/tracks-480p.mkv, /storage/roms/mplayer/bench/
@@ -82,6 +109,9 @@ rm -rf /storage/.config/arch-player   # optional: index, settings, resume
 #   /storage/roms/mplayer/bench/ (removed again on .14, where
 #   /storage/ap/bench-media/ keeps them; still there on .16); scripts and
 #   logs in /storage/ap/ (screens.sh, timeline.sh, timeline-0141*.out)
+# 0.15.17 measures (2026-12-11, medidas-plano3.md): logs in /storage/ap/
+#   (rss-01517-*.log, rss-passive.sh on .16); backups of 0.15.9's state in
+#   /storage/ap/backup-01517/ (oficiais.m3u, archr-osd.before on .14)
 ```
 
 ## Checklist (a person with the console in hand)
@@ -114,10 +144,41 @@ seen working becomes `done` in `paridade.md` with "2026-MM-DD <console>:
 | 19 | F080 | Play a broken file (rename a `.txt` to `.mp4`) | a toast, back to the library |
 | 20 | F031, F136, F139, S24 | Music playing, open a game (RetroArch, a standalone, a port); press L3+R3 | the card shows (cover, title), A/B/D-pad/L2/R2 act, B closes, the game gets no presses meanwhile |
 | 21 | F148 | Music with headphones and the speaker; volume keys | sound on PipeWire, volume pill shows |
-| 22 | F091 | Before each release: play every channel of `/usr/share/arch-player/iptv/oficiais.m3u` (TV Câmara, Rádio Câmara, TV Cultura, France 24 English and Français, DW English, NASA TV) and open the broadcaster's page its comment names | each plays and is still published there; a dead or moved one is fixed or taken out of the list (source: `crates/archr-player/data/iptv/oficiais.m3u`) |
 
+### Plano 3 (radio, IPTV, guide, movies, notices, +18, options, screensaver, first run)
+
+Plan 3's rows, for 0.15.17 and later. Rows 23 and 24 need the network;
+row 24 only on the owner's console. Before row 25, keep a copy of
+`/storage/.config/arch-player/preferences.json` if there is one (it holds
+the choices of rows 25-41); put it back after to return to where you were.
+
+| # | Rows | What to do | Seen working when |
+|---|---|---|---|
+| 22 | F091 | Before each release: play every channel of `/usr/share/arch-player/iptv/oficiais.m3u` (TV Câmara, Rádio Câmara, TV Cultura, France 24 English and Français, DW English, NASA TV) and open the broadcaster's page its comment names | each plays and is still published there; a dead or moved one is fixed or taken out of the list (source: `crates/archr-player/data/iptv/oficiais.m3u`) |
 | 23 | F095, F096, F077, S12d, S12e, s12l | IPTV › Filmes: walk the shelf (Left/Right, Up to the chips), Left/Right on the chips through Animes (empty, "Abrir Minhas listas"), Kids, Gêneros (A opens a genre, B back), A-Z; A on a film (it plays in S09a), leave it at 2:00, A again; X favourites it. Séries: A on a series, play a chapter to the end, B back | posters and the hero follow the focus; the film resumes ("Continuando de 2:00"); the favourite comes first with a star; the chapter gets its check; an empty category says what to add |
 | 24 | F005, F018, F101, F104-F106, S12h-S12j | The owner, on his own console (no adult content on the test consoles): IPTV › +18, unlock with the PIN on; S12i: open each provider; walk every section (Up/Down in the column, Left from the first card back to it), Categorias/Tags (A opens one, B back to the list), Buscar (type, START); A on a video, then B; Y on a list; Options › IPTV › Seção +18 to lock | lists and pictures come; the video plays (at most 480 lines on the RK3326, 720 on the RK3562) with the provider's name as its title; nothing of it shows in Início, Retomar mídia, favourites, the search or the mini-player; after locking the tab is S12h again and a video still playing stops |
 
+| 25 | F001-F003, F007, F008, F161, F162, S00, S01, S02, S04, S05 | First run: `rm /storage/.config/arch-player/preferences.json`, open the entry. Watch the splash; on Boas-vindas press A on Idioma and on Tema; Y opens the terms (Left/Right through 5 pages, B back); A Começar; on Comandos walk the 16 pages with Left/Right, A continues; on Novidades Up/Down, A closes. Close the app and open it again | order splash (chips light, bar fills, at most 3 s) → Boas-vindas → Comandos → Novidades → Início; Idioma and Tema show the system's and say they are changed in the system; every Comandos page names the buttons of its screens (Right on a channel = Guia); the second start shows only the splash, then Início |
+| 26 | F161 (interrupted) | First run again; on Boas-vindas close the app with the exit hotkey (or turn the console off); open it | Boas-vindas is asked again; no crash; the notices and the +18 section are still asked |
+| 27 | F009, F115, F154, S06 | Início: D-pad over the six cards and A on each; X; Y and SELECT; with music playing, L1/R1; Options › Geral › Layout da tela inicial | Música e Vídeos, Rádio Online and IPTV open; Arquivos, Notícias e Placar and Casa Smart say "Em breve"; X opens Clima, Y/SELECT Opções; L1/R1 go back to the player; the inverted layout (S06b) stays after a restart; the greeting follows the weather once a place is set |
+| 28 | F113, F114, F116, S10f | Options › Clima: "Usar localização do meu IP"; "Cidade na barra de status" on; then Wi-Fi off and open the app; last "Limpar localização salva" | the weather card and the greeting show the place and its conditions (now and the next hours); the city shows before the clock; offline the last copy stays; after clearing, the card asks to set it up again (a city typed by name comes with the weather app, phase 6) |
+| 29 | F004, S03a, S03b | First visit to Rádio Online, then to IPTV: on the notice B goes back, Y opens the terms (page 2), A accepts; open each again | the notice shows before each the first time; after A it is not asked again (only when its text changes) |
+| 30 | F016, F081-F088, F159, S11 | Rádio Online: L1/R1 (or Left/Right) through the tabs; A on a station; X on it; Busca: type part of a name; L2/R2; START; Y. Put a `.pls` or `.m3u` of a station in `/storage/roms/radios/` and open Minhas | "Conectando", then it plays with the station's logo and the title it sends; X adds it to Favoritas (kept after a restart); the search finds it; L2/R2 go to the next/previous station; START pauses; Y refreshes; the file's station is listed in Minhas |
+| 31 | F089, F090 | A station playing: Wi-Fi off for 20 s, then on. Then with Wi-Fi off open Rádio Online | it reconnects alone and plays again; offline the lists from last time show with "Usando cache"; with nothing kept, an empty state with "Tentar de novo" |
+| 32 | F016 (audio policy) | A station playing: close the app; open a game; leave the game | the radio plays through all of it; the volume keys act |
+| 33 | F137, S24 (b) | After one visit to Rádio Online: a station playing, open a game, L3+R3, go down to Rádio; Left/Right through Todas, Favoritas, Minhas, Brasil; A on another station; L2/R2; B, then B or L3+R3 | the panel is as s24b (logo letter, name, second line, star for favourites); A plays it; L2/R2 change station; B closes; the game gets no presses meanwhile (needs the player's `archr-osd`, installed on .14) |
+| 34 | F017, F091-F094, F098, F100, F078, S12a, S12b, S12c | IPTV: A on a group; on a channel Right (guide), then A in the guide; A on a channel; L1/R1 while it plays; X on a channel; Y; B; then close the app with a channel playing | channels show now/next; the guide (two hours) follows the console clock and A plays from it; the channel plays as S09f ("Ao vivo"); L1/R1 change channel; X pins it on top and in Favoritos; Y refreshes ("Usando cache" offline); B or closing the app stops it |
+| 35 | F097, F099, S12f, S12g, S12k | IPTV › Minhas listas: add an address with the URL keyboard (START saves); put a `.m3u` in `/storage/roms/iptv/` and add its address to `playlists.txt`; Busca: type part of a channel name | the new list opens its channels; only `http`/`https` channels are listed; the search finds channels by name or group |
+| 36 | F005, F029, F102, F103, S03c, S03d, S22 | On a test console, no content opened: IPTV › +18, A: consent (S03c) and declaration (S03d); Options › IPTV › PIN da seção +18 on: define it (S22b, twice); Seção +18: lock; open +18 and type a wrong PIN three times; then the right one; lock again from Options | the +18 tab stays S12h until both screens are accepted; with the PIN on it is asked each time; three wrong tries close it for 30 s ("PIN errado 3 vezes. Tente de novo em N s."), also after closing the app; after locking, the tab is S12h again and nothing of it appears in Início, favourites, the search or the mini-player |
+| 37 | F006, S03e, S03f, S10a | Options › Geral › "Mini-Player nos jogos": off (S03f asks), open a game, L3+R3; on again (S03e), L3+R3 | off: L3+R3 does nothing over the game; on: the card shows; no reboot either way |
+| 38 | F153 | On .16 (1024x768): Options › Geral › Adaptação de tela: Automática, Preencher tela, Clássico 4:3; walk Início and a player in each | Automática is the 1024x768 layout; Preencher stretches the 640x480 layout; Clássico 4:3 centres it; kept after a restart |
+| 39 | F156 | System "Sons" on; Options › Geral › Sons das teclas on: walk Início; then play music and walk; then the row off | the theme's navigation sounds on each key; none while media plays; off = silence |
+| 40 | F015, S10 | Options: each section (Geral, Vídeo, Música, IPTV, Rádio, Clima, Protetor de tela, Sobre, Créditos e licenças) and each row: Left/Right or A | each row does what its line says; there is no Atualização section (updates come with the system); Sobre shows the version and the licence; Créditos pages with Left/Right; Rever comandos opens Comandos |
+| 41 | F024, F062-F066, F166, S17 | Options › Protetor de tela: 30 s and a style; play music, leave the console 30 s; L1/R1 through the styles, then Automático; X; Y; START; any other key; then "Iniciar agora" with nothing playing; then a video playing for 30 s | starts after 30 s only with music or radio playing; clock, date, weather and the lyric line show; X hides the lyrics, Y the clock; START pauses inside; any other key returns to the screen it covered; Automático changes every 18 s; never over a video |
+
 Measures that need nobody (bench, RSS, captures) are in
-`medidas-plano2.md`; `tools/arch-player/bench-player.sh HOST` repeats them.
+`medidas-plano2.md` and `medidas-plano3.md`; `tools/arch-player/bench-player.sh HOST`
+repeats them (`NAME=radio:URL`, `NAME=stream:URL` and `NAME=video:URL` cases for
+radio, channels and films), `start-console.sh` times the start,
+`screens-console.sh plan3` plan 3's screens, `rss-radio-console.sh` the
+40-minute radio watch.
