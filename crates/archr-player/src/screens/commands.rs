@@ -1221,4 +1221,33 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
             },
         ],
     },
+    Page {
+        title: "player.cmd.page_spotify_texts",
+        cards: &[
+            Card {
+                table: "spInfo",
+                name: "player.cmd.sp_info",
+                binds: &[
+                    (Hint::A, "player.hint.set_up"),
+                    (Hint::B, "player.hint.close"),
+                ],
+            },
+            Card {
+                table: "spTerms",
+                name: "player.cmd.sp_terms",
+                binds: &[(Hint::B, "player.hint.back")],
+            },
+            Card {
+                table: "spName",
+                name: "player.cmd.sp_name",
+                binds: &[
+                    (Hint::DPad, "player.hint.move"),
+                    (Hint::A, "player.hint.type"),
+                    (Hint::B, "player.hint.back"),
+                    (Hint::X, "player.hint.delete"),
+                    (Hint::Start, "player.hint.save"),
+                ],
+            },
+        ],
+    },
 ];

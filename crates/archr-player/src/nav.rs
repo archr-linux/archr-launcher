@@ -105,11 +105,11 @@ pub enum ScreenId {
 
 /// The pages of the commands (S04), one mock-up each
 /// (`s04b-comandos-01` ...).
-pub const COMMAND_PAGES: usize = 16;
+pub const COMMAND_PAGES: usize = 17;
 
 const S04_CODES: [&str; COMMAND_PAGES] = [
     "s04-01", "s04-02", "s04-03", "s04-04", "s04-05", "s04-06", "s04-07", "s04-08", "s04-09",
-    "s04-10", "s04-11", "s04-12", "s04-13", "s04-14", "s04-15", "s04-16",
+    "s04-10", "s04-11", "s04-12", "s04-13", "s04-14", "s04-15", "s04-16", "s04-17",
 ];
 
 const S04_SLUGS: [&str; COMMAND_PAGES] = [
@@ -129,6 +129,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
     "s04b-comandos-14",
     "s04b-comandos-15",
     "s04b-comandos-16",
+    "s04b-comandos-17",
 ];
 
 impl ScreenId {

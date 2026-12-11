@@ -383,7 +383,7 @@ fn tutorial_from_options_returns_to_options() {
     assert!(cx.toast.is_none());
     // L/R pages, cyclic.
     press(&mut stack, &mut cx, Button::Left);
-    assert_eq!(stack.top_id(), ScreenId::S04(15));
+    assert_eq!(stack.top_id(), ScreenId::S04(16));
     press(&mut stack, &mut cx, Button::Right);
     press(&mut stack, &mut cx, Button::Right);
     assert_eq!(stack.top_id(), ScreenId::S04(1));
@@ -605,8 +605,8 @@ fn js_hint(button: &str) -> Hint {
 #[test]
 fn s04_follows_controls_js() {
     let js = controls_js();
-    assert_eq!(js.len(), 371, "controls.js read whole");
-    assert_eq!(PAGES.len(), 16);
+    assert_eq!(js.len(), 379, "controls.js read whole");
+    assert_eq!(PAGES.len(), 17);
     let i18n = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
     let all = commands::entries(&i18n);
     for (table, button, label) in &js {
@@ -625,6 +625,7 @@ fn s04_follows_controls_js() {
     let titles: Vec<String> = PAGES.iter().map(|p| i18n.text(p.title)).collect();
     assert_eq!(titles[0], "Início e menus");
     assert_eq!(titles[15], "Spotify: avisos");
+    assert_eq!(titles[16], "Spotify: textos e nome");
 }
 
 #[test]
