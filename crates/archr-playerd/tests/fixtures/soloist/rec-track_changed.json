@@ -1,0 +1,104 @@
+{
+  "type": "track_changed",
+  "item": {
+    "uri": "spotify:track:T000000000000000000013",
+    "entity_type": "track",
+    "decorations": {
+      "identity": {
+        "name": "Track 2"
+      },
+      "visual_identity": {
+        "cover": [
+          {
+            "url": "https://i.scdn.co/image/cover-small",
+            "size": "small"
+          },
+          {
+            "url": "https://i.scdn.co/image/cover-default",
+            "size": "default"
+          },
+          {
+            "url": "https://i.scdn.co/image/cover-large",
+            "size": "large"
+          },
+          {
+            "url": "https://i.scdn.co/image/cover-xlarge",
+            "size": "xlarge"
+          }
+        ]
+      },
+      "parent": {
+        "entity": {
+          "uri": "spotify:album:A000000000000000000013",
+          "entity_type": "album",
+          "decorations": {
+            "identity": {
+              "name": "Album 2"
+            }
+          }
+        }
+      },
+      "creators": [
+        {
+          "entity": {
+            "uri": "spotify:artist:R000000000000000000016",
+            "entity_type": "artist",
+            "decorations": {
+              "identity": {
+                "name": "Artist 4"
+              }
+            }
+          }
+        },
+        {
+          "entity": {
+            "uri": "spotify:artist:R000000000000000000003",
+            "entity_type": "artist",
+            "decorations": {
+              "identity": {
+                "name": "Artist 2"
+              }
+            }
+          }
+        },
+        {
+          "entity": {
+            "uri": "spotify:artist:R000000000000000000017",
+            "entity_type": "artist",
+            "decorations": {
+              "identity": {
+                "name": "Artist 5"
+              }
+            }
+          }
+        },
+        {
+          "entity": {
+            "uri": "spotify:artist:R000000000000000000018",
+            "entity_type": "artist",
+            "decorations": {
+              "identity": {
+                "name": "Artist 6"
+              }
+            }
+          }
+        },
+        {
+          "entity": {
+            "uri": "spotify:artist:R000000000000000000019",
+            "entity_type": "artist",
+            "decorations": {
+              "identity": {
+                "name": "Artist 7"
+              }
+            }
+          }
+        }
+      ],
+      "playback": {
+        "duration_ms": 224877,
+        "content_ratings": []
+      }
+    }
+  }
+}

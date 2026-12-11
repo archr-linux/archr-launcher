@@ -6,6 +6,13 @@
 //! `{"type":"command","command":"<name>",...}`; every event has a `type`.
 //! On connect Soloist sends `auth_state`, and `playback_state` once a user
 //! is logged in. Its `error` events carry only a `message`.
+//!
+//! Recorded from 2.0.0.15 paired with a phone (2026-12-11, fixtures
+//! `tests/fixtures/soloist/rec-*`): the shapes are the reference's;
+//! `speed` and `playback_speed` come as integers (0, 1); `command_result`
+//! carries only the command's name; idle, the `item` and `context` are
+//! there with empty strings; messages over 4 KiB (`queue_changed`) arrive
+//! as fragmented frames.
 
 use archr_player_proto::{
     Command, Item, Kind, Repeat, Snapshot, SpotifyError, SpotifyInfo, SpotifyState,
@@ -162,8 +169,10 @@ fn cover_of(entity: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The item Soloist reports; none when idle (Soloist then sends an item
+/// whose `uri`, `entity_type` and `decorations` are all empty).
 fn track_of(entity: &Value) -> Option<Track> {
-    let uri = entity["uri"].as_str()?.to_owned();
+    let uri = entity["uri"].as_str().filter(|u| !u.is_empty())?.to_owned();
     let artists = entity["decorations"]["creators"]
         .as_array()
         .map(|cs| cs.iter().filter_map(|c| name_of(&c["entity"])).collect())

@@ -1,0 +1,730 @@
+{
+  "type": "queue_changed",
+  "previous": [
+    {
+      "uid": "0000000000000000000001",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000002",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 1"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000002",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 1"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000002",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 1"
+                  }
+                }
+              }
+            },
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000003",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 2"
+                  }
+                }
+              }
+            },
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000004",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 3"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 188000,
+            "content_ratings": [
+              "explicit"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "upcoming": [
+    {
+      "uid": "0000000000000000000002",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000003",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 3"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000003",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 3"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000005",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 8"
+                  }
+                }
+              }
+            },
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000006",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 9"
+                  }
+                }
+              }
+            },
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000007",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 10"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 226000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000003",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000004",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 4"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000004",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 4"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000008",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 11"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 209000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000004",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000005",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 5"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000005",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 5"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000009",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 12"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 181000,
+            "content_ratings": [
+              "explicit"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000005",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000006",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 6"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000006",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 6"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000010",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 13"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 199000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000006",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000007",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 7"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000007",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 7"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000011",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 14"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 297000,
+            "content_ratings": [
+              "explicit"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000007",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000008",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 8"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000008",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 8"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000012",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 15"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 179000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000008",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000009",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 9"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000009",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 9"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000013",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 16"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 152000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "0000000000000000000009",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000010",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 10"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000010",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 10"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000014",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 17"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 174000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "000000000000000000000a",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000011",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 11"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000011",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 11"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000015",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 18"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 249000,
+            "content_ratings": []
+          }
+        }
+      }
+    },
+    {
+      "uid": "000000000000000000000b",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:T000000000000000000012",
+        "entity_type": "track",
+        "decorations": {
+          "identity": {
+            "name": "Track 12"
+          },
+          "visual_identity": {
+            "cover": [
+              {
+                "url": "https://i.scdn.co/image/cover-small",
+                "size": "small"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-default",
+                "size": "default"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-large",
+                "size": "large"
+              },
+              {
+                "url": "https://i.scdn.co/image/cover-xlarge",
+                "size": "xlarge"
+              }
+            ]
+          },
+          "parent": {
+            "entity": {
+              "uri": "spotify:album:A000000000000000000012",
+              "entity_type": "album",
+              "decorations": {
+                "identity": {
+                  "name": "Album 12"
+                }
+              }
+            }
+          },
+          "creators": [
+            {
+              "entity": {
+                "uri": "spotify:artist:R000000000000000000003",
+                "entity_type": "artist",
+                "decorations": {
+                  "identity": {
+                    "name": "Artist 2"
+                  }
+                }
+              }
+            }
+          ],
+          "playback": {
+            "duration_ms": 223000,
+            "content_ratings": [
+              "explicit"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

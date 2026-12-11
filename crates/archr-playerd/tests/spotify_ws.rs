@@ -2,14 +2,16 @@
 //! commands into Soloist's (plan 4, Task 2).
 //!
 //! Fixtures in `tests/fixtures/soloist/`, by prefix:
-//! - `rec-`: recorded from Soloist 2.0.0.15 on the R36S (.14), the device
-//!   name replaced by a neutral one;
-//! - `doc-`: the shapes of Spotify's WebSocket API reference
-//!   (developer.spotify.com/documentation/soloist/reference/websocket-api),
-//!   with neutral names, until the same messages are recorded on a console
-//!   paired from a phone;
+//! - `rec-`: recorded from Soloist 2.0.0.15 on the R36S (.14), logged out
+//!   and then paired from a phone (2026-12-11), scrubbed: the device name
+//!   replaced by a neutral one, names of tracks, albums, artists and
+//!   playlists by "Track 1" and the like, cover URLs by
+//!   `https://i.scdn.co/image/cover-<size>`, catalogue ids by placeholders
+//!   of the same shape (`T000…013`: T track, A album, R artist, P playlist)
+//!   and queue uids by counters;
 //! - `syn-`: written here (Soloist's account errors carry only a message;
-//!   their texts are not known yet).
+//!   their texts are not known yet: no free account, mangled key or Family
+//!   member was recorded).
 
 use archr_player_proto::{Command, Kind, Repeat, Snapshot, SpotifyError, SpotifyState};
 use archr_playerd::spotify::ws::{to_soloist, Bridge, Change, Out};
@@ -24,14 +26,24 @@ fn fx(name: &str) -> String {
     std::fs::read_to_string(dir().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-/// The fixture's `timestamp_ms`.
-const T: u64 = 1_747_654_321_000;
+/// `timestamp_ms` of rec-playback_state.json.
+const T: u64 = 1_796_997_460_994;
 
-fn playing() -> Bridge {
+/// Paired and active, paused 5.461 s into a 187.906 s track (the recorded
+/// state when the drive began).
+fn paired() -> Bridge {
     let mut b = Bridge::new();
-    b.on_message(&fx("doc-auth_state.json"));
-    b.on_message(&fx("doc-playback_state.json"));
+    b.on_message(&fx("rec-auth_state.json"));
+    b.on_message(&fx("rec-playback_state.json"));
     b
+}
+
+/// A recorded fixture with one field changed (`path` is a JSON pointer).
+fn fx_with(name: &str, path: &str, value: Value) -> String {
+    let mut v: Value = serde_json::from_str(&fx(name)).unwrap();
+    *v.pointer_mut(path)
+        .unwrap_or_else(|| panic!("{name}: no {path}")) = value;
+    v.to_string()
 }
 
 fn sent(cmd: Command, snap: &Snapshot) -> Vec<Value> {
@@ -49,25 +61,30 @@ fn command(name: &str) -> Value {
 fn playback_state_fills_snapshot() {
     let mut b = Bridge::new();
     assert!(b
-        .on_message(&fx("doc-auth_state.json"))
+        .on_message(&fx("rec-auth_state.json"))
         .contains(&Change::State));
-    let changes = b.on_message(&fx("doc-playback_state.json"));
+    let changes = b.on_message(&fx("rec-playback_state.json"));
     assert!(changes.contains(&Change::State), "{changes:?}");
     assert!(changes.contains(&Change::Track), "{changes:?}");
     let s = b.snapshot(T);
     assert_eq!(s.kind, Some(Kind::Spotify));
-    assert!(s.playing);
+    assert!(!s.playing, "recorded paused");
     assert!(!s.stopped);
+    assert_eq!(s.queue_len, 1);
     let item = s.item.expect("item");
-    assert_eq!(item.path, "spotify:track:2JRo0gjbX4GrCqBYdRohoo");
-    assert_eq!(item.title.as_deref(), Some("My Song"));
-    assert_eq!(item.artist.as_deref(), Some("Artist Name, Second Artist"));
-    assert_eq!(item.album.as_deref(), Some("Album Name"));
-    assert_eq!(s.dur, Some(210.0));
-    assert_eq!(s.pos, 45.0);
-    assert_eq!(s.volume, 65);
-    assert!(s.shuffle);
-    assert_eq!(s.repeat, Repeat::All);
+    assert_eq!(item.path, "spotify:track:T000000000000000000002");
+    assert_eq!(item.title.as_deref(), Some("Track 1"));
+    assert_eq!(item.artist.as_deref(), Some("Artist 1, Artist 2, Artist 3"));
+    assert_eq!(item.album.as_deref(), Some("Album 1"));
+    assert_eq!(s.dur, Some(187.906));
+    // Paused: Soloist's speed is the integer 0, the position stays.
+    assert_eq!(s.pos, 5.461);
+    assert_eq!(b.snapshot(T + 60_000).pos, 5.461);
+    // Soloist's volume is 0-100, like ours.
+    assert_eq!(s.volume, 30);
+    assert!(!s.shuffle);
+    assert_eq!(s.repeat, Repeat::Off);
+    assert_eq!(s.speed, 1.0, "playback_speed is the integer 1");
     let sp = s.spotify.expect("spotify");
     assert_eq!(sp.state, SpotifyState::Active);
     assert_eq!(sp.device, "Arch R (R36S)");
@@ -75,8 +92,45 @@ fn playback_state_fills_snapshot() {
         sp.cover.as_deref(),
         Some("https://i.scdn.co/image/cover-large")
     );
-    assert_eq!(sp.album.as_deref(), Some("Album Name"));
-    assert!(sp.repeat_context);
+    assert_eq!(sp.album.as_deref(), Some("Album 1"));
+    assert!(!sp.repeat_context);
+}
+
+/// Logged in with nothing played yet, Soloist sends `idle` with an item
+/// and a context whose fields are all empty strings.
+#[test]
+fn idle_playback_state_has_no_item() {
+    let mut b = Bridge::new();
+    b.on_message(&fx("rec-auth_state-logged-in-inactive.json"));
+    b.on_message(&fx("rec-playback_state-idle.json"));
+    let s = b.snapshot(T);
+    assert_eq!(s.item, None);
+    assert_eq!(s.queue_len, 0);
+    assert_eq!(s.dur, None);
+    assert!(s.stopped);
+    assert!(!s.playing);
+    let sp = s.spotify.unwrap();
+    assert_eq!(sp.state, SpotifyState::Waiting);
+    assert_eq!(sp.cover, None);
+    assert_eq!(sp.album, None);
+}
+
+/// Another device playing on the account while this console is paired
+/// but not active: Soloist describes that playback (`is_active` false,
+/// status `playing`); the console does not play it.
+#[test]
+fn playback_elsewhere_is_described_not_played() {
+    let mut b = paired();
+    let changes = b.on_message(&fx("rec-playback_state-elsewhere.json"));
+    assert!(
+        changes.contains(&Change::ControllerElsewhere(String::new())),
+        "{changes:?}"
+    );
+    let s = b.snapshot(T);
+    assert!(!s.playing);
+    assert_eq!(s.item.unwrap().title.as_deref(), Some("Track 21"));
+    assert_eq!(s.volume, 100);
+    assert_eq!(s.spotify.unwrap().state, SpotifyState::Elsewhere);
 }
 
 #[test]
@@ -94,68 +148,92 @@ fn logged_out_is_waiting() {
 
 #[test]
 fn position_interpolates_with_speed() {
-    let mut b = playing();
-    let sync = json!({"type": "position_sync",
-        "position": {"position_ms": 10_000, "timestamp_ms": T, "speed": 1.0}});
+    let mut b = paired();
+    // Recorded: paused, speed the integer 0.
+    let at = 1_796_997_462_431;
+    assert_eq!(
+        b.on_message(&fx("rec-position_sync.json")),
+        vec![Change::Position]
+    );
+    assert_eq!(b.snapshot(at + 60_000).pos, 5.461);
+    // Playing: speed the integer 1, positions and times in ms.
+    let mut sync: Value = serde_json::from_str(&fx("rec-position_sync.json")).unwrap();
+    sync["position"]["speed"] = json!(1);
+    sync["position"]["position_ms"] = json!(10_000);
     assert_eq!(b.on_message(&sync.to_string()), vec![Change::Position]);
-    assert_eq!(b.snapshot(T + 2_500).pos, 12.5);
+    assert_eq!(b.snapshot(at + 2_500).pos, 12.5);
     // Never before the sync's own time, never past the track's end.
-    assert_eq!(b.snapshot(T - 5_000).pos, 10.0);
-    assert_eq!(b.snapshot(T + 900_000).pos, 210.0);
-    // Paused: speed 0, the position stays.
-    let paused = json!({"type": "position_sync",
-        "position": {"position_ms": 20_000, "timestamp_ms": T, "speed": 0.0}});
-    b.on_message(&paused.to_string());
-    assert_eq!(b.snapshot(T + 60_000).pos, 20.0);
+    assert_eq!(b.snapshot(at - 5_000).pos, 10.0);
+    assert_eq!(b.snapshot(at + 900_000).pos, 187.906);
 }
 
 #[test]
 fn track_changed_updates_item() {
-    let mut b = playing();
+    let mut b = paired();
     assert_eq!(
-        b.on_message(&fx("doc-track_changed.json")),
+        b.on_message(&fx("rec-track_changed.json")),
         vec![Change::Track]
     );
     let s = b.snapshot(T);
     let item = s.item.expect("item");
-    assert_eq!(item.title.as_deref(), Some("Next Song"));
-    assert_eq!(item.artist.as_deref(), Some("Other Artist"));
-    assert_eq!(item.album.as_deref(), Some("Other Album"));
-    assert_eq!(s.dur, Some(184.5));
+    assert_eq!(item.title.as_deref(), Some("Track 2"));
+    assert_eq!(
+        item.artist.as_deref(),
+        Some("Artist 4, Artist 2, Artist 5, Artist 6, Artist 7")
+    );
+    assert_eq!(item.album.as_deref(), Some("Album 2"));
+    assert_eq!(s.dur, Some(224.877));
     let sp = s.spotify.expect("spotify");
+    assert_eq!(sp.album.as_deref(), Some("Album 2"));
     assert_eq!(
         sp.cover.as_deref(),
-        Some("https://i.scdn.co/image/next-large")
+        Some("https://i.scdn.co/image/cover-large")
     );
 }
 
 #[test]
 fn granular_updates_change_the_snapshot() {
-    let mut b = playing();
+    let mut b = paired();
+    // Recorded "buffering" (before play resumes) counts as playing.
     assert_eq!(
-        b.on_message(&fx("doc-playback_changed.json")),
+        b.on_message(&fx("rec-playback_changed.json")),
         vec![Change::State]
     );
+    assert!(b.snapshot(T).playing);
+    let paused = fx_with("rec-playback_changed.json", "/status", json!("paused"));
+    assert_eq!(b.on_message(&paused), vec![Change::State]);
     assert!(!b.snapshot(T).playing);
     assert_eq!(
-        b.on_message(&fx("doc-volume_changed.json")),
+        b.on_message(&fx("rec-volume_changed.json")),
         vec![Change::State]
     );
-    assert_eq!(b.snapshot(T).volume, 42);
+    assert_eq!(b.snapshot(T).volume, 35);
     assert_eq!(
-        b.on_message(&fx("doc-options_changed.json")),
+        b.on_message(&fx("rec-options_changed.json")),
         vec![Change::State]
     );
     let s = b.snapshot(T);
-    assert!(!s.shuffle);
-    assert_eq!(s.repeat, Repeat::One);
-    assert!(!s.spotify.unwrap().repeat_context);
+    assert!(s.shuffle);
+    assert_eq!(s.repeat, Repeat::Off);
+    assert_eq!(s.speed, 1.0);
+    // The repeat values recorded after set_repeat_*: "context", "track".
+    for (value, mode, context) in [
+        ("context", Repeat::All, true),
+        ("track", Repeat::One, false),
+        ("off", Repeat::Off, false),
+    ] {
+        let o = fx_with("rec-options_changed.json", "/options/repeat", json!(value));
+        assert_eq!(b.on_message(&o), vec![Change::State]);
+        let s = b.snapshot(T);
+        assert_eq!(s.repeat, mode, "{value}");
+        assert_eq!(s.spotify.unwrap().repeat_context, context, "{value}");
+    }
 }
 
 #[test]
 fn other_controller_is_elsewhere() {
-    let mut b = playing();
-    let changes = b.on_message(&fx("doc-device_changed.json"));
+    let mut b = paired();
+    let changes = b.on_message(&fx("rec-device_changed.json"));
     assert!(
         changes
             .iter()
@@ -169,17 +247,100 @@ fn other_controller_is_elsewhere() {
     // Soloist 2.0 does not name the device that took over.
     assert_eq!(sp.controller, None);
     // Taken back ("Tocar aqui"): active again.
-    let back = json!({"type": "device_changed", "is_active": true, "device_name": "Arch R (R36S)"});
-    assert_eq!(b.on_message(&back.to_string()), vec![Change::State]);
+    assert_eq!(
+        b.on_message(&fx("rec-device_changed-active.json")),
+        vec![Change::State]
+    );
     assert_eq!(b.snapshot(T).spotify.unwrap().state, SpotifyState::Active);
+}
+
+/// The recorded order of Soloist's messages, from the pairing to the
+/// phone taking playback back: the console waits, plays, and ends
+/// `elsewhere`. The pairing part is the 2026-12-11 first run (logged out,
+/// then a phone logs in and picks the console, which goes active, inactive
+/// 0.3 s later while the phone's app settles, and active again); the rest
+/// is the second run (every command once, then the phone takes over: a
+/// lone `device_changed`, no `playback_state` after it).
+#[test]
+fn recorded_sequence_pairs_and_hands_back() {
+    fn state(b: &Bridge) -> SpotifyState {
+        b.snapshot(T).spotify.unwrap().state
+    }
+    let elsewhere = Change::ControllerElsewhere(String::new());
+    let mut b = Bridge::new();
+    for name in [
+        "rec-auth_state-logged-out.json",
+        "rec-auth_state-logged-in-inactive.json",
+        "rec-playback_changed-idle.json",
+        "rec-context_changed.json",
+        "rec-options_changed.json",
+        "rec-queue_changed-empty.json",
+        "rec-playback_state-idle.json",
+        "rec-position_sync.json",
+    ] {
+        let changes = b.on_message(&fx(name));
+        assert!(!changes.contains(&elsewhere), "{name}: {changes:?}");
+        assert_eq!(state(&b), SpotifyState::Waiting, "{name}");
+        assert!(!b.snapshot(T).playing, "{name}");
+    }
+    assert_eq!(b.snapshot(T).item, None);
+    // The phone picks the console.
+    assert_eq!(
+        b.on_message(&fx("rec-device_changed-active.json")),
+        vec![Change::State]
+    );
+    assert_eq!(state(&b), SpotifyState::Active);
+    // The first run's flicker: inactive for a moment, the phone's own
+    // playback described, then active again.
+    assert!(b
+        .on_message(&fx("rec-device_changed.json"))
+        .contains(&elsewhere));
+    assert_eq!(state(&b), SpotifyState::Elsewhere);
+    b.on_message(&fx("rec-playback_state-elsewhere.json"));
+    assert!(!b.snapshot(T).playing);
+    b.on_message(&fx("rec-device_changed-active.json"));
+    assert_eq!(state(&b), SpotifyState::Active);
+    // Second run: the drive.
+    for name in [
+        "rec-auth_state.json",
+        "rec-playback_state.json",
+        "rec-playback_changed.json",
+        "rec-volume_changed.json",
+        "rec-command_result.json",
+        "rec-track_changed.json",
+        "rec-queue_changed.json",
+        "rec-position_sync.json",
+        "rec-options_changed.json",
+    ] {
+        let changes = b.on_message(&fx(name));
+        assert!(!changes.contains(&elsewhere), "{name}: {changes:?}");
+        assert_eq!(state(&b), SpotifyState::Active, "{name}");
+    }
+    let s = b.snapshot(T);
+    assert!(s.playing);
+    assert_eq!(s.item.unwrap().title.as_deref(), Some("Track 2"));
+    assert_eq!(s.volume, 35);
+    assert!(s.shuffle);
+    // The phone takes playback back.
+    let changes = b.on_message(&fx("rec-device_changed.json"));
+    assert_eq!(changes, vec![elsewhere.clone(), Change::State]);
+    let s = b.snapshot(T);
+    assert!(!s.playing);
+    let sp = s.spotify.unwrap();
+    assert_eq!(sp.state, SpotifyState::Elsewhere);
+    assert_eq!(sp.controller, None);
+    // get_auth_state a minute later: still logged in, still elsewhere.
+    assert_eq!(
+        b.on_message(&fx("rec-auth_state-logged-in-inactive.json")),
+        vec![Change::State]
+    );
+    assert_eq!(state(&b), SpotifyState::Elsewhere);
 }
 
 #[test]
 fn logged_in_but_never_active_waits() {
     let mut b = Bridge::new();
-    let idle = json!({"type": "auth_state", "logged_in": true, "is_active": false,
-        "device_name": "Arch R (R36S)"});
-    b.on_message(&idle.to_string());
+    b.on_message(&fx("rec-auth_state-logged-in-inactive.json"));
     assert_eq!(b.snapshot(T).spotify.unwrap().state, SpotifyState::Waiting);
 }
 
@@ -216,14 +377,15 @@ fn auth_errors_map() {
     // A login clears the failure.
     let mut b = Bridge::new();
     b.on_message(&fx("syn-error-bad-key.json"));
-    b.on_message(&fx("doc-auth_state.json"));
+    b.on_message(&fx("rec-auth_state.json"));
     assert_eq!(b.snapshot(T).spotify.unwrap().state, SpotifyState::Active);
 }
 
 #[test]
 fn commands_translate() {
-    // Playing, 10 s into a 210 s track.
-    let mut snap = playing().snapshot(T);
+    // Playing, 10 s into a 187.906 s track.
+    let mut snap = paired().snapshot(T);
+    snap.playing = true;
     snap.pos = 10.0;
     assert_eq!(sent(Command::Toggle, &snap), vec![command("pause")]);
     snap.playing = false;
@@ -260,7 +422,7 @@ fn commands_translate() {
             },
             &snap
         ),
-        vec![json!({"type": "command", "command": "seek", "position_ms": 210_000})]
+        vec![json!({"type": "command", "command": "seek", "position_ms": 187_906})]
     );
     assert_eq!(
         sent(Command::SetVolume { percent: 70 }, &snap),
@@ -323,16 +485,19 @@ fn commands_translate() {
 
 #[test]
 fn unknown_message_ignored() {
-    let mut b = playing();
+    let mut b = paired();
     let before = b.snapshot(T);
     for text in [
         r#"{"type":"something_new","x":1}"#,
         "not json",
         "[]",
         r#"{"type":"playback_state","status":42}"#,
-        &fx("doc-command_result.json"),
-        &fx("doc-context_changed.json"),
-        &fx("doc-queue_changed.json"),
+        // Soloist's answer to every command: only its name, never an
+        // outcome (a refused command comes back as an `error`).
+        &fx("rec-command_result.json"),
+        &fx("rec-context_changed.json"),
+        &fx("rec-queue_changed.json"),
+        &fx("rec-queue_changed-empty.json"),
     ] {
         assert_eq!(b.on_message(text), vec![], "{text}");
     }
@@ -356,6 +521,9 @@ fn fixtures_hold_no_secrets() {
         if let Some(problem) = secret_in(&text) {
             panic!("{name}: {problem}");
         }
+        if let Some(id) = real_id_in(&text) {
+            panic!("{name}: catalogue id {id:?} is not a placeholder");
+        }
         check_names(&name, &v);
         seen += 1;
     }
@@ -375,6 +543,40 @@ fn fixtures_hold_no_secrets() {
         secret_in(r#"{"uri":"spotify:track:2JRo0gjbX4GrCqBYdRohoo","t":1747654321000}"#),
         None
     );
+    assert!(real_id_in(r#"{"uri":"spotify:track:2JRo0gjbX4GrCqBYdRohoo"}"#).is_some());
+    assert!(real_id_in(r#"{"uri":"spotify:album:A00000000000000000000x"}"#).is_some());
+    assert_eq!(
+        real_id_in(
+            r#"{"uri":"spotify:track:T000000000000000000013","c":"spotify:playlist:P000000000000000000001"}"#
+        ),
+        None
+    );
+}
+
+/// Catalogue ids say what the owner listened to: fixtures carry only
+/// placeholders, a letter for the kind and a counter, 22 characters like
+/// the real ones (`spotify:track:T000000000000000000013`).
+fn real_id_in(text: &str) -> Option<String> {
+    for (i, _) in text.match_indices("spotify:") {
+        let rest = &text[i + "spotify:".len()..];
+        let Some((kind, tail)) = rest.split_once(':') else {
+            continue;
+        };
+        if !kind.bytes().all(|b| b.is_ascii_lowercase()) {
+            continue;
+        }
+        let id: String = tail
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect();
+        let placeholder = id.len() == 22
+            && id.starts_with(['T', 'A', 'R', 'P', 'S', 'E'])
+            && id[1..].bytes().all(|b| b.is_ascii_digit());
+        if !placeholder {
+            return Some(format!("spotify:{kind}:{id}"));
+        }
+    }
+    None
 }
 
 fn secret_in(text: &str) -> Option<String> {

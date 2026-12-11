@@ -1,0 +1,12 @@
+{
+  "type": "context_changed",
+  "context": {
+    "uri": "spotify:playlist:P000000000000000000001",
+    "entity_type": "playlist",
+    "decorations": {
+      "identity": {
+        "name": "Playlist 21"
+      }
+    }
+  }
+}
