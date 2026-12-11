@@ -2472,6 +2472,8 @@
 "player.mini.hint_ok" = "OK"
 "player.mini.hint_track" = "Трек"
 "player.mini.idle" = "Ничего не играет"
+"player.mini.filter_all" = "Все"
+"player.mini.radio_empty" = "Здесь нет станций"
 "player.title.radio" = "Радио"
 "player.radio.tab_regional" = "Россия"
 "player.radio.tab_top" = "Топ"

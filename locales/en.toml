@@ -2472,6 +2472,8 @@
 "player.mini.hint_ok" = "OK"
 "player.mini.hint_track" = "Track"
 "player.mini.idle" = "Nothing playing"
+"player.mini.filter_all" = "All"
+"player.mini.radio_empty" = "No stations here"
 "player.title.radio" = "Radio"
 "player.radio.tab_regional" = "USA"
 "player.radio.tab_top" = "Top"

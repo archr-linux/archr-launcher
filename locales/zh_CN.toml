@@ -2479,6 +2479,8 @@
 "player.mini.hint_ok" = "确定"
 "player.mini.hint_track" = "曲目"
 "player.mini.idle" = "未在播放"
+"player.mini.filter_all" = "全部"
+"player.mini.radio_empty" = "这里没有电台"
 "player.title.radio" = "电台"
 "player.radio.tab_regional" = "中国"
 "player.radio.tab_top" = "热门"

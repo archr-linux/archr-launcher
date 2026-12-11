@@ -6,8 +6,8 @@ use archr_player::net::Net;
 use archr_player::radio::favorites::{RadioFavorites, Toggle, MAX_FAVORITES};
 use archr_player::radio::user::{load_dir, USER_FILE_MAX};
 use archr_player::radio::{
-    cached_tab, click, fetch_tab, matches, parse_stations, region_code, tab_path, RadioTab,
-    Station, HOSTS, MAX_STATIONS,
+    cached_tab, click, fetch_tab, matches, parse_stations, region_code, tab_path, write_panel,
+    RadioTab, Station, HOSTS, MAX_STATIONS, PANEL_FILE, PANEL_MAX,
 };
 use archr_scraper::{Http, NetError, Response};
 use std::path::{Path, PathBuf};
@@ -489,4 +489,90 @@ fn search_matches_name_tags_country_accent_folded() {
     assert!(matches(&s, "brasil"));
     assert!(matches(&s, ""));
     assert!(!matches(&s, "rock"));
+}
+
+/// S24b's file (F137): the mini-player over a game reads it, so it holds
+/// at most 64 stations, each with its filter flags and lettered tile, and
+/// never an adult one, whichever list it came from.
+#[test]
+fn panel_file_caps_at_64_and_has_no_adult() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!((PANEL_FILE, PANEL_MAX), ("radio-panel.json", 64));
+    let tagged = |name: &str, url: &str, tags: &str| Station {
+        tags: tags.into(),
+        country: "Brazil".into(),
+        ..station(name, url)
+    };
+    let mut all: Vec<Station> = (0..100)
+        .map(|i| {
+            tagged(
+                &format!("Rádio {i}"),
+                &format!("https://all.example.com/{i}"),
+                "pop",
+            )
+        })
+        .collect();
+    all.insert(
+        0,
+        tagged("Hot XXX", "https://all.example.com/xxx", "xxx,music"),
+    );
+    all.insert(1, tagged("Night", "https://all.example.com/night", "Adult"));
+    // "Adult contemporary" is a radio genre, not the adult section.
+    all.insert(
+        2,
+        tagged("Soft", "https://all.example.com/soft", "adult contemporary"),
+    );
+    let brasil = vec![
+        tagged("Antena 1", "https://br.example.com/a1", "pop"),
+        tagged("Rádio 7", "https://all.example.com/7", "pop"),
+        tagged("BR 18", "https://br.example.com/18", "18+"),
+    ];
+    let mine = vec![
+        tagged("Minha", "https://mine.example.com/1", "radios"),
+        tagged("Minha +18", "https://mine.example.com/2", "Adultos"),
+    ];
+    let favs_path = dir.path().join("radio-favorites.tsv");
+    let mut favorites = RadioFavorites::load(&favs_path);
+    favorites.toggle(&station("Rádio Câmara", "https://fav.example.com/camara"));
+    favorites.toggle(&station("Antena 1", "https://br.example.com/a1"));
+
+    write_panel(dir.path(), &all, &favorites, &mine, &brasil).unwrap();
+    let text = std::fs::read_to_string(dir.path().join(PANEL_FILE)).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let stations = json["stations"].as_array().unwrap();
+    assert_eq!(stations.len(), 64);
+    let names: Vec<&str> = stations
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    for adult in ["Hot XXX", "Night", "BR 18", "Minha +18"] {
+        assert!(!names.contains(&adult), "{adult} reached the panel");
+    }
+    assert!(!text.contains("xxx"), "no adult URL either");
+    // Favourites, then the user's, then the region's, then the others,
+    // each URL once with every flag it earns.
+    assert_eq!(names[..4], ["Rádio Câmara", "Antena 1", "Minha", "Rádio 7"]);
+    assert_eq!(names[4], "Soft");
+    let flags = |i: usize| {
+        let s = &stations[i];
+        (
+            s["fav"].as_bool().unwrap(),
+            s["mine"].as_bool().unwrap(),
+            s["region"].as_bool().unwrap(),
+        )
+    };
+    assert_eq!(flags(0), (true, false, false));
+    assert_eq!(flags(1), (true, false, true));
+    assert_eq!(flags(2), (false, true, false));
+    assert_eq!(flags(3), (false, false, true));
+    assert_eq!(flags(4), (false, false, false));
+    assert_eq!(names.iter().filter(|n| **n == "Rádio 7").count(), 1);
+    // What the card draws without the network: letters, colour, a line.
+    assert_eq!(stations[1]["mono"], "A1");
+    assert!(stations[1]["tint"].as_str().unwrap().starts_with('#'));
+    assert_eq!(stations[3]["sub"], "Brazil · Pop");
+    assert_eq!(stations[1]["url"], "https://br.example.com/a1");
+    // Nothing left to show: no file, so the card has no Rádio row.
+    write_panel(dir.path(), &[], &RadioFavorites::default(), &[], &[]).unwrap();
+    assert!(!dir.path().join(PANEL_FILE).exists());
 }

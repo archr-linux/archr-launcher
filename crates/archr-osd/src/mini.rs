@@ -6,6 +6,7 @@ use crate::card::{self, Assets, MIN_TEXT};
 use crate::cover::{Cover, Thumbs};
 use crate::pads::{Device, PadKey, Pads};
 use crate::player_link::Link;
+use crate::radio_panel::{self, RadioPanel};
 use archr_player_proto::{Command, Repeat, Reply, Snapshot};
 use resvg::tiny_skia as sk;
 use std::time::{Duration, Instant};
@@ -110,6 +111,8 @@ pub struct Mini {
     pub toast: Option<(String, Instant)>,
     /// The cover of what plays, once the helper wrote it.
     pub cover: Option<Cover>,
+    /// The Radio panel (s24b), when Arch Player wrote its stations.
+    pub radio: Option<RadioPanel>,
     providers: Vec<Box<dyn PanelProvider>>,
 }
 
@@ -121,6 +124,7 @@ impl Mini {
             snapshot,
             toast: None,
             cover: None,
+            radio: None,
             providers: Vec::new(),
         }
     }
@@ -132,7 +136,29 @@ impl Mini {
     }
 
     fn provided(&self, row: MiniRow) -> bool {
-        self.providers.iter().any(|p| p.rows().contains(&row))
+        (row == MiniRow::RadioMenu && self.radio.is_some())
+            || self.providers.iter().any(|p| p.rows().contains(&row))
+    }
+
+    /// The radio that plays now, if any (its row is lit in s24b).
+    pub fn radio_url(&self) -> Option<&str> {
+        let s = self.snapshot.as_ref()?;
+        (s.kind == Some(archr_player_proto::Kind::Radio))
+            .then_some(())
+            .and(s.item.as_ref())
+            .map(|i| i.path.as_str())
+    }
+
+    fn open_radio(&mut self) -> MiniAction {
+        let url = self.radio_url().map(str::to_owned);
+        let Some(radio) = &mut self.radio else {
+            return MiniAction::None;
+        };
+        if let Some(url) = url {
+            radio.focus_url(&url);
+        }
+        self.panel = Panel::Radio;
+        MiniAction::Panel(Panel::Radio)
     }
 
     /// The Player panel's rows shown now.
@@ -156,6 +182,13 @@ impl Mini {
     }
 
     pub fn input(&mut self, k: PadKey) -> MiniAction {
+        if let (Panel::Radio, Some(radio)) = (self.panel, &mut self.radio) {
+            let action = radio.input(k);
+            if action == MiniAction::Panel(Panel::Player) {
+                self.panel = Panel::Player;
+            }
+            return action;
+        }
         if self.panel != Panel::Player {
             // Plan 3 draws and drives these panels; B comes back.
             return match k {
@@ -204,6 +237,7 @@ impl Mini {
                 MiniRow::Volume => MiniAction::None,
                 MiniRow::Shuffle => self.shuffle(),
                 MiniRow::Repeat => self.repeat(true),
+                MiniRow::RadioMenu if self.radio.is_some() => self.open_radio(),
                 MiniRow::RadioMenu => {
                     self.panel = Panel::Radio;
                     MiniAction::Panel(Panel::Radio)
@@ -323,6 +357,8 @@ pub struct Controller<D: Device, L: Link> {
     cover_side: u32,
     /// Arch Player's switch, read at each L3+R3 ([`mini_enabled`]).
     switch: std::path::PathBuf,
+    /// Arch Player's stations for the Radio panel, read at each L3+R3.
+    radio_file: std::path::PathBuf,
 }
 
 impl<D: Device, L: Link> Controller<D, L> {
@@ -341,6 +377,7 @@ impl<D: Device, L: Link> Controller<D, L> {
             thumbs: Thumbs::system(),
             cover_side: cover_side((640, 480)),
             switch: SWITCH_FILE.into(),
+            radio_file: radio_panel::PANEL_FILE.into(),
         }
     }
 
@@ -353,6 +390,12 @@ impl<D: Device, L: Link> Controller<D, L> {
     #[cfg(test)]
     pub fn set_switch(&mut self, path: std::path::PathBuf) {
         self.switch = path;
+    }
+
+    /// Where the Radio panel's stations are read from.
+    #[cfg(test)]
+    pub fn set_radio_file(&mut self, path: std::path::PathBuf) {
+        self.radio_file = path;
     }
 
     #[cfg(test)]
@@ -426,7 +469,9 @@ impl<D: Device, L: Link> Controller<D, L> {
                 return;
             }
         };
-        self.mini = Some(Mini::new(Some(snapshot)));
+        let mut mini = Mini::new(Some(snapshot));
+        mini.radio = RadioPanel::load(&self.radio_file);
+        self.mini = Some(mini);
         self.link = Some(link);
         self.ask_cover();
         self.status = (self.read_status)();
@@ -609,6 +654,30 @@ pub struct View {
     pub hints: Vec<(Glyph, String)>,
     /// The cover, when there is one; else the music icon.
     pub cover: Option<Cover>,
+    /// The Radio panel's body (s24b) in place of the Player's.
+    pub radio: Option<RadioView>,
+}
+
+/// One station row of s24b: its lettered tile, two lines, lit when it
+/// is the radio playing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RadioRow {
+    pub name: String,
+    pub sub: String,
+    pub mono: String,
+    pub tint: [u8; 3],
+    pub playing: bool,
+}
+
+/// s24b's body: the four chips, the stations of the one lit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RadioView {
+    pub chips: Vec<String>,
+    pub filter: usize,
+    pub rows: Vec<RadioRow>,
+    pub focus: usize,
+    /// Said when the chip has no station.
+    pub empty: Option<String>,
 }
 
 fn time(secs: f64) -> String {
@@ -717,6 +786,7 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
             },
         })
         .collect();
+    let radio = radio_view(mini, &tr);
     View {
         tabs,
         active,
@@ -733,19 +803,77 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
                 .as_ref()
                 .is_some_and(|item| item.path == c.path)
         }),
-        hints: vec![
-            (Glyph::Button('A', true), tr("player.mini.hint_ok", "OK")),
-            (
-                Glyph::Icon(icons::LEFT_RIGHT),
-                tr("player.mini.volume", "Volume"),
-            ),
-            (
-                Glyph::Keys("L2", "R2"),
-                tr("player.mini.hint_track", "Track"),
-            ),
-            (Glyph::Button('B', false), tr("player.mini.hide", "Hide")),
-        ],
+        radio: radio.as_ref().map(|(r, _)| r.clone()),
+        hints: if let Some((_, hints)) = radio {
+            hints
+        } else {
+            vec![
+                (Glyph::Button('A', true), tr("player.mini.hint_ok", "OK")),
+                (
+                    Glyph::Icon(icons::LEFT_RIGHT),
+                    tr("player.mini.volume", "Volume"),
+                ),
+                (
+                    Glyph::Keys("L2", "R2"),
+                    tr("player.mini.hint_track", "Track"),
+                ),
+                (Glyph::Button('B', false), tr("player.mini.hide", "Hide")),
+            ]
+        },
     }
+}
+
+/// s24b's body and footer (`controls.js`, `miniRadio`), when the Radio
+/// panel is up.
+fn radio_view(
+    mini: &Mini,
+    tr: &dyn Fn(&str, &str) -> String,
+) -> Option<(RadioView, Vec<(Glyph, String)>)> {
+    let radio = mini.radio.as_ref().filter(|_| mini.panel == Panel::Radio)?;
+    let playing = mini.radio_url();
+    let rows: Vec<RadioRow> = radio
+        .shown()
+        .into_iter()
+        .map(|s| RadioRow {
+            name: s.name.clone(),
+            sub: s.sub.clone(),
+            mono: s.mono.clone(),
+            tint: s.tint,
+            playing: playing == Some(s.url.as_str()),
+        })
+        .collect();
+    let filter = radio_panel::RadioFilter::ORDER
+        .iter()
+        .position(|&f| f == radio.filter)
+        .unwrap_or(0);
+    let view = RadioView {
+        chips: vec![
+            tr("player.mini.filter_all", "All"),
+            tr("player.radio.tab_favorites", "Favourites"),
+            tr("player.radio.tab_mine", "Mine"),
+            // The system language's country, as Rádio Online's tab.
+            tr("player.radio.tab_regional", "Regional"),
+        ],
+        filter,
+        focus: radio.row.min(rows.len().saturating_sub(1)),
+        empty: rows
+            .is_empty()
+            .then(|| tr("player.mini.radio_empty", "No station here")),
+        rows,
+    };
+    let hints = vec![
+        (Glyph::Button('A', true), tr("player.hint.play", "Play")),
+        (
+            Glyph::Icon(icons::LEFT_RIGHT),
+            tr("player.hint.filter", "Filter"),
+        ),
+        (
+            Glyph::Keys("L2", "R2"),
+            tr("player.hint.station", "Station"),
+        ),
+        (Glyph::Button('B', false), tr("player.hint.back", "Back")),
+    ];
+    Some((view, hints))
 }
 
 const WHITE: [u8; 3] = [255, 255, 255];
@@ -1002,212 +1130,216 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
     // Body: what plays on the left, the rows on the right.
     let by = iy + 44.0 * s;
     let body_h = ch - (24.0 + 34.0 + 34.0 + 20.0) * s;
-    let cover_h = if square { 180.0 } else { 150.0 } * s;
-    let col = 180.0 * s;
-    if let Some(cover) = &view.cover {
-        // The thumbnail filling the box, cut on the long side.
-        let (pw, ph) = (cover.pixmap.width() as f32, cover.pixmap.height() as f32);
-        let k = (col / pw).max(cover_h / ph);
-        let (tx, ty) = (ix + (col - pw * k) / 2.0, by + (cover_h - ph * k) / 2.0);
-        let paint = sk::Paint {
-            shader: sk::Pattern::new(
-                (*cover.pixmap).as_ref(),
-                sk::SpreadMode::Pad,
-                sk::FilterQuality::Bicubic,
-                1.0,
-                sk::Transform::from_row(k, 0.0, 0.0, k, tx, ty),
-            ),
-            anti_alias: true,
-            ..Default::default()
-        };
-        card::rounded(&mut out, (ix, by, col, cover_h), 16.0 * s, &paint);
+    if let Some(radio) = &view.radio {
+        radio_body(&mut out, radio, assets, (ix, by, iw, body_h), s);
     } else {
-        card::rounded(
-            &mut out,
-            (ix, by, col, cover_h),
-            16.0 * s,
-            &card::paint(p.accent, 0x30),
-        );
-        let art = 64.0 * s;
-        icon_at(
-            &mut out,
-            icons::MUSIC,
-            p.accent,
-            art,
-            (ix + (col - art) / 2.0, by + (cover_h - art) / 2.0),
-        );
-    }
-    let mut top = by + cover_h + 5.0 * s;
-    let title_px = px(18.0);
-    let title = ellipsize(semibold, title_px, &view.title, col);
-    card::text(
-        &mut out,
-        semibold,
-        title_px,
-        (ix, baseline(top, 23.76 * s, title_px)),
-        text_c,
-        &title,
-    );
-    top += (23.76 + 5.0) * s;
-    let sub_px = px(15.0);
-    let artist = ellipsize(regular, sub_px, &view.artist, col);
-    card::text(
-        &mut out,
-        regular,
-        sub_px,
-        (ix, baseline(top, 19.8 * s, sub_px)),
-        text2,
-        &artist,
-    );
-    top += (19.8 + 5.0) * s;
-    if let Some((elapsed, left, done)) = &view.times {
-        card::rounded(
-            &mut out,
-            (ix, top, col, 6.0 * s),
-            3.0 * s,
-            &card::paint(WHITE, 0x2E),
-        );
-        if *done > 0.0 {
+        let cover_h = if square { 180.0 } else { 150.0 } * s;
+        let col = 180.0 * s;
+        if let Some(cover) = &view.cover {
+            // The thumbnail filling the box, cut on the long side.
+            let (pw, ph) = (cover.pixmap.width() as f32, cover.pixmap.height() as f32);
+            let k = (col / pw).max(cover_h / ph);
+            let (tx, ty) = (ix + (col - pw * k) / 2.0, by + (cover_h - ph * k) / 2.0);
+            let paint = sk::Paint {
+                shader: sk::Pattern::new(
+                    (*cover.pixmap).as_ref(),
+                    sk::SpreadMode::Pad,
+                    sk::FilterQuality::Bicubic,
+                    1.0,
+                    sk::Transform::from_row(k, 0.0, 0.0, k, tx, ty),
+                ),
+                anti_alias: true,
+                ..Default::default()
+            };
+            card::rounded(&mut out, (ix, by, col, cover_h), 16.0 * s, &paint);
+        } else {
             card::rounded(
                 &mut out,
-                (ix, top, (col * done).max(6.0 * s), 6.0 * s),
-                3.0 * s,
-                &card::paint(text_c, 255),
+                (ix, by, col, cover_h),
+                16.0 * s,
+                &card::paint(p.accent, 0x30),
+            );
+            let art = 64.0 * s;
+            icon_at(
+                &mut out,
+                icons::MUSIC,
+                p.accent,
+                art,
+                (ix + (col - art) / 2.0, by + (cover_h - art) / 2.0),
             );
         }
-        top += 11.0 * s;
-        let time_px = px(14.0);
-        let line = baseline(top, 17.5 * s, time_px);
-        card::text(&mut out, regular, time_px, (ix, line), text2, elapsed);
-        let lw = card::width(regular, time_px, left);
+        let mut top = by + cover_h + 5.0 * s;
+        let title_px = px(18.0);
+        let title = ellipsize(semibold, title_px, &view.title, col);
+        card::text(
+            &mut out,
+            semibold,
+            title_px,
+            (ix, baseline(top, 23.76 * s, title_px)),
+            text_c,
+            &title,
+        );
+        top += (23.76 + 5.0) * s;
+        let sub_px = px(15.0);
+        let artist = ellipsize(regular, sub_px, &view.artist, col);
         card::text(
             &mut out,
             regular,
-            time_px,
-            (ix + col - lw, line),
+            sub_px,
+            (ix, baseline(top, 19.8 * s, sub_px)),
             text2,
-            left,
+            &artist,
         );
-    }
-
-    let lx = ix + 194.0 * s;
-    let lw = iw - 194.0 * s;
-    let visible = (((body_h + 2.0 * s) / (40.0 * s)).floor() as usize).max(1);
-    let first = view.focus.saturating_sub(visible - 1);
-    let row_px = px(16.0);
-    let value_px = px(15.0);
-    for (n, row) in view.rows.iter().enumerate().skip(first).take(visible) {
-        let ry = by + (n - first) as f32 * 40.0 * s;
-        let focused = n == view.focus;
-        if focused {
+        top += (19.8 + 5.0) * s;
+        if let Some((elapsed, left, done)) = &view.times {
             card::rounded(
                 &mut out,
-                (lx, ry, lw, 38.0 * s),
-                12.0 * s,
+                (ix, top, col, 6.0 * s),
+                3.0 * s,
                 &card::paint(WHITE, 0x2E),
             );
-            stroke(
+            if *done > 0.0 {
+                card::rounded(
+                    &mut out,
+                    (ix, top, (col * done).max(6.0 * s), 6.0 * s),
+                    3.0 * s,
+                    &card::paint(text_c, 255),
+                );
+            }
+            top += 11.0 * s;
+            let time_px = px(14.0);
+            let line = baseline(top, 17.5 * s, time_px);
+            card::text(&mut out, regular, time_px, (ix, line), text2, elapsed);
+            let lw = card::width(regular, time_px, left);
+            card::text(
                 &mut out,
-                (lx - s, ry - s, lw + 2.0 * s, 40.0 * s),
-                13.0 * s,
-                text_c,
-                0xEB,
-                2.0 * s,
+                regular,
+                time_px,
+                (ix + col - lw, line),
+                text2,
+                left,
             );
         }
-        icon_at(
-            &mut out,
-            row.icon,
-            text2,
-            19.0 * s,
-            (lx + 12.0 * s, ry + 9.5 * s),
-        );
-        let right = lx + lw - 12.0 * s;
-        let mid = ry + 19.0 * s;
-        let trail_w = match &row.trail {
-            Trail::None => 0.0,
-            Trail::Stepper(v) => {
-                let vw = card::width(regular, value_px, v);
-                let chev = 14.0 * s;
-                icon_at(
-                    &mut out,
-                    icons::RIGHT,
-                    text2,
-                    chev,
-                    (right - chev, mid - chev / 2.0),
-                );
-                let vx = right - chev - 6.0 * s - vw;
-                card::text(
-                    &mut out,
-                    regular,
-                    value_px,
-                    (vx, baseline(ry, 38.0 * s, value_px)),
-                    text_c,
-                    v,
-                );
-                icon_at(
-                    &mut out,
-                    icons::LEFT,
-                    text2,
-                    chev,
-                    (vx - 6.0 * s - chev, mid - chev / 2.0),
-                );
-                vw + 2.0 * chev + 12.0 * s
-            }
-            Trail::Toggle(on) => {
-                let (tx, ty) = (right - 40.0 * s, mid - 12.0 * s);
-                let (bg, alpha) = if *on { (p.success, 255) } else { (WHITE, 0x29) };
+
+        let lx = ix + 194.0 * s;
+        let lw = iw - 194.0 * s;
+        let visible = (((body_h + 2.0 * s) / (40.0 * s)).floor() as usize).max(1);
+        let first = view.focus.saturating_sub(visible - 1);
+        let row_px = px(16.0);
+        let value_px = px(15.0);
+        for (n, row) in view.rows.iter().enumerate().skip(first).take(visible) {
+            let ry = by + (n - first) as f32 * 40.0 * s;
+            let focused = n == view.focus;
+            if focused {
                 card::rounded(
                     &mut out,
-                    (tx, ty, 40.0 * s, 24.0 * s),
+                    (lx, ry, lw, 38.0 * s),
                     12.0 * s,
-                    &card::paint(bg, alpha),
+                    &card::paint(WHITE, 0x2E),
                 );
-                let knob = tx + if *on { 18.0 } else { 2.0 } * s;
-                card::rounded(
+                stroke(
                     &mut out,
-                    (knob, ty + 2.0 * s, 20.0 * s, 20.0 * s),
-                    10.0 * s,
-                    &card::paint(WHITE, 255),
+                    (lx - s, ry - s, lw + 2.0 * s, 40.0 * s),
+                    13.0 * s,
+                    text_c,
+                    0xEB,
+                    2.0 * s,
                 );
-                40.0 * s
             }
-            Trail::Value(v) => {
-                let vw = card::width(regular, value_px, v);
-                card::text(
-                    &mut out,
-                    regular,
-                    value_px,
-                    (right - vw, baseline(ry, 38.0 * s, value_px)),
-                    text2,
-                    v,
-                );
-                vw
-            }
-            Trail::Chevron => {
-                let chev = 16.0 * s;
-                icon_at(
-                    &mut out,
-                    icons::RIGHT,
-                    muted,
-                    chev,
-                    (right - chev, mid - chev / 2.0),
-                );
-                chev
-            }
-        };
-        let font = if focused { semibold } else { regular };
-        let label_x = lx + 43.0 * s;
-        let room = right - trail_w - 12.0 * s - label_x;
-        let label = ellipsize(font, row_px, &row.label, room);
-        card::text(
-            &mut out,
-            font,
-            row_px,
-            (label_x, baseline(ry, 38.0 * s, row_px)),
-            text_c,
-            &label,
-        );
+            icon_at(
+                &mut out,
+                row.icon,
+                text2,
+                19.0 * s,
+                (lx + 12.0 * s, ry + 9.5 * s),
+            );
+            let right = lx + lw - 12.0 * s;
+            let mid = ry + 19.0 * s;
+            let trail_w = match &row.trail {
+                Trail::None => 0.0,
+                Trail::Stepper(v) => {
+                    let vw = card::width(regular, value_px, v);
+                    let chev = 14.0 * s;
+                    icon_at(
+                        &mut out,
+                        icons::RIGHT,
+                        text2,
+                        chev,
+                        (right - chev, mid - chev / 2.0),
+                    );
+                    let vx = right - chev - 6.0 * s - vw;
+                    card::text(
+                        &mut out,
+                        regular,
+                        value_px,
+                        (vx, baseline(ry, 38.0 * s, value_px)),
+                        text_c,
+                        v,
+                    );
+                    icon_at(
+                        &mut out,
+                        icons::LEFT,
+                        text2,
+                        chev,
+                        (vx - 6.0 * s - chev, mid - chev / 2.0),
+                    );
+                    vw + 2.0 * chev + 12.0 * s
+                }
+                Trail::Toggle(on) => {
+                    let (tx, ty) = (right - 40.0 * s, mid - 12.0 * s);
+                    let (bg, alpha) = if *on { (p.success, 255) } else { (WHITE, 0x29) };
+                    card::rounded(
+                        &mut out,
+                        (tx, ty, 40.0 * s, 24.0 * s),
+                        12.0 * s,
+                        &card::paint(bg, alpha),
+                    );
+                    let knob = tx + if *on { 18.0 } else { 2.0 } * s;
+                    card::rounded(
+                        &mut out,
+                        (knob, ty + 2.0 * s, 20.0 * s, 20.0 * s),
+                        10.0 * s,
+                        &card::paint(WHITE, 255),
+                    );
+                    40.0 * s
+                }
+                Trail::Value(v) => {
+                    let vw = card::width(regular, value_px, v);
+                    card::text(
+                        &mut out,
+                        regular,
+                        value_px,
+                        (right - vw, baseline(ry, 38.0 * s, value_px)),
+                        text2,
+                        v,
+                    );
+                    vw
+                }
+                Trail::Chevron => {
+                    let chev = 16.0 * s;
+                    icon_at(
+                        &mut out,
+                        icons::RIGHT,
+                        muted,
+                        chev,
+                        (right - chev, mid - chev / 2.0),
+                    );
+                    chev
+                }
+            };
+            let font = if focused { semibold } else { regular };
+            let label_x = lx + 43.0 * s;
+            let room = right - trail_w - 12.0 * s - label_x;
+            let label = ellipsize(font, row_px, &row.label, room);
+            card::text(
+                &mut out,
+                font,
+                row_px,
+                (label_x, baseline(ry, 38.0 * s, row_px)),
+                text_c,
+                &label,
+            );
+        }
     }
 
     // Footer: the hints capsule on the right.
@@ -1314,8 +1446,169 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
     out
 }
 
+/// s24b's body in `(x, y, w, h)`: the chips (26 tall, 6 apart), then
+/// the stations as two-line rows 54 tall, 2 apart, each with its 36 px
+/// lettered tile (the mock-up's `L.logo`); the radio playing in the
+/// accent with three eq bars; whole rows only, scrolled to the focus.
+fn radio_body(
+    out: &mut sk::Pixmap,
+    radio: &RadioView,
+    assets: &Assets,
+    (x, y, w, h): (f32, f32, f32, f32),
+    s: f32,
+) {
+    let Some((regular, semibold)) = assets.fonts() else {
+        return;
+    };
+    let p = assets.palette;
+    let px = |v: f32| (v * s).max(MIN_TEXT);
+
+    // The chips: the lit one in the text colour with black letters.
+    let chip_px = px(14.0);
+    let mut cx = x;
+    for (n, label) in radio.chips.iter().enumerate() {
+        let cw = card::width(semibold, chip_px, label) + 20.0 * s;
+        let on = n == radio.filter;
+        let (bg, alpha, fg) = if on {
+            (p.text, 255, [0, 0, 0])
+        } else {
+            (WHITE, 0x14, p.body)
+        };
+        card::rounded(
+            out,
+            (cx, y, cw, 26.0 * s),
+            11.0 * s,
+            &card::paint(bg, alpha),
+        );
+        card::text(
+            out,
+            semibold,
+            chip_px,
+            (cx + 10.0 * s, baseline(y, 26.0 * s, chip_px)),
+            fg,
+            label,
+        );
+        cx += cw + 6.0 * s;
+    }
+
+    let top = y + 32.0 * s;
+    let list_h = h - 32.0 * s;
+    if let Some(empty) = &radio.empty {
+        let t_px = px(15.0);
+        let text = ellipsize(regular, t_px, empty, w);
+        let tw = card::width(regular, t_px, &text);
+        card::text(
+            out,
+            regular,
+            t_px,
+            (x + (w - tw) / 2.0, baseline(top, list_h, t_px)),
+            p.muted,
+            &text,
+        );
+        return;
+    }
+    let pitch = 56.0 * s;
+    let visible = (((list_h + 2.0 * s) / pitch).floor() as usize).max(1);
+    let first = radio.focus.saturating_sub(visible - 1);
+    let (name_px, sub_px, mono_px) = (px(16.0), px(14.0), px(14.0));
+    for (n, row) in radio.rows.iter().enumerate().skip(first).take(visible) {
+        let ry = top + (n - first) as f32 * pitch;
+        let rh = 54.0 * s;
+        let focused = n == radio.focus;
+        if focused {
+            card::rounded(out, (x, ry, w, rh), 12.0 * s, &card::paint(WHITE, 0x2E));
+            stroke(
+                out,
+                (x - s, ry - s, w + 2.0 * s, rh + 2.0 * s),
+                13.0 * s,
+                p.text,
+                0xEB,
+                2.0 * s,
+            );
+        }
+        // The tile: the station's colour, its letters in white, a faint
+        // inner edge (`inset 0 0 0 1px #FFFFFF1F`).
+        let (tx, ty, side) = (x + 12.0 * s, ry + 9.0 * s, 36.0 * s);
+        card::rounded(
+            out,
+            (tx, ty, side, side),
+            9.0 * s,
+            &card::paint(row.tint, 255),
+        );
+        stroke(
+            out,
+            (tx + s / 2.0, ty + s / 2.0, side - s, side - s),
+            8.5 * s,
+            WHITE,
+            0x1F,
+            s,
+        );
+        let mono = ellipsize(semibold, mono_px, &row.mono, side - 4.0 * s);
+        let mw = card::width(semibold, mono_px, &mono);
+        card::text(
+            out,
+            semibold,
+            mono_px,
+            (tx + (side - mw) / 2.0, baseline(ty, side, mono_px)),
+            WHITE,
+            &mono,
+        );
+        // The eq bars of the radio playing (`L.eqBars(3)`).
+        let right = x + w - 12.0 * s;
+        let mut room = right - (tx + side + 12.0 * s);
+        if row.playing {
+            let (bh, base) = (14.0 * s, ry + 27.0 * s + 7.0 * s);
+            for (i, k) in [0.6, 1.0, 0.45].into_iter().enumerate() {
+                let bx = right - 13.0 * s + i as f32 * 5.0 * s;
+                card::rounded(
+                    out,
+                    (bx, base - bh * k, 3.0 * s, bh * k),
+                    s,
+                    &card::paint(p.accent, 255),
+                );
+            }
+            room -= 13.0 * s + 12.0 * s;
+        }
+        let lx = tx + side + 12.0 * s;
+        let font = if focused { semibold } else { regular };
+        let color = if row.playing { p.accent } else { p.text };
+        let name = ellipsize(font, name_px, &row.name, room);
+        if row.sub.is_empty() {
+            card::text(
+                out,
+                font,
+                name_px,
+                (lx, baseline(ry, rh, name_px)),
+                color,
+                &name,
+            );
+            continue;
+        }
+        // Two lines (19.4 + 2 + 17), centred in the row.
+        let block = 19.36 + 2.0 + 16.94;
+        let t0 = ry + (54.0 - block) / 2.0 * s;
+        card::text(
+            out,
+            font,
+            name_px,
+            (lx, baseline(t0, 19.36 * s, name_px)),
+            color,
+            &name,
+        );
+        let sub = ellipsize(regular, sub_px, &row.sub, room);
+        card::text(
+            out,
+            regular,
+            sub_px,
+            (lx, baseline(t0 + 21.36 * s, 16.94 * s, sub_px)),
+            p.body,
+            &sub,
+        );
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pads::fake::{key, pad, Fake, Log};
     use archr_player_proto::Item;
@@ -1325,7 +1618,7 @@ mod tests {
     const BTN_THUMBL: u16 = 0x13d;
     const BTN_THUMBR: u16 = 0x13e;
 
-    fn playing() -> Snapshot {
+    pub(crate) fn playing() -> Snapshot {
         Snapshot {
             kind: Some(archr_player_proto::Kind::Music),
             playing: true,
@@ -1348,9 +1641,9 @@ mod tests {
 
     /// A daemon double: answers with its snapshot until told it is gone.
     #[derive(Clone)]
-    struct FakeLink {
-        gone: Rc<RefCell<bool>>,
-        sent: Rc<RefCell<Vec<Command>>>,
+    pub(crate) struct FakeLink {
+        pub(crate) gone: Rc<RefCell<bool>>,
+        pub(crate) sent: Rc<RefCell<Vec<Command>>>,
     }
     impl Link for FakeLink {
         fn call(&mut self, cmd: Command) -> Result<Reply, String> {
@@ -1368,7 +1661,7 @@ mod tests {
         }
     }
 
-    fn status() -> Status {
+    pub(crate) fn status() -> Status {
         Status {
             clock: "14:32".into(),
             battery: Some(87),
@@ -1376,15 +1669,15 @@ mod tests {
         }
     }
 
-    struct Rig {
-        ctl: Controller<Fake, FakeLink>,
+    pub(crate) struct Rig {
+        pub(crate) ctl: Controller<Fake, FakeLink>,
         log: Log,
         script:
             Rc<RefCell<std::collections::VecDeque<std::io::Result<Vec<crate::pads::RawEvent>>>>>,
-        link: FakeLink,
+        pub(crate) link: FakeLink,
     }
 
-    fn rig() -> Rig {
+    pub(crate) fn rig() -> Rig {
         let log = Log::default();
         let (dev, script) = pad("pad0", &log);
         let link = FakeLink {
@@ -1406,7 +1699,7 @@ mod tests {
     }
 
     /// Presses L3+R3 and lets them go: the card is open and the pad grabbed.
-    fn open(r: &mut Rig, now: Instant) {
+    pub(crate) fn open(r: &mut Rig, now: Instant) {
         r.script.borrow_mut().push_back(Ok(vec![
             key(0, BTN_THUMBL, 1),
             key(30, BTN_THUMBR, 1),
@@ -1601,7 +1894,7 @@ mod tests {
         assert!(r.ctl.is_open());
     }
 
-    fn assets(language: &str) -> Assets {
+    pub(crate) fn assets(language: &str) -> Assets {
         static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("archr-osd-mini-{}-{n}", std::process::id()));
@@ -1816,6 +2109,9 @@ mod tests {
                 "[colors]\nsurface = \"#16161C\"\ntext = \"#F5F5F7\"\ntext_secondary = \"#EBEBF59E\"\n\
                  muted = \"#8E8E93\"\naccent = \"#0A84FF\"\nsuccess = \"#30D158\"\n",
             ));
+            // Arch Player wrote its stations: the Rádio row and tab show.
+            let (_dir, path) = crate::radio_panel::tests::file(crate::radio_panel::tests::S24B);
+            m.radio = RadioPanel::load(&path);
             let mut v = view(&m, &status(), &a);
             // The thumbnail `archr-player --thumb` would write.
             if let Some(cover) = std::env::var_os("ARCHR_OSD_CAPTURE_COVER") {

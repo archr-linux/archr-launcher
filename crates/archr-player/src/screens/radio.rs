@@ -88,6 +88,9 @@ const SPIN_FRAMES: u32 = 8;
 const SIDE_W: f32 = 200.;
 const SIDE_LOGO: f32 = 110.;
 
+/// The player's data folder, where the mini-player reads its stations.
+const PANEL_DIR: &str = "/storage/.config/arch-player";
+
 /// The tiles' colours when a station has no logo (the mock-up's).
 const TILES: [u32; 9] = [
     0x1F6FEB, 0x0F7B3F, 0xB22222, 0x004B87, 0x1D3557, 0xC77D00, 0x6A1B9A, 0x00695C, 0x263238,
@@ -342,6 +345,9 @@ pub struct RadioScreen {
     moved: Option<String>,
     spin_from: Instant,
     dirty: bool,
+    /// What `radio-panel.json` was last written from (a hash): written
+    /// again only when it would change.
+    panel_key: Option<u64>,
 }
 
 impl RadioScreen {
@@ -372,6 +378,7 @@ impl RadioScreen {
             moved: None,
             spin_from: Instant::now(),
             dirty: true,
+            panel_key: None,
         };
         // Every directory tab's kept copy and the user's stations: the
         // search finds them, a tab shows them at once.
@@ -579,6 +586,48 @@ impl RadioScreen {
         if self.tab == Tab::List(RadioTab::Favorites) {
             self.refresh_list(cx);
         }
+        self.write_panel(cx);
+    }
+
+    /// The mini-player's Radio panel (s24b): the favourites, Minhas, the
+    /// regional tab and the other directory tabs this screen holds
+    /// (`radio::write_panel`), when that changed since the last write.
+    fn write_panel(&mut self, cx: &Cx) {
+        use std::hash::{Hash, Hasher};
+        let favorites = cx.radio_favorites.stations();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for s in favorites
+            .iter()
+            .chain(self.lists.iter().flat_map(|l| &l.stations))
+        {
+            (&s.name, &s.url, &s.tags, &s.country).hash(&mut h);
+        }
+        self.lists
+            .iter()
+            .for_each(|l| l.stations.len().hash(&mut h));
+        let key = h.finish();
+        if self.panel_key == Some(key) {
+            return;
+        }
+        self.panel_key = Some(key);
+        let all: Vec<Station> = RadioTab::ALL
+            .into_iter()
+            .filter(|t| !matches!(t, RadioTab::Mine | RadioTab::Favorites))
+            .flat_map(|t| self.lists[index_of(t)].stations.iter().cloned())
+            .collect();
+        let dir = cx.at(PANEL_DIR);
+        if let Err(e) = radio::write_panel(
+            &dir,
+            &all,
+            &cx.radio_favorites,
+            &self.lists[index_of(RadioTab::Mine)].stations,
+            &self.lists[index_of(RadioTab::Regional)].stations,
+        ) {
+            log::warn!(
+                "Arch Player: {}: {e}",
+                dir.join(radio::PANEL_FILE).display()
+            );
+        }
     }
 
     /// The station of `url` among the lists held.
@@ -703,6 +752,7 @@ impl RadioScreen {
             self.waiting.clear();
         }
         if changed {
+            self.write_panel(cx);
             let (focus, was_empty) = (self.scroll.focus, self.list.is_empty());
             self.refresh_list(cx);
             self.scroll.focus = focus.min(self.list.len().saturating_sub(1));

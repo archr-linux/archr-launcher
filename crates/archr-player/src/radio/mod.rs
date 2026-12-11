@@ -11,6 +11,11 @@ pub use browser::{
     LIST_LIMIT, LIST_TTL,
 };
 
+use favorites::RadioFavorites;
+use std::fs;
+use std::io;
+use std::path::Path;
+
 /// The most stations one tab holds (F082).
 pub const MAX_STATIONS: usize = 40;
 
@@ -58,6 +63,119 @@ impl RadioTab {
         RadioTab::Mine,
         RadioTab::Favorites,
     ];
+}
+
+/// The mini-player's Radio panel (s24b, F137) reads this file in the
+/// player's data folder (`archr-osd`'s `radio_panel::PANEL_FILE`).
+pub const PANEL_FILE: &str = "radio-panel.json";
+/// KPlayer's 64 stations (`BG_MP_MAX_RADIOS`).
+pub const PANEL_MAX: usize = 64;
+
+/// A station tagged as the adult section's ("XXX", "Adult", "18+", as
+/// [`crate::iptv::is_adult_group`] reads a group): it never reaches the
+/// panel over a game. "Adult contemporary" is a genre and stays.
+fn adult(s: &Station) -> bool {
+    s.tags.split(',').any(crate::iptv::is_adult_group)
+}
+
+#[derive(serde::Serialize)]
+struct PanelEntry {
+    name: String,
+    url: String,
+    sub: String,
+    mono: String,
+    tint: String,
+    fav: bool,
+    mine: bool,
+    region: bool,
+}
+
+#[derive(serde::Serialize)]
+struct Panel {
+    version: u32,
+    stations: Vec<PanelEntry>,
+}
+
+/// Writes `dir/radio-panel.json` for the mini-player over games: the
+/// favourites, then the user's stations, then the region's (s24b's
+/// "Brasil" chip: the system language's country), then `all`, each URL
+/// once with every flag it earns, at most [`PANEL_MAX`], no adult
+/// station. Each carries its tile's letters and colour, so the card
+/// draws it without the network. With nothing to show the file is
+/// removed (the card then has no Rádio row). Temp file, then rename.
+pub fn write_panel(
+    dir: &Path,
+    all: &[Station],
+    favorites: &RadioFavorites,
+    mine: &[Station],
+    brasil: &[Station],
+) -> io::Result<()> {
+    use crate::screens::radio::{monogram, quality, subtitle, tint};
+    let favs = favorites.stations();
+    let mut out: Vec<PanelEntry> = Vec::new();
+    let lists: [(&[Station], u8); 4] = [(&favs, 0), (mine, 1), (brasil, 2), (all, 3)];
+    for (list, which) in lists {
+        for s in list.iter().filter(|s| !adult(s)) {
+            let Some(url) = stream_url(&s.url) else {
+                continue;
+            };
+            let sub = {
+                let sub = subtitle(s);
+                if sub.is_empty() {
+                    quality(s).unwrap_or_default()
+                } else {
+                    sub
+                }
+            };
+            let entry = match out.iter().position(|e| e.url == url) {
+                Some(i) => &mut out[i],
+                None if out.len() >= PANEL_MAX => continue,
+                None => {
+                    let c = tint(&s.name);
+                    out.push(PanelEntry {
+                        name: clean_text(&s.name),
+                        url,
+                        sub: String::new(),
+                        mono: monogram(&s.name),
+                        tint: format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b),
+                        fav: false,
+                        mine: false,
+                        region: false,
+                    });
+                    out.last_mut().expect("just pushed")
+                }
+            };
+            if entry.sub.is_empty() {
+                entry.sub = clean_text(&sub);
+            }
+            match which {
+                0 => entry.fav = true,
+                1 => entry.mine = true,
+                2 => entry.region = true,
+                _ => {}
+            }
+        }
+    }
+    let path = dir.join(PANEL_FILE);
+    out.retain(|e| !e.name.is_empty());
+    if out.is_empty() {
+        return match fs::remove_file(&path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    }
+    let text = serde_json::to_vec_pretty(&Panel {
+        version: 1,
+        stations: out,
+    })
+    .map_err(io::Error::other)?;
+    fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!("{PANEL_FILE}.tmp"));
+    let written = fs::write(&tmp, text).and_then(|()| fs::rename(&tmp, &path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// `query` is in the station's name, tags or country, ignoring case and

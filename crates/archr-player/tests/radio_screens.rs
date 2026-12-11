@@ -688,3 +688,38 @@ fn resume_radio_opens_the_radio_screen() {
     assert_eq!(kind, Kind::Radio);
     assert_eq!(items[0].path, "http://a1.example/");
 }
+
+/// The mini-player's Radio panel (s24b) follows what this screen holds:
+/// the lists as they come, and a favourite as X makes it.
+#[test]
+fn screen_writes_the_mini_player_panel() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    my_stations(dir.path(), &MINE);
+    cx.radio_tab = RadioTab::Mine;
+    let panel = cx
+        .at("/storage/.config/arch-player")
+        .join(archr_player::radio::PANEL_FILE);
+    assert!(!panel.exists());
+    let mut s = RadioScreen::new(&mut cx);
+    settle(&mut s, &mut cx);
+    let read = |p: &Path| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(p).expect("panel written")).unwrap()
+    };
+    let json = read(&panel);
+    let names: Vec<&str> = json["stations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Rádio Um", "Rádio Dois", "Rádio Três"]);
+    assert_eq!(json["stations"][0]["mine"], true);
+    assert_eq!(json["stations"][0]["fav"], false);
+    s.input(Button::X, &mut cx);
+    assert_eq!(
+        read(&panel)["stations"][0]["fav"],
+        true,
+        "X marks it at once"
+    );
+}

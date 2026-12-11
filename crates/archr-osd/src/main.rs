@@ -15,6 +15,7 @@ mod mini;
 mod overlay;
 mod pads;
 mod pill;
+mod radio_panel;
 mod player_link;
 mod prepare;
 mod proto;

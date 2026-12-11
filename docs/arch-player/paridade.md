@@ -142,7 +142,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F134 | Tocar mídia pelo gerenciador e voltar a ele ao parar. | - | todo |  |
 | F135 | Mini-Player de portas via handoff (`.bg-launch.json`, saída 43, `bg_audio.py`) (!). | - | todo |  |
 | F136 | Overlay nos jogos (L3+R3): painel Player (9 linhas) (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
-| F137 | Overlay: painel Rádio (filtros TODAS/FAVORITAS/USUÁRIO/BRASIL) (!). | - | todo |  |
+| F137 | Overlay: painel Rádio (filtros TODAS/FAVORITAS/USUÁRIO/BRASIL) (!). | S24 | doing | 2026-12-11 (Task 19): osd Radio panel (s24b) and the app's radio-panel.json, PC captures match; needs the owner's checklist (teste.md) over a game on a console. |
 | F138 | Overlay: painel Tuya (!). | - | todo |  |
 | F139 | Leitura de L3/R3/A/B/START/L2/R2 por `evdev` com mapeamento SDL e debounce (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F140 | Injeção no sistema inteiro e remoção reversível, com reinício (!). | - | replaced | spec: packaging; mini-player in archr-osd |
