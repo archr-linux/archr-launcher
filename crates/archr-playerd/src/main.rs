@@ -54,7 +54,19 @@ fn serve() -> Result<(), String> {
     let engine = Mpv::new(gpu::hwdec_for(driver));
     let spotify = spotify_root();
     let device = archr_playerd::spotify::supervisor::device_name(&spotify);
-    let sup = archr_playerd::spotify::supervisor::Supervisor::new(spotify, device);
+    // Renewal (exit 10, "Renovar agora", the quiet one at 80 days): from
+    // Spotify's server, retried with waits; nobody cancels it but the
+    // daemon's end.
+    let renewer: archr_playerd::spotify::supervisor::Renewer =
+        std::sync::Arc::new(|root: &Path, progress: &mut dyn FnMut(u8)| {
+            use archr_playerd::spotify::install;
+            let never = std::sync::atomic::AtomicBool::new(false);
+            install::renew(root, &install::cdn_client(root), progress, &never)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        });
+    let sup =
+        archr_playerd::spotify::supervisor::Supervisor::new(spotify, device).with_renewer(renewer);
     let player = Player::new(engine, Systemctl, store, std::time::Instant::now()).with_spotify(sup);
     archr_playerd::server::serve(&socket_path(), player).map_err(|e| e.to_string())
 }

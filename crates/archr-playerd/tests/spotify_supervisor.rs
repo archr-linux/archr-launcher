@@ -11,7 +11,7 @@ use archr_player_proto::{Command, Item, Kind, Reply, SpotifyState};
 use archr_playerd::engine::fake::FakeEngine;
 use archr_playerd::resume::ResumeStore;
 use archr_playerd::spotify::supervisor::{
-    default_route_iface, log_line_ok, Renewer, Supervisor, IDLE_STOP, RESTART_BACKOFF,
+    default_route_iface, log_line_ok, Renewer, Supervisor, IDLE_STOP, RENEW_AGAIN, RESTART_BACKOFF,
 };
 use archr_playerd::spotify::ws::Change;
 use archr_playerd::state::{ClientId, Player, Power};
@@ -867,4 +867,232 @@ fn spotify_commands_without_spotify_set_up_are_refused() {
     let mut pl = Player::new(e, NoPower, store, Instant::now());
     let r = pl.handle(ClientId(1), Command::SpotifyHere, Instant::now());
     assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+}
+
+// ------------------------------------------------- Task 4: builds and renewal
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+/// `build.json` of the rig's build, downloaded `days` ago.
+fn dated(root: &Path, days: u64) -> u64 {
+    let fetched = unix_now() - days * 86_400;
+    std::fs::write(
+        root.join("current/build.json"),
+        format!(r#"{{"version":"soloist test","fetched":{fetched},"size":1}}"#),
+    )
+    .unwrap();
+    fetched
+}
+
+/// A renewer that counts its calls, waits for `gate` to open, writes a
+/// fresh build.json and answers `Ok` (or `Err` while `fail` is above 0,
+/// counting it down).
+struct FakeRenew {
+    calls: Arc<Mutex<u32>>,
+    gate: Arc<Mutex<bool>>,
+    fail: Arc<Mutex<u32>>,
+}
+
+impl FakeRenew {
+    fn new(fail: u32) -> Self {
+        FakeRenew {
+            calls: Arc::new(Mutex::new(0)),
+            gate: Arc::new(Mutex::new(true)),
+            fail: Arc::new(Mutex::new(fail)),
+        }
+    }
+    fn renewer(&self) -> Renewer {
+        let (calls, gate, fail) = (self.calls.clone(), self.gate.clone(), self.fail.clone());
+        Arc::new(move |root: &Path, _: &mut dyn FnMut(u8)| {
+            *calls.lock().unwrap() += 1;
+            while !*gate.lock().unwrap() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let mut f = fail.lock().unwrap();
+            if *f > 0 {
+                *f -= 1;
+                return Err("cdn 404".into());
+            }
+            dated(root, 0);
+            Ok(())
+        })
+    }
+    fn calls(&self) -> u32 {
+        *self.calls.lock().unwrap()
+    }
+}
+
+#[test]
+fn valid_until_from_the_build() {
+    let root = rig("valid", LOGGED_OUT);
+    let fetched = dated(&root, 10);
+    let (net, clock) = (Net::new(), Clock::new());
+    let mut sup = supervisor(&root, &net);
+    pump(&mut sup, &clock, true, connected_waiting);
+    let info = sup.info(clock.now()).unwrap();
+    assert_eq!(info.valid_until, Some(fetched + 90 * 86_400));
+}
+
+#[test]
+fn soloist_expiry_line_kept_with_the_build() {
+    let root = rig(
+        "expiryline",
+        "say 2026-12-11 10:57:33.938: client expires in 3 days\nlisten\naccept\nsend rec-auth_state-logged-out.json\n",
+    );
+    dated(&root, 0);
+    let (net, clock) = (Net::new(), Clock::new());
+    let mut sup = supervisor(&root, &net);
+    pump(&mut sup, &clock, true, |s| {
+        s.info(Instant::now())
+            .unwrap()
+            .valid_until
+            .is_some_and(|v| v <= unix_now() + 3 * 86_400 && v > unix_now() + 2 * 86_400)
+    });
+}
+
+#[test]
+fn background_renewal_when_due_keeps_soloist_running() {
+    let root = rig("bgrenew", LOGGED_OUT);
+    dated(&root, 81);
+    let (net, clock) = (Net::new(), Clock::new());
+    let fake = FakeRenew::new(0);
+    *fake.gate.lock().unwrap() = false;
+    let mut sup = supervisor(&root, &net).with_renewer(fake.renewer());
+    pump(&mut sup, &clock, true, |_| fake.calls() == 1);
+    pump(&mut sup, &clock, true, connected_waiting);
+    // While it downloads, Soloist keeps running and the state is not
+    // "renewing": nothing for the user to wait for.
+    let end = Instant::now() + Duration::from_millis(300);
+    while Instant::now() < end {
+        sup.tick(clock.now(), true);
+        assert!(sup.connected());
+        assert_eq!(state(&sup, &clock), SpotifyState::Waiting);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(runs(&root).len(), 1);
+    *fake.gate.lock().unwrap() = true;
+    // Done, nothing playing: restarted once on the new build.
+    pump(&mut sup, &clock, true, |s| {
+        runs(&root).len() == 2 && connected_waiting(s)
+    });
+    assert_eq!(fake.calls(), 1, "not due any more");
+}
+
+#[test]
+fn background_renewal_waits_while_playing() {
+    // The build falls due while Spotify plays (Soloist says 1 day left).
+    let script = format!(
+        "{}sleep 100\nsay x: client expires in 1 day\n",
+        paired_and_playing()
+    );
+    let root = rig("bgplaying", &script);
+    dated(&root, 0);
+    let (net, mut clock) = (Net::new(), Clock::new());
+    let fake = FakeRenew::new(0);
+    let mut sup = supervisor(&root, &net).with_renewer(fake.renewer());
+    pump(&mut sup, &clock, true, |s| {
+        s.playing()
+            && s.info(Instant::now())
+                .unwrap()
+                .valid_until
+                .is_some_and(|v| v <= unix_now() + 86_400)
+    });
+    advance(
+        &mut sup,
+        &mut clock,
+        true,
+        Duration::from_secs(30),
+        Duration::from_secs(5),
+    );
+    assert_eq!(fake.calls(), 0);
+}
+
+#[test]
+fn background_renewal_failure_is_quiet_and_retried_later() {
+    let root = rig("bgfail", LOGGED_OUT);
+    dated(&root, 81);
+    let (net, mut clock) = (Net::new(), Clock::new());
+    let fake = FakeRenew::new(1);
+    let mut sup = supervisor(&root, &net).with_renewer(fake.renewer());
+    pump(&mut sup, &clock, true, |_| fake.calls() == 1);
+    pump(&mut sup, &clock, true, connected_waiting);
+    advance(
+        &mut sup,
+        &mut clock,
+        true,
+        Duration::from_secs(600),
+        Duration::from_secs(60),
+    );
+    assert_eq!(fake.calls(), 1, "not again before RENEW_AGAIN");
+    assert_eq!(
+        state(&sup, &clock),
+        SpotifyState::Waiting,
+        "the old build still works"
+    );
+    advance(
+        &mut sup,
+        &mut clock,
+        true,
+        RENEW_AGAIN,
+        Duration::from_secs(300),
+    );
+    pump(&mut sup, &clock, true, |_| fake.calls() == 2);
+}
+
+#[test]
+fn failed_renewal_after_expiry_is_retried_alone() {
+    let root = rig("fgretry", "exit 10\n");
+    let (net, mut clock) = (Net::new(), Clock::new());
+    let fake = FakeRenew::new(1);
+    let mut sup = supervisor(&root, &net).with_renewer(fake.renewer());
+    pump(&mut sup, &clock, true, |s| {
+        matches!(
+            s.info(Instant::now()).unwrap().state,
+            SpotifyState::Failed { .. }
+        )
+    });
+    set_script(&root, LOGGED_OUT);
+    advance(
+        &mut sup,
+        &mut clock,
+        true,
+        Duration::from_secs(600),
+        Duration::from_secs(60),
+    );
+    assert_eq!(fake.calls(), 1);
+    advance(
+        &mut sup,
+        &mut clock,
+        true,
+        RENEW_AGAIN,
+        Duration::from_secs(300),
+    );
+    pump(&mut sup, &clock, true, connected_waiting);
+    assert_eq!(fake.calls(), 2);
+}
+
+#[test]
+fn old_builds_pruned_once_the_new_one_answers() {
+    let root = std::env::temp_dir().join(format!("archr-sup-{}-prune", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for b in ["builds/100", "builds/200"] {
+        std::fs::create_dir_all(root.join(b)).unwrap();
+    }
+    std::os::unix::fs::symlink(
+        env!("CARGO_BIN_EXE_fake_soloist"),
+        root.join("builds/200/soloist"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink("builds/200", root.join("current")).unwrap();
+    set_script(&root, LOGGED_OUT);
+    let (net, clock) = (Net::new(), Clock::new());
+    let mut sup = supervisor(&root, &net);
+    pump(&mut sup, &clock, true, connected_waiting);
+    assert!(!root.join("builds/100").exists(), "old build removed");
+    assert!(root.join("builds/200/soloist").exists());
 }
