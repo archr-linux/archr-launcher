@@ -99,6 +99,12 @@ fn gz(data: &[u8]) -> Vec<u8> {
 /// where Soloist does and echoing it on stderr (as a careless program
 /// might) before exiting with `rc`.
 fn fake_soloist(version: &str, rc: i32) -> String {
+    fake_soloist_at(version, rc, "soloist.api_key")
+}
+
+/// `fake_soloist` saving the key at `<data>/<file>`, its folders made with
+/// the default modes (what Soloist 2.0 leaves: a 0755 folder, a 0644 file).
+fn fake_soloist_at(version: &str, rc: i32, file: &str) -> String {
     format!(
         "#!/bin/sh\n\
          case \"$1\" in\n\
@@ -106,7 +112,8 @@ fn fake_soloist(version: &str, rc: i32) -> String {
          setup-api-key)\n\
            printf '%s\\n' \"$@\" > \"$0.argv\"\n\
            cat > \"$0.stdin\"\n\
-           cp \"$0.stdin\" \"$3/soloist.api_key\"\n\
+           mkdir -p \"$(dirname \"$3/{file}\")\"\n\
+           cp \"$0.stdin\" \"$3/{file}\"\n\
            echo \"saved $(cat \"$0.stdin\")\" >&2\n\
            echo \"saved $(cat \"$0.stdin\")\"\n\
            exit {rc} ;;\n\
@@ -529,6 +536,42 @@ fn set_key_uses_stdin_not_argv() {
     let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&r.join("data/soloist.api_key")), 0o600);
     assert_eq!(mode(&r.join("data")), 0o700);
+}
+
+/// Soloist 2.0.0.24 (on the RG43V Pro, 2026-12-11) saves the key in
+/// `<data>/credentials/api_key`, a 0644 file in a 0755 folder, not in
+/// `soloist.api_key`: the key is found there and closed to root.
+#[test]
+fn set_key_finds_and_closes_soloist_2_key_file() {
+    let r = root("setkey2");
+    install_good(&r, "v");
+    std::fs::write(
+        r.join("current/soloist"),
+        fake_soloist_at("v", 0, "credentials/api_key"),
+    )
+    .unwrap();
+    assert_eq!(install::key_file(&r), None);
+    let key = "a1b2c3d4e5f6a7b8c9d0";
+    set_key(&r, key).unwrap();
+    let file = r.join("data/credentials/api_key");
+    assert_eq!(install::key_file(&r), Some(file.clone()));
+    assert_eq!(install::read_key(&r).as_deref(), Some(key));
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(&r.join("data/credentials")), 0o700);
+}
+
+/// Builds before 2.0 kept the key in `<data>/soloist.api_key`: still found.
+#[test]
+fn key_file_finds_the_older_name() {
+    let r = root("keyold");
+    install_good(&r, "v");
+    set_key(&r, "a1b2c3d4e5f6a7b8c9d0").unwrap();
+    assert_eq!(install::key_file(&r), Some(r.join("data/soloist.api_key")));
+    assert_eq!(
+        install::read_key(&r).as_deref(),
+        Some("a1b2c3d4e5f6a7b8c9d0")
+    );
 }
 
 #[test]

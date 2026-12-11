@@ -7,7 +7,8 @@
 //! `builds/<stamp>/` (a build: `soloist`, Spotify's own files and our
 //! `build.json`), `current` (a relative link to the build in use; Task 3's
 //! supervisor runs `current/soloist`), `tmp/` (the download), `data/`
-//! (Soloist's `-D`: the key in `soloist.api_key`, the pairing; 0700).
+//! (Soloist's `-D`: the key in `credentials/api_key` — `soloist.api_key`
+//! before 2.0, see [`KEY_FILES`] — the pairing; 0700).
 //!
 //! The archive is read here, not by the system `tar`: only plain files and
 //! folders with relative paths are taken (no `..`, no links of any kind,
@@ -566,9 +567,27 @@ pub fn key_looks_valid(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// Where `setup-api-key` leaves the key, under `<root>/data`: Soloist
+/// 2.0 (2.0.0.24 on the RG43V Pro, 2026-12-11) in `credentials/api_key`,
+/// the builds before it in `soloist.api_key`.
+pub const KEY_FILES: [&str; 2] = ["credentials/api_key", "soloist.api_key"];
+
+/// The saved key's file, if Soloist saved one.
+pub fn key_file(root: &Path) -> Option<PathBuf> {
+    let data = root.join("data");
+    KEY_FILES.iter().map(|f| data.join(f)).find(|p| p.is_file())
+}
+
+/// The saved key, trimmed (the supervisor keeps it out of the log).
+pub fn read_key(root: &Path) -> Option<String> {
+    let key = fs::read_to_string(key_file(root)?).ok()?;
+    Some(key.trim().to_owned()).filter(|k| !k.is_empty())
+}
+
 /// Saves the key with `soloist setup-api-key --data-dir <root>/data`, the
-/// key on its stdin (never in argv). `data/` is 0700, the key file 0600.
-/// Neither the key nor Soloist's output is logged or returned.
+/// key on its stdin (never in argv). `data/` is 0700, the key file 0600
+/// and its folder 0700 ([`KEY_FILES`]). Neither the key nor Soloist's
+/// output is logged or returned.
 pub fn set_key(root: &Path, key: &str) -> Result<(), InstallError> {
     let key = key.trim();
     if !key_looks_valid(key) {
@@ -593,9 +612,12 @@ pub fn set_key(root: &Path, key: &str) -> Result<(), InstallError> {
     );
     input.fill(0);
     r?;
-    let file = data.join("soloist.api_key");
-    if file.exists() {
+    // Soloist makes the key's file and folder world-readable: root only.
+    if let Some(file) = key_file(root) {
         fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).map_err(io_err)?;
+        if let Some(dir) = file.parent().filter(|d| *d != data) {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(io_err)?;
+        }
     }
     log::info!("soloist: key saved");
     Ok(())

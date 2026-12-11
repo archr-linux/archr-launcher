@@ -18,7 +18,7 @@ pub const ROOT_PATH: &str = "/storage/.config/arch-player/spotify";
 
 /// Set up: a build in use and a key saved.
 pub fn configured(root: &Path) -> bool {
-    installed(root) && root.join("data/soloist.api_key").is_file()
+    installed(root) && install::key_file(root).is_some()
 }
 
 /// A Soloist build is in use (`current/soloist`).

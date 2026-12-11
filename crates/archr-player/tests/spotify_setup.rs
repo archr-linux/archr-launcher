@@ -96,9 +96,10 @@ impl Installer for FakeInstaller {
             return Err(e);
         }
         self.keys.lock().unwrap().push(key.to_owned());
-        let data = root.join("data");
-        std::fs::create_dir_all(&data).unwrap();
-        std::fs::write(data.join("soloist.api_key"), b"x").unwrap();
+        // Where Soloist 2.0 saves it (`setup-api-key --data-dir data`).
+        let creds = root.join("data/credentials");
+        std::fs::create_dir_all(&creds).unwrap();
+        std::fs::write(creds.join("api_key"), b"x").unwrap();
         Ok(())
     }
 }
@@ -167,9 +168,13 @@ fn enables(cx: &Cx) -> Vec<bool> {
 }
 
 fn failed(error: SpotifyError) -> Snapshot {
+    spotify_in(SpotifyState::Failed { error })
+}
+
+fn spotify_in(state: SpotifyState) -> Snapshot {
     Snapshot {
         spotify: Some(SpotifyInfo {
-            state: SpotifyState::Failed { error },
+            state,
             device: "Arch R (R36S)".into(),
             controller: None,
             cover: None,
@@ -423,6 +428,48 @@ fn done_enables_spotify() {
         *w.installer.keys.lock().unwrap(),
         vec!["abcdefgh1234".to_owned()]
     );
+}
+
+/// The RG43V Pro, 2026-12-11: the key arrived, Soloist was downloaded and
+/// the key saved (Soloist 2.0 keeps it in `data/credentials/api_key`), the
+/// daemon started Soloist (Starting, then Waiting) while the setup was on
+/// screen; S31e must show, and closing it must leave the Spotify screen in
+/// the tab, not S30a again (which asked for the key a second time).
+#[test]
+fn setup_ends_on_s31e_and_the_tab_becomes_spotify() {
+    let mut w = world(100);
+    let mut s = to_key(&mut w);
+    w.page
+        .lock()
+        .unwrap()
+        .queue
+        .push(Received::Key("abcdefgh1234".into()));
+    s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
+    assert_eq!(s.top_id(), ScreenId::S31d);
+    // The daemon's snapshot mid-flow: Soloist off, then starting.
+    w.cx.now_playing = Some(spotify_in(SpotifyState::Off));
+    s.top().playback(&w.cx);
+    poll_until(&mut s, &mut w.cx, ScreenId::S31e);
+    for state in [SpotifyState::Starting, SpotifyState::Waiting] {
+        w.cx.now_playing = Some(spotify_in(state));
+        s.top().playback(&w.cx);
+        s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
+        assert_eq!(s.top_id(), ScreenId::S31e, "S31e stays");
+    }
+    assert!(
+        spotify::configured(&root(&w.cx)),
+        "set up once the key is saved"
+    );
+    // A "Conectar pelo celular": the setup closes, the tab is Spotify's.
+    assert!(press(&mut s, &mut w.cx, Button::A));
+    s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
+    assert_eq!(s.top_id(), ScreenId::S32a);
+    assert_eq!(s.depth(), 1);
+    // One key page, one key: nothing asked a second time.
+    s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
+    assert_eq!(s.top_id(), ScreenId::S32a);
+    assert_eq!(w.page.lock().unwrap().started.len(), 1);
+    assert_eq!(w.installer.keys.lock().unwrap().len(), 1);
 }
 
 #[test]

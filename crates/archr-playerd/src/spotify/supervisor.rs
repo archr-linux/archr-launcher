@@ -651,10 +651,7 @@ impl Supervisor {
         }
         let _ = std::fs::remove_file(data.join("ws.port"));
         let volume = self.bridge.volume();
-        let key = std::fs::read_to_string(data.join("soloist.api_key"))
-            .ok()
-            .map(|k| k.trim().to_owned())
-            .filter(|k| !k.is_empty());
+        let key = install::read_key(&self.root);
         let mut cmd = std::process::Command::new(binary(&self.root));
         cmd.arg("-n")
             .arg(&self.device)

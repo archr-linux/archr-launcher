@@ -1237,8 +1237,8 @@ impl Mockups {
         let made = (|| -> std::io::Result<()> {
             std::fs::create_dir_all(root.join("current"))?;
             std::fs::write(root.join("current/soloist"), b"")?;
-            std::fs::create_dir_all(root.join("data"))?;
-            std::fs::write(root.join("data/soloist.api_key"), b"")
+            std::fs::create_dir_all(root.join("data/credentials"))?;
+            std::fs::write(root.join("data/credentials/api_key"), b"")
         })();
         if let Err(e) = made {
             log::warn!("fixture: {}: {e}", root.display());
