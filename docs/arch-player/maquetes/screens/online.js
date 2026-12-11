@@ -51,6 +51,26 @@ const chLogo = (c, size = 40) => {
   const sz = Math.round(size * 1.4);
   return `<div class="cover" style="width:${sz}rem;height:${size}rem;border-radius:${Math.round(size / 4)}rem;background:${bg};display:flex;align-items:center;justify-content:center;font-size:${fs}rem;font-weight:700;color:#fff;box-shadow:inset 0 0 0 1rem #FFFFFF1F">${m}</div>`;
 };
+const IPTV_TABS_OPEN = IPTV_TABS.map((t) => (t[0] === '+18' ? ['+18', 'lock-open'] : t));
+const ADULT_PROVIDERS = [['PH', 'PornHub', 'Categorias, busca e mais vistos'], ['XV', 'XVideos', 'Tags, melhores, novos e busca']];
+const greyLogo = (m) => `<div class="cover" style="width:56rem;height:40rem;border-radius:10rem;background:#3A3A42;display:flex;align-items:center;justify-content:center;font-size:15rem;font-weight:700;color:#C7C7CC;box-shadow:inset 0 0 0 1rem #FFFFFF1F">${m}</div>`;
+const ADULT_CSS = `
+.adl{padding:12rem 14rem;border-radius:18rem;gap:8rem;align-self:start}
+.sq .adl{flex-direction:column;align-items:stretch;gap:6rem;align-self:stretch}
+.ai{flex:1;min-height:0;display:grid;grid-template-columns:158rem minmax(0,1fr);gap:14rem}
+.cl{border-radius:18rem;padding:6rem;display:flex;flex-direction:column;gap:1rem;align-self:start}
+.cl .r{min-height:38rem;padding:4rem 10rem;gap:9rem}
+.cl .r .t{font-size:15rem}
+.cl .r .ic{font-size:17rem}
+.cl .r.cur{background:#FFFFFF1F}
+.cl .r.cur .t{font-weight:600}
+.ag{grid-template-columns:repeat(3,minmax(0,1fr));gap:10rem 12rem}
+.ag .card{gap:5rem}
+.ag .ph{position:relative;aspect-ratio:16/9;border-radius:10rem;background:#3A3A42;display:flex;align-items:center;justify-content:center;color:#FFFFFF33;font-size:24rem}
+.ag .ph .pill{position:absolute;right:5rem;bottom:5rem;background:#000000A6}
+.ag .card.focus{box-shadow:none !important}
+.ag .card.focus .ph{box-shadow:0 0 0 2rem var(--ring),0 10rem 24rem #000}
+`;
 const IPTV_CSS = `
 .ip{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 220rem;gap:16rem}
 .ip .r .cover{box-shadow:none}
@@ -155,7 +175,7 @@ module.exports = [
     },
   },
   {
-    id: 's12b-iptv-canais', group: 'IPTV', name: 'Canais com agora e a seguir', ctl: 'iptvItems', hints: ['A', 'X', 'Y', 'B'], css: IPTV_CSS,
+    id: 's12b-iptv-canais', group: 'IPTV', name: 'Canais com agora e a seguir', ctl: 'iptvChannel', hints: ['A', 'X', 'Y', 'B'], css: IPTV_CSS,
     view: (L) => {
       const f = 1;
       const c = CH[f];
@@ -278,6 +298,56 @@ module.exports = [
     css: `.lk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10rem;text-align:center}
 .lk .ic{width:64rem;height:64rem;border-radius:50%;background:#FF453A29;color:var(--danger);display:flex;align-items:center;justify-content:center;font-size:30rem}`,
     view: (L) => ({ crumb: 'Início', title: 'IPTV', body: `${L.tabs(IPTV_TABS, 4)}<div class="lk"><span class="ic">${L.I('lock')}</span><span class="h1">Seção +18 bloqueada</span><span class="sub">Disponível para maiores de 18 anos.</span><span class="btn pri focus" style="margin-top:6rem">Desbloquear</span></div>` }),
+  },
+  // ---------- S12 IPTV, plan 3 ----------
+  // +18 unlocked (after S03c/S03d and the optional PIN). No adult imagery in
+  // the mock-ups: neutral grey placeholders and neutral words only.
+  {
+    id: 's12i-iptv-18-provedor', group: 'IPTV', name: 'Seção +18 desbloqueada: escolha do provedor', ctl: 'iptv', hints: ['A', 'Y', 'B'], css: IPTV_CSS + ADULT_CSS,
+    view: (L) => {
+      const rows = ADULT_PROVIDERS.map(([m, n, s], i) => L.row({ t: n, s, lead: greyLogo(m), focus: i === 0, chev: true })).join('');
+      return {
+        crumb: 'Início', title: 'IPTV',
+        body: `${L.tabs(IPTV_TABS_OPEN, 4)}<div class="ip"><div class="list fit">${rows}</div><div class="prev adl glass"><span class="caps">Seção +18</span><span class="sub">Conteúdo de serviços externos, fora do Arch R.</span><span class="sub">Nada desta seção aparece em outras abas, na busca, nos favoritos ou no Mini‑Player.</span><div class="row-f" style="gap:6rem;flex-wrap:wrap"><span class="pill green">${L.I('lock-open')}Desbloqueada</span><span class="pill">${L.I('lock-keyhole')}PIN ativo</span></div></div></div>`,
+      };
+    },
+  },
+  {
+    id: 's12j-iptv-18-itens', group: 'IPTV', name: 'Seção +18: categorias e vídeos de um provedor', ctl: 'iptvAdult', hints: ['A', 'DPAD', 'Y', 'B'], css: IPTV_CSS + ADULT_CSS,
+    view: (L) => {
+      const cats = [['Mais vistos', 'flame'], ['Novos', 'sparkles'], ['Mais votados', 'thumbs-up'], ['Categorias', 'layout-grid'], ['Buscar', 'search']];
+      const durs = ['12:40', '8:15', '21:03', '6:52', '15:30', '9:47', '18:11', '7:26', '11:58'];
+      const items = durs.map((d, i) => `<div class="card it${i === 0 ? ' focus' : ''}"><div class="ph">${L.I('image')}<span class="pill">${d}</span></div><span class="ct ell">Vídeo ${i + 1}</span></div>`).join('');
+      return {
+        crumb: 'IPTV', title: 'PornHub',
+        body: `${L.tabs(IPTV_TABS_OPEN, 4)}<div class="ai"><div class="cl glass">${cats.map(([t, ic], i) => `<div class="r${i === 0 ? ' cur' : ''}"><span class="ic">${L.I(ic)}</span><span class="t ell">${t}</span></div>`).join('')}</div><div class="grid ag fit">${items}</div></div>`,
+      };
+    },
+  },
+  {
+    id: 's12k-iptv-busca', group: 'IPTV', name: 'Busca de canais', ctl: 'search', hints: ['A', 'X', 'R1', 'B'],
+    css: IPTV_CSS + `.se{flex:1;min-height:0;display:flex;flex-direction:column;gap:8rem}.se .res{display:grid;grid-template-columns:1fr 1fr;gap:6rem 10rem;flex:1;min-height:0;align-content:start}.se .r{background:#FFFFFF0D}.sq .se .res{grid-template-columns:1fr}`,
+    view: (L) => {
+      const rows = [...L.KB_ALPHA, [['espaço', 'fn', 4], ['Limpar', 'fn', 2], ['Buscar', 'go', 2.4]]];
+      const res = [[CH[1], 'Cultura'], [CH[0], 'Legislativo'], [CH[6], 'Legislativo'], [CH[7], 'Notícias']];
+      return { crumb: 'IPTV', title: 'Buscar', body: `<div class="se"><div class="field">${L.I('search')}<span>tv</span><span class="cur"></span></div><div class="res fit">${res.map(([c, g]) => L.row({ t: c[0], s: `${g} · ${c[3]}`, lead: chLogo(c, 32) })).join('')}</div>${L.keyboard(rows, [3, 4])}</div>` };
+    },
+  },
+  {
+    // Owner, 10/12/2026 (decision 9): a category with no public-domain
+    // content stays visible and says how to fill it.
+    id: 's12l-vod-vazio', group: 'IPTV', name: 'Filmes: categoria ainda vazia (Animes)', ctl: 'vodEmpty', hints: ['A', 'LR', 'B'],
+    css: IPTV_CSS + NS_CSS + `.chips{justify-content:center}
+.ve{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8rem;text-align:center;max-width:460rem;margin:0 auto}
+.ve .ic{width:60rem;height:60rem;border-radius:50%;background:#0A84FF29;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:28rem;margin-bottom:2rem}
+.ve .mono{font-size:15rem;color:var(--text)}`,
+    view: (L) => {
+      const cats = ['Destaques', 'Animes', 'Doramas', 'Kids', 'Novelas', 'Gêneros', 'A-Z'];
+      return {
+        crumb: 'IPTV', title: 'Filmes',
+        body: `${L.tabs(IPTV_TABS, 1)}<div class="chips">${cats.map((c, i) => `<span class="pill${i === 1 ? ' on' : ''}">${c}</span>`).join('')}</div><div class="ve"><span class="ic">${L.I('clapperboard')}</span><span class="h1">Nada em Animes ainda</span><span class="sub">O catálogo de domínio público não tem animes. Para ver os seus, ponha uma lista .m3u na pasta</span><span class="mono">/storage/roms/iptv/</span><span class="sub">ou adicione o endereço dela em Minhas listas.</span><span class="btn pri focus" style="margin-top:6rem">Abrir Minhas listas</span></div>`,
+      };
+    },
   },
   // ---------- S13 news ----------
   {

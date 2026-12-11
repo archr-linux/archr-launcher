@@ -11,6 +11,8 @@
 'use strict';
 module.exports = {
   splash: {},
+  // Anywhere, games included (S04 lists it; archr-osd handles it).
+  global: { L3R3: 'Abrir o Mini-Player' },
   welcome: { A: 'Começar', X: 'Começar', Y: 'Termos', UD: 'Escolher', LR: 'Mudar' },
   terms: { LR: 'Página', B: 'Voltar', Y: 'Voltar' },
   notice: { A: 'Aceitar', B: 'Voltar', Y: 'Termos' },
@@ -18,7 +20,7 @@ module.exports = {
   age: { A: 'Confirmar', B: 'Voltar', LR: 'Escolher', Y: 'Termos' },
   minip: { A: 'Ativar', B: 'Voltar' },
   minipOff: { A: 'Desativar', B: 'Voltar' },
-  tutorial: { A: 'Continuar', B: 'Continuar', X: 'Continuar', Y: 'Continuar' },
+  tutorial: { A: 'Continuar', B: 'Continuar', X: 'Continuar', Y: 'Continuar', LR: 'Página' },
   news_ver: { A: 'Fechar', B: 'Fechar', UD: 'Rolar' },
   home: { A: 'Abrir', X: 'Clima', Y: 'Opções', L1R1: 'Voltar ao player', SELECT: 'Opções', DPAD: 'Navegar' },
   library: { A: 'Tocar', B: 'Voltar', X: 'Player', Y: 'Atualizar', L1R1: 'Abas', LR: 'Abas', START: 'Pausar', SELECT: 'Opções' },
@@ -32,14 +34,20 @@ module.exports = {
   viz: { L1R1: 'Visualizador', X: 'Letras', Y: 'Relógio', START: 'Pausar', B: 'Sair' },
   options: { A: 'Alterar', B: 'Voltar', LR: 'Ajustar', SELECT: 'Fechar', Y: 'Voltar' },
   picker: { A: 'Aplicar', B: 'Voltar', UD: 'Escolher', LR: 'Ajustar' },
-  video: { A: 'Executar', B: 'Parar', X: 'Ocultar', Y: 'Opções', LR: '±10 s', L2R2: '±30 s', L1R1: 'Mídia', UD: 'Linha', START: 'Pausar', SELECT: 'Opções' },
+  video: { A: 'Executar', B: 'Sair', X: 'Ocultar', Y: 'Opções', LR: '±10 s', L2R2: '±30 s', L1R1: 'Mídia', UD: 'Linha', START: 'Pausar', SELECT: 'Opções' },
   videoLocked: { X: 'Destravar', SELECT: 'Destravar' },
   radio: { A: 'Tocar', B: 'Voltar', X: 'Favoritar', Y: 'Atualizar', L1R1: 'Categoria', L2R2: 'Estação', LR: 'Categoria', START: 'Pausar', SELECT: 'Opções' },
   radioBusy: { START: 'Pausar', SELECT: 'Opções' },
   iptv: { A: 'Abrir', B: 'Voltar', X: 'Fonte', Y: 'Atualizar', L1R1: 'Fonte', LR: 'Fonte', SELECT: 'Opções' },
+  // Right on a channel opens its guide (owner, 10/12/2026, decision 8).
+  iptvChannel: { A: 'Assistir', RIGHT: 'Guia', B: 'Voltar', X: 'Favoritar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   iptvItems: { A: 'Assistir', B: 'Voltar', X: 'Favoritar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   iptvEpisodes: { A: 'Assistir', B: 'Voltar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   iptvUser: { A: 'Abrir', B: 'Voltar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
+  // +18 items: no Favoritar (no adult item in favourites, plan 3).
+  iptvAdult: { A: 'Assistir', B: 'Voltar', Y: 'Atualizar', DPAD: 'Navegar', L1R1: 'Fonte', SELECT: 'Opções' },
+  // Movie/series category with nothing yet (owner, 10/12/2026, decision 9).
+  vodEmpty: { A: 'Minhas listas', B: 'Voltar', LR: 'Categoria', L1R1: 'Fonte', SELECT: 'Opções' },
   iptvLocked: { A: 'Desbloquear', B: 'Voltar', L1R1: 'Fonte', SELECT: 'Opções' },
   epg: { A: 'Assistir', B: 'Voltar', DPAD: 'Navegar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   urlkb: { A: 'Digitar', B: 'Voltar', X: 'Apagar', START: 'Salvar', DPAD: 'Mover' },

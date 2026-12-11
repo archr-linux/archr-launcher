@@ -61,6 +61,69 @@ function notice(L, h, { icon, color, title, text, cancel = 'Voltar', ok, okCls =
   return { title: 'Arch Player', body: homeBody(L, false), bg: '', overlay: L.overlay(dlg, h) };
 }
 
+
+// ---------- S04 revised (owner, 10/12/2026, decision 8): every command ----------
+// One card per screen with every binding of its controls.js table, in pages
+// (LR). The pages are built from controls.js, and every non-empty table must
+// be on a page (build fails otherwise), so S04 cannot drift from the tables.
+const CONTROLS = require('../controls');
+// A few labels say more on this screen than in a footer (the label from
+// controls.js stays first, so the text still contains it).
+const S04_MORE = { 'video.B': 'Sair (para o vídeo e volta)', 'iptvChannel.RIGHT': 'Guia do canal' };
+const S04_ORDER = ['DPAD', 'UD', 'LR', 'RIGHT', 'A', 'B', 'X', 'Y', 'L1R1', 'L1', 'R1', 'L2R2', 'L2', 'R2', 'L3R3', 'START', 'SELECT'];
+const S04_PAGES = [
+  ['Início e menus', [['home', 'Início'], ['options', 'Opções'], ['picker', 'Escolhas (velocidade, legendas, timer)'], ['modal', 'Menus'], ['confirm', 'Confirmações']]],
+  ['Mini-Player', [['global', 'Qualquer tela, até nos jogos'], ['mini', 'Painel Player'], ['miniRadio', 'Painel Rádio'], ['miniTuya', 'Painel Casa'], ['minip', 'Ativar Mini-Player'], ['minipOff', 'Desativar Mini-Player']]],
+  ['Abertura e avisos', [['welcome', 'Boas-vindas'], ['terms', 'Termos de uso'], ['tutorial', 'Comandos'], ['news_ver', 'Novidades'], ['notice', 'Avisos de Rádio e IPTV'], ['notice18', 'Seção +18']]],
+  ['Biblioteca', [['library', 'Músicas, vídeos e favoritas'], ['libraryOpen', 'Artistas, álbuns e locais'], ['folder', 'Pastas'], ['search', 'Busca (teclado)'], ['playlists', 'Playlists salvas']]],
+  ['Música', [['music', 'Tocando agora'], ['musicQueue', 'Fila'], ['musicFolder', 'Pasta'], ['lyrics', 'Letras']]],
+  ['Vídeo e Visualizador', [['video', 'Vídeo e TV ao vivo'], ['videoLocked', 'Vídeo travado'], ['viz', 'Visualizador']]],
+  ['Rádio e Clima', [['radio', 'Rádio'], ['radioBusy', 'Conectando'], ['weatherSetup', 'Local do clima'], ['weatherSearch', 'Buscar cidade'], ['weather', 'Previsão']]],
+  ['IPTV', [['iptv', 'Grupos e fontes'], ['iptvChannel', 'Canais'], ['iptvItems', 'Filmes e séries'], ['iptvEpisodes', 'Episódios'], ['iptvUser', 'Minhas listas']]],
+  ['IPTV: guia e seção +18', [['epg', 'Guia'], ['vodEmpty', 'Categoria vazia'], ['iptvLocked', '+18 bloqueada'], ['age', 'Idade 18+'], ['pin', 'PIN'], ['iptvAdult', '+18 liberada']]],
+  ['Notícias e Placar', [['news', 'Notícias'], ['reader', 'Matéria'], ['scores', 'Placar'], ['match', 'Partida']]],
+  ['Casa Smart e Wi-Fi', [['smart', 'Casa Smart'], ['device', 'Dispositivo'], ['smartCode', 'Código (teclado)'], ['smartQr', 'QR do Smart Life'], ['wifi', 'Transferir via Wi-Fi']]],
+  ['Arquivos', [['files', 'Arquivos'], ['archive', 'Compactado'], ['editor', 'Editor de texto'], ['medialist', 'Lista de mídia'], ['pdf', 'Leitor de PDF']]],
+  ['Teclados e diagnóstico', [['urlkb', 'Teclado de endereço'], ['kbfm', 'Teclado (renomear)'], ['progress', 'Cópia em andamento'], ['diag', 'Diagnóstico']]],
+  ['Spotify: configurar', [['spOff', 'Spotify desligado'], ['spSetup', 'O que é preciso'], ['spKeyQr', 'Chave pelo celular'], ['spKeyKb', 'Chave no console'], ['spDone', 'Pronto']]],
+  ['Spotify: tocar', [['spWait', 'Aguardando o app'], ['spMusic', 'Tocando agora'], ['spLib', 'Biblioteca'], ['spList', 'Lista aberta'], ['spSearch', 'Busca']]],
+  ['Spotify: avisos', [['spLink', 'Conectar biblioteca'], ['spPremium', 'Sem Premium'], ['spBadKey', 'Chave recusada'], ['spOffline', 'Sem internet'], ['spElsewhere', 'Outro aparelho']]],
+];
+{
+  const placed = new Set();
+  for (const [, cards] of S04_PAGES) for (const [k] of cards) {
+    if (!CONTROLS[k]) throw new Error(`S04: no controls table "${k}"`);
+    if (placed.has(k)) throw new Error(`S04: table "${k}" on two pages`);
+    placed.add(k);
+    for (const [kb, more] of Object.entries(S04_MORE)) { const [tk, b] = kb.split('.'); if (!CONTROLS[tk] || !more.startsWith(CONTROLS[tk][b])) throw new Error(`S04: S04_MORE ${kb} does not start with its controls.js label`); }
+    for (const b of Object.keys(CONTROLS[k])) if (!S04_ORDER.includes(b)) throw new Error(`S04: button ${b} has no place in S04_ORDER`);
+  }
+  const missing = Object.keys(CONTROLS).filter((k) => Object.keys(CONTROLS[k]).length && !placed.has(k));
+  if (missing.length) throw new Error('S04: tables not on any page: ' + missing.join(', '));
+}
+const s04Sorted = (t) => Object.entries(t).sort(([a], [b]) => S04_ORDER.indexOf(a) - S04_ORDER.indexOf(b));
+const S04_COUNT = S04_PAGES.reduce((a, [, cards]) => a + cards.reduce((b, [k]) => b + Object.keys(CONTROLS[k]).length, 0), 0);
+const S04B_CSS = `.cmd{flex:1;min-height:0;display:flex;flex-direction:column;gap:5rem}
+.cmd .ph{display:flex;align-items:center;gap:10rem;flex:none;height:26rem;margin-bottom:1rem}
+.cmd .ph .pg{margin:0 0 0 auto}
+.cc{display:grid;grid-template-columns:118rem minmax(0,1fr);column-gap:10rem;align-items:center;min-height:34rem;padding:5rem 12rem;border-radius:12rem;background:#FFFFFF0D;border:1rem solid #FFFFFF14;flex:none}
+.cc .nm{font-size:15rem;font-weight:600;line-height:1.2;color:var(--text2)}
+.cc .bs{display:flex;flex-wrap:wrap;gap:6rem 12rem;min-width:0}
+.cc .b{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;white-space:nowrap}
+.cc .b .key{height:22rem}
+.pg{display:flex;align-items:center;justify-content:center;gap:5rem;flex:none}
+.pg i{width:6rem;height:6rem;border-radius:3rem;background:#FFFFFF40}.pg i.on{width:16rem;background:var(--text)}
+.sq .cc{grid-template-columns:150rem minmax(0,1fr)}`;
+const S04B = S04_PAGES.map(([area, cards], p) => ({
+  id: `s04b-comandos-${String(p + 1).padStart(2, '0')}`, group: 'Comandos: todos os botões (revisão do S04)',
+  name: `Comandos, página ${p + 1} de ${S04_PAGES.length}: ${area}${p === 0 ? ` (${S04_COUNT} comandos em ${S04_PAGES.length} páginas, tirados de controls.js)` : ''}`,
+  ctl: 'tutorial', hints: ['LR', 'A'], noFocus: true, css: S04B_CSS,
+  view: (L) => ({
+    title: 'Comandos',
+    body: `<div class="cmd"><div class="ph"><span class="h2">${area}</span><span class="small">${p + 1} de ${S04_PAGES.length}</span><div class="pg">${S04_PAGES.map((_, i) => `<i${i === p ? ' class="on"' : ''}></i>`).join('')}</div></div>${cards.map(([k, nm]) => `<div class="cc"><span class="nm">${nm.replace(/(\S+-\S+)/g, '<span class="nw">$1</span>')}</span><div class="bs">${s04Sorted(CONTROLS[k]).map(([b, t]) => `<span class="b">${L.glyph(b)}<span>${S04_MORE[`${k}.${b}`] || t}</span></span>`).join('')}</div></div>`).join('')}</div>`,
+  }),
+}));
+
 module.exports = [
   {
     id: 's00-splash', group: 'Abertura e primeira execução', name: 'Abertura', ctl: 'splash', hints: [], noFocus: true,
@@ -168,5 +231,7 @@ module.exports = [
     view: (L) => ({ title: 'Arch Player', body: homeBody(L, true) }),
   },
 ];
+module.exports.push(...S04B);
 module.exports.homeBody = homeBody;
+module.exports.S04_COUNT = S04_COUNT;
 module.exports.HOME_CSS = HOME_CSS;

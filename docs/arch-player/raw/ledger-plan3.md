@@ -1,0 +1,7 @@
+# Arch Player plan 3: rulings and approvals
+
+- Task 1 (2026-12-10): mock-ups s10j-creditos, s12i-iptv-18-provedor, s12j-iptv-18-itens, s12k-iptv-busca, s12l-vod-vazio (decision 9), s22b-pin-definir and s22b-pin-confirmar, s04b-comandos-01..16 (decision 8: 371 commands, every entry of the 78 non-empty controls.js tables; the build fails if a table is left off a page); 0 issues at 640x480, 720x720 and 1024x768. Approval from Douglas: pending.
+- Task 1: controls.js gains `global` (L3+R3 opens the Mini-Player), `iptvChannel` (iptvItems plus Right = Guia; s12b now uses it, same footer), `iptvAdult` (no Favoritar: no adult item in favourites), `vodEmpty`, and `tutorial.LR = Página`; `video.B` is now `Sair` (owner, 22:20: B stops the video and leaves) and S04 says "Sair (para o vídeo e volta)" — cost if wrong: footers of s09a/s09f say Sair instead of Parar.
+- Task 1: decision 6: "Atualização" leaves the Options sidebar of s10a-s10f, s10h, s10i and s21c (re-rendered); s10g stays only as a record, marked dropped in its gallery name — cost if wrong: those approved mock-ups lose one sidebar row.
+- Task 1: s12l puts the movie categories (Destaques, Animes, Doramas, Kids, Novelas, Gêneros, A-Z) as chips under the tabs, LR changes category, A opens Minhas listas; s12d has no category row yet — cost if wrong: s12l's layout is redone and s12d may need the same row.
+- Task 1: s12j uses neutral grey placeholders and "Vídeo N" titles, categories Mais vistos/Novos/Mais votados/Categorias/Buscar — cost if wrong: visual only.

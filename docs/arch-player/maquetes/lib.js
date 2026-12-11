@@ -106,6 +106,7 @@ function glyph(btn, lit = false) {
   if (BTN_LABEL[btn]) return `<span class="btn-g${lit ? ' lit' : ''}">${btn}</span>`;
   if (btn === 'UD') return `<span class="btn-g">${I('arrow-up-down')}</span>`;
   if (btn === 'LR') return `<span class="btn-g">${I('arrow-left-right')}</span>`;
+  if (btn === 'RIGHT') return `<span class="btn-g">${I('arrow-right')}</span>`;
   if (btn === 'DPAD') return `<span class="btn-g">${I('move')}</span>`;
   if (btn === 'L1R1') return `<span class="key">L1</span><span class="key">R1</span>`;
   if (btn === 'L2R2') return `<span class="key">L2</span><span class="key">R2</span>`;

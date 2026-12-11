@@ -142,6 +142,14 @@ function miniCard(L, h, active, inner) {
   return `<div class="mc"><div class="mh">${L.tabs([['Player', 'music'], ['Rádio', 'radio'], ['Casa', 'house']], active, false).replace('class="tabwrap"', 'class="tabwrap" style="margin:0"')}${L.status()}</div>${inner}<div class="mf">${L.hints(h)}</div></div>`;
 }
 
+const PIN_CSS = `.lk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10rem}
+.slots{display:flex;gap:12rem;justify-content:center}
+.slot{width:48rem;height:48rem;border-radius:14rem;background:#00000059;border:1rem solid #FFFFFF26;display:flex;align-items:center;justify-content:center;font-size:22rem}
+.slot.on{color:var(--text)}
+.dpad{display:grid;grid-template-columns:repeat(3,30rem);grid-template-rows:repeat(3,30rem);gap:3rem;align-self:center;margin-top:4rem}
+.dpad span{border-radius:8rem;background:#FFFFFF1F;display:flex;align-items:center;justify-content:center;font-size:16rem;color:var(--text2)}
+.dpad span.c{background:transparent}`;
+
 module.exports = [
   // ---------- S16 files ----------
   {
@@ -305,18 +313,24 @@ module.exports = [
   // ---------- S22 PIN ----------
   {
     id: 's22-pin', group: 'Transferência, diagnóstico e playlists', name: 'PIN da seção +18', ctl: 'pin', hints: ['DPAD', 'X', 'B'],
-    css: `.lk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10rem}
-.slots{display:flex;gap:12rem;justify-content:center}
-.slot{width:48rem;height:48rem;border-radius:14rem;background:#00000059;border:1rem solid #FFFFFF26;display:flex;align-items:center;justify-content:center;font-size:22rem}
-.slot.on{color:var(--text)}
-.dpad{display:grid;grid-template-columns:repeat(3,30rem);grid-template-rows:repeat(3,30rem);gap:3rem;align-self:center;margin-top:4rem}
-.dpad span{border-radius:8rem;background:#FFFFFF1F;display:flex;align-items:center;justify-content:center;font-size:16rem;color:var(--text2)}
-.dpad span.c{background:transparent}`,
+    css: PIN_CSS,
     view: (L, h) => {
       const dlg = `<div class="dialog"><span class="dic" style="background:#FF453A29;color:#FF453A">${L.I('lock-keyhole')}</span><span class="dt">Digite o PIN</span><div class="slots"><span class="slot on">${L.I('chevron-up')}</span><span class="slot on">${L.I('chevron-up')}</span><span class="slot focus"></span><span class="slot"></span></div><div class="dpad"><span class="c"></span><span>${L.I('chevron-up')}</span><span class="c"></span><span>${L.I('chevron-left')}</span><span class="c"></span><span>${L.I('chevron-right')}</span><span class="c"></span><span>${L.I('chevron-down')}</span><span class="c"></span></div></div>`;
       return { crumb: 'Início', title: 'IPTV', body: `<div class="lk"><span class="h1">Seção +18</span></div>`, overlay: L.overlay(dlg, h) };
     },
   },
+  // S22b: defining the PIN (Options › IPTV › PIN da seção +18 turned on),
+  // then the same four directions again to confirm (F103).
+  ...[['definir', 'Defina o PIN', 'Quatro direções do direcional.', 3, 3], ['confirmar', 'Confirme o PIN', 'Repita as mesmas quatro direções.', 1, 1]].map(([k, title, sub, filled, focus]) => ({
+    id: `s22b-pin-${k}`, group: 'Transferência, diagnóstico e playlists', name: `PIN da seção +18: ${title.toLowerCase()} (Opções › IPTV)`, ctl: 'pin', hints: ['DPAD', 'X', 'B'],
+    css: PIN_CSS,
+    view: (L, h) => {
+      const dirs = ['chevron-up', 'chevron-left', 'chevron-down', 'chevron-right'];
+      const slots = dirs.map((d, i) => `<span class="slot${i < filled ? ' on' : ''}${i === focus ? ' focus' : ''}">${i < filled ? L.I(d) : ''}</span>`).join('');
+      const dlg = `<div class="dialog"><span class="dic" style="background:#FF453A29;color:#FF453A">${L.I('lock-keyhole')}</span><span class="dt">${title}</span><span class="dd">${sub}</span><div class="slots">${slots}</div><div class="dpad"><span class="c"></span><span>${L.I('chevron-up')}</span><span class="c"></span><span>${L.I('chevron-left')}</span><span class="c"></span><span>${L.I('chevron-right')}</span><span class="c"></span><span>${L.I('chevron-down')}</span><span class="c"></span></div></div>`;
+      return { crumb: 'Opções', title: 'IPTV', body: `<div class="lk"><span class="h1">Seção +18</span></div>`, overlay: L.overlay(dlg, h) };
+    },
+  })),
   // ---------- S24 mini-player over a game ----------
   {
     id: 's24a-mini-player', group: 'Mini-Player sobre o jogo', name: 'Painel Player', ctl: 'mini', hints: ['A', 'LR', 'L2R2', 'B'], css: MINI_CSS,

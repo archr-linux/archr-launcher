@@ -125,8 +125,12 @@ function popList(L, title, items, sel, focus, left) {
 // ---------- options ----------
 const OPT_SECTIONS = [
   ['Geral', 'settings', '#8E8E93'], ['Vídeo', 'film', '#0A84FF'], ['Música', 'music', '#FF375F'], ['IPTV', 'tv', '#30B0C7'], ['Rádio', 'radio', '#FF9F0A'],
-  ['Clima', 'cloud-sun', '#5E5CE6'], ['Atualização', 'download', '#30D158'], ['Protetor de tela', 'monitor-play', '#BF5AF2'], ['Sobre', 'info', '#636366'],
+  ['Clima', 'cloud-sun', '#5E5CE6'], ['Protetor de tela', 'monitor-play', '#BF5AF2'], ['Sobre', 'info', '#636366'],
 ];
+// Options › Atualização was dropped by the owner (10/12/2026, decision 6: the
+// player is updated with the system). Only s10g, kept for the record, still
+// shows it.
+const OPT_SECTIONS_S10G = [...OPT_SECTIONS.slice(0, 6), ['Atualização', 'download', '#30D158'], ...OPT_SECTIONS.slice(6)];
 const OPT_CSS = `
 .opt{flex:1;min-height:0;display:grid;grid-template-columns:196rem minmax(0,1fr);gap:16rem;padding-bottom:2rem}
 .sb{border-radius:22rem;padding:10rem 6rem;display:flex;flex-direction:column;gap:1rem;min-height:0}
@@ -144,8 +148,8 @@ const chev = (L) => `<span class="chev">${L.I('chevron-right')}</span>`;
 const tog = (on) => `<span class="tog${on ? ' on' : ''}"></span>`;
 const step = (L, v) => `<span class="stepper">${L.I('chevron-left')}<span>${v}</span>${L.I('chevron-right')}</span>`;
 const S10C_ROWS = [['Aleatório', 'tog', true], ['Equalizador', 'go', 'Rock'], ['Favoritar faixa', 'go'], ['Minhas favoritas', 'go'], ['Salvar fila como playlist', 'go'], ['Carregar playlist salva', 'go'], ['Apagar tela (modo bolso)', 'go'], ['Brilho da tela', 'val', '80%'], ['Repetição', 'val', 'Repetir fila'], ['Retomar mídia', 'go'], ['Velocidade', 'val', '1,00×'], ['Protetor de tela', 'go'], ['Timer de sono', 'val', 'Desativado'], ['Configurações gerais', 'go']];
-function options(L, sec, rows, focus = 0) {
-  const sb = `<div class="sb glass">${OPT_SECTIONS.map(([t, ic, c], i) => `<div class="r${i === sec ? ' cur' : ''}"><span class="tile-ic" style="background:${c}">${L.I(ic)}</span><span class="t ell">${t}</span></div>`).join('')}</div>`;
+function options(L, sec, rows, focus = 0, sections = OPT_SECTIONS) {
+  const sb = `<div class="sb glass">${sections.map(([t, ic, c], i) => `<div class="r${i === sec ? ' cur' : ''}"><span class="tile-ic" style="background:${c}">${L.I(ic)}</span><span class="t ell">${t}</span></div>`).join('')}</div>`;
   const rs = rows.map(([t, kind, v], i) => {
     let trail = '';
     if (kind === 'tog') trail = tog(v);
@@ -155,7 +159,7 @@ function options(L, sec, rows, focus = 0) {
     else if (kind === 'danger') return L.row({ t: `<span class="bad">${t}</span>`, focus: i === focus });
     return L.row({ t, focus: i === focus, trail });
   }).join('');
-  return { crumb: 'Tocando', title: 'Opções', body: `<div class="opt">${sb}<div class="oc"><span class="h1">${OPT_SECTIONS[sec][0]}</span><div class="group fit">${rs}</div></div></div>` };
+  return { crumb: 'Tocando', title: 'Opções', body: `<div class="opt">${sb}<div class="oc"><span class="h1">${sections[sec][0]}</span><div class="group fit">${rs}</div></div></div>` };
 }
 
 module.exports = [
@@ -421,16 +425,40 @@ module.exports = [
     view: (L) => options(L, 5, [['Abrir o Clima', 'go'], ['Usar localização do meu IP', 'go'], ['Pesquisar cidade', 'go', 'Belo Horizonte'], ['Cidade na barra de status', 'tog', false], ['Limpar localização salva', 'go']]),
   },
   {
-    id: 's10g-opcoes-atualizacao', group: 'Opções', name: 'Atualização (pelo sistema)', ctl: 'options', hints: ['A', 'B'], css: OPT_CSS,
-    view: (L) => options(L, 6, [['Atualizações do sistema', 'go'], ['Versão instalada', 'val', '1.0.0'], ['Pacote', 'val', 'arch-player']]),
+    id: 's10g-opcoes-atualizacao', group: 'Opções', name: 'Atualização (pelo sistema) — RETIRADA pelo dono em 10/12/2026: o player se atualiza com o sistema; fica só como registro', ctl: 'options', hints: ['A', 'B'], css: OPT_CSS,
+    view: (L) => options(L, 6, [['Atualizações do sistema', 'go'], ['Versão instalada', 'val', '1.0.0'], ['Pacote', 'val', 'arch-player']], 0, OPT_SECTIONS_S10G),
   },
   {
     id: 's10h-opcoes-protetor', group: 'Opções', name: 'Protetor de tela', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,
-    view: (L) => options(L, 7, [['Tempo para ativar', 'step', '30 s'], ['Visualizador', 'val', 'Automático'], ['Relógio, data e clima', 'tog', true], ['Letras sobre o visualizador', 'tog', true], ['Iniciar agora', 'go']]),
+    view: (L) => options(L, 6, [['Tempo para ativar', 'step', '30 s'], ['Visualizador', 'val', 'Automático'], ['Relógio, data e clima', 'tog', true], ['Letras sobre o visualizador', 'tog', true], ['Iniciar agora', 'go']]),
   },
   {
     id: 's10i-opcoes-sobre', group: 'Opções', name: 'Sobre', ctl: 'options', hints: ['A', 'B'], css: OPT_CSS,
-    view: (L) => options(L, 8, [['Arch Player', 'val', '1.0.0'], ['Baseado no KPlayer', 'val', 'kaiaum01'], ['Licença', 'val', 'GPL-2.0'], ['Créditos e licenças', 'go']]),
+    view: (L) => options(L, 7, [['Arch Player', 'val', '1.0.0'], ['Baseado no KPlayer', 'val', 'kaiaum01'], ['Licença', 'val', 'GPL-2.0'], ['Créditos e licenças', 'go']]),
+  },
+  {
+    id: 's10j-creditos', group: 'Opções', name: 'Créditos e licenças (de Sobre)', ctl: 'terms', hints: ['B'], noFocus: true,
+    css: `.tm{flex:1;display:flex;flex-direction:column;gap:8rem;min-height:0;padding:16rem 20rem;border-radius:22rem;margin-bottom:4rem}
+.cr{display:flex;flex-direction:column;gap:8rem}
+.cr .ci{display:flex;flex-direction:column;gap:1rem}
+.cr .cn{font-size:15rem;font-weight:600}
+.cr .cd{font-size:15rem;line-height:1.3;color:#EBEBF5D9}
+.sq .cr{gap:14rem}
+.sq .cr .cn,.sq .cr .cd{font-size:16rem}`,
+    view: (L) => {
+      const items = [
+        ['KPlayer, de kaiaum01 · GPL-2.0', 'O Arch Player recria o KPlayer para o Arch R, com a mesma licença. github.com/kaiaum01/KPlayer'],
+        ['libmpv e FFmpeg · GPL e LGPL', 'Tocam músicas, vídeos, rádios e canais.'],
+        ['iptv-org', 'Listas públicas de canais abertos.'],
+        ['Radio Browser', 'Diretório comunitário de rádios online.'],
+        ['Internet Archive', 'Filmes e séries em domínio público.'],
+        ['Open-Meteo · CC BY 4.0', 'Dados da previsão do tempo.'],
+      ];
+      return {
+        crumb: 'Sobre', title: 'Créditos e licenças',
+        body: `<div class="tm glass"><span class="h1">Arch Player 1.0.0 · GPL-2.0</span><div class="cr">${items.map(([n, t]) => `<div class="ci"><span class="cn">${n}</span><span class="cd">${t}</span></div>`).join('')}</div></div>`,
+      };
+    },
   },
   // ---------- S17 screensaver ----------
   {
