@@ -461,14 +461,14 @@ fn setup_ends_on_s31e_and_the_tab_becomes_spotify() {
         spotify::configured(&root(&w.cx)),
         "set up once the key is saved"
     );
-    // A "Conectar pelo celular": the setup closes, the tab is Spotify's.
+    // A "Conectar a conta" (Task 8): the setup closes on the account's
+    // sign-in screen; the tab is Spotify's, never the setup again.
     assert!(press(&mut s, &mut w.cx, Button::A));
     s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
-    assert_eq!(s.top_id(), ScreenId::S32a);
-    assert_eq!(s.depth(), 1);
+    assert_eq!(s.top_id(), ScreenId::S33d);
     // One key page, one key: nothing asked a second time.
     s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
-    assert_eq!(s.top_id(), ScreenId::S32a);
+    assert_eq!(s.top_id(), ScreenId::S33d);
     assert_eq!(w.page.lock().unwrap().started.len(), 1);
     assert_eq!(w.installer.keys.lock().unwrap().len(), 1);
 }
