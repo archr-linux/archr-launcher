@@ -5,6 +5,7 @@ pub mod art;
 pub mod chrome;
 pub mod daemon;
 pub mod fixture;
+pub mod iptv;
 pub mod layout;
 pub mod library;
 pub mod nav;

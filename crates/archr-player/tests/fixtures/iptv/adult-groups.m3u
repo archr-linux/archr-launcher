@@ -1,0 +1,13 @@
+#EXTM3U
+#EXTINF:-1 group-title="XXX",Adulto Um
+https://example.com/a1.m3u8
+#EXTINF:-1 group-title="Adult",Adulto Dois
+https://example.com/a2.m3u8
+#EXTINF:-1 group-title="+18",Adulto Três
+https://example.com/a3.m3u8
+#EXTINF:-1 group-title="Adult Contemporary Hits",Rádio Soft
+https://example.com/soft.m3u8
+#EXTINF:-1 group-title="Movies;XXX",Adulto Quatro
+https://example.com/a4.m3u8
+#EXTINF:-1 group-title="News",Notícias
+https://example.com/news.m3u8

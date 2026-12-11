@@ -1,0 +1,5 @@
+# Minhas listas de IPTV (rótulo<TAB>endereço)
+Canais da família	https://example.com/familia.m3u
+https://lists.example.org/news.m3u8
+Ruim	file:///etc/passwd
+Rtmp	rtmp://example.com/x

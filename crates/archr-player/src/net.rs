@@ -159,7 +159,22 @@ impl Net {
         refresh: bool,
         cancel: &AtomicBool,
     ) -> Result<Fetched, NetError> {
-        self.through(&*self.user, url, ttl, limit, refresh, cancel, &|_| true)
+        self.get_user_valid(url, ttl, limit, refresh, cancel, &|_| true)
+    }
+
+    /// As [`Net::get_user`], and an answer `valid` refuses (a captive
+    /// portal's page where a list was expected) counts as a failure, as in
+    /// [`Net::get_valid`].
+    pub fn get_user_valid(
+        &self,
+        url: &str,
+        ttl: Duration,
+        limit: u64,
+        refresh: bool,
+        cancel: &AtomicBool,
+        valid: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<Fetched, NetError> {
+        self.through(&*self.user, url, ttl, limit, refresh, cancel, valid)
     }
 
     #[allow(clippy::too_many_arguments)]

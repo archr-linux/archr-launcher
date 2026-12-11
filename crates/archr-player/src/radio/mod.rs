@@ -72,7 +72,7 @@ pub fn matches(s: &Station, query: &str) -> bool {
 }
 
 /// Lower case without accents, for the search.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {

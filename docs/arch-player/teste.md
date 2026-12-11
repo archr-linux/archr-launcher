@@ -114,6 +114,7 @@ seen working becomes `done` in `paridade.md` with "2026-MM-DD <console>:
 | 19 | F080 | Play a broken file (rename a `.txt` to `.mp4`) | a toast, back to the library |
 | 20 | F031, F136, F139, S24 | Music playing, open a game (RetroArch, a standalone, a port); press L3+R3 | the card shows (cover, title), A/B/D-pad/L2/R2 act, B closes, the game gets no presses meanwhile |
 | 21 | F148 | Music with headphones and the speaker; volume keys | sound on PipeWire, volume pill shows |
+| 22 | F091 | Before each release: play every channel of `/usr/share/arch-player/iptv/oficiais.m3u` (TV Câmara, Rádio Câmara, TV Cultura, France 24 English and Français, DW English, NASA TV) and open the broadcaster's page its comment names | each plays and is still published there; a dead or moved one is fixed or taken out of the list (source: `crates/archr-player/data/iptv/oficiais.m3u`) |
 
 Measures that need nobody (bench, RSS, captures) are in
 `medidas-plano2.md`; `tools/arch-player/bench-player.sh HOST` repeats them.
