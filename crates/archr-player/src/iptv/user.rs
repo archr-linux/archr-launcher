@@ -4,7 +4,7 @@
 //! `playlists.txt` (`label<TAB>url`, a bare URL labelled by its host;
 //! fetched through [`Net::get_user`], 15 min fresh). What the user adds
 //! is their responsibility: their lists may name LAN addresses.
-use super::{host, parse_m3u, Channel, Source, LIST_LIMIT, MAX_CHANNELS};
+use super::{header_epg_urls, host, parse_m3u, Channel, Source, LIST_LIMIT, MAX_CHANNELS};
 use crate::iptv::sources::looks_like_m3u;
 use crate::net::Net;
 use crate::radio::{clean_text, stream_url};
@@ -40,6 +40,11 @@ pub struct UserList {
     pub origin: String,
     /// Its channels, adult ones not counted.
     pub count: usize,
+    /// A file in the folder (else an address of `playlists.txt`).
+    pub file: bool,
+    /// The guides its header names (`url-tvg`): the user's own, read
+    /// through [`Net::get_user_valid`].
+    pub epg_urls: Vec<String>,
 }
 
 /// Every user list with its channels: the addresses of `playlists.txt`
@@ -61,7 +66,8 @@ pub fn user_lists(
                     label: String,
                     origin: String,
                     text: &[u8],
-                    group: &str| {
+                    group: &str,
+                    file: bool| {
         let mut chs = parse_m3u(text, Source::User(label.clone()));
         chs.truncate(MAX_CHANNELS - total);
         total += chs.len();
@@ -74,6 +80,8 @@ pub fn user_lists(
                 label,
                 origin,
                 count,
+                file,
+                epg_urls: header_epg_urls(text),
             },
             chs,
         ));
@@ -95,7 +103,7 @@ pub fn user_lists(
             Err(_) => Vec::new(),
         };
         let group = label.clone();
-        push(&mut out, label, host(&url).to_owned(), &body, &group);
+        push(&mut out, label, host(&url).to_owned(), &body, &group, false);
     }
     let shown = dir.display().to_string();
     for path in list_files(dir) {
@@ -114,7 +122,7 @@ pub fn user_lists(
         };
         let label = name(path.file_name());
         let stem = name(path.file_stem()).replace('_', " ");
-        push(&mut out, label, shown.clone(), &text, stem.trim());
+        push(&mut out, label, shown.clone(), &text, stem.trim(), true);
     }
     out
 }

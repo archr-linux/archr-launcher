@@ -447,6 +447,191 @@ impl archr_scraper::Http for Directory {
     }
 }
 
+/// S12's group of the mock-ups (`online.js`, CH) and a ninth channel
+/// (s12a counts 9); their guide at 14:32 (`s12c`, minutes from 14:00).
+const IPTV_NEWS: [(&str, &[(&str, i64, i64)]); 9] = [
+    (
+        "TV Câmara",
+        &[("Plenário ao vivo", 0, 120), ("Câmara Hoje", 120, 180)],
+    ),
+    (
+        "TV Cultura",
+        &[("Cartão Verde", 0, 60), ("Roda Viva", 60, 120)],
+    ),
+    (
+        "France 24",
+        &[
+            ("The World This Week", 0, 60),
+            ("News", 60, 90),
+            ("Focus", 90, 120),
+        ],
+    ),
+    (
+        "France 24 FR",
+        &[("Le Journal", 0, 45), ("Le Débat", 45, 90)],
+    ),
+    (
+        "DW English",
+        &[
+            ("DW News", 0, 30),
+            ("Focus on Europe", 30, 90),
+            ("DW News", 90, 120),
+        ],
+    ),
+    (
+        "NASA TV",
+        &[("ISS Live", 0, 120), ("Space Station Briefing", 120, 180)],
+    ),
+    (
+        "TV Senado",
+        &[
+            ("Sessão Deliberativa", 0, 180),
+            ("Senado Notícias", 180, 240),
+        ],
+    ),
+    (
+        "TV Brasil",
+        &[("Repórter Brasil", -30, 60), ("Sem Censura", 60, 120)],
+    ),
+    ("Agência Brasil", &[("Boletim", 0, 60)]),
+];
+/// The other groups of s12a, smaller than Notícias in its order (the
+/// groups are listed by size, F092).
+const IPTV_GROUPS: [(&str, usize); 5] = [
+    ("Legislativo", 6),
+    ("Educação", 5),
+    ("Ciência", 4),
+    ("Cultura", 3),
+    ("Internacional", 2),
+];
+/// S12f's lists: two addresses (their channel counts) and a file.
+const IPTV_ADDRESSES: [(&str, &str, usize); 2] = [
+    (
+        "Canais do Brasil",
+        "https://iptv-org.github.io/iptv/subdivisions/br-sp.m3u",
+        182,
+    ),
+    (
+        "Notícias internacionais",
+        "https://iptv-org.github.io/iptv/categories/news.m3u",
+        64,
+    ),
+];
+
+/// A channel's stream in the captures (never played).
+pub fn channel_url(name: &str) -> String {
+    format!("https://tv.example.com/{}.m3u8", slug(name))
+}
+
+fn slug(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+/// 8 December 2026 at `h:m` on the console's clock (its time zone), and
+/// that zone's offset in seconds.
+pub fn local_moment(h: i64, m: i64) -> (std::time::SystemTime, i64) {
+    // 2026-12-08 00:00 UTC.
+    let wall = 1_796_688_000 + h * 3600 + m * 60;
+    let off = archr_ui::status::local_time(wall.max(0) as u64).map_or(0, |tm| tm.tm_gmtoff);
+    let unix = (wall - off).max(0) as u64;
+    (
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(unix),
+        off,
+    )
+}
+
+/// The built-in list of the captures: Notícias, then the other groups.
+fn iptv_builtin() -> String {
+    let mut text = String::from("#EXTM3U\n");
+    for (name, _) in IPTV_NEWS {
+        text.push_str(&format!(
+            "#EXTINF:-1 tvg-id=\"{}\" group-title=\"Notícias\",{name}\n{}\n",
+            slug(name),
+            channel_url(name)
+        ));
+    }
+    for (group, n) in IPTV_GROUPS {
+        for i in 1..=n {
+            let name = format!("{group} {i}");
+            text.push_str(&format!(
+                "#EXTINF:-1 group-title=\"{group}\",{name}\n{}\n",
+                channel_url(&name)
+            ));
+        }
+    }
+    text
+}
+
+/// The guide of the captures (XMLTV, the console's own offset).
+fn iptv_guide() -> Vec<u8> {
+    let (_, off) = local_moment(14, 0);
+    let sign = if off < 0 { '-' } else { '+' };
+    let zone = format!("{sign}{:02}{:02}", off.abs() / 3600, off.abs() % 3600 / 60);
+    let at = |min: i64| {
+        let t = 14 * 60 + min;
+        format!("20261208{:02}{:02}00 {zone}", t / 60, t % 60)
+    };
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tv>\n");
+    for (name, _) in IPTV_NEWS {
+        xml.push_str(&format!(
+            "<channel id=\"{}\"><display-name>{name}</display-name></channel>\n",
+            slug(name)
+        ));
+    }
+    for (name, progs) in IPTV_NEWS {
+        for (title, a, b) in progs.iter() {
+            xml.push_str(&format!(
+                "<programme channel=\"{}\" start=\"{}\" stop=\"{}\"><title>{title}</title></programme>\n",
+                slug(name),
+                at(*a),
+                at(*b)
+            ));
+        }
+    }
+    xml.push_str("</tv>\n");
+    xml.into_bytes()
+}
+
+/// A list of `n` channels named after `label`.
+fn iptv_list(label: &str, n: usize) -> Vec<u8> {
+    let mut text = String::from("#EXTM3U\n");
+    for i in 1..=n {
+        let name = format!("{label} {i}");
+        text.push_str(&format!(
+            "#EXTINF:-1 group-title=\"{label}\",{name}\n{}\n",
+            channel_url(&name)
+        ));
+    }
+    text.into_bytes()
+}
+
+/// The network of IPTV's captures: KPlayer's first guide and the user's
+/// two addresses answer; nothing else does (no iptv-org list).
+struct IptvNet {
+    guide: Vec<u8>,
+}
+
+impl archr_scraper::Http for IptvNet {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        let body = if url == crate::iptv::epg::EPG_BR_URLS[0] {
+            self.guide.clone()
+        } else if let Some((label, _, n)) = IPTV_ADDRESSES.iter().find(|a| a.1 == url) {
+            iptv_list(label, *n)
+        } else {
+            return Err(archr_scraper::NetError::Failed);
+        };
+        Ok(archr_scraper::Response { status: 200, body })
+    }
+}
+
 /// Writes [`PLAYLISTS`] in `music/playlists`: the library's songs first,
 /// then songs that are not on the card, their lengths in `#EXTINF` so the
 /// list adds up to the mock-up's.
@@ -623,6 +808,13 @@ impl Mockups {
         cover(&peixe.with_extension("png"), "peixe", 256, 256)?;
         std::fs::write(peixe.with_extension("lrc"), PEIXE_LRC).map_err(io)?;
         playlists(&music, &entries)?;
+        let builtin = root.join(
+            crate::iptv::sources::BUILTIN_PATH
+                .strip_prefix('/')
+                .unwrap_or(crate::iptv::sources::BUILTIN_PATH),
+        );
+        std::fs::create_dir_all(builtin.parent().expect("dir")).map_err(io)?;
+        std::fs::write(&builtin, iptv_builtin()).map_err(io)?;
         let playing = entries[0].path.clone();
         Ok(Mockups {
             root,
@@ -742,6 +934,7 @@ impl Mockups {
             }
         });
         self.radio(cx, id);
+        self.iptv(cx, id);
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),
@@ -757,12 +950,83 @@ impl Mockups {
                 from: ScreenId::S11a,
                 query: "mpb".into(),
             }),
+            ScreenId::S12b | ScreenId::S12c => Some(Open::IptvGroup("g:Notícias".into())),
+            ScreenId::S12g => Some(Open::Url(
+                "https://iptv-org.github.io/iptv/countries/br.m3u".into(),
+            )),
+            ScreenId::S12k => Some(Open::Search {
+                from: ScreenId::S12a,
+                query: "tv".into(),
+            }),
             _ => None,
         };
     }
 }
 
 impl Mockups {
+    /// IPTV as S12a-S12k show it: the built-in list of the fixture (the
+    /// mock-up's channels in Notícias), its guide at 14:32 on the
+    /// console's clock, three favourites; S12f's two addresses and a
+    /// file; S09f's NASA TV.
+    fn iptv(&self, cx: &mut Cx, id: ScreenId) {
+        let user = self.root.join(
+            crate::iptv::user::USER_DIR
+                .strip_prefix('/')
+                .unwrap_or(crate::iptv::user::USER_DIR),
+        );
+        let _ = std::fs::remove_dir_all(&user);
+        if id == ScreenId::S09f {
+            cx.iptv_live = vec![crate::iptv::Channel {
+                name: "NASA TV".into(),
+                url: "nasa-tv.m3u8".into(),
+                logo: None,
+                group: "Notícias".into(),
+                tvg_id: None,
+                source: crate::iptv::Source::Official,
+                adult: false,
+            }];
+        }
+        if !matches!(
+            id,
+            ScreenId::S12a
+                | ScreenId::S12b
+                | ScreenId::S12c
+                | ScreenId::S12f
+                | ScreenId::S12g
+                | ScreenId::S12k
+        ) {
+            return;
+        }
+        cx.net = std::sync::Arc::new(crate::net::Net::new(
+            std::sync::Arc::new(IptvNet {
+                guide: iptv_guide(),
+            }),
+            self.root.join(format!("cache-{}", id.code())),
+            1 << 22,
+        ));
+        cx.iptv_now = Some(local_moment(14, 32).0);
+        cx.iptv_guide = None;
+        cx.iptv_tab = crate::screens::iptv::IptvTab::Channels;
+        cx.iptv_favorites = Default::default();
+        for i in 1..=3 {
+            cx.iptv_favorites
+                .toggle(&channel_url(&format!("Legislativo {i}")));
+        }
+        if id == ScreenId::S12f {
+            let made = std::fs::create_dir_all(&user).and_then(|()| {
+                let lines: String = IPTV_ADDRESSES
+                    .iter()
+                    .map(|(label, url, _)| format!("{label}\t{url}\n"))
+                    .collect();
+                std::fs::write(user.join(crate::iptv::user::PLAYLISTS), lines)?;
+                std::fs::write(user.join("Lista da família.m3u"), iptv_list("Família", 42))
+            });
+            if let Err(e) = made {
+                log::warn!("Arch Player: fixture: {e}");
+            }
+        }
+    }
+
     /// Rádio Online as S11a-S11c show it: the Brasil tab from the
     /// directory (a fake one, its cache in the fixture), Antena 1 playing
     /// "Djavan · Flor de Lis" and a favourite (S11a), Rádio Inconfidência
@@ -1045,6 +1309,24 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S09b | ScreenId::S09c => &[Button::Down],
         // S10e: Categoria.
         ScreenId::S10e => &[Button::Down],
+        // S10d: Fonte.
+        ScreenId::S10d => &[Button::Down, Button::Down],
+        // S12a: Notícias (after Favoritos); S12b: TV Cultura; S12c: its
+        // next programme (Roda Viva).
+        ScreenId::S12a | ScreenId::S12b => &[Button::Down],
+        ScreenId::S12c => &[Button::Down, Button::Right],
+        // S12g: .m3u.
+        ScreenId::S12g => &[Button::Right, Button::Right, Button::Right],
+        // S12k: the key "v".
+        ScreenId::S12k => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
         // S11c: the key "m".
         ScreenId::S11c => &[
             Button::Down,

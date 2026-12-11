@@ -2,6 +2,9 @@
 //! loop and the off-screen captures (`--capture`, tests/captures.rs).
 use crate::art::RemoteArt;
 use crate::daemon::DaemonLink;
+use crate::iptv::epg::Guide;
+use crate::iptv::favorites::{self as iptv_favorites, IptvFavorites};
+use crate::iptv::Channel;
 use crate::layout::{metrics, Metrics};
 use crate::library::covers::CoverCache;
 use crate::library::favorites::{Favorites, FAVORITES_PATH};
@@ -12,6 +15,7 @@ use crate::prefs::{Prefs, PREFS_PATH};
 use crate::radio::favorites::{self as radio_favorites, RadioFavorites};
 use crate::radio::RadioTab;
 use crate::screens::home::Moment;
+use crate::screens::iptv::{IptvRequest, IptvTab};
 use crate::screens::{self, Open};
 use crate::settings::{Settings, BRIGHTNESS_MIN, SETTINGS_PATH};
 use crate::weather::{Forecast, WeatherStore, WEATHER_PATH};
@@ -32,7 +36,7 @@ use sdl2::video::Window;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Wayland app_id (the compositor's rules and archr-osd match it).
 pub const APP_ID: &str = "archr-player";
@@ -331,6 +335,21 @@ pub struct Cx {
     /// The day and hour screens show; None is now (captures fix the
     /// mock-ups' Monday 8 December, 14:32).
     pub clock: Option<Moment>,
+    /// The favourite channels (F098, `iptv-favorites.cfg`).
+    pub iptv_favorites: IptvFavorites,
+    /// IPTV's source tab (Options › IPTV's Fonte sets it).
+    pub iptv_tab: IptvTab,
+    /// What Options › IPTV asked of the IPTV screen under it, done when
+    /// that screen is back on top.
+    pub iptv_request: Option<IptvRequest>,
+    /// The channels the live player (S09f) steps through with L1/R1 and
+    /// shows the logo of: the list a channel was watched from.
+    pub iptv_live: Vec<Channel>,
+    /// The programme guide of the loaded lists (S12b/c, S09f's "Agora").
+    pub iptv_guide: Option<Arc<Guide>>,
+    /// The time the guide is read at; None is now (captures and tests fix
+    /// 8 December, 14:32 in São Paulo).
+    pub iptv_now: Option<SystemTime>,
 }
 
 impl Cx {
@@ -358,6 +377,12 @@ impl Cx {
             radio_tab: RadioTab::Regional,
             radio_reload: false,
             clock: None,
+            iptv_favorites: IptvFavorites::default(),
+            iptv_tab: IptvTab::Channels,
+            iptv_request: None,
+            iptv_live: Vec::new(),
+            iptv_guide: None,
+            iptv_now: None,
         }
     }
 
@@ -771,6 +796,12 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             radio_tab: RadioTab::Regional,
             radio_reload: false,
             clock: None,
+            iptv_favorites: IptvFavorites::default(),
+            iptv_tab: IptvTab::Channels,
+            iptv_request: None,
+            iptv_live: Vec::new(),
+            iptv_guide: None,
+            iptv_now: None,
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         let mut art = RemoteArt::new(Arc::clone(&cx.net));
@@ -790,6 +821,15 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             // The focus the mock-up shows.
             for b in crate::fixture::pose(job.id) {
                 screen.input(*b, &mut cx);
+            }
+            // A lookup the pose put off (IPTV's now/next, 350 ms apart):
+            // its turn comes before the picture.
+            if let Some(at) = screen.wake_at() {
+                let soon = Instant::now() + crate::screens::iptv::NOW_NEXT_GAP;
+                if at <= soon {
+                    std::thread::sleep(at.saturating_duration_since(Instant::now()));
+                    let _ = screen.poll(&mut cx);
+                }
             }
         }
         let poster = match crate::fixture::video_art(job.id) {
@@ -1053,6 +1093,12 @@ pub fn run(options: Options) -> Result<(), String> {
         radio_tab: RadioTab::Regional,
         radio_reload: false,
         clock: None,
+        iptv_favorites: IptvFavorites::load(&at(root.as_deref(), iptv_favorites::PATH)),
+        iptv_tab: IptvTab::Channels,
+        iptv_request: None,
+        iptv_live: Vec::new(),
+        iptv_guide: None,
+        iptv_now: None,
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));

@@ -222,6 +222,8 @@ pub fn status_left(f: &mut Frame, cx: &Cx) -> i32 {
 pub enum Tab {
     Text(String),
     Icon(Glyph),
+    /// An icon (an SVG) before a word (`+18` with its lock).
+    Marked(&'static str, String),
 }
 
 /// The tab capsule under the top bar, L1 and R1 at its sides; the y where
@@ -238,6 +240,9 @@ pub fn tabs(f: &mut Frame, cx: &Cx, tabs: &[Tab], active: usize) -> Result<i32, 
         .map(|t| match t {
             Tab::Text(s) => f.measure(s, st).max(f.measure(s, on)) as i32 + 2 * tab_pad,
             Tab::Icon(_) => icon + 2 * tab_pad,
+            Tab::Marked(_, s) => {
+                icon + m.px(6.) + f.measure(s, st).max(f.measure(s, on)) as i32 + 2 * tab_pad
+            }
         })
         .collect();
     let inner: i32 = widths.iter().sum::<i32>() + gap_in * (tabs.len() as i32 - 1).max(0);
@@ -283,6 +288,18 @@ pub fn tabs(f: &mut Frame, cx: &Cx, tabs: &[Tab], active: usize) -> Result<i32, 
                     Rect::new(tx + tab_pad, mid - icon / 2, icon as u32, icon as u32),
                     ink,
                 )?;
+            }
+            Tab::Marked(svg, s) => {
+                let st = if lit { on } else { st };
+                let ink = st.color;
+                let tw = f.measure(s, st) as i32;
+                let left = tx + (w - (icon + m.px(6.) + tw)) / 2;
+                f.svg(
+                    svg,
+                    Rect::new(left, mid - icon / 2, icon as u32, icon as u32),
+                    ink,
+                )?;
+                label(f, s, st, left + icon + m.px(6.), mid)?;
             }
         }
         tx += w + gap_in;
@@ -380,7 +397,16 @@ fn glyph(f: &mut Frame, cx: &Cx, hint: Hint, x: i32, mid: i32, lit: bool) -> Res
         Hint::Y => letter(f, "Y", lit),
         Hint::LR => arrow(f, Glyph::ArrowLeftRight),
         Hint::UD => arrow(f, Glyph::ArrowUpDown),
-        Hint::DPad => arrow(f, Glyph::ChevronsUpDown),
+        // `I('move')`: the four arrows.
+        Hint::DPad => {
+            f.fill(circle, d as f32 / 2., white(0x38))?;
+            let i = m.hint_px as i32;
+            f.svg(
+                crate::screens::icons::MOVE,
+                Rect::new(x + (d - i) / 2, mid - i / 2, i as u32, i as u32),
+                cx.theme.text,
+            )
+        }
         Hint::L1R1 => pair(f, "L1", "R1"),
         Hint::L2R2 => pair(f, "L2", "R2"),
         Hint::L1 => key(f, cx, "L1", x, mid, false).map(|_| ()),

@@ -13,6 +13,9 @@ pub enum Mode {
     Hex,
     /// Arch Player's search: numbers, letters and ç, Limpar (S07i).
     Search,
+    /// Arch Player's address of a list (S12g): the address pieces on top,
+    /// Apagar, Limpar, Voltar and Salvar at the bottom.
+    Url,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -24,6 +27,9 @@ pub enum Key {
     Layer(usize, &'static str),
     /// Empties the field.
     Clear,
+    /// Leaves the keyboard (S12g's Voltar): the screen acts on it, the
+    /// keyboard does nothing.
+    Cancel,
     Submit,
 }
 impl Key {
@@ -120,6 +126,15 @@ const SEARCH: Layer = &[
     ],
     &[Key::Space, Key::Clear, Key::Submit],
 ];
+/// Arch Player's address keyboard (S12g, `s12g-iptv-endereco`).
+const URL: Layer = &[
+    chars!("https://" "http://" ".m3u8" ".m3u" ".txt"),
+    chars!("/" ":" "." "-" "_" "1" "2" "3" "4" "5"),
+    chars!("q" "w" "e" "r" "t" "y" "u" "i" "o" "p"),
+    chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "6"),
+    chars!("z" "x" "c" "v" "b" "n" "m" "7" "8" "9"),
+    &[Key::Back, Key::Clear, Key::Cancel, Key::Submit],
+];
 const IPV4: Layer = &[
     chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
     &[Key::Char("."), Key::Back, Key::Submit],
@@ -196,6 +211,8 @@ impl Keyboard {
                 Mode::Ipv4 => 15,
                 Mode::Digits => 5,
                 Mode::Hex => 6,
+                // A list's address (the player keeps up to 2048).
+                Mode::Url => 2048,
                 _ => 128,
             },
             optional: false,
@@ -214,6 +231,15 @@ impl Keyboard {
             (Mode::Search, Key::Space) => 160.,
             (Mode::Search, Key::Clear) => 80.,
             (Mode::Search, Key::Submit) => 96.,
+            (Mode::Url, Key::Char(t)) => match t {
+                "https://" | "http://" => 80.,
+                ".m3u8" => 60.,
+                ".m3u" => 52.,
+                ".txt" => 48.,
+                _ => 40.,
+            },
+            (Mode::Url, Key::Submit) => 96.,
+            (Mode::Url, _) => 80.,
             _ => key.width(),
         }
     }
@@ -226,6 +252,7 @@ impl Keyboard {
             (Mode::Digits, _) => DIGITS,
             (Mode::Hex, _) => HEX,
             (Mode::Search, _) => SEARCH,
+            (Mode::Url, _) => URL,
             (_, 1) => SYMBOLS,
             (_, 2) => MORE,
             _ => LETTERS,
@@ -268,7 +295,9 @@ impl Keyboard {
         // The search keyboard's rows fill the width of ten letters.
         let gaps = 6. * (keys.len() as f32 - 1.);
         let fill = match self.mode {
-            Mode::Search => (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>(),
+            Mode::Search | Mode::Url => {
+                (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>()
+            }
             _ => 1.,
         };
         let width = |k: &Key| self.width(*k) * fill;
@@ -316,7 +345,7 @@ impl Keyboard {
                 }
                 Key::Submit if self.valid() => return Some(self.value.clone()),
                 Key::Clear => self.value.clear(),
-                Key::Submit => {}
+                Key::Submit | Key::Cancel => {}
             },
             _ => {}
         }
@@ -349,7 +378,7 @@ mod tests {
         }
     }
     fn press(keyboard: &mut Keyboard, target: Key) -> Option<String> {
-        let (row, column) = (0..5)
+        let (row, column) = (0..6)
             .flat_map(|r| (0..12).map(move |c| (r, c)))
             .find(|&(r, c)| keyboard.rows().get(r).and_then(|k| k.get(c)) == Some(&target))
             .expect("key on layer");
@@ -485,6 +514,47 @@ mod tests {
         keyboard.column = 0;
         keyboard.handle(Button::Down);
         assert_eq!(keyboard.selected(), (4, 0));
+    }
+    /// The player's address keyboard (Arch Player S12g): the address
+    /// pieces on top, symbols and digits beside the letters, Apagar,
+    /// Limpar, Voltar and Salvar at the bottom, as the mock-up's rows.
+    #[test]
+    fn url_layout_follows_the_player_mockup() {
+        let mut keyboard = Keyboard::new(Mode::Url, String::new());
+        let rows = keyboard.rows();
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows[0], chars!("https://" "http://" ".m3u8" ".m3u" ".txt"));
+        assert_eq!(rows[1], chars!("/" ":" "." "-" "_" "1" "2" "3" "4" "5"));
+        assert_eq!(rows[2], LETTERS[0]);
+        assert_eq!(rows[3], chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "6"));
+        assert_eq!(rows[4], chars!("z" "x" "c" "v" "b" "n" "m" "7" "8" "9"));
+        assert_eq!(rows[5], &[Key::Back, Key::Clear, Key::Cancel, Key::Submit]);
+        // The mock-up's flex weights, in 40 px letters.
+        let weights =
+            |r: &[Key]| -> Vec<f32> { r.iter().map(|&k| keyboard.width(k) / 40.).collect() };
+        assert_eq!(weights(rows[0]), vec![2., 2., 1.5, 1.3, 1.2]);
+        assert_eq!(weights(rows[5]), vec![2., 2., 2., 2.4]);
+        assert_eq!(weights(rows[2]), vec![1.; 10]);
+        // An address is long; nothing is uppercased.
+        assert_eq!(keyboard.max, 2048);
+        press(&mut keyboard, Key::Char("https://"));
+        press(&mut keyboard, Key::Char("q"));
+        press(&mut keyboard, Key::Char(".m3u"));
+        assert_eq!(keyboard.text(), "https://q.m3u");
+        // Voltar is the screen's to act on: the text stays.
+        assert_eq!(press(&mut keyboard, Key::Cancel), None);
+        assert_eq!(keyboard.text(), "https://q.m3u");
+        assert_eq!(
+            press(&mut keyboard, Key::Submit),
+            Some("https://q.m3u".into())
+        );
+        assert_eq!(press(&mut keyboard, Key::Clear), None);
+        assert_eq!(keyboard.text(), "");
+        assert_eq!(
+            press(&mut keyboard, Key::Submit),
+            None,
+            "empty is not saved"
+        );
     }
     #[test]
     fn byte_limit_is_enforced() {

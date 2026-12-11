@@ -11,6 +11,7 @@ mod empty;
 mod folders;
 pub mod home;
 pub mod icons;
+pub mod iptv;
 pub mod library;
 pub mod music;
 pub mod notices;
@@ -61,11 +62,18 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S09g,
     ScreenId::S10b,
     ScreenId::S10c,
+    ScreenId::S10d,
     ScreenId::S10e,
     ScreenId::S10f,
     ScreenId::S11a,
     ScreenId::S11b,
     ScreenId::S11c,
+    ScreenId::S12a,
+    ScreenId::S12b,
+    ScreenId::S12c,
+    ScreenId::S12f,
+    ScreenId::S12g,
+    ScreenId::S12k,
     ScreenId::S21,
     ScreenId::S21c,
 ];
@@ -85,6 +93,10 @@ pub enum Open {
     Bands(Box<[f32; crate::viz::BANDS]>),
     /// A notice (S03) and the screen it leads to once accepted.
     Then(ScreenId),
+    /// S12b/S12c with this group of channels (its key).
+    IptvGroup(String),
+    /// S12g with this address typed.
+    Url(String),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -114,9 +126,19 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07g => Box::new(Places::new(cx)),
         S07h => Box::new(Songs::new(cx, S07h)),
         S07i => Box::new(Search::new(cx)),
-        S07a | S12a => Box::new(Songs::new(cx, S07a)),
+        S07a => Box::new(Songs::new(cx, S07a)),
         // S11b is S11a while a station connects (the daemon's state says).
         S11a | S11b => Box::new(radio::RadioScreen::new(cx)),
+        S12a | S12b | S12c | S12f | S12g => Box::new(iptv::IptvScreen::open(cx, id)),
+        S12k => {
+            if !matches!(cx.pending, Some(Open::Search { .. })) {
+                cx.pending = Some(Open::Search {
+                    from: S12a,
+                    query: String::new(),
+                });
+            }
+            Box::new(iptv::IptvScreen::open(cx, id))
+        }
         S11c => {
             if !matches!(cx.pending, Some(Open::Search { .. })) {
                 cx.pending = Some(Open::Search {
@@ -132,6 +154,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S08g => Box::new(pickers::SleepTimer::new(cx)),
         S10b => options::Options::open(cx, options::Section::Video),
         S10c => options::Options::open(cx, options::Section::Music),
+        S10d => options::Options::open(cx, options::Section::Iptv),
         S10e => options::Options::open(cx, options::Section::Radio),
         S10f => options::Options::open(cx, options::Section::Weather),
         S21 => Box::new(playlists::Playlists::new(cx)),

@@ -207,6 +207,9 @@ pub enum Lead<'p> {
     Tile(Rgba, Icon),
     /// A station's logo of `size` reference px (`L.logo`).
     Logo(Logo<'p>, f32),
+    /// A channel's logo `size` reference px high and 1.4 times as wide
+    /// (`chLogo` of `online.js`).
+    Wide(Logo<'p>, f32),
 }
 
 /// A station's or channel's logo (`L.logo` of the mock-ups): its picture
@@ -265,6 +268,8 @@ pub enum Trail {
     Check,
     /// The video pickers' check (`VIDEO_CSS`, `.chk`: the accent).
     CheckAccent,
+    /// A favourite channel (`star`, #FF9F0A).
+    Star,
 }
 
 /// One list row (`.r`): its texts and parts.
@@ -299,6 +304,14 @@ impl<'a> Row<'a> {
         }
     }
 }
+
+/// A favourite channel's orange (`star` in s12b).
+pub const STAR: Rgba = Rgba {
+    r: 0xFF,
+    g: 0x9F,
+    b: 0x0A,
+    a: 0xFF,
+};
 
 /// The favorite's red (`heart` in the mock-ups).
 pub const HEART: Rgba = Rgba {
@@ -363,6 +376,19 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             )?;
             x += s + gap;
         }
+        Lead::Wide(l, size) => {
+            let h = m.px(*size);
+            let w = m.px(*size * 1.4);
+            let font = m.px(if l.mark.chars().count() > 3 { 14. } else { 15. }) as u16;
+            logo(
+                f,
+                cx,
+                Rect::new(x, mid - h / 2, w as u32, h as u32),
+                l,
+                font,
+            )?;
+            x += w + gap;
+        }
         Lead::Tile(color, mark) => {
             let s = m.px(30.);
             let tile = Rect::new(x, mid - s / 2, s as u32, s as u32);
@@ -389,6 +415,15 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
                 crate::screens::icons::HEART,
                 Rect::new(right - i, mid - i / 2, i as u32, i as u32),
                 HEART,
+            )?;
+            right -= i + gap;
+        }
+        Trail::Star => {
+            let i = m.px(18.);
+            f.svg(
+                crate::screens::icons::STAR,
+                Rect::new(right - i, mid - i / 2, i as u32, i as u32),
+                STAR,
             )?;
             right -= i + gap;
         }

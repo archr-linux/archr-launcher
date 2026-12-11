@@ -29,3 +29,55 @@ Five minutes of play each (after 10 s), RSS sampled every 10 s, CPU from
 | Rádio Mix 106.3 FM | 31.2 MB | 31.2 MB | 11.4 % |
 
 No drop and no reconnect in any run. .16 not measured (in use).
+
+## IPTV (Task 11, step 6)
+
+2026-12-11, .14 (R36S Soysauce, RK3326, libmali), audio muted, no
+buttons. A test copy of `archr-playerd` 0.15.9 (release, `--features mpv`)
+on its own socket in `/storage/ap-t11` (removed afterwards; the installed
+daemon untouched), each built-in TV channel loaded as `Kind::Stream` on a
+connection held open as the app's, then the same URL through the system's
+mpv (`start_mplayer.sh`: what users have today). start = the request to a
+new playing stream in pipewire-pulse (the plan-2 baseline method, 20 s
+limit); CPU over 60 s (% of one core); RSS max over the minute; tpos = the
+position after the minute; drops = mpv's counters (the daemon does not
+expose them). The SoC cooled to 63 °C before each run; both players chose
+the same HLS variant.
+
+| Channel | Video | Player | Start | CPU | RSS max | tpos | Drops |
+|---|---|---|---|---|---|---|---|
+| TV Câmara | ? | archr-playerd | **4981 ms** | 97 % | **235 MB** | 24 (stream ended) | n/a |
+| | | mpv | 5476 ms | (ended) | 260 MB | ended at 36 s | 833 at 36 s |
+| TV Cultura | H.264 960x540 | archr-playerd | 5247 ms | **109 %** | **153 MB** | 60 | n/a |
+| | | mpv | 5198 ms | 118 % | 174 MB | 60 | 136 |
+| France 24 English | H.264 1920x1080 | archr-playerd | **5524 ms** | **307 %** | **232 MB** | 55 | n/a |
+| | | mpv | 6330 ms | 311 % | 305 MB | 55 | 1145 |
+| France 24 Français | H.264 1920x1080 | archr-playerd | **3437 ms** | **281 %** | **232 MB** | 60 | n/a |
+| | | mpv | 5400 ms | 314 % | 304 MB | 57 | 1177 |
+| DW English | H.264 1920x1080 | archr-playerd | no sound in 20 s | **209 %** | **279 MB** | 31 (stream ended) | n/a |
+| | | mpv | no sound in 20 s | 251 % | 331 MB | ended at 36 s | 1288 |
+| NASA TV | - | archr-playerd | did not play | - | 46 MB | 0 | - |
+| | | mpv | did not play | - | - | - | - |
+
+No row is worse than its baseline (TV Cultura's start is 49 ms behind mpv,
+within the run-to-run spread). The 1080p channels are beyond the RK3326's
+software decoding for both players (mpv drops ~20 frames a second;
+hwdec none); TV Câmara and DW end after ~30 s in both; NASA TV's master
+playlist answers (200) but neither player plays it: the first entry of
+`oficiais.m3u` to recheck (teste.md row 22). Temperatures reached 86 °C.
+
+The guide, measured by `tests/iptv_live.rs` (`--ignored`, cross-built,
+release) on .14 through the player's own fetch layer and `epg::load`, as
+the IPTV screen's worker runs it, the network forced (Y), two runs:
+
+| Part | Run 1 | Run 2 |
+|---|---|---|
+| Lists: built-in (7) + iptv-org br/por (378 after the merge) | 745 ms | 655 ms |
+| Guide: a list's url-tvg (epgshare01 FR1, 3.1 MB gzip) + KPlayer's BR1 (0.9 MB) | 6489 ms | 6191 ms |
+| Programmes kept / channels with a programme now | 1343 / 61 | 1343 / 61 |
+| Peak RSS growth while the guide loads (VmHWM) | +8.8 MB | +8.9 MB |
+
+The test process itself peaked at 12 MB. The whole app's RSS with S12
+open was not measured here (`archr-player --screen s12a` on .14 would put
+the app over the launcher); it is part of Task 20's 20-minute RSS watch.
+.16 not measured (the owner's console).

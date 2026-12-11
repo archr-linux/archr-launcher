@@ -21,6 +21,7 @@ use crate::chrome::{self, line_h, style, title_style, white};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
+use crate::screens::iptv::IptvRequest;
 use crate::screens::pickers::{eq_name, sleep_label};
 use crate::screens::ui::{self, Icon, Row, Scroll, Trail};
 use crate::settings::{next_aspect, next_repeat, step_speed, BRIGHTNESS_MIN, BRIGHTNESS_STEP};
@@ -38,6 +39,7 @@ use std::time::{Duration, Instant};
 pub enum Section {
     Video,
     Music,
+    Iptv,
     Radio,
     Weather,
 }
@@ -71,6 +73,14 @@ pub enum Opt {
     RadioFavorite,
     RadioCategory,
     RadioRefresh,
+    IptvSearch,
+    IptvClearSearch,
+    IptvSource,
+    IptvRefresh,
+    IptvAddList,
+    /// The +18 section and its PIN (Task 13 wires them).
+    AdultSection,
+    AdultPin,
     Terms,
 }
 
@@ -103,6 +113,19 @@ pub const VIDEO_ROWS: [Opt; 10] = [
     Opt::Repeat,
     Opt::Resume,
     Opt::Sleep,
+    Opt::General,
+];
+
+/// `media.js`, s10d-opcoes-iptv.
+pub const IPTV_ROWS: [Opt; 9] = [
+    Opt::IptvSearch,
+    Opt::IptvClearSearch,
+    Opt::IptvSource,
+    Opt::IptvRefresh,
+    Opt::IptvAddList,
+    Opt::AdultSection,
+    Opt::AdultPin,
+    Opt::Terms,
     Opt::General,
 ];
 
@@ -276,6 +299,7 @@ impl Options {
         match self.section {
             Section::Video => &VIDEO_ROWS,
             Section::Music => &MUSIC_ROWS,
+            Section::Iptv => &IPTV_ROWS,
             Section::Radio => &RADIO_ROWS,
             Section::Weather => &WEATHER_ROWS,
         }
@@ -286,6 +310,7 @@ impl Options {
         match self.section {
             Section::Video => 1,
             Section::Music => 2,
+            Section::Iptv => 3,
             Section::Radio => 4,
             Section::Weather => 5,
         }
@@ -604,6 +629,13 @@ impl Options {
                 let step = if up { 1 } else { -1 };
                 cx.radio_tab = all[(at + step).rem_euclid(all.len() as i32) as usize];
             }
+            // IPTV's five sources (A steps forward).
+            Opt::IptvSource => {
+                let all = crate::screens::iptv::IptvTab::ALL;
+                let at = all.iter().position(|t| *t == cx.iptv_tab).unwrap_or(0) as i32;
+                let step = if up { 1 } else { -1 };
+                cx.iptv_tab = all[(at + step).rem_euclid(all.len() as i32) as usize];
+            }
             // The rest open something: A only.
             _ if lr => {}
             Opt::Eq => return crate::screens::open(ScreenId::S08f),
@@ -620,6 +652,21 @@ impl Options {
                 cx.radio_reload = true;
                 return Nav::Pop;
             }
+            // Back to IPTV, which does what was asked.
+            Opt::IptvSearch | Opt::IptvRefresh | Opt::IptvAddList => {
+                cx.iptv_request = Some(match opt {
+                    Opt::IptvSearch => IptvRequest::Search,
+                    Opt::IptvRefresh => IptvRequest::Refresh,
+                    _ => IptvRequest::AddList,
+                });
+                return Nav::Pop;
+            }
+            Opt::IptvClearSearch => {
+                cx.iptv_request = Some(IptvRequest::ClearSearch);
+                cx.say(cx.t("player.iptv.search_cleared"));
+            }
+            // The +18 gate and its PIN are Task 13's.
+            Opt::AdultSection | Opt::AdultPin => cx.say(cx.t("player.soon")),
             // The terms (S02, page 2) come with Task 18.
             Opt::Terms => cx.say(cx.t("player.soon")),
             // The weather app (S15, S15b) is phase 6.
@@ -665,6 +712,13 @@ impl Options {
             Opt::RadioFavorite => "player.opt.radio_favorite",
             Opt::RadioCategory => "player.opt.radio_category",
             Opt::RadioRefresh => "player.opt.radio_refresh",
+            Opt::IptvSearch => "player.opt.iptv_search",
+            Opt::IptvClearSearch => "player.opt.iptv_clear_search",
+            Opt::IptvSource => "player.opt.iptv_source",
+            Opt::IptvRefresh => "player.opt.iptv_refresh",
+            Opt::IptvAddList => "player.opt.iptv_add_list",
+            Opt::AdultSection => "player.opt.adult_section",
+            Opt::AdultPin => "player.opt.adult_pin",
             Opt::Terms => "player.opt.terms",
         }
     }
@@ -729,6 +783,20 @@ impl Options {
                     Right::Value(v)
                 }
             }
+            Opt::IptvSource => {
+                let v = crate::screens::iptv::tab_label(
+                    cx,
+                    crate::screens::iptv::Tab::Source(cx.iptv_tab),
+                );
+                if focus {
+                    Right::Stepper(v)
+                } else {
+                    Right::Value(v)
+                }
+            }
+            // Locked until Task 13's gate opens it.
+            Opt::AdultSection => Right::Value(cx.t("player.iptv.adult_state_locked")),
+            Opt::AdultPin => Right::Toggle(false),
             // The saved city (the mock-up's "Belo Horizonte").
             Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
@@ -943,6 +1011,7 @@ impl Screen for Options {
         match self.section {
             Section::Video => ScreenId::S10b,
             Section::Music => ScreenId::S10c,
+            Section::Iptv => ScreenId::S10d,
             Section::Radio => ScreenId::S10e,
             Section::Weather => ScreenId::S10f,
         }

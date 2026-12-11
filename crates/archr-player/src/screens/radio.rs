@@ -1176,7 +1176,14 @@ fn ui_bars(f: &mut Frame, cx: &Cx, right: i32, mid: i32, n: usize) -> Result<(),
 }
 
 /// `.pill` (`.live`: red with its dot), its left at `x`, centred on `mid`.
-fn pill(f: &mut Frame, cx: &Cx, text: &str, live: bool, x: i32, mid: i32) -> Result<(), String> {
+pub(crate) fn pill(
+    f: &mut Frame,
+    cx: &Cx,
+    text: &str,
+    live: bool,
+    x: i32,
+    mid: i32,
+) -> Result<(), String> {
     let m = cx.m;
     let ph = m.px(22.);
     let ink = if live { white(0xFF) } else { cx.theme.text };
@@ -1204,7 +1211,7 @@ fn pill(f: &mut Frame, cx: &Cx, text: &str, live: bool, x: i32, mid: i32) -> Res
 }
 
 /// The width of a `.pill` of `text`.
-fn pill_width(f: &mut Frame, cx: &Cx, text: &str, live: bool) -> i32 {
+pub(crate) fn pill_width(f: &mut Frame, cx: &Cx, text: &str, live: bool) -> i32 {
     let m = cx.m;
     let st = style(Face::Semibold, m.px(14.) as u16, cx.theme.text);
     let dot = if live { m.px(8.) + m.px(5.) } else { 0 };
@@ -1224,7 +1231,7 @@ fn pill_centered(
 }
 
 /// `--danger`: the "AO VIVO" pill.
-const DANGER: Rgba = Rgba {
+pub(crate) const DANGER: Rgba = Rgba {
     r: 0xFF,
     g: 0x45,
     b: 0x3A,

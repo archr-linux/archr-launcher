@@ -361,6 +361,16 @@ impl VideoScreen {
         self.view.live()
     }
 
+    /// The IPTV channel playing live (its logo in the header, L1/R1 over
+    /// its list), when it was watched from IPTV.
+    pub fn channel<'a>(&self, cx: &'a Cx) -> Option<&'a crate::iptv::Channel> {
+        if !self.view.live() {
+            return None;
+        }
+        let item = self.view.item.as_ref()?;
+        crate::screens::iptv::live_channel(cx, &item.path)
+    }
+
     /// Elapsed and remaining time as drawn (both empty when live).
     pub fn times(&self) -> (&str, &str) {
         (&self.texts.elapsed, &self.texts.left)
@@ -427,7 +437,13 @@ impl VideoScreen {
             })
             .unwrap_or_default();
         self.texts.sub = item.map_or_else(String::new, |i| sub_line(i, &self.view));
-        let _ = cx;
+        // A live channel: what is on now, from the guide as it is now.
+        if let Some(ch) = self.channel(cx) {
+            let guide = cx.iptv_guide.as_deref();
+            if let (Some(now), Some(hours)) = crate::screens::iptv::live_lines(cx, guide, ch) {
+                self.texts.sub = format!("{now} · {hours}");
+            }
+        }
         self.times_of();
     }
 
@@ -729,14 +745,33 @@ impl VideoScreen {
         let m = cx.m;
         chrome::top_bar(f, cx, None, "")?;
         let mid = m.top_h / 2;
-        // `.pill`: 22 high, 8 at the sides, #FFFFFF1F, 14 semibold.
-        let badge = cx.t("player.video.badge");
-        let st = style(Face::Semibold, tpx(&m, 14.), cx.theme.text);
-        let bw = f.measure(&badge, st) as i32 + 2 * m.px(8.);
-        let bh = m.px(22.);
-        let pill = Rect::new(m.pad, mid - bh / 2, bw as u32, bh as u32);
-        f.fill(pill, bh as f32 / 2., white(0x1F))?;
-        chrome::label(f, &badge, st, m.pad + m.px(8.), mid)?;
+        let bw = if let Some(ch) = self.channel(cx) {
+            // S09f: the channel's logo (`L.logo`, 46).
+            let side = m.px(46.);
+            let mark = crate::screens::iptv::channel_mark(&ch.name);
+            ui::logo(
+                f,
+                cx,
+                Rect::new(m.pad, mid - side / 2, side as u32, side as u32),
+                &ui::Logo {
+                    mark: &mark,
+                    color: crate::screens::radio::tint(&ch.name),
+                    url: ch.logo.as_deref(),
+                },
+                tpx(&m, 14.),
+            )?;
+            side
+        } else {
+            // `.pill`: 22 high, 8 at the sides, #FFFFFF1F, 14 semibold.
+            let badge = cx.t("player.video.badge");
+            let st = style(Face::Semibold, tpx(&m, 14.), cx.theme.text);
+            let bw = f.measure(&badge, st) as i32 + 2 * m.px(8.);
+            let bh = m.px(22.);
+            let pill = Rect::new(m.pad, mid - bh / 2, bw as u32, bh as u32);
+            f.fill(pill, bh as f32 / 2., white(0x1F))?;
+            chrome::label(f, &badge, st, m.pad + m.px(8.), mid)?;
+            bw
+        };
         // `.col-f`: the title (`.h2`) over what the file is (`.small`).
         let x = m.pad + bw + m.px(10.);
         let limit = chrome::status_left(f, cx) - m.px(10.);
@@ -1242,8 +1277,21 @@ impl Screen for VideoScreen {
                     self.seek(cx, if right { SEEK_SHORT } else { -SEEK_SHORT });
                 }
             }
-            Button::L => crate::screens::command(cx, Command::Prev),
-            Button::R => crate::screens::command(cx, Command::Next),
+            Button::L | Button::R => {
+                let step = if b == Button::R { 1 } else { -1 };
+                // A live channel: the next or previous of its list,
+                // wrapping (F078); else the queue's.
+                let url = self.channel(cx).map(|c| c.url.clone());
+                let moved = url.is_some_and(|u| crate::screens::iptv::step_channel(cx, &u, step));
+                if !moved {
+                    let cmd = if step > 0 {
+                        Command::Next
+                    } else {
+                        Command::Prev
+                    };
+                    crate::screens::command(cx, cmd);
+                }
+            }
             Button::Start => crate::screens::command(cx, Command::Toggle),
         }
         self.poke(now);

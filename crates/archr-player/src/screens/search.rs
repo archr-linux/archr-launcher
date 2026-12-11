@@ -263,6 +263,16 @@ impl Screen for Search {
 /// The search field (`.field`) at `top`, the full width: the icon, `text`
 /// and the caret; its bottom.
 pub(crate) fn field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32, String> {
+    field_with(f, cx, text, top, true)
+}
+
+/// S12g's field: an address, no search glyph, 16 px (`.ue .field`); the
+/// end of a long address shows.
+pub(crate) fn url_field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32, String> {
+    field_with(f, cx, text, top, false)
+}
+
+fn field_with(f: &mut Frame, cx: &Cx, text: &str, top: i32, search: bool) -> Result<i32, String> {
     let m = cx.m;
     let width = m.w as i32 - 2 * m.pad;
     let field_h = m.px(40.);
@@ -285,17 +295,26 @@ pub(crate) fn field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32,
     let mid = top + field_h / 2;
     let icon = m.px(17.);
     let mut x = m.pad + m.px(14.);
-    f.icon(
-        Glyph::Search,
-        ui::square(x + icon / 2, mid, icon),
-        cx.theme.text_secondary,
-    )?;
-    x += icon + m.px(8.);
-    let st = style(Face::Regular, m.px(17.) as u16, cx.theme.text);
+    if search {
+        f.icon(
+            Glyph::Search,
+            ui::square(x + icon / 2, mid, icon),
+            cx.theme.text_secondary,
+        )?;
+        x += icon + m.px(8.);
+    }
+    let size = if search { 17. } else { 16. };
+    let st = style(Face::Regular, m.px(size) as u16, cx.theme.text);
     let room = field.right() - m.px(14.) - m.px(10.) - x;
-    let tw = (f.measure(text, st) as i32).min(room.max(0));
-    if !text.is_empty() {
-        ui::line(f, text, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
+    // An address longer than the field shows its end (what is typed).
+    let mut shown = text;
+    while !search && !shown.is_empty() && f.measure(shown, st) as i32 > room.max(0) {
+        let mut cut = shown.char_indices().skip(1);
+        shown = cut.next().map_or("", |(i, _)| &shown[i..]);
+    }
+    let tw = (f.measure(shown, st) as i32).min(room.max(0));
+    if !shown.is_empty() {
+        ui::line(f, shown, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
         x += tw + m.px(8.);
     }
     f.fill(
@@ -312,13 +331,23 @@ pub(crate) fn field(f: &mut Frame, cx: &Cx, text: &str, top: i32) -> Result<i32,
 /// tenth of the row less the gaps; the search keyboard's rows fill the
 /// width as the mock-up's flex rows do, other rows too wide shrink to fit.
 pub fn key_rects(m: &crate::layout::Metrics, kb: &Keyboard, bottom: i32) -> Vec<Vec<Rect>> {
+    key_rects_sized(m, kb, bottom, m.px(34.))
+}
+
+/// [`key_rects`] with keys `key_h` high (S12g's are 32, 40 square).
+pub fn key_rects_sized(
+    m: &crate::layout::Metrics,
+    kb: &Keyboard,
+    bottom: i32,
+    key_h: i32,
+) -> Vec<Vec<Rect>> {
     let rows = kb.rows();
-    let (key_h, gap) = (m.px(34.), m.px(6.));
+    let gap = m.px(6.);
     let width = m.w as i32 - 2 * m.pad;
     let unit = (width - 9 * gap) as f32 / 10.;
     let n = rows.len() as i32;
     let top = bottom - n * key_h - (n - 1) * gap;
-    let fill = kb.mode == Mode::Search;
+    let fill = matches!(kb.mode, Mode::Search | Mode::Url);
     rows.iter()
         .enumerate()
         .map(|(r, keys)| {
@@ -357,9 +386,21 @@ pub(crate) fn keyboard(
     bottom: i32,
     submit: &str,
 ) -> Result<i32, String> {
+    keyboard_sized(f, cx, kb, bottom, submit, cx.m.px(34.))
+}
+
+/// [`keyboard`] with keys `key_h` high.
+pub(crate) fn keyboard_sized(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    bottom: i32,
+    submit: &str,
+    key_h: i32,
+) -> Result<i32, String> {
     let m = &cx.m;
     let rows = kb.rows();
-    let rects = key_rects(m, kb, bottom);
+    let rects = key_rects_sized(m, kb, bottom, key_h);
     let top = rects
         .first()
         .and_then(|r| r.first())
@@ -405,6 +446,9 @@ pub(crate) fn keyboard(
                 Key::Layer(_, name) => (*name).to_owned(),
                 Key::Submit => submit.to_owned(),
                 Key::Clear => cx.t("player.hint.clear"),
+                Key::Cancel => cx.t("player.hint.back"),
+                // S12g's Apagar is a word, the search's a glyph.
+                Key::Back if kb.mode == Mode::Url => cx.t("player.hint.erase"),
                 Key::Shift => {
                     f.icon(Glyph::Shift, ui::square(mid.x(), mid.y(), icon), ink)?;
                     String::new()

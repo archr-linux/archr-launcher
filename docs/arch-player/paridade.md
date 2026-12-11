@@ -22,7 +22,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F014 | Player de vídeo com OSD, dock de 8 ações e toasts (S09). | S09 | doing | 2026-12-09 .10 (Task 18): S09a over a playing MKV: top bar, progress and dock drawn on the layer over mpv's window (capture), hidden again after ~3 s; the rest needs the owner's checklist (teste.md). |
 | F015 | Opções em 9 seções contextuais (S10). | S10 | todo | 2026-12-09 (plan 2, Task 13, PC only): Vídeo (S10b) and Música (S10c) built with the mock-ups' rows; the other seven sections are plan 3. Rows shown that open nothing yet (todo): Protetor de tela (S10h, plan 3), Configurações gerais (S10a, plan 3). Carregar playlist salva opens S21 since Task 14 (PC only). |
 | F016 | Rádio Online com 7 abas, busca, logos, "tocando agora" (S11). | S11 | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
-| F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | todo |  |
+| F017 | IPTV com Categorias, Itens, Episódios, teclado de URL e de busca (S12). | S12 | doing | 2026-12-11 (plan 3 Task 11): S12a groups, S12b channels with now/next, S12c guide, S12f user lists, S12g address keyboard, S12k search built (Filmes/Séries show what can be added until Task 12; +18 locked until Task 13); tests and captures on the PC; needs console evidence. |
 | F018 | Seletor de provedor da aba +18 (PornHub / XVideos) (S12) (!). | S12 | todo |  |
 | F019 | Notícias: lista com miniaturas, 6 filtros e leitor de matéria (S13). | S13 | todo |  |
 | F020 | Placar da Bola: lista com 4 filtros e detalhe com 3 abas (S14). | S14 | todo |  |
@@ -83,7 +83,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F075 | Busca ±10 s (D-pad) e ±30 s (L2/R2), com toast. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F076 | OSD com ocultar/mostrar, auto-ocultar em ~3 s, fixo se pausado, relógio e bateria. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F077 | Histórico "Continuar assistindo" (32 vídeos, zera aos 95%, retoma a partir de 5 s). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
-| F078 | Troca de mídia anterior/próxima na fila de vídeo (L1/R1) e, no IPTV, de canal/episódio. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
+| F078 | Troca de mídia anterior/próxima na fila de vídeo (L1/R1) e, no IPTV, de canal/episódio. | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console; 2026-12-11 (plan 3 Task 11): S09f L1/R1 step through the list a channel was watched from, wrapping. |
 | F079 | Modo "Apagar tela" (áudio continua, qualquer tecla religa). | - | doing | 2026-12-09 .10 (Task 18): a client armed with Pocket and killed with SIGKILL: the daemon set the backlight back (archr-levels 5 -> 73); SIGTERM/SIGINT/panic restores passed (tests/pocket.rs) on the console; the rest needs the owner's checklist (teste.md). |
 | F080 | Falha de reprodução: aviso e retorno à tela de origem (Rádio, Notícias, IPTV, Início). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F081 | Radio-Browser: país regional por idioma (BR, US, ES, RU, FR, DE). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
@@ -96,16 +96,16 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F088 | Logo da estação (<= 2 MB, JPEG/PNG) e "tocando agora" por metadados. | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F089 | Reconexão automática (3 tentativas, 3/6/12 s, zera após 30 s estável). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
 | F090 | Cache `radio-cache.tsv` (gravado; leitura não implementada no original). | - | doing | 2026-12-11 (plan 3 Task 8): S11a-c, S10e and the S21 radio row built, tests and captures on the PC; needs console evidence. |
-| F091 | Canais: catálogo Saimo + lista Ramys + iptv-org, fusão e dedupe (!). [Arch Player: free-to-air official + iptv-org + public-domain + user sources; no Saimo/Ramys] | - | todo |  |
-| F092 | Categorias de canais por idioma, Brasil, grupos, Mundial e Todos (!). | - | todo |  |
-| F093 | Parser M3U (tvg-id, tvg-logo, group-title, nome), apenas URLs http(s). | - | todo |  |
-| F094 | EPG XMLTV (2 fontes, cache 3 h) com Agora/Próximo por canal (!). | - | todo |  |
+| F091 | Canais: catálogo Saimo + lista Ramys + iptv-org, fusão e dedupe (!). [Arch Player: free-to-air official + iptv-org + public-domain + user sources; no Saimo/Ramys] | - | doing | 2026-12-11 (plan 3 Task 11): channels = built-in official list + iptv-org + user lists, merged (Task 9) and shown in S12a/S12b; tests and captures on the PC; needs console evidence. |
+| F092 | Categorias de canais por idioma, Brasil, grupos, Mundial e Todos (!). | - | doing | 2026-12-11 (plan 3 Task 11): S12a lists Favoritos, the group-titles by size, Mundial, Todos; tests and captures on the PC; needs console evidence. |
+| F093 | Parser M3U (tvg-id, tvg-logo, group-title, nome), apenas URLs http(s). | - | doing | 2026-12-11 (plan 3 Task 11): only http(s) channels reach S12b/S12k (Task 9 parser); tests and captures on the PC; needs console evidence. |
+| F094 | EPG XMLTV (2 fontes, cache 3 h) com Agora/Próximo por canal (!). | - | doing | 2026-12-11 (plan 3 Task 11): S12b now/next per channel (the focused one looked up >= 350 ms apart), S12c two-hour grid, S09f "Agora"; times on the console clock; guide = the lists' own url-tvg (the user's included) then KPlayer's two; tests and captures on the PC; needs console evidence. |
 | F095 | Filmes: estantes, categorias especiais (Animes, Doramas, Kids, Novelas), gêneros, A-Z (!). | - | todo |  |
 | F096 | Séries: temporadas e episódios por shard, DUB antes de LEG (!). | - | todo |  |
-| F097 | IPTV do Usuário: arquivos locais, `playlists.txt`, adicionar URL por teclado. | - | todo |  |
-| F098 | Favoritos de IPTV fixados no topo (`iptv_favorites.cfg`, 128). | - | todo |  |
-| F099 | Busca por teclado em categorias, itens e episódios. | - | todo |  |
-| F100 | Cache de 10 min a 1 h em `iptv/.cache/`, com "stale on error" e atualização forçada (Y). | - | todo |  |
+| F097 | IPTV do Usuário: arquivos locais, `playlists.txt`, adicionar URL por teclado. | - | doing | 2026-12-11 (plan 3 Task 11): S12f lists playlists.txt addresses and /storage/roms/iptv files, A opens their channels; S12g adds an address (START or Salvar); tests and captures on the PC; needs console evidence. |
+| F098 | Favoritos de IPTV fixados no topo (`iptv_favorites.cfg`, 128). | - | doing | 2026-12-11 (plan 3 Task 11): X in S12b favourites, pinned at the top and in the Favoritos group; tests and captures on the PC; needs console evidence. |
+| F099 | Busca por teclado em categorias, itens e episódios. | - | doing | 2026-12-11 (plan 3 Task 11): S12k searches channels by folded name or group, 63 characters (items and episodes come with Task 12); tests and captures on the PC; needs console evidence. |
+| F100 | Cache de 10 min a 1 h em `iptv/.cache/`, com "stale on error" e atualização forçada (Y). | - | doing | 2026-12-11 (plan 3 Task 11): S12 shows the kept lists at once and Y asks the network for lists and guide ("Usando cache" when only a kept copy answers); tests and captures on the PC; needs console evidence. |
 | F101 | Cabeçalhos extras do libVLC (referer, user-agent, cache de rede) para hosts do módulo +18. | - | todo |  |
 | F102 | Aba +18 oculta por padrão; desbloqueio por aviso e aceite (!). | - | todo |  |
 | F103 | PIN de 4 direções com hash salgado, ativar/desativar/redefinir (!). | - | todo |  |
