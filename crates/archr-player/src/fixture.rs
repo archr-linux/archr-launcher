@@ -751,6 +751,44 @@ impl archr_scraper::Http for IptvNet {
     }
 }
 
+/// S12j's videos (`online.js`, s12j-iptv-18-itens): neutral names, the
+/// mock-up's lengths, no pictures (the grey placeholders it draws).
+pub const ADULT_LENGTHS: [&str; 9] = [
+    "12:40", "8:15", "21:03", "6:52", "15:30", "9:47", "18:11", "7:26", "11:58",
+];
+
+/// The +18 section's network in the captures: the API's answer with
+/// [`ADULT_LENGTHS`]' videos named "Vídeo 1" to "Vídeo 9"; nothing else.
+struct AdultNet;
+
+impl archr_scraper::Http for AdultNet {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        if !url.contains("/webmasters/search") {
+            return Err(archr_scraper::NetError::Failed);
+        }
+        let videos: Vec<serde_json::Value> = ADULT_LENGTHS
+            .iter()
+            .enumerate()
+            .map(|(i, d)| {
+                serde_json::json!({
+                    "video_id": format!("fixture{:04}", i + 1),
+                    "title": format!("Vídeo {}", i + 1),
+                    "duration": d,
+                })
+            })
+            .collect();
+        let body = serde_json::json!({ "videos": videos })
+            .to_string()
+            .into_bytes();
+        Ok(archr_scraper::Response { status: 200, body })
+    }
+}
+
 /// Writes [`PLAYLISTS`] in `music/playlists`: the library's songs first,
 /// then songs that are not on the card, their lengths in `#EXTINF` so the
 /// list adds up to the mock-up's.
@@ -1070,6 +1108,7 @@ impl Mockups {
         });
         self.radio(cx, id);
         self.iptv(cx, id);
+        Self::adult(cx, id);
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),
@@ -1163,6 +1202,26 @@ impl Mockups {
                 log::warn!("Arch Player: fixture: {e}");
             }
         }
+    }
+
+    /// The +18 tab open (S12i, S12j), as the mock-ups: unlocked with the
+    /// PIN asked on opening and entered; S12j's videos from [`AdultNet`].
+    /// Every other screen: locked, no network.
+    fn adult(cx: &mut Cx, id: ScreenId) {
+        if !matches!(id, ScreenId::S12i | ScreenId::S12j) {
+            return;
+        }
+        cx.prefs.adult = crate::prefs::AdultPrefs {
+            unlocked: true,
+            declared_18: true,
+            declared_at: Some(0),
+            pin: Some(crate::prefs::hash_pin(&crate::prefs::DEFAULT_PIN, [7; 16])),
+            pin_on_open: true,
+            ..Default::default()
+        };
+        cx.adult_pin_ok = true;
+        cx.adult_net =
+            std::sync::Arc::new(crate::iptv::adult::adult_net(std::sync::Arc::new(AdultNet)));
     }
 
     /// Rádio Online as S11a-S11c show it: the Brasil tab from the

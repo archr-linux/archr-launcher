@@ -1,0 +1,9 @@
+{"videos":[
+{"video_id":"ph0000000001","title":"Vídeo 1","default_thumb":"https://pix-cdn77.phncdn.com/fixture/1.jpg","duration":"12:40","views":10,"rating":"90"},
+{"video_id":"ph0000000002","title":"Vídeo &amp; 2\n\t","default_thumb":"https://evil.example/2.jpg","duration":"1:02:03"},
+{"video_id":"ph0000000003","title":"Vídeo 3","default_thumb":"http://pix-cdn77.phncdn.com/fixture/3.jpg","duration":"8:15"},
+{"video_id":"../bad","title":"Vídeo 4","default_thumb":"https://pix-cdn77.phncdn.com/fixture/4.jpg","duration":"1:00"},
+{"video_id":"ph0000000005","title":"","thumb":"https://ci.phncdn.com/fixture/5.jpg","duration":"zz"},
+{"video_id":"ph0000000001","title":"Vídeo 1 again","duration":"1:00"},
+"not an object"
+]}

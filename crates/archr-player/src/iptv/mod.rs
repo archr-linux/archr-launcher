@@ -9,6 +9,7 @@
 //! group, a group's list or the search here: only [`adult_channels`]
 //! gives them, for the +18 tab, and only with the gate's
 //! [`AdultPass`](crate::screens::adult::AdultPass).
+pub mod adult;
 pub mod epg;
 pub mod favorites;
 pub mod sources;

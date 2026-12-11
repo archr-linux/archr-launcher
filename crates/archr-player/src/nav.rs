@@ -60,9 +60,12 @@ pub enum ScreenId {
     S12e,
     S12f,
     S12g,
-    /// The +18 tab, locked (S12h) or, open, its neutral page until the
-    /// content comes (Task 14).
+    /// The +18 tab, locked.
     S12h,
+    /// The +18 tab, open: the providers (S12i), a provider's sections and
+    /// videos (S12j).
+    S12i,
+    S12j,
     S12k,
     S12l,
     S21,
@@ -77,7 +80,7 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 52] = {
+    pub const ALL: [ScreenId; 54] = {
         use ScreenId::*;
         [
             S03a,
@@ -125,6 +128,8 @@ impl ScreenId {
             S12f,
             S12g,
             S12h,
+            S12i,
+            S12j,
             S12k,
             S12l,
             S21,
@@ -184,6 +189,8 @@ impl ScreenId {
             S12f => "s12f",
             S12g => "s12g",
             S12h => "s12h",
+            S12i => "s12i",
+            S12j => "s12j",
             S12k => "s12k",
             S12l => "s12l",
             S21 => "s21",
@@ -243,6 +250,8 @@ impl ScreenId {
             S12f => "s12f-iptv-minhas-listas",
             S12g => "s12g-iptv-endereco",
             S12h => "s12h-iptv-18-bloqueado",
+            S12i => "s12i-iptv-18-provedor",
+            S12j => "s12j-iptv-18-itens",
             S12k => "s12k-iptv-busca",
             S12l => "s12l-vod-vazio",
             S21 => "s21-playlists",

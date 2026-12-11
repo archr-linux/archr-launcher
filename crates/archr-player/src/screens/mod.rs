@@ -81,6 +81,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S12f,
     ScreenId::S12g,
     ScreenId::S12h,
+    ScreenId::S12i,
+    ScreenId::S12j,
     ScreenId::S12k,
     ScreenId::S12l,
     ScreenId::S21,
@@ -145,7 +147,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S11a | S11b => Box::new(radio::RadioScreen::new(cx)),
         S03d => Box::new(adult::AgeScreen::new(cx)),
         S22 | S22b | S22bConfirm => Box::new(pin::PinScreen::open(cx, id)),
-        S12a | S12b | S12c | S12d | S12e | S12f | S12g | S12h | S12l => {
+        S12a | S12b | S12c | S12d | S12e | S12f | S12g | S12h | S12i | S12j | S12l => {
             Box::new(iptv::IptvScreen::open(cx, id))
         }
         S12k => {

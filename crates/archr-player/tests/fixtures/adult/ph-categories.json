@@ -1,0 +1,10 @@
+{"categories":[
+{"id":1,"category":"categoria-b"},
+{"id":2,"category":"Categoria A"},
+{"id":3,"category":"categoria-b"},
+{"id":4,"category":""},
+{"id":5,"category":"../../etc"},
+{"id":6,"category":"categoria c\u0007"},
+{"id":7},
+"not an object"
+]}

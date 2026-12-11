@@ -12,7 +12,8 @@
 //! ([`crate::iptv::epg`]). Y asks the network again for both. Adult
 //! channels never reach a group, a list, the search or a favourite here:
 //! the +18 tab is behind its gate ([`crate::screens::adult`]: S12h locked,
-//! A unlocks; open, a neutral page until its content, Task 14).
+//! A unlocks; open, the providers S12i and their videos S12j, kept apart
+//! in [`adult::AdultBrowser`]).
 //!
 //! A on a channel watches it with its list as the queue (`Kind::Stream`:
 //! owned, it stops when the app goes) and opens the live player (S09f),
@@ -103,7 +104,7 @@ pub enum View {
     Episodes,
     /// The +18 tab, locked (S12h).
     Locked,
-    /// The +18 tab, open: a neutral page until its content (Task 14).
+    /// The +18 tab, open: the providers (S12i), a provider (S12j).
     AdultOpen,
 }
 
@@ -178,8 +179,6 @@ const LOCKED_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.unlock_section"),
     (Hint::B, "player.hint.back"),
 ];
-/// The +18 tab open, nothing in it yet.
-const ADULT_OPEN_HINTS: &[(Hint, &str)] = &[(Hint::B, "player.hint.back")];
 /// Nothing to show and the lists did not answer.
 const FAILED_HINTS: &[(Hint, &str)] = &[
     (Hint::Y, "player.hint.retry"),
@@ -520,6 +519,8 @@ pub struct IptvScreen {
     watched_due: bool,
     /// The +18 tab was just shown: its PIN is asked when due.
     ask_pin: bool,
+    /// The open +18 tab's content (S12i, S12j).
+    browser: adult::AdultBrowser,
     dirty: bool,
 }
 
@@ -574,6 +575,7 @@ impl IptvScreen {
             go: None,
             watched_due: false,
             ask_pin: false,
+            browser: adult::AdultBrowser::new(),
             dirty: true,
         };
         s.view = s.view_of(cx, s.tab);
@@ -610,7 +612,7 @@ impl IptvScreen {
             ScreenId::S12a | ScreenId::S12b | ScreenId::S12c => cx.iptv_tab = IptvTab::Channels,
             ScreenId::S12d | ScreenId::S12l => cx.iptv_tab = IptvTab::Movies,
             ScreenId::S12e => cx.iptv_tab = IptvTab::Series,
-            ScreenId::S12h => cx.iptv_tab = IptvTab::Adult,
+            ScreenId::S12h | ScreenId::S12i | ScreenId::S12j => cx.iptv_tab = IptvTab::Adult,
             _ => {}
         }
         let mut s = Self::new(cx);
@@ -633,6 +635,10 @@ impl IptvScreen {
             ScreenId::S12l => s.movies.show(vod::Chip::Anime, &cx.iptv_favorites),
             // The first series' chapters, once the catalogue came.
             ScreenId::S12e => s.want_series = true,
+            // A provider's first section (`--screen s12j`, captures).
+            ScreenId::S12j if s.view == View::AdultOpen => s
+                .browser
+                .open_provider(cx, crate::iptv::adult::Provider::PornHub),
             _ => {}
         }
         s
@@ -902,9 +908,16 @@ impl IptvScreen {
             let view = adult_view(cx);
             if view != self.view {
                 self.view = view;
+                // Locked meanwhile: its jobs cancelled, nothing shown.
+                self.browser.reset();
                 self.dirty = true;
             }
         }
+    }
+
+    /// The +18 tab's videos shown (S12j).
+    pub fn adult_items(&self) -> &[crate::iptv::adult::AdultItem] {
+        self.browser.items()
     }
 
     /// All the channels loaded, adult ones too (tests: what the lists
@@ -918,6 +931,9 @@ impl IptvScreen {
         if let Tab::Source(t) = self.tab {
             self.back = t;
         }
+        // Leaving the +18 tab (or showing it again): back at its providers,
+        // its work cancelled.
+        self.browser.reset();
         self.tab = tab;
         self.view = self.view_of(cx, tab);
         // The PIN, when the section asks it on opening (after this input).
@@ -1646,10 +1662,22 @@ impl IptvScreen {
         Nav::Stay
     }
 
+    /// The open +18 tab: what its content asks.
+    fn input_adult(&mut self, b: Button, cx: &mut Cx) -> Nav {
+        match self.browser.input(b, cx) {
+            adult::Act::None => {}
+            adult::Act::Tab(step) => self.step_tab(cx, step),
+            adult::Act::Pop => return Nav::Pop,
+            adult::Act::Options => return screens::open(ScreenId::S10d),
+            adult::Act::Toggle => screens::command(cx, Command::Toggle),
+        }
+        Nav::Stay
+    }
+
     fn input_other(&mut self, b: Button, cx: &mut Cx) -> Nav {
         match b {
             // S12h: the PIN of an open section, or the way in.
-            Button::A if self.view == View::Locked => {
+            Button::A => {
                 self.ask_pin = false;
                 return if cx.prefs.adult.open() {
                     adult::ask_on_open(cx).unwrap_or(Nav::Stay)
@@ -1694,10 +1722,13 @@ impl IptvScreen {
             View::Search => (cx.t("player.title.iptv"), cx.t("player.title.search")),
             View::Vod => (cx.t("player.title.iptv"), tab_label(cx, self.tab)),
             View::Episodes => (tab_label(cx, self.tab), String::new()),
+            View::AdultOpen => self.browser.title(cx),
             _ => (cx.t("player.crumb.home"), cx.t("player.title.iptv")),
         };
         chrome::top_bar(f, cx, Some(&crumb), &title)?;
-        if matches!(self.view, View::Url | View::Search) {
+        if matches!(self.view, View::Url | View::Search)
+            || (self.view == View::AdultOpen && !self.browser.tabs())
+        {
             return Ok(cx.m.top_h);
         }
         let tabs: Vec<chrome::Tab> = TABS
@@ -2333,28 +2364,16 @@ impl IptvScreen {
         Ok(())
     }
 
-    /// The locked +18 tab (s12h): its lock, a title, the text, one button;
-    /// open, the open lock and a neutral line (its content is Task 14's).
+    /// The locked +18 tab (s12h): its lock, a title, the text, one button.
     fn draw_state(&self, f: &mut Frame, cx: &Cx, top: i32) -> Result<(), String> {
         let bottom = cx.m.h as i32 - cx.m.foot_h;
-        let open = self.view == View::AdultOpen;
-        let (icon, tint, title, hint, button) = if open {
-            (
-                icons::LOCK_OPEN,
-                cx.theme.success,
-                "player.iptv.adult_open",
-                "player.iptv.adult_open_hint",
-                String::new(),
-            )
-        } else {
-            (
-                icons::LOCK,
-                cx.theme.danger,
-                "player.iptv.adult_locked",
-                "player.iptv.adult_locked_hint",
-                cx.t("player.iptv.unlock"),
-            )
-        };
+        let (icon, tint, title, hint, button) = (
+            icons::LOCK,
+            cx.theme.danger,
+            "player.iptv.adult_locked",
+            "player.iptv.adult_locked_hint",
+            cx.t("player.iptv.unlock"),
+        );
         let lines = [(cx.t(hint), false)];
         state_panel(
             f,
@@ -2539,7 +2558,8 @@ impl Screen for IptvScreen {
     fn id(&self) -> ScreenId {
         match self.view {
             View::Groups => ScreenId::S12a,
-            View::Locked | View::AdultOpen => ScreenId::S12h,
+            View::Locked => ScreenId::S12h,
+            View::AdultOpen => self.browser.id(),
             View::Vod => match self.vod().map(|v| v.body(self.vod_loading())) {
                 Some(Body::Shelf | Body::List) => ScreenId::S12d,
                 _ => ScreenId::S12l,
@@ -2564,7 +2584,8 @@ impl Screen for IptvScreen {
             View::Lists => self.input_lists(b, cx),
             View::Groups => self.input_groups(b, cx),
             View::Vod | View::Episodes => self.input_vod(b, cx),
-            View::Locked | View::AdultOpen => self.input_other(b, cx),
+            View::Locked => self.input_other(b, cx),
+            View::AdultOpen => self.input_adult(b, cx),
         };
         if std::mem::take(&mut self.ask_pin) && matches!(nav, Nav::Stay) {
             if let Some(ask) = adult::ask_on_open(cx) {
@@ -2597,7 +2618,8 @@ impl Screen for IptvScreen {
                     v.draw_series(f, cx, top)?;
                 }
             }
-            View::Locked | View::AdultOpen => self.draw_state(f, cx, top)?,
+            View::Locked => self.draw_state(f, cx, top)?,
+            View::AdultOpen => self.browser.draw(f, cx, top)?,
         }
         ui::toast(f, cx)
     }
@@ -2615,7 +2637,7 @@ impl Screen for IptvScreen {
                 .vod()
                 .map_or(LIST_HINTS, |v| v.hints(self.vod_loading())),
             View::Locked => LOCKED_HINTS,
-            View::AdultOpen => ADULT_OPEN_HINTS,
+            View::AdultOpen => self.browser.hints(),
         }
     }
 
@@ -2624,7 +2646,7 @@ impl Screen for IptvScreen {
     }
 
     fn loading(&self) -> bool {
-        !self.waiting.is_empty()
+        !self.waiting.is_empty() || (self.view == View::AdultOpen && self.browser.loading())
     }
 
     fn touch(&mut self) {
@@ -2687,6 +2709,11 @@ impl Screen for IptvScreen {
         }
         if let Some(id) = self.go.take() {
             return screens::open(id);
+        }
+        if self.view == View::AdultOpen {
+            if let Some(id) = self.browser.poll(cx) {
+                return screens::open(id);
+            }
         }
         if std::mem::take(&mut self.ask_pin) {
             if let Some(ask) = adult::ask_on_open(cx) {

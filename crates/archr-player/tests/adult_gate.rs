@@ -464,7 +464,7 @@ fn pin_asked_once_per_session_when_on() {
     // Away and back: not asked again in this session.
     press(&mut stack, &mut cx, Button::R);
     press(&mut stack, &mut cx, Button::L);
-    assert_eq!(stack.top_id(), ScreenId::S12h);
+    assert_eq!(stack.top_id(), ScreenId::S12i);
     assert!(adult_visible(&cx));
     // The next session asks again.
     let mut cx = cx_in(dir.path());
@@ -485,7 +485,7 @@ fn pin_asked_once_per_session_when_on() {
     let mut stack = stack_on(ScreenId::S12a, &mut cx);
     press(&mut stack, &mut cx, Button::L);
     press(&mut stack, &mut cx, Button::L);
-    assert_eq!(stack.top_id(), ScreenId::S12h);
+    assert_eq!(stack.top_id(), ScreenId::S12i);
     assert!(adult_visible(&cx));
     // A PIN defined while unlocking (S03d's toggle) counts as entered.
     let dir = tempfile::tempdir().unwrap();
@@ -638,6 +638,22 @@ fn no_adult_in_capture_fixtures() {
     for id in screens::REGISTERED {
         let mut cx = Cx::fixture(640, 480);
         fx.apply(&mut cx, *id);
+        if matches!(id, ScreenId::S12i | ScreenId::S12j) {
+            // The open tab's own captures: neutral words, no pictures.
+            assert!(adult_visible(&cx), "{id:?}");
+            let mut s = IptvScreen::open(&mut cx, *id);
+            settle(&mut s, &mut cx);
+            assert_eq!(s.id(), *id);
+            for (n, v) in s.adult_items().iter().enumerate() {
+                assert_eq!(v.title, format!("Vídeo {}", n + 1), "{id:?}");
+                assert!(v.thumb.is_none(), "{id:?}: grey placeholders only");
+            }
+            assert_eq!(
+                s.adult_items().len(),
+                if *id == ScreenId::S12j { 9 } else { 0 }
+            );
+            continue;
+        }
         assert!(!adult_visible(&cx), "{id:?}: the captures never unlock");
         assert!(cx.iptv_live.iter().all(|c| !c.adult), "{id:?}");
         if !matches!(

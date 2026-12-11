@@ -356,6 +356,12 @@ pub struct Cx {
     /// The 18+ gate was opened from Options › IPTV (the PIN screens'
     /// crumb says Opções), not from the +18 tab.
     pub adult_from_options: bool,
+    /// The +18 section's network (`iptv::adult::adult_net`): the remote
+    /// client behind the providers' allow-list, no disk cache.
+    pub adult_net: Arc<Net>,
+    /// What the +18 section fetched in this session, in memory only;
+    /// emptied when it is locked.
+    pub adult: crate::iptv::adult::Session,
 }
 
 impl Cx {
@@ -391,6 +397,8 @@ impl Cx {
             iptv_now: None,
             adult_pin_ok: false,
             adult_from_options: false,
+            adult_net: Arc::new(Net::offline()),
+            adult: Default::default(),
         }
     }
 
@@ -471,6 +479,9 @@ pub struct Frame<'a, 'f, 't> {
     /// Pictures from URLs (logos, posters): asked for while drawing,
     /// fetched and decoded off the render thread.
     pub art: &'a mut RemoteArt<'t>,
+    /// The +18 section's thumbnails (`Cx::adult_net`): kept apart from
+    /// `art`, emptied whenever the section is not on screen.
+    pub adult_art: &'a mut RemoteArt<'t>,
     /// Every text drawn, while capturing.
     pub boxes: Option<&'a mut Vec<TextBox>>,
 }
@@ -699,7 +710,7 @@ fn theme(
 /// for the screen it was opened from (F080). Called once a loop.
 pub fn follow_daemon(stack: &mut Stack, cx: &mut Cx) {
     if let Some(error) = cx.daemon.take_error() {
-        log::warn!("archr-playerd: {error}");
+        log::warn!("archr-playerd: {}", loggable(cx, &error));
         let key = if stack.over_video() {
             "player.video.failed"
         } else {
@@ -710,6 +721,20 @@ pub fn follow_daemon(stack: &mut Stack, cx: &mut Cx) {
     }
     if cx.daemon.take_ended() && stack.over_video() {
         stack.leave_video();
+    }
+}
+
+/// `message` as it may reach the log: one about the +18 section's stream
+/// (or any of its hosts) says only that a private item failed.
+pub fn loggable(cx: &Cx, message: &str) -> String {
+    let playing = cx.adult.playing().is_some_and(|p| message.contains(p));
+    let hosts = crate::iptv::adult::ALLOWED_HOSTS
+        .iter()
+        .any(|h| message.contains(h));
+    if playing || hosts {
+        "a private item could not be played".into()
+    } else {
+        message.to_owned()
     }
 }
 
@@ -812,6 +837,8 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             iptv_now: None,
             adult_pin_ok: false,
             adult_from_options: false,
+            adult_net: Arc::new(Net::offline()),
+            adult: Default::default(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -820,6 +847,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
         }
         // After the fixture: posters come from its network.
         let mut art = RemoteArt::new(Arc::clone(&cx.net));
+        let mut adult_art = RemoteArt::new(Arc::clone(&cx.adult_net));
         let mut screen = screens::build(job.id, &mut cx);
         // Lists the screen fetches (the fixture's network): drawn once in.
         let until = Instant::now() + Duration::from_secs(5);
@@ -874,6 +902,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
                     status: &status,
                     covers: &mut covers,
                     art: &mut art,
+                    adult_art: &mut adult_art,
                     boxes: Some(&mut boxes),
                 };
                 match &poster {
@@ -883,12 +912,16 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
                 }
                 screen.draw(&mut frame, &cx)?;
             }
-            if (covers.idle() && art.idle()) || Instant::now() >= until {
+            let idle = |covers: &CoverCache, art: &RemoteArt, adult: &RemoteArt| {
+                covers.idle() && art.idle() && adult.idle()
+            };
+            if idle(&covers, &art, &adult_art) || Instant::now() >= until {
                 break;
             }
-            while !(covers.idle() && art.idle()) && Instant::now() < until {
+            while !idle(&covers, &art, &adult_art) && Instant::now() < until {
                 covers.poll();
                 art.poll(&creator);
+                adult_art.poll(&creator);
                 std::thread::sleep(Duration::from_millis(2));
             }
         }
@@ -1060,6 +1093,13 @@ pub fn run(options: Options) -> Result<(), String> {
         });
     });
 
+    // Remote data (directories, remote lists, logos, posters, the +18
+    // section): any public address, never an internal one.
+    let remote: Arc<dyn archr_scraper::Http> = Arc::new(Curl {
+        tmp: at(root.as_deref(), CACHE_PATH).join(".curl"),
+        user_agent: crate::net::user_agent(),
+        hosts: archr_scraper::ANY_HOST,
+    });
     let mut cx = Cx {
         i18n: look.i18n,
         theme: look.theme.fitted(w, h),
@@ -1082,11 +1122,7 @@ pub fn run(options: Options) -> Result<(), String> {
         tools: Tools::spawn(),
         net: Arc::new(
             Net::new(
-                Arc::new(Curl {
-                    tmp: at(root.as_deref(), CACHE_PATH).join(".curl"),
-                    user_agent: crate::net::user_agent(),
-                    hosts: archr_scraper::ANY_HOST,
-                }),
+                Arc::clone(&remote),
                 at(root.as_deref(), CACHE_PATH),
                 CACHE_BUDGET,
             )
@@ -1112,9 +1148,13 @@ pub fn run(options: Options) -> Result<(), String> {
         iptv_now: None,
         adult_pin_ok: false,
         adult_from_options: false,
+        adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
+        adult: Default::default(),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));
+    // The +18 section's thumbnails: their own set, never on disk.
+    let mut adult_art = RemoteArt::new(Arc::clone(&cx.adult_net));
     let cfg = SystemCfg::load(&at(root.as_deref(), SYSTEM_CFG)).ok();
     let buttons = cfg
         .as_ref()
@@ -1162,7 +1202,7 @@ pub fn run(options: Options) -> Result<(), String> {
             1000
         };
         // Covers and remote art being decoded: look for them once a frame.
-        if !covers.idle() || !art.idle() {
+        if !covers.idle() || !art.idle() || !adult_art.idle() {
             timeout = timeout.min(16);
         }
         if let Some(t) = &cx.toast {
@@ -1242,6 +1282,14 @@ pub fn run(options: Options) -> Result<(), String> {
         if art.poll(&creator) {
             stack.top().touch();
         }
+        // The +18 section's thumbnails live only while it is on screen.
+        if crate::screens::adult::shows_content(stack.top_id()) {
+            if adult_art.poll(&creator) {
+                stack.top().touch();
+            }
+        } else if !adult_art.is_empty() || !adult_art.idle() {
+            adult_art.clear();
+        }
         if stack.over_video() && video.layer.is_none() && !video.failed {
             match crate::video::LayerSink::connect() {
                 Ok(sink) => video.layer = Some(crate::video::Layer::new(Box::new(sink))),
@@ -1280,6 +1328,7 @@ pub fn run(options: Options) -> Result<(), String> {
                         status: &status,
                         covers: &mut covers,
                         art: &mut art,
+                        adult_art: &mut adult_art,
                         boxes: None,
                     };
                     // A screen over the video (Options) covers it whole.
@@ -1317,6 +1366,7 @@ pub fn run(options: Options) -> Result<(), String> {
                 status: &status,
                 covers: &mut covers,
                 art: &mut art,
+                adult_art: &mut adult_art,
                 boxes: None,
             };
             crate::chrome::background(&mut frame, &cx)?;
