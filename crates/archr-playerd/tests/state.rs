@@ -279,6 +279,22 @@ fn live_playback_refuses_another_speed() {
     assert_eq!(pl.snapshot().speed, 1.0);
 }
 
+/// A radio reports a duration that grows with its buffer (mpv: 2.5 s,
+/// 5.5 s, 11.5 s...): it is still live and still runs at 1x.
+#[test]
+fn a_radio_with_a_growing_duration_still_refuses_another_speed() {
+    let (e, _, mut pl, now) = player("speed-radio-dur");
+    ok(pl.handle(C1, load(Kind::Radio, &["https://radio.example/live"]), now));
+    e.push(EngineEvent::Position {
+        pos: 3.0,
+        dur: Some(11.5),
+    });
+    pl.tick(now + Duration::from_secs(1));
+    let r = pl.handle(C1, Command::SetSpeed { speed: 0.5 }, now);
+    assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+    assert_eq!(pl.snapshot().speed, 1.0);
+}
+
 #[test]
 fn volume_clamps_to_100() {
     let (e, _, mut pl, now) = player("volume");

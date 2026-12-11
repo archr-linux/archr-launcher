@@ -361,8 +361,12 @@ impl<E: Engine, P: Power> Player<E, P> {
                 if !(SPEED_MIN..=SPEED_MAX).contains(&speed) {
                     return Err(format!("speed must be {SPEED_MIN} to {SPEED_MAX}"));
                 }
-                // Live playback (radio, a stream with no end) runs at 1x.
-                if speed != 1.0 && online(self.snap.kind) && self.snap.dur.is_none() {
+                // Live playback runs at 1x: a radio always (mpv gives it a
+                // duration that grows with its buffer), a stream while it
+                // has no end.
+                let live = self.snap.kind == Some(Kind::Radio)
+                    || (online(self.snap.kind) && self.snap.dur.is_none());
+                if speed != 1.0 && live {
                     return Err("live playback runs at normal speed".into());
                 }
                 self.engine.set_speed(speed);
