@@ -698,3 +698,97 @@ fn a_films_sizes_are_its_derivatives() {
         .iter()
         .any(|v| v.path.as_deref() == Some(eps[0].url.as_str())));
 }
+
+/// The shipped series as the archive gives them (recorded 2026-12-11):
+/// each opens on its chapters, every chapter an MP4 the console plays.
+#[test]
+fn shipped_series_open_on_their_chapters() {
+    for (id, at_least) in [
+        ("MaxFleischerSuperman", 9),
+        ("SherlockHolmes1954", 30),
+        ("PhantomEmpire1", 12),
+        ("3stooges", 4),
+    ] {
+        for max in [720, 1080] {
+            let eps = episodes(&fixture(&format!("metadata-{id}.json")), max);
+            assert!(
+                eps.len() >= at_least,
+                "{id} at {max}: {} chapters",
+                eps.len()
+            );
+            for e in &eps {
+                assert!(
+                    e.url
+                        .starts_with(&format!("https://archive.org/download/{id}/")),
+                    "{}",
+                    e.url
+                );
+                assert!(e.url.ends_with(".mp4"), "{}", e.url);
+            }
+        }
+    }
+}
+
+/// archive.org as the console saw it on 2026-12-11: the shipped
+/// catalogue's series search and each series' file list.
+struct ShippedSeries;
+
+impl Http for ShippedSeries {
+    fn get(&self, url: &str, _limit: u64, _cancel: &AtomicBool) -> Result<Response, NetError> {
+        let body = if url.contains("advancedsearch.php") {
+            fixture("search-series.json")
+        } else if let Some(id) = url.strip_prefix("https://archive.org/metadata/") {
+            fixture(&format!("metadata-{id}.json"))
+        } else {
+            return Err(NetError::Failed);
+        };
+        Ok(Response { status: 200, body })
+    }
+}
+
+/// Séries with the shipped catalogue: A on each title of the shelf opens
+/// its chapters (S12e).
+#[test]
+fn shipped_series_open_from_the_shelf() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path(), IptvTab::Series);
+    std::fs::write(
+        cx.at(CATALOG_PATH),
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/vod/dominio-publico.toml"))
+            .unwrap(),
+    )
+    .unwrap();
+    cx.net = Arc::new(Net::new(
+        Arc::new(ShippedSeries),
+        dir.path().join("cache"),
+        1 << 22,
+    ));
+    let mut s = IptvScreen::new(&mut cx);
+    settle(&mut s, &mut cx);
+    assert_eq!(s.id(), ScreenId::S12d);
+    let shown: Vec<String> = s
+        .vod()
+        .unwrap()
+        .shelf_titles()
+        .iter()
+        .map(|t| t.title.clone())
+        .collect();
+    assert!(!shown.is_empty(), "the series shelf has titles");
+    for (i, title) in shown.iter().enumerate() {
+        for _ in 0..i {
+            s.input(Button::Right, &mut cx);
+        }
+        s.input(Button::A, &mut cx);
+        settle(&mut s, &mut cx);
+        assert_eq!(s.view(), View::Episodes, "{title} opens");
+        assert!(
+            !s.vod().unwrap().episodes().is_empty(),
+            "{title} has chapters"
+        );
+        s.input(Button::B, &mut cx);
+        assert_eq!(s.view(), View::Vod);
+        while s.vod().unwrap().focus() > 0 {
+            s.input(Button::Left, &mut cx);
+        }
+    }
+}

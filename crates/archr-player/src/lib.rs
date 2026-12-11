@@ -9,6 +9,7 @@ pub mod fixture;
 pub mod iptv;
 pub mod layout;
 pub mod library;
+pub mod logging;
 pub mod nav;
 pub mod net;
 pub mod playlists;
