@@ -1,0 +1,88 @@
+{
+ "responseHeader": {
+  "status": 0,
+  "QTime": 12,
+  "params": {
+   "query": "identifier:(...)",
+   "rows": 50,
+   "start": 0
+  }
+ },
+ "response": {
+  "numFound": 9,
+  "start": 0,
+  "docs": [
+   {
+    "identifier": "metropolis-1927_202511",
+    "title": "\"Metropolis\" by Fritz Lang (1927)",
+    "year": "1927",
+    "runtime": "2:28:00",
+    "licenseurl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "subject": [
+     "Science fiction",
+     "Fritz Lang"
+    ]
+   },
+   {
+    "identifier": "Nosferatu1922_58",
+    "title": "Nosferatu (1922)",
+    "runtime": "94 min",
+    "licenseurl": "http://creativecommons.org/publicdomain/mark/1.0/",
+    "subject": "horror"
+   },
+   {
+    "identifier": "TheGeneralBusterKeaton1926",
+    "title": "The General, Buster Keaton (silent, 1926)",
+    "year": 1926,
+    "runtime": "1:18:47",
+    "licenseurl": "http://creativecommons.org/publicdomain/zero/1.0/"
+   },
+   {
+    "identifier": "flash-not-free",
+    "title": "Some Restored Serial",
+    "year": "1936",
+    "licenseurl": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   {
+    "identifier": "Brzdac1921",
+    "title": "Brzdąc (The Kid - 1921) - reż. Charlie Chaplin",
+    "year": "1921",
+    "runtime": "68 min",
+    "licenseurl": "http://creativecommons.org/publicdomain/mark/1.0/"
+   },
+   {
+    "identifier": "DiaryofaNudist",
+    "title": "Diary of a Nudist",
+    "year": "1961",
+    "licenseurl": "http://creativecommons.org/publicdomain/mark/1.0/",
+    "subject": "Romance"
+   },
+   {
+    "identifier": "his_girl_friday",
+    "title": "His Girl Friday",
+    "year": "1940",
+    "runtime": "1:31:44",
+    "licenseurl": "http://creativecommons.org/licenses/publicdomain/",
+    "subject": [
+     "romance",
+     "comedy"
+    ]
+   },
+   {
+    "identifier": "Detour",
+    "title": "Detour",
+    "year": "1945",
+    "runtime": "01:07:30",
+    "licenseurl": "http://creativecommons.org/licenses/publicdomain/",
+    "subject": [
+     "noir"
+    ]
+   },
+   {
+    "identifier": "no license at all",
+    "title": "No Licence",
+    "year": "1930"
+   }
+  ]
+ }
+}

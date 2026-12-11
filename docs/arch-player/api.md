@@ -29,6 +29,7 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 - `stream_title` (F088): what the station says is playing (mpv's ICY title, else its media title when that is not just the URL), without control characters, at most 256 characters; absent when the station says nothing.
 - Item `headers` (optional, `[{"name":"Referer","value":"..."}]`): only `Referer` and `User-Agent` reach the stream (once each, value at most 1024 bytes, no control characters); any other header is dropped.
 - Resume keeps the last station played (`kind: radio`, position 0) as its last item, as it keeps the last music.
+- A video played to 95 % of its length leaves the saved positions and joins `watched` in the resume file (`$HOME/.config/arch-player/resume.json`, newest first, at most 256 paths): the app reads it for the check on a series' chapters (S12e).
 
 ## Commands
 

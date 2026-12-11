@@ -48,13 +48,17 @@ pub enum ScreenId {
     /// IPTV (one screen whose id follows its view): the groups (S12a), a
     /// group's channels with now and next (S12b), the guide (S12c), the
     /// user's lists (S12f), the address keyboard (S12g), the search
-    /// (S12k).
+    /// (S12k); Filmes and Séries: a shelf or a list (S12d), an empty
+    /// category (S12l), a series' chapters (S12e).
     S12a,
     S12b,
     S12c,
+    S12d,
+    S12e,
     S12f,
     S12g,
     S12k,
+    S12l,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
     /// mock-ups): no screen of its own, only a capture.
@@ -62,13 +66,13 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 43] = {
+    pub const ALL: [ScreenId; 46] = {
         use ScreenId::*;
         [
             S03a, S03b, S06a, S06b, S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a,
             S08b, S08c, S08d, S08e, S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b,
-            S10c, S10d, S10e, S10f, S11a, S11b, S11c, S12a, S12b, S12c, S12f, S12g, S12k, S21,
-            S21c,
+            S10c, S10d, S10e, S10f, S11a, S11b, S11c, S12a, S12b, S12c, S12d, S12e, S12f, S12g,
+            S12k, S12l, S21, S21c,
         ]
     };
 
@@ -114,9 +118,12 @@ impl ScreenId {
             S12a => "s12a",
             S12b => "s12b",
             S12c => "s12c",
+            S12d => "s12d",
+            S12e => "s12e",
             S12f => "s12f",
             S12g => "s12g",
             S12k => "s12k",
+            S12l => "s12l",
             S21 => "s21",
             S21c => "s21c",
         }
@@ -164,9 +171,12 @@ impl ScreenId {
             S12a => "s12a-iptv-grupos",
             S12b => "s12b-iptv-canais",
             S12c => "s12c-iptv-guia",
+            S12d => "s12d-iptv-filmes",
+            S12e => "s12e-iptv-episodios",
             S12f => "s12f-iptv-minhas-listas",
             S12g => "s12g-iptv-endereco",
             S12k => "s12k-iptv-busca",
+            S12l => "s12l-vod-vazio",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
         }

@@ -81,3 +81,39 @@ The test process itself peaked at 12 MB. The whole app's RSS with S12
 open was not measured here (`archr-player --screen s12a` on .14 would put
 the app over the launcher); it is part of Task 20's 20-minute RSS watch.
 .16 not measured (the owner's console).
+
+## Movies and Series (Task 12, step 6)
+
+2026-12-11, .14 (R36S Soysauce, RK3326, libmali), audio muted (as found),
+no buttons. Metropolis is the first Destaques title; the file the app
+picks for the RK3326 (`vod::best_file`, at most 720 lines) is
+`Metropolis 1927.ia.mp4` (H.264 704x528, the archive's own derivative),
+found by `tests/vod_live.rs` (`--ignored`) through the player's fetch
+layer: the catalogue's 42 movies and 4 series confirmed public domain in
+854 ms and 652 ms, Metropolis' file list (48 KB) in 1002 ms (PC, same
+network). On .14 the file played as `Kind::Video` on a test copy of
+`archr-playerd` on its own socket in `/storage/ap-t12` (removed after;
+the installed daemon untouched), the connection held open as the app's,
+then the same URL through the system's mpv (`--hwdec=auto-safe`, what
+users have today). start = the `load` to the first position above 0
+(the download from archive.org included); CPU over 60 s (% of one core);
+RSS max over the minute; tpos = the position after the minute. The SoC
+at 60-63 °C before each run. The test daemon is 0.15.9's release build
+(Task 11's package): Task 12 changes only its resume file (the list of
+videos watched to the end), not playback.
+
+| Run | Player | Start | CPU | RSS max | tpos | Drops |
+|---|---|---|---|---|---|---|
+| 1 | archr-playerd | 6977 ms | 62 % | 173 MB | 60 | n/a |
+| 1 | mpv | 8047 ms | 70 % | 270 MB | 60 | 0 |
+| 2 | archr-playerd | 8668 ms | 62 % | 173 MB | 60 | n/a |
+| 2 | mpv | 7492 ms | 74 % | 313 MB | 60 | 0 |
+
+Beside the local-file baselines on the same console (baseline.md,
+libmali): h264-480p 3271 ms, 91 %, 153 MB, 0 drops; h264-720p 3216 ms,
+115 %, 181 MB, 322 drops. The 528-line film decodes in software below
+both baselines' CPU and with no drop in mpv; the start is the network's
+(the file comes from archive.org; the local rows have no download). A run
+between these two started in 28 ms at 60 s: the daemon's resume (F077)
+took the URL up where run 1 stopped; its file was cleared before run 2.
+.16 not measured (the owner's console).

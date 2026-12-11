@@ -47,6 +47,7 @@ fn art(key: &str) -> ([u32; 3], Art) {
         "metropolis" => ([0x1A1405, 0xC9A227, 0x4D3B0A], Film),
         "general" => ([0x1E1E1E, 0x8C8C8C, 0xE0D6C2], Film),
         "kid" => ([0x151515, 0xA0A0A0, 0xF0EAD6], Film),
+        "flash" => ([0x06142E, 0xE94560, 0x1B98E0], Film),
         "charade" => ([0x3A0CA3, 0xF72585, 0x4CC9F0], Film),
         "serra" => ([0x0B3D2E, 0x6BBF59, 0xF4E285], Scene),
         "praia" => ([0x03396C, 0xF9C74F, 0x6497B1], Scene),
@@ -608,8 +609,120 @@ fn iptv_list(label: &str, n: usize) -> Vec<u8> {
     text.into_bytes()
 }
 
-/// The network of IPTV's captures: KPlayer's first guide and the user's
-/// two addresses answer; nothing else does (no iptv-org list).
+/// S12d's shelf (`online.js`, s12d-iptv-filmes): the poster's art, the
+/// title, the year, the first genre and the length (Metropolis: the
+/// hero's "1927 · Ficção científica · 2 h 28 min").
+const VOD_MOVIES: [(&str, &str, u16, &str, u32); 6] = [
+    ("metropolis", "Metropolis", 1927, "scifi", 8880),
+    ("nosferatu", "Nosferatu", 1922, "horror", 5640),
+    ("general", "A General", 1926, "comedy", 4740),
+    ("kid", "O Garoto", 1921, "comedy", 4080),
+    ("charade", "Charada", 1963, "mystery", 6780),
+    ("nasa", "Plano 9", 1959, "scifi", 4740),
+];
+/// S12e's chapters (s12e-iptv-episodios's eight, then five more) and
+/// their lengths in seconds.
+const VOD_CHAPTERS: [(&str, u32); 13] = [
+    ("O Planeta do Perigo", 1200),
+    ("O Túnel do Terror", 1140),
+    ("Capturado pelos Homens-Tubarão", 1080),
+    ("Batalha no Mar", 1140),
+    ("A Besta Terrível", 1140),
+    ("A Onda de Destruição", 1080),
+    ("No Fogo", 1140),
+    ("A Torre da Tortura", 1080),
+    ("Combate Mortal", 1140),
+    ("O Perigo Invisível", 1080),
+    ("Nas Garras do Tigron", 1140),
+    ("Presos na Torre", 1080),
+    ("De Volta à Terra", 1200),
+];
+/// The series of S12e (its poster's art is "flash").
+const VOD_SERIES: &str = "fx-flash";
+
+/// A chapter's file in the captures.
+pub fn chapter_url(n: usize) -> String {
+    format!("https://archive.org/download/{VOD_SERIES}/FlashGordon_ch{n:02}.mp4")
+}
+
+/// The catalogue file of the captures.
+fn vod_catalog() -> String {
+    let mut text = String::new();
+    for (key, title, year, genre, _) in VOD_MOVIES {
+        text.push_str(&format!(
+            "[[movie]]\nid = \"fx-{key}\"\ntitle = \"{title}\"\nyear = {year}\ngenres = [\"{genre}\"]\nhighlight = true\n\n"
+        ));
+    }
+    text.push_str(&format!(
+        "[[series]]\nid = \"{VOD_SERIES}\"\ntitle = \"Flash Gordon\"\nyear = 1936\ngenres = [\"adventure\"]\nhighlight = true\n"
+    ));
+    text
+}
+
+/// The archive's search as the captures see it: every item public domain.
+fn vod_search(series: bool) -> Vec<u8> {
+    let pd = "http://creativecommons.org/publicdomain/mark/1.0/";
+    let docs: Vec<serde_json::Value> = if series {
+        vec![
+            serde_json::json!({"identifier": VOD_SERIES, "title": "Flash Gordon", "licenseurl": pd}),
+        ]
+    } else {
+        VOD_MOVIES
+            .iter()
+            .map(|(key, title, _, _, secs)| {
+                serde_json::json!({
+                    "identifier": format!("fx-{key}"),
+                    "title": title,
+                    "runtime": format!("{}:{:02}:00", secs / 3600, secs % 3600 / 60),
+                    "licenseurl": pd,
+                })
+            })
+            .collect()
+    };
+    serde_json::json!({"response": {"docs": docs}})
+        .to_string()
+        .into_bytes()
+}
+
+/// S12e's series: one MP4 per chapter.
+fn vod_serial() -> Vec<u8> {
+    let files: Vec<serde_json::Value> = VOD_CHAPTERS
+        .iter()
+        .enumerate()
+        .map(|(i, (title, secs))| {
+            serde_json::json!({
+                "name": format!("FlashGordon_ch{:02}.mp4", i + 1),
+                "source": "original",
+                "format": "h.264",
+                "height": "480",
+                "length": secs.to_string(),
+                "title": title,
+            })
+        })
+        .collect();
+    serde_json::json!({"metadata": {"identifier": VOD_SERIES}, "files": files})
+        .to_string()
+        .into_bytes()
+}
+
+/// A painted poster (2:3) as PNG.
+fn poster_png(key: &str) -> Vec<u8> {
+    use image::ImageEncoder;
+    let img = paint(key, 320, 480);
+    let mut out = Vec::new();
+    let enc = image::codecs::png::PngEncoder::new(&mut out);
+    if enc
+        .write_image(img.as_raw(), 320, 480, image::ExtendedColorType::Rgba8)
+        .is_err()
+    {
+        return Vec::new();
+    }
+    out
+}
+
+/// The network of IPTV's captures: KPlayer's first guide, the user's
+/// two addresses and the archive's search, items and posters of the
+/// movies and series answer; nothing else does (no iptv-org list).
 struct IptvNet {
     guide: Vec<u8>,
 }
@@ -625,6 +738,12 @@ impl archr_scraper::Http for IptvNet {
             self.guide.clone()
         } else if let Some((label, _, n)) = IPTV_ADDRESSES.iter().find(|a| a.1 == url) {
             iptv_list(label, *n)
+        } else if url.contains("archive.org/advancedsearch.php") {
+            vod_search(url.contains(VOD_SERIES))
+        } else if url.ends_with(&format!("/metadata/{VOD_SERIES}")) {
+            vod_serial()
+        } else if let Some(id) = url.strip_prefix("https://archive.org/services/img/fx-") {
+            poster_png(id)
         } else {
             return Err(archr_scraper::NetError::Failed);
         };
@@ -801,7 +920,11 @@ impl Mockups {
                 "pos": f64::from(VIDEOS[n].2) * part,
             })
         };
-        let json = serde_json::json!({ "videos": [pos(0, 0.34), pos(3, 0.8)] });
+        // S12e: the first two chapters watched to the end.
+        let json = serde_json::json!({
+            "videos": [pos(0, 0.34), pos(3, 0.8)],
+            "watched": [chapter_url(1), chapter_url(2)],
+        });
         std::fs::write(&resume, json.to_string()).map_err(io)?;
         let peixe = music.join("Cantigas de Minas/Peixe Vivo.flac");
         sized(&peixe, 6_000_000)?;
@@ -815,6 +938,13 @@ impl Mockups {
         );
         std::fs::create_dir_all(builtin.parent().expect("dir")).map_err(io)?;
         std::fs::write(&builtin, iptv_builtin()).map_err(io)?;
+        let catalog = root.join(
+            crate::iptv::vod::CATALOG_PATH
+                .strip_prefix('/')
+                .unwrap_or(crate::iptv::vod::CATALOG_PATH),
+        );
+        std::fs::create_dir_all(catalog.parent().expect("dir")).map_err(io)?;
+        std::fs::write(&catalog, vod_catalog()).map_err(io)?;
         let playing = entries[0].path.clone();
         Ok(Mockups {
             root,
@@ -991,9 +1121,12 @@ impl Mockups {
             ScreenId::S12a
                 | ScreenId::S12b
                 | ScreenId::S12c
+                | ScreenId::S12d
+                | ScreenId::S12e
                 | ScreenId::S12f
                 | ScreenId::S12g
                 | ScreenId::S12k
+                | ScreenId::S12l
         ) {
             return;
         }

@@ -7,6 +7,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub const VIDEO_HISTORY: usize = 32;
+/// Videos watched to the end (F077's check mark on a series' chapters),
+/// newest first; the oldest go past this many.
+pub const WATCHED_HISTORY: usize = 256;
 /// Below this a video starts from the beginning.
 const MIN_SECS: f64 = 5.0;
 /// From this fraction on a video counts as watched.
@@ -17,6 +20,9 @@ struct Data {
     last: Option<Last>,
     /// Most recent first.
     videos: Vec<VideoPos>,
+    /// Paths of the videos watched to [`DONE`], most recent first.
+    #[serde(default)]
+    watched: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -62,6 +68,11 @@ impl ResumeStore {
             .map(|v| v.pos)
     }
 
+    /// `path` was watched to the end ([`DONE`] of its length).
+    pub fn watched(&self, path: &str) -> bool {
+        self.data.watched.iter().any(|p| p == path)
+    }
+
     pub fn record(&mut self, item: &Item, kind: Kind, pos: f64, dur: Option<f64>) {
         match kind {
             Kind::Music => match &mut self.data.last {
@@ -81,6 +92,12 @@ impl ResumeStore {
                 if pos < MIN_SECS || done {
                     if let Some(i) = old {
                         v.remove(i);
+                    }
+                    if done {
+                        let w = &mut self.data.watched;
+                        w.retain(|p| *p != item.path);
+                        w.insert(0, item.path.clone());
+                        w.truncate(WATCHED_HISTORY);
                     }
                     return;
                 }
@@ -130,6 +147,7 @@ impl ResumeStore {
 
     pub fn drop_missing(&mut self, exists: impl Fn(&str) -> bool) {
         self.data.videos.retain(|v| exists(&v.path));
+        self.data.watched.retain(|p| exists(p));
         if self
             .data
             .last

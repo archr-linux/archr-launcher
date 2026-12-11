@@ -185,15 +185,20 @@ fn tabs_in_mockup_order_search_last() {
     settle(&mut s, &mut cx);
     assert_eq!(s.id(), ScreenId::S12a);
     assert!(screens::REGISTERED.contains(&ScreenId::S12a));
-    // R1 and Right step forward, L1 and Left back (`iptv`: LR Fonte).
+    // R1 and Right step forward, L1 and Left back (`iptv`: LR Fonte);
+    // on Filmes and Séries Left/Right move inside (their categories,
+    // their shelf), L1/R1 still change the tab.
     s.input(Button::R, &mut cx);
     assert_eq!(s.tab(), Tab::Source(IptvTab::Movies));
     s.input(Button::Right, &mut cx);
+    assert_eq!(s.tab(), Tab::Source(IptvTab::Movies));
+    s.input(Button::R, &mut cx);
     assert_eq!(s.tab(), Tab::Source(IptvTab::Series));
-    s.input(Button::Right, &mut cx);
+    s.input(Button::R, &mut cx);
     assert_eq!(s.tab(), Tab::Source(IptvTab::Mine));
     assert_eq!(s.id(), ScreenId::S12f);
     s.input(Button::Left, &mut cx);
+    assert_eq!(s.tab(), Tab::Source(IptvTab::Series));
     s.input(Button::L, &mut cx);
     s.input(Button::L, &mut cx);
     assert_eq!(s.tab(), Tab::Source(IptvTab::Channels));

@@ -1,0 +1,336 @@
+# Arch Player: public-domain movies and series (installed as
+# /usr/share/arch-player/vod/dominio-publico.toml; read by iptv/vod.rs).
+#
+# Every entry is an Internet Archive item (archive.org/details/<id>) that,
+# when it was chosen (2026-12-11):
+#   - carries a public-domain licenseurl on the archive (Public Domain
+#     Mark 1.0, CC0 1.0 or CC's old public-domain dedication); the app
+#     checks it again on every load and drops an item without it;
+#   - was first published in 1955 or before, so it is in the public domain
+#     in Brazil (Lei 9.610/98, art. 44: 70 years from January 1st after
+#     publication), and in the United States (published before 1930, or
+#     never renewed / published without notice);
+#   - is not an adult title (the app also drops any title or subject with
+#     an adult word: that content lives only behind the +18 gate);
+#   - has an MP4 no taller than 720 lines (the RK3326's limit).
+# Not shipped although the archive marks them public domain: films after
+# 1955 (Night of the Living Dead, Charade, Plan 9...; still protected in
+# Brazil), British films whose US status was restored (The 39 Steps),
+# uploads of modern Blu-ray rips, and any collection whose files mix in
+# later works (Popeye 1956-57 shorts, Casper 1950-59).
+#
+# Fields: id (the archive's identifier), title (shown instead of the
+# archive's, often noisy), year (when the archive has none), genres
+# (adventure animation comedy drama horror musical mystery noir romance
+# scifi western), categories (kids; anime, dorama and novela have no
+# public-domain titles and are filled by the user's own lists), highlight
+# (on Destaques). The shelves keep this order.
+
+# ---------- movies ----------
+
+[[movie]]
+id = "metropolis-1927_202511"
+title = "Metropolis"
+year = 1927
+genres = ["scifi", "drama"]
+highlight = true
+
+[[movie]]
+id = "Nosferatu1922_58"
+title = "Nosferatu"
+year = 1922
+genres = ["horror"]
+highlight = true
+
+[[movie]]
+id = "TheGeneralBusterKeaton1926"
+title = "The General"
+year = 1926
+genres = ["comedy", "adventure"]
+highlight = true
+
+[[movie]]
+id = "Brzdac1921"
+title = "The Kid"
+year = 1921
+genres = ["comedy", "drama"]
+categories = ["kids"]
+highlight = true
+
+[[movie]]
+id = "his_girl_friday"
+title = "His Girl Friday"
+year = 1940
+genres = ["comedy", "romance"]
+highlight = true
+
+[[movie]]
+id = "Detour"
+title = "Detour"
+year = 1945
+genres = ["noir"]
+highlight = true
+
+[[movie]]
+id = "safety-last-final_202506"
+title = "Safety Last!"
+year = 1923
+genres = ["comedy"]
+categories = ["kids"]
+highlight = true
+
+[[movie]]
+id = "gullivers_travels1939"
+title = "Gulliver's Travels"
+year = 1939
+genres = ["animation", "adventure"]
+categories = ["kids"]
+highlight = true
+
+[[movie]]
+id = "MyManGodfrey1936"
+title = "My Man Godfrey"
+year = 1936
+genres = ["comedy", "romance"]
+highlight = true
+
+[[movie]]
+id = "ScarletStreet"
+title = "Scarlet Street"
+year = 1945
+genres = ["noir"]
+highlight = true
+
+[[movie]]
+id = "royal_wedding"
+title = "Royal Wedding"
+year = 1951
+genres = ["musical", "romance"]
+highlight = true
+
+[[movie]]
+id = "angel_and_the_badman"
+title = "Angel and the Badman"
+year = 1947
+genres = ["western"]
+highlight = true
+
+[[movie]]
+id = "sherlock-jr-1924-restored-720p-hd"
+title = "Sherlock Jr."
+year = 1924
+genres = ["comedy"]
+categories = ["kids"]
+
+[[movie]]
+id = "meet_john_doe"
+title = "Meet John Doe"
+year = 1941
+genres = ["comedy", "drama"]
+
+[[movie]]
+id = "NothingSacred"
+title = "Nothing Sacred"
+year = 1937
+genres = ["comedy"]
+
+[[movie]]
+id = "AStarIsBorn"
+title = "A Star Is Born"
+year = 1937
+genres = ["drama", "romance"]
+
+[[movie]]
+id = "TheStranger_0"
+title = "The Stranger"
+year = 1946
+genres = ["noir", "mystery"]
+
+[[movie]]
+id = "Hitch_Hiker"
+title = "The Hitch-Hiker"
+year = 1953
+genres = ["noir"]
+
+[[movie]]
+id = "kansascityconfidencial"
+title = "Kansas City Confidential"
+year = 1952
+genres = ["noir"]
+
+[[movie]]
+id = "suddenly"
+title = "Suddenly"
+year = 1954
+genres = ["noir"]
+
+[[movie]]
+id = "impact"
+title = "Impact"
+year = 1949
+genres = ["noir"]
+
+[[movie]]
+id = "dressed_to_kill"
+title = "Dressed to Kill"
+year = 1946
+genres = ["mystery"]
+
+[[movie]]
+id = "secret_weapon"
+title = "Sherlock Holmes and the Secret Weapon"
+year = 1943
+genres = ["mystery"]
+
+[[movie]]
+id = "dick_tracy_meets_gruesome"
+title = "Dick Tracy Meets Gruesome"
+year = 1947
+genres = ["mystery"]
+
+[[movie]]
+id = "Cyrano_DeBergerac"
+title = "Cyrano de Bergerac"
+year = 1950
+genres = ["drama", "romance"]
+
+[[movie]]
+id = "penny_serenade"
+title = "Penny Serenade"
+year = 1941
+genres = ["drama", "romance"]
+
+[[movie]]
+id = "abraham_lincoln"
+title = "Abraham Lincoln"
+year = 1930
+genres = ["drama"]
+
+[[movie]]
+id = "little_princess"
+title = "The Little Princess"
+year = 1939
+genres = ["drama"]
+categories = ["kids"]
+
+[[movie]]
+id = "TheRoadToBali"
+title = "Road to Bali"
+year = 1952
+genres = ["comedy", "musical"]
+
+[[movie]]
+id = "AfricaScreams"
+title = "Africa Screams"
+year = 1949
+genres = ["comedy"]
+categories = ["kids"]
+
+[[movie]]
+id = "TheFlyingDeuces"
+title = "The Flying Deuces"
+year = 1939
+genres = ["comedy"]
+categories = ["kids"]
+
+[[movie]]
+id = "JackAndTheBeanstalkAbbottAndCostello_201708"
+title = "Jack and the Beanstalk"
+year = 1952
+genres = ["comedy"]
+categories = ["kids"]
+
+[[movie]]
+id = "charlie_chaplin_film_fest"
+title = "Charlie Chaplin Festival"
+year = 1938
+genres = ["comedy"]
+categories = ["kids"]
+
+[[movie]]
+id = "JungleBook"
+title = "Jungle Book"
+year = 1942
+genres = ["adventure"]
+categories = ["kids"]
+
+[[movie]]
+id = "tarzans_revenge"
+title = "Tarzan's Revenge"
+year = 1938
+genres = ["adventure"]
+
+[[movie]]
+id = "mr_robinson_crusoe"
+title = "Mr. Robinson Crusoe"
+year = 1932
+genres = ["adventure"]
+
+[[movie]]
+id = "lost_world"
+title = "The Lost World"
+year = 1925
+genres = ["adventure", "scifi"]
+
+[[movie]]
+id = "iron_mask"
+title = "The Iron Mask"
+year = 1929
+genres = ["adventure"]
+
+[[movie]]
+id = "Killers_from_space"
+title = "Killers from Space"
+year = 1954
+genres = ["scifi"]
+
+[[movie]]
+id = "ThePhantomCreeps"
+title = "The Phantom Creeps"
+year = 1939
+genres = ["scifi"]
+
+[[movie]]
+id = "PopeyeTheSailorMeetsAliBabasFortyThieves1937"
+title = "Popeye Meets Ali Baba's Forty Thieves"
+year = 1937
+genres = ["animation"]
+categories = ["kids"]
+
+[[movie]]
+id = "mr.-bug-goes-to-town-1941"
+title = "Mr. Bug Goes to Town"
+year = 1941
+genres = ["animation"]
+categories = ["kids"]
+
+# ---------- series (one item, one file per episode) ----------
+
+[[series]]
+id = "MaxFleischerSuperman"
+title = "Superman (Fleischer)"
+year = 1941
+genres = ["animation", "adventure"]
+categories = ["kids"]
+highlight = true
+
+[[series]]
+id = "SherlockHolmes1954"
+title = "Sherlock Holmes"
+year = 1954
+genres = ["mystery"]
+highlight = true
+
+[[series]]
+id = "PhantomEmpire1"
+title = "The Phantom Empire"
+year = 1935
+genres = ["scifi", "western"]
+highlight = true
+
+[[series]]
+id = "3stooges"
+title = "The Three Stooges"
+genres = ["comedy"]
+categories = ["kids"]
+highlight = true

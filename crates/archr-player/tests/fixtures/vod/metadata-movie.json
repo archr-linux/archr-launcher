@@ -1,0 +1,79 @@
+{
+ "created": 1765000000,
+ "dir": "/0/items/his_girl_friday",
+ "files": [
+  {
+   "name": "his_girl_friday.mpeg",
+   "source": "original",
+   "format": "MPEG2",
+   "height": "1080",
+   "width": "1440",
+   "length": "5504.00",
+   "size": "4000000000"
+  },
+  {
+   "name": "his_girl_friday.ia.mp4",
+   "source": "derivative",
+   "format": "h.264 IA",
+   "height": "1080",
+   "width": "1440",
+   "length": "5504.00",
+   "original": "his_girl_friday.mpeg"
+  },
+  {
+   "name": "his_girl_friday.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "720",
+   "width": "960",
+   "length": "5504.00",
+   "original": "his_girl_friday.mpeg"
+  },
+  {
+   "name": "his_girl_friday 720.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "720",
+   "width": "960",
+   "length": "5504.00",
+   "original": "his_girl_friday.mpeg"
+  },
+  {
+   "name": "his_girl_friday_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "5504.00",
+   "original": "his_girl_friday.mpeg"
+  },
+  {
+   "name": "his_girl_friday.thumbs/his_girl_friday_000001.jpg",
+   "source": "derivative",
+   "format": "Thumbnail",
+   "original": "his_girl_friday.mpeg"
+  },
+  {
+   "name": "__ia_thumb.jpg",
+   "source": "original",
+   "format": "Item Tile"
+  },
+  {
+   "name": "his_girl_friday_meta.xml",
+   "source": "original",
+   "format": "Metadata"
+  }
+ ],
+ "metadata": {
+  "identifier": "his_girl_friday",
+  "mediatype": "movies",
+  "collection": [
+   "feature_films",
+   "moviesandfilms"
+  ],
+  "title": "His Girl Friday",
+  "year": "1940",
+  "licenseurl": "http://creativecommons.org/licenses/publicdomain/",
+  "language": "eng"
+ }
+}

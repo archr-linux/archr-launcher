@@ -24,6 +24,7 @@ pub(crate) mod search;
 pub mod ui;
 pub mod video;
 pub mod visualizer;
+pub mod vod;
 
 pub use folders::{Folder, Places};
 pub use library::{Album, Grid, Songs};
@@ -71,9 +72,12 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S12a,
     ScreenId::S12b,
     ScreenId::S12c,
+    ScreenId::S12d,
+    ScreenId::S12e,
     ScreenId::S12f,
     ScreenId::S12g,
     ScreenId::S12k,
+    ScreenId::S12l,
     ScreenId::S21,
     ScreenId::S21c,
 ];
@@ -129,7 +133,9 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07a => Box::new(Songs::new(cx, S07a)),
         // S11b is S11a while a station connects (the daemon's state says).
         S11a | S11b => Box::new(radio::RadioScreen::new(cx)),
-        S12a | S12b | S12c | S12f | S12g => Box::new(iptv::IptvScreen::open(cx, id)),
+        S12a | S12b | S12c | S12d | S12e | S12f | S12g | S12l => {
+            Box::new(iptv::IptvScreen::open(cx, id))
+        }
         S12k => {
             if !matches!(cx.pending, Some(Open::Search { .. })) {
                 cx.pending = Some(Open::Search {

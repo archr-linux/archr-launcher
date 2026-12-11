@@ -1,0 +1,528 @@
+{
+ "files": [
+  {
+   "name": "FlashGordon_ch07.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1120",
+   "title": "Flash Gordon - Chapter 7: Shattering Doom"
+  },
+  {
+   "name": "FlashGordon_ch07.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1120",
+   "original": "FlashGordon_ch07.avi",
+   "title": "Flash Gordon - Chapter 7: Shattering Doom"
+  },
+  {
+   "name": "FlashGordon_ch07.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1120",
+   "original": "FlashGordon_ch07.avi",
+   "title": "Flash Gordon - Chapter 7: Shattering Doom"
+  },
+  {
+   "name": "FlashGordon_ch07_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1120",
+   "original": "FlashGordon_ch07.avi",
+   "title": "Flash Gordon - Chapter 7: Shattering Doom"
+  },
+  {
+   "name": "FlashGordon_ch01.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1212",
+   "title": "Flash Gordon - Chapter 1: The Planet of Peril"
+  },
+  {
+   "name": "FlashGordon_ch01.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1212",
+   "original": "FlashGordon_ch01.avi",
+   "title": "Flash Gordon - Chapter 1: The Planet of Peril"
+  },
+  {
+   "name": "FlashGordon_ch01.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1212",
+   "original": "FlashGordon_ch01.avi",
+   "title": "Flash Gordon - Chapter 1: The Planet of Peril"
+  },
+  {
+   "name": "FlashGordon_ch01_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1212",
+   "original": "FlashGordon_ch01.avi",
+   "title": "Flash Gordon - Chapter 1: The Planet of Peril"
+  },
+  {
+   "name": "FlashGordon_ch13.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1180",
+   "title": "Flash Gordon - Chapter 13: Rocketing to Earth"
+  },
+  {
+   "name": "FlashGordon_ch13.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1180",
+   "original": "FlashGordon_ch13.avi",
+   "title": "Flash Gordon - Chapter 13: Rocketing to Earth"
+  },
+  {
+   "name": "FlashGordon_ch13.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1180",
+   "original": "FlashGordon_ch13.avi",
+   "title": "Flash Gordon - Chapter 13: Rocketing to Earth"
+  },
+  {
+   "name": "FlashGordon_ch13_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1180",
+   "original": "FlashGordon_ch13.avi",
+   "title": "Flash Gordon - Chapter 13: Rocketing to Earth"
+  },
+  {
+   "name": "FlashGordon_ch04.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1140",
+   "title": "Flash Gordon - Chapter 4: Battling the Sea Beast"
+  },
+  {
+   "name": "FlashGordon_ch04.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1140",
+   "original": "FlashGordon_ch04.avi",
+   "title": "Flash Gordon - Chapter 4: Battling the Sea Beast"
+  },
+  {
+   "name": "FlashGordon_ch04.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1140",
+   "original": "FlashGordon_ch04.avi",
+   "title": "Flash Gordon - Chapter 4: Battling the Sea Beast"
+  },
+  {
+   "name": "FlashGordon_ch04_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1140",
+   "original": "FlashGordon_ch04.avi",
+   "title": "Flash Gordon - Chapter 4: Battling the Sea Beast"
+  },
+  {
+   "name": "FlashGordon_ch10.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1110",
+   "title": "Flash Gordon - Chapter 10: The Unseen Peril"
+  },
+  {
+   "name": "FlashGordon_ch10.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1110",
+   "original": "FlashGordon_ch10.avi",
+   "title": "Flash Gordon - Chapter 10: The Unseen Peril"
+  },
+  {
+   "name": "FlashGordon_ch10.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1110",
+   "original": "FlashGordon_ch10.avi",
+   "title": "Flash Gordon - Chapter 10: The Unseen Peril"
+  },
+  {
+   "name": "FlashGordon_ch10_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1110",
+   "original": "FlashGordon_ch10.avi",
+   "title": "Flash Gordon - Chapter 10: The Unseen Peril"
+  },
+  {
+   "name": "FlashGordon_ch02.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1150",
+   "title": "Flash Gordon - Chapter 2: The Tunnel of Terror"
+  },
+  {
+   "name": "FlashGordon_ch02.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1150",
+   "original": "FlashGordon_ch02.avi",
+   "title": "Flash Gordon - Chapter 2: The Tunnel of Terror"
+  },
+  {
+   "name": "FlashGordon_ch02.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1150",
+   "original": "FlashGordon_ch02.avi",
+   "title": "Flash Gordon - Chapter 2: The Tunnel of Terror"
+  },
+  {
+   "name": "FlashGordon_ch02_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1150",
+   "original": "FlashGordon_ch02.avi",
+   "title": "Flash Gordon - Chapter 2: The Tunnel of Terror"
+  },
+  {
+   "name": "FlashGordon_ch12.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1105",
+   "title": "Flash Gordon - Chapter 12: Trapped in the Turret"
+  },
+  {
+   "name": "FlashGordon_ch12.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1105",
+   "original": "FlashGordon_ch12.avi",
+   "title": "Flash Gordon - Chapter 12: Trapped in the Turret"
+  },
+  {
+   "name": "FlashGordon_ch12.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1105",
+   "original": "FlashGordon_ch12.avi",
+   "title": "Flash Gordon - Chapter 12: Trapped in the Turret"
+  },
+  {
+   "name": "FlashGordon_ch12_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1105",
+   "original": "FlashGordon_ch12.avi",
+   "title": "Flash Gordon - Chapter 12: Trapped in the Turret"
+  },
+  {
+   "name": "FlashGordon_ch05.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1130",
+   "title": "Flash Gordon - Chapter 5: The Destroying Ray"
+  },
+  {
+   "name": "FlashGordon_ch05.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1130",
+   "original": "FlashGordon_ch05.avi",
+   "title": "Flash Gordon - Chapter 5: The Destroying Ray"
+  },
+  {
+   "name": "FlashGordon_ch05.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1130",
+   "original": "FlashGordon_ch05.avi",
+   "title": "Flash Gordon - Chapter 5: The Destroying Ray"
+  },
+  {
+   "name": "FlashGordon_ch05_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1130",
+   "original": "FlashGordon_ch05.avi",
+   "title": "Flash Gordon - Chapter 5: The Destroying Ray"
+  },
+  {
+   "name": "FlashGordon_ch08.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1080",
+   "title": "Flash Gordon - Chapter 8: Tournament of Death"
+  },
+  {
+   "name": "FlashGordon_ch08.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1080",
+   "original": "FlashGordon_ch08.avi",
+   "title": "Flash Gordon - Chapter 8: Tournament of Death"
+  },
+  {
+   "name": "FlashGordon_ch08.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1080",
+   "original": "FlashGordon_ch08.avi",
+   "title": "Flash Gordon - Chapter 8: Tournament of Death"
+  },
+  {
+   "name": "FlashGordon_ch08_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1080",
+   "original": "FlashGordon_ch08.avi",
+   "title": "Flash Gordon - Chapter 8: Tournament of Death"
+  },
+  {
+   "name": "FlashGordon_ch03.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1100",
+   "title": "Flash Gordon - Chapter 3: Captured by Shark Men"
+  },
+  {
+   "name": "FlashGordon_ch03.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1100",
+   "original": "FlashGordon_ch03.avi",
+   "title": "Flash Gordon - Chapter 3: Captured by Shark Men"
+  },
+  {
+   "name": "FlashGordon_ch03.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1100",
+   "original": "FlashGordon_ch03.avi",
+   "title": "Flash Gordon - Chapter 3: Captured by Shark Men"
+  },
+  {
+   "name": "FlashGordon_ch03_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1100",
+   "original": "FlashGordon_ch03.avi",
+   "title": "Flash Gordon - Chapter 3: Captured by Shark Men"
+  },
+  {
+   "name": "FlashGordon_ch11.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1095",
+   "title": "Flash Gordon - Chapter 11: In the Claws of the Tigron"
+  },
+  {
+   "name": "FlashGordon_ch11.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1095",
+   "original": "FlashGordon_ch11.avi",
+   "title": "Flash Gordon - Chapter 11: In the Claws of the Tigron"
+  },
+  {
+   "name": "FlashGordon_ch11.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1095",
+   "original": "FlashGordon_ch11.avi",
+   "title": "Flash Gordon - Chapter 11: In the Claws of the Tigron"
+  },
+  {
+   "name": "FlashGordon_ch11_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1095",
+   "original": "FlashGordon_ch11.avi",
+   "title": "Flash Gordon - Chapter 11: In the Claws of the Tigron"
+  },
+  {
+   "name": "FlashGordon_ch06.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1090",
+   "title": "Flash Gordon - Chapter 6: Flaming Torture"
+  },
+  {
+   "name": "FlashGordon_ch06.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1090",
+   "original": "FlashGordon_ch06.avi",
+   "title": "Flash Gordon - Chapter 6: Flaming Torture"
+  },
+  {
+   "name": "FlashGordon_ch06.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1090",
+   "original": "FlashGordon_ch06.avi",
+   "title": "Flash Gordon - Chapter 6: Flaming Torture"
+  },
+  {
+   "name": "FlashGordon_ch06_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1090",
+   "original": "FlashGordon_ch06.avi",
+   "title": "Flash Gordon - Chapter 6: Flaming Torture"
+  },
+  {
+   "name": "FlashGordon_ch09.avi",
+   "source": "original",
+   "format": "Cinepack",
+   "height": "480",
+   "width": "640",
+   "length": "1100",
+   "title": "Flash Gordon - Chapter 9: Fighting the Fire Dragon"
+  },
+  {
+   "name": "FlashGordon_ch09.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "height": "480",
+   "width": "640",
+   "length": "1100",
+   "original": "FlashGordon_ch09.avi",
+   "title": "Flash Gordon - Chapter 9: Fighting the Fire Dragon"
+  },
+  {
+   "name": "FlashGordon_ch09.mp4",
+   "source": "derivative",
+   "format": "h.264",
+   "height": "480",
+   "width": "640",
+   "length": "1100",
+   "original": "FlashGordon_ch09.avi",
+   "title": "Flash Gordon - Chapter 9: Fighting the Fire Dragon"
+  },
+  {
+   "name": "FlashGordon_ch09_512kb.mp4",
+   "source": "derivative",
+   "format": "512Kb MPEG4",
+   "height": "240",
+   "width": "320",
+   "length": "1100",
+   "original": "FlashGordon_ch09.avi",
+   "title": "Flash Gordon - Chapter 9: Fighting the Fire Dragon"
+  },
+  {
+   "name": "FlashGordon_meta.xml",
+   "source": "original",
+   "format": "Metadata"
+  },
+  {
+   "name": "__ia_thumb.jpg",
+   "source": "original",
+   "format": "Item Tile"
+  }
+ ],
+ "metadata": {
+  "identifier": "FlashGordon1936Serial",
+  "mediatype": "movies",
+  "title": "Flash Gordon (1936) 13 chapters",
+  "year": "1936",
+  "licenseurl": "http://creativecommons.org/publicdomain/mark/1.0/"
+ }
+}

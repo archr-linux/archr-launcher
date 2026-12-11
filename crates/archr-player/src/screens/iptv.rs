@@ -23,13 +23,15 @@ use crate::chrome::{self, line_h, style, white};
 use crate::iptv::epg::{self, Guide, Programme};
 use crate::iptv::sources::{self, Lists};
 use crate::iptv::user::{self, UserList, USER_DIR};
+use crate::iptv::vod::{self, Episode, Title, VodKind};
 use crate::iptv::{self, Channel, Group, GROUP_ALL, GROUP_FAVORITES, GROUP_WORLD, MAX_QUERY};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
 use crate::screens::radio::{self as radio_screen, tint};
 use crate::screens::ui::{self, Icon, Lead, Logo, Row, Scroll, Trail};
-use crate::screens::{self, icons, Open};
+use crate::screens::vod::{favorite_key, Act, Body, Vod};
+use crate::screens::{self, icons, library, Open};
 use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
 use archr_ui::keyboard::{Key, Mode};
 use archr_ui::kit::{Align, Face, Glyph, Keyboard, Rgba, Style};
@@ -93,9 +95,11 @@ pub enum View {
     Url,
     /// S12k.
     Search,
-    /// Movies and Series until their catalogue (Task 12): what can be
-    /// added meanwhile (owner's decision 9).
-    Soon,
+    /// Movies and Series (S12d, s12l): the category chips, a shelf, a
+    /// list of genres or letters, or an empty category.
+    Vod,
+    /// A series' chapters (S12e).
+    Episodes,
     /// The +18 tab, locked (S12h; its gate is Task 13).
     Locked,
 }
@@ -166,8 +170,7 @@ const SEARCH_HINTS: &[(Hint, &str)] = &[
     (Hint::R1, "player.hint.clear"),
     (Hint::B, "player.hint.back"),
 ];
-/// `controls.js`, `vodEmpty` and `iptvLocked`.
-const SOON_HINTS: &[(Hint, &str)] = &[(Hint::A, "player.hint.open"), (Hint::B, "player.hint.back")];
+/// `controls.js`, `iptvLocked`.
 const LOCKED_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.unlock_section"),
     (Hint::B, "player.hint.back"),
@@ -414,6 +417,19 @@ enum Loaded {
     Public(Result<Lists, String>),
     User(Vec<(UserList, Vec<Channel>)>),
     Guide(Result<epg::Loaded, String>),
+    /// The public-domain catalogue of a kind.
+    Vod(VodKind, Result<vod::Loaded, String>),
+    /// A title's files: what A on it plays or opens.
+    Meta(Title, Meta),
+}
+
+/// What a title's files gave.
+enum Meta {
+    /// A movie's best file.
+    Movie(Option<String>),
+    /// A series' chapters, with which were watched to the end.
+    Series(Vec<Episode>, Vec<bool>),
+    Failed,
 }
 
 const KEY_BUILTIN: u64 = 1;
@@ -421,6 +437,18 @@ const KEY_CACHED: u64 = 2;
 const KEY_PUBLIC: u64 = 3;
 const KEY_USER: u64 = 4;
 const KEY_GUIDE: u64 = 5;
+const KEY_VOD_MOVIES: u64 = 6;
+const KEY_VOD_SERIES: u64 = 7;
+const KEY_META: u64 = 8;
+
+/// Where the console says what it is (the tallest video it plays well).
+const COMPATIBLE: &str = "/proc/device-tree/compatible";
+
+/// Whether `url` was watched to the end, from the daemon's resume file.
+fn watched_of(cx: &Cx, urls: &[String]) -> Vec<bool> {
+    let store = archr_playerd::resume::ResumeStore::load(&cx.at(library::RESUME_PATH));
+    urls.iter().map(|u| store.watched(u)).collect()
+}
 
 /// The opened list of S12b: a group of the channels, or a user list.
 #[derive(Clone, Debug, PartialEq)]
@@ -474,6 +502,17 @@ pub struct IptvScreen {
     /// The guide is to be read again once the lists have come (`true`:
     /// from the network).
     guide_wanted: Option<bool>,
+    /// Filmes and Séries.
+    movies: Vod,
+    series: Vod,
+    /// The title whose files are being read (A on it).
+    meta_for: Option<String>,
+    /// Open a series' chapters once the catalogue came (`--screen s12e`).
+    want_series: bool,
+    /// The screen to open once a title's files came (the player).
+    go: Option<ScreenId>,
+    /// Back from the player: the chapters' checks again.
+    watched_due: bool,
     dirty: bool,
 }
 
@@ -521,10 +560,19 @@ impl IptvScreen {
             jobs: None,
             waiting: Vec::new(),
             guide_wanted: None,
+            movies: Vod::new(VodKind::Movies, cx.m.class == Class::Square),
+            series: Vod::new(VodKind::Series, cx.m.class == Class::Square),
+            meta_for: None,
+            want_series: false,
+            go: None,
+            watched_due: false,
             dirty: true,
         };
         s.view = s.view_of(s.tab);
         s.load(cx, false);
+        if let Tab::Source(t) = s.tab {
+            s.ensure_vod(cx, t);
+        }
         if let Some(query) = search {
             s.set_tab(cx, Tab::Search);
             s.set_query(cx, &query);
@@ -551,6 +599,8 @@ impl IptvScreen {
         match id {
             ScreenId::S12f | ScreenId::S12g => cx.iptv_tab = IptvTab::Mine,
             ScreenId::S12a | ScreenId::S12b | ScreenId::S12c => cx.iptv_tab = IptvTab::Channels,
+            ScreenId::S12d | ScreenId::S12l => cx.iptv_tab = IptvTab::Movies,
+            ScreenId::S12e => cx.iptv_tab = IptvTab::Series,
             _ => {}
         }
         let mut s = Self::new(cx);
@@ -569,6 +619,10 @@ impl IptvScreen {
                 s.url = Keyboard::new(Mode::Url, text.unwrap_or_default());
             }
             ScreenId::S12k if s.tab != Tab::Search => s.set_tab(cx, Tab::Search),
+            // An empty category: Animes (s12l).
+            ScreenId::S12l => s.movies.show(vod::Chip::Anime, &cx.iptv_favorites),
+            // The first series' chapters, once the catalogue came.
+            ScreenId::S12e => s.want_series = true,
             _ => {}
         }
         s
@@ -755,6 +809,16 @@ impl IptvScreen {
         let mut lists = vec![self.builtin.clone(), self.public.channels.clone()];
         lists.extend(self.user.iter().map(|(_, c)| c.clone()));
         self.all = Arc::new(iptv::merge(lists));
+        let mine: Vec<Channel> = self
+            .user
+            .iter()
+            .flat_map(|(_, c)| c.iter().cloned())
+            .collect();
+        let favs = &cx.iptv_favorites;
+        self.movies
+            .set_user(vod::user_titles(&mine, VodKind::Movies), favs);
+        self.series
+            .set_user(vod::user_titles(&mine, VodKind::Series), favs);
         self.groups = iptv::groups(&self.all, &cx.iptv_favorites);
         self.groups_scroll.clamp(self.groups.len());
         self.lists_scroll.clamp(self.user.len() + 1);
@@ -814,7 +878,7 @@ impl IptvScreen {
     fn view_of(&self, tab: Tab) -> View {
         match tab {
             Tab::Source(IptvTab::Channels) => View::Groups,
-            Tab::Source(IptvTab::Movies | IptvTab::Series) => View::Soon,
+            Tab::Source(IptvTab::Movies | IptvTab::Series) => View::Vod,
             Tab::Source(IptvTab::Mine) => View::Lists,
             Tab::Source(IptvTab::Adult) => View::Locked,
             Tab::Search => View::Search,
@@ -839,8 +903,112 @@ impl IptvScreen {
             Tab::Source(t) => {
                 cx.iptv_tab = t;
                 self.back = t;
+                self.ensure_vod(cx, t);
             }
         }
+        self.dirty = true;
+    }
+
+    /// The kind of a Filmes or Séries tab.
+    fn kind_of(t: IptvTab) -> Option<VodKind> {
+        match t {
+            IptvTab::Movies => Some(VodKind::Movies),
+            IptvTab::Series => Some(VodKind::Series),
+            _ => None,
+        }
+    }
+
+    /// Filmes or Séries, when one is shown.
+    pub fn vod(&self) -> Option<&Vod> {
+        match self.tab {
+            Tab::Source(IptvTab::Movies) => Some(&self.movies),
+            Tab::Source(IptvTab::Series) => Some(&self.series),
+            _ => None,
+        }
+    }
+
+    fn vod_mut(&mut self) -> Option<&mut Vod> {
+        match self.tab {
+            Tab::Source(IptvTab::Movies) => Some(&mut self.movies),
+            Tab::Source(IptvTab::Series) => Some(&mut self.series),
+            _ => None,
+        }
+    }
+
+    fn vod_of(&mut self, kind: VodKind) -> &mut Vod {
+        match kind {
+            VodKind::Movies => &mut self.movies,
+            VodKind::Series => &mut self.series,
+        }
+    }
+
+    /// The catalogue of tab `t` (Filmes, Séries), the first time it shows.
+    fn ensure_vod(&mut self, cx: &Cx, t: IptvTab) {
+        let Some(kind) = Self::kind_of(t) else {
+            return;
+        };
+        let key = Self::vod_key(kind);
+        if !self.vod_of(kind).loaded() && !self.waiting.contains(&key) {
+            self.load_vod(cx, kind, false);
+        }
+    }
+
+    /// The shown tab's catalogue is being read (the channels' lists and
+    /// guide do not count).
+    fn vod_loading(&self) -> bool {
+        self.vod()
+            .is_some_and(|v| self.waiting.contains(&Self::vod_key(v.kind())))
+    }
+
+    fn vod_key(kind: VodKind) -> u64 {
+        match kind {
+            VodKind::Movies => KEY_VOD_MOVIES,
+            VodKind::Series => KEY_VOD_SERIES,
+        }
+    }
+
+    /// The catalogue file and the archive's word on its items, on a worker
+    /// (`refresh`: from the network whatever the copies' age).
+    fn load_vod(&mut self, cx: &Cx, kind: VodKind, refresh: bool) {
+        let net = Arc::clone(&cx.net);
+        let file = cx.at(vod::CATALOG_PATH);
+        let cancel = self.jobs().token();
+        self.spawn(Self::vod_key(kind), move || {
+            let catalog = vod::Catalog::load(&file);
+            Loaded::Vod(kind, vod::fetch(&net, &catalog, kind, refresh, &cancel))
+        });
+        self.dirty = true;
+    }
+
+    /// A title's files on a worker: a movie's best file for this console
+    /// (in the system's language first), a series' chapters.
+    fn load_meta(&mut self, cx: &Cx, kind: VodKind, title: Title, refresh: bool) {
+        let net = Arc::clone(&cx.net);
+        let cancel = self.jobs().token();
+        let compatible = cx.at(COMPATIBLE);
+        let lang = cx.i18n.language().to_owned();
+        let resume = cx.at(library::RESUME_PATH);
+        self.meta_for = Some(title.id.clone());
+        self.spawn(KEY_META, move || {
+            let max =
+                vod::max_height_for(&std::fs::read_to_string(&compatible).unwrap_or_default());
+            let meta = match vod::fetch_meta(&net, &title.id, refresh, &cancel) {
+                Err(e) => {
+                    log::info!("Arch Player: vod: {e}");
+                    Meta::Failed
+                }
+                Ok(body) => match kind {
+                    VodKind::Movies => Meta::Movie(vod::best_file_in(&body, max, &lang)),
+                    VodKind::Series => {
+                        let eps = vod::episodes(&body, max);
+                        let store = archr_playerd::resume::ResumeStore::load(&resume);
+                        let watched = eps.iter().map(|e| store.watched(&e.url)).collect();
+                        Meta::Series(eps, watched)
+                    }
+                },
+            };
+            Loaded::Meta(title, meta)
+        });
         self.dirty = true;
     }
 
@@ -1040,6 +1208,37 @@ impl IptvScreen {
                     self.look(cx);
                 }
                 Loaded::Guide(Err(e)) => log::info!("Arch Player: guide: {e}"),
+                Loaded::Vod(kind, got) => {
+                    let titles = match got {
+                        Ok(got) => {
+                            if got.stale {
+                                cx.say(cx.t("player.iptv.cached"));
+                            }
+                            Some(got.titles)
+                        }
+                        Err(e) => {
+                            log::info!("Arch Player: vod: {e}");
+                            None
+                        }
+                    };
+                    let favs = &cx.iptv_favorites;
+                    match kind {
+                        VodKind::Movies => self.movies.set_catalog(titles, favs),
+                        VodKind::Series => self.series.set_catalog(titles, favs),
+                    }
+                    if kind == VodKind::Series && self.want_series {
+                        self.want_series = false;
+                        if let Some(t) = self.series.shelf_titles().first().cloned() {
+                            self.load_meta(cx, VodKind::Series, t, false);
+                        }
+                    }
+                }
+                Loaded::Meta(title, meta) => {
+                    if self.meta_for.as_deref() == Some(title.id.as_str()) {
+                        self.meta_for = None;
+                        self.took_meta(cx, title, meta);
+                    }
+                }
             }
         }
         if idle {
@@ -1054,6 +1253,121 @@ impl IptvScreen {
                 self.load_guide(cx, refresh);
             }
         }
+    }
+
+    /// A title's files came: play the movie, or show the chapters.
+    fn took_meta(&mut self, cx: &mut Cx, title: Title, meta: Meta) {
+        match meta {
+            Meta::Movie(Some(url)) => {
+                if self.play_title(cx, &title, url) {
+                    self.go = Some(ScreenId::S09a);
+                }
+            }
+            Meta::Movie(None) => cx.say(cx.t("player.vod.no_file")),
+            Meta::Series(eps, _) if eps.is_empty() => cx.say(cx.t("player.vod.no_file")),
+            Meta::Series(eps, watched) => {
+                self.series.open_series(title, eps, watched);
+                if self.tab == Tab::Source(IptvTab::Series) {
+                    self.view = View::Episodes;
+                }
+            }
+            Meta::Failed => cx.say(cx.t("player.vod.failed")),
+        }
+    }
+
+    /// `url` of `title` as a video (it has a length: S09a, resume F077).
+    fn play_title(&mut self, cx: &mut Cx, title: &Title, url: String) -> bool {
+        let item = Item {
+            path: url,
+            title: Some(title.title.clone()),
+            artist: Some(title.collection.clone()),
+            album: title.year.map(|y| y.to_string()),
+            headers: Vec::new(),
+        };
+        screens::load(cx, Kind::Video, vec![item], 0)
+    }
+
+    /// What a button on Filmes or Séries asked.
+    fn input_vod(&mut self, b: Button, cx: &mut Cx) -> Nav {
+        let loading = self.vod_loading();
+        let favs = std::mem::take(&mut cx.iptv_favorites);
+        let act = match self.vod_mut() {
+            Some(v) => v.input(b, loading, &favs),
+            None => Act::None,
+        };
+        cx.iptv_favorites = favs;
+        let kind = self.vod().map_or(VodKind::Movies, Vod::kind);
+        match act {
+            Act::None => {}
+            Act::Tab(step) => self.step_tab(cx, step),
+            Act::Pop => return Nav::Pop,
+            Act::Mine => self.set_tab(cx, Tab::Source(IptvTab::Mine)),
+            Act::Reload => self.load_vod(cx, kind, true),
+            Act::Options => return screens::open(ScreenId::S10d),
+            Act::Toggle => screens::command(cx, Command::Toggle),
+            Act::Open(t) => {
+                if let Some(url) = t.url.clone() {
+                    // A user's item: its own address, as it is.
+                    if self.play_title(cx, &t, url) {
+                        return screens::open(ScreenId::S09a);
+                    }
+                } else {
+                    let refresh = self.view == View::Episodes;
+                    self.load_meta(cx, kind, t, refresh);
+                }
+            }
+            Act::Favorite(t) => {
+                let key = match cx.iptv_favorites.toggle(&favorite_key(&t)) {
+                    iptv::favorites::Toggle::Added => "player.iptv.favorite_added",
+                    iptv::favorites::Toggle::Removed => "player.iptv.favorite_removed",
+                    iptv::favorites::Toggle::Full => "player.iptv.favorites_full",
+                };
+                let file = cx.at(iptv::favorites::PATH);
+                if let Err(e) = cx.iptv_favorites.save(&file) {
+                    log::warn!("Arch Player: {}: {e}", file.display());
+                }
+                cx.say(cx.t(key));
+                let favs = std::mem::take(&mut cx.iptv_favorites);
+                if let Some(v) = self.vod_mut() {
+                    v.rebuild(&favs);
+                }
+                cx.iptv_favorites = favs;
+            }
+            Act::Play(at) => return self.play_episode(cx, at),
+        }
+        if self.view == View::Episodes && self.vod().is_some_and(|v| v.series().is_none()) {
+            self.view = View::Vod;
+        }
+        Nav::Stay
+    }
+
+    /// Chapter `at` with the ones around it as the queue.
+    fn play_episode(&mut self, cx: &mut Cx, at: usize) -> Nav {
+        let Some(s) = self.vod().and_then(Vod::series).cloned() else {
+            return Nav::Stay;
+        };
+        let from = at
+            .saturating_sub(MAX_QUEUE / 2)
+            .min(s.episodes.len().saturating_sub(MAX_QUEUE));
+        let items: Vec<Item> = s.episodes[from..s.episodes.len().min(from + MAX_QUEUE)]
+            .iter()
+            .map(|e| Item {
+                path: e.url.clone(),
+                title: Some(if e.title.is_empty() {
+                    cx.i18n
+                        .format("player.vod.chapter", &[("n", &e.n.to_string())])
+                } else {
+                    e.title.clone()
+                }),
+                artist: Some(s.title.title.clone()),
+                album: s.title.year.map(|y| y.to_string()),
+                headers: Vec::new(),
+            })
+            .collect();
+        if screens::load(cx, Kind::Video, items, at - from) {
+            return screens::open(ScreenId::S09a);
+        }
+        Nav::Stay
     }
 
     fn input_search(&mut self, b: Button, cx: &mut Cx) -> Nav {
@@ -1304,10 +1618,6 @@ impl IptvScreen {
 
     fn input_other(&mut self, b: Button, cx: &mut Cx) -> Nav {
         match b {
-            // Movies and Series: Minhas listas is where the user's own go.
-            Button::A if self.view == View::Soon => {
-                self.set_tab(cx, Tab::Source(IptvTab::Mine));
-            }
             // The +18 gate is Task 13.
             Button::A => cx.say(cx.t("player.soon")),
             Button::L | Button::Left | Button::X => self.step_tab(cx, -1),
@@ -1345,6 +1655,8 @@ impl IptvScreen {
             View::Guide => (cx.t("player.title.iptv"), cx.t("player.iptv.guide")),
             View::Url => (cx.t("player.iptv.tab_mine"), cx.t("player.iptv.add")),
             View::Search => (cx.t("player.title.iptv"), cx.t("player.title.search")),
+            View::Vod => (cx.t("player.title.iptv"), tab_label(cx, self.tab)),
+            View::Episodes => (tab_label(cx, self.tab), String::new()),
             _ => (cx.t("player.crumb.home"), cx.t("player.title.iptv")),
         };
         chrome::top_bar(f, cx, Some(&crumb), &title)?;
@@ -1977,95 +2289,22 @@ impl IptvScreen {
         Ok(())
     }
 
-    /// Movies and Series (s12l's words) or the locked +18 tab (s12h): an
-    /// icon, a title, the text, one button.
+    /// The locked +18 tab (s12h): its lock, a title, the text, one button.
     fn draw_state(&self, f: &mut Frame, cx: &Cx, top: i32) -> Result<(), String> {
-        let m = cx.m;
-        let bottom = m.h as i32 - m.foot_h;
-        let locked = self.view == View::Locked;
-        let (icon, tint_c, title, lines, button) = if locked {
-            (
-                icons::LOCK,
-                cx.theme.danger,
-                cx.t("player.iptv.adult_locked"),
-                vec![cx.t("player.iptv.adult_locked_hint")],
-                cx.t("player.iptv.unlock"),
-            )
-        } else {
-            let what = tab_label(cx, self.tab);
-            (
-                icons::CLAPPERBOARD,
-                cx.theme.highlight_bg,
-                cx.i18n.format("player.iptv.vod_empty", &[("what", &what)]),
-                vec![
-                    cx.t("player.iptv.vod_empty_hint"),
-                    USER_DIR.to_owned() + "/",
-                    cx.t("player.iptv.vod_empty_hint2"),
-                ],
-                cx.t("player.iptv.open_mine"),
-            )
-        };
-        let h1 = Style {
-            face: Face::Bold,
-            size: tpx(cx, 22.),
-            color: cx.theme.text,
-            tracking: (-0.02 * f32::from(tpx(cx, 22.)) * 64.).round() as i16,
-        };
-        let sub = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
-        let mono = style(Face::Regular, m.hint_px, cx.theme.text);
-        let width = m.px(460.).min(m.w as i32 - 2 * m.pad);
-        let mut wrapped: Vec<(String, Style)> = Vec::new();
-        for (k, l) in lines.iter().enumerate() {
-            let st = if !locked && k == 1 { mono } else { sub };
-            for w in ui::wrap(f, l, st, width, 3) {
-                wrapped.push((w, st));
-            }
-        }
-        let ic = m.px(if locked { 64. } else { 60. });
-        let gap = m.px(8.);
-        let lh = line_h(sub.size) as i32;
-        let h1_h = line_h(h1.size) as i32;
-        let btn_h = m.px(40.);
-        let total = ic
-            + m.px(2.)
-            + gap
-            + h1_h
-            + gap
-            + wrapped.len() as i32 * (lh + m.px(2.))
-            + gap
-            + m.px(6.)
-            + btn_h;
-        let x = (m.w as i32 - width) / 2;
-        let mut y = top + ((bottom - top) - total).max(0) / 2;
-        let cx0 = m.w as i32 / 2;
-        let c = Rect::new(cx0 - ic / 2, y, ic as u32, ic as u32);
-        f.fill(c, ic as f32 / 2. - 0.5, Rgba { a: 0x29, ..tint_c })?;
-        ui::icon(
+        let bottom = cx.m.h as i32 - cx.m.foot_h;
+        let lines = [(cx.t("player.iptv.adult_locked_hint"), false)];
+        state_panel(
             f,
-            Icon::Svg(icon),
-            ui::square(cx0, y + ic / 2, ic * 7 / 15),
-            tint_c,
-        )?;
-        y += ic + m.px(2.) + gap;
-        ui::line_centered(f, &title, h1, x, y, width)?;
-        y += h1_h + gap;
-        for (l, st) in &wrapped {
-            ui::line_centered(f, l, *st, x, y, width)?;
-            y += lh + m.px(2.);
-        }
-        y += gap + m.px(6.);
-        // `.btn.pri.focus`.
-        let label = style(Face::Semibold, tpx(cx, 16.), rgb(0x000000));
-        let bw = f.measure(&button, label) as i32 + 2 * m.px(18.);
-        let r = Rect::new(cx0 - bw / 2, y, bw as u32, btn_h as u32);
-        f.fill(r, btn_h as f32 / 2. - 0.5, cx.theme.text)?;
-        ui::ring(f, cx, r, btn_h as f32 / 2., 2.)?;
-        let llh = line_h(label.size);
-        f.text(
-            &button,
-            label,
-            Rect::new(r.x(), r.center().y() - llh as i32 / 2, r.width(), llh),
-            Align::Center,
+            cx,
+            (top, bottom),
+            &StatePanel {
+                icon: icons::LOCK,
+                tint: cx.theme.danger,
+                icon_ref: 64.,
+                title: &cx.t("player.iptv.adult_locked"),
+                lines: &lines,
+                button: &cx.t("player.iptv.unlock"),
+            },
         )
     }
 
@@ -2080,6 +2319,91 @@ impl IptvScreen {
         let hint = hint.map(|k| cx.t(k));
         ui::empty(f, cx, area, &cx.t(title), hint.as_deref())
     }
+}
+
+/// What an empty category (s12l) or the locked +18 tab (s12h) says.
+pub(crate) struct StatePanel<'a> {
+    pub icon: &'static str,
+    pub tint: Rgba,
+    /// The icon's circle, in reference px (s12l 60, s12h 64).
+    pub icon_ref: f32,
+    pub title: &'a str,
+    /// Its lines; `true` for the monospace one (a folder).
+    pub lines: &'a [(String, bool)],
+    pub button: &'a str,
+}
+
+/// `p` centered in `area` (top, bottom): the icon in its tinted circle,
+/// the title, the wrapped lines, one focused button.
+pub(crate) fn state_panel(
+    f: &mut Frame,
+    cx: &Cx,
+    (top, bottom): (i32, i32),
+    p: &StatePanel,
+) -> Result<(), String> {
+    let m = cx.m;
+    let h1 = Style {
+        face: Face::Bold,
+        size: tpx(cx, 22.),
+        color: cx.theme.text,
+        tracking: (-0.02 * f32::from(tpx(cx, 22.)) * 64.).round() as i16,
+    };
+    let sub = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+    let mono = style(Face::Mono, m.hint_px, cx.theme.text);
+    let width = m.px(460.).min(m.w as i32 - 2 * m.pad);
+    let mut wrapped: Vec<(String, Style)> = Vec::new();
+    for (l, is_mono) in p.lines {
+        let st = if *is_mono { mono } else { sub };
+        for w in ui::wrap(f, l, st, width, 3) {
+            wrapped.push((w, st));
+        }
+    }
+    let ic = m.px(p.icon_ref);
+    let gap = m.px(8.);
+    let lh = line_h(sub.size) as i32;
+    let h1_h = line_h(h1.size) as i32;
+    let btn_h = m.px(40.);
+    let total = ic
+        + m.px(2.)
+        + gap
+        + h1_h
+        + gap
+        + wrapped.len() as i32 * (lh + m.px(2.))
+        + gap
+        + m.px(6.)
+        + btn_h;
+    let x = (m.w as i32 - width) / 2;
+    let mut y = top + ((bottom - top) - total).max(0) / 2;
+    let cx0 = m.w as i32 / 2;
+    let c = Rect::new(cx0 - ic / 2, y, ic as u32, ic as u32);
+    f.fill(c, ic as f32 / 2. - 0.5, Rgba { a: 0x29, ..p.tint })?;
+    ui::icon(
+        f,
+        Icon::Svg(p.icon),
+        ui::square(cx0, y + ic / 2, ic * 7 / 15),
+        p.tint,
+    )?;
+    y += ic + m.px(2.) + gap;
+    ui::line_centered(f, p.title, h1, x, y, width)?;
+    y += h1_h + gap;
+    for (l, st) in &wrapped {
+        ui::line_centered(f, l, *st, x, y, width)?;
+        y += lh + m.px(2.);
+    }
+    y += gap + m.px(6.);
+    // `.btn.pri.focus`.
+    let label = style(Face::Semibold, tpx(cx, 16.), rgb(0x000000));
+    let bw = f.measure(p.button, label) as i32 + 2 * m.px(18.);
+    let r = Rect::new(cx0 - bw / 2, y, bw as u32, btn_h as u32);
+    f.fill(r, btn_h as f32 / 2. - 0.5, cx.theme.text)?;
+    ui::ring(f, cx, r, btn_h as f32 / 2., 2.)?;
+    let llh = line_h(label.size);
+    f.text(
+        p.button,
+        label,
+        Rect::new(r.x(), r.center().y() - llh as i32 / 2, r.width(), llh),
+        Align::Center,
+    )
 }
 
 /// The search keyboard, its text at most [`MAX_QUERY`] characters.
@@ -2119,7 +2443,7 @@ fn ellipsize(f: &mut Frame, s: &str, st: Style, width: i32) -> String {
     String::new()
 }
 
-fn rgb(c: u32) -> Rgba {
+pub(crate) fn rgb(c: u32) -> Rgba {
     Rgba {
         r: (c >> 16) as u8,
         g: (c >> 8) as u8,
@@ -2129,12 +2453,12 @@ fn rgb(c: u32) -> Rgba {
 }
 
 /// A reference size at this scale, as the mock-ups' rem.
-fn tpx(cx: &Cx, reference: f32) -> u16 {
+pub(crate) fn tpx(cx: &Cx, reference: f32) -> u16 {
     ((reference * cx.m.scale - 0.01).ceil() as u16).max(1)
 }
 
 /// `.caps`: 14, semibold, uppercase, letter-spacing .12em.
-fn caps_style(cx: &Cx) -> Style {
+pub(crate) fn caps_style(cx: &Cx) -> Style {
     let size = tpx(cx, 14.);
     Style {
         face: Face::Semibold,
@@ -2147,7 +2471,12 @@ fn caps_style(cx: &Cx) -> Style {
 impl Screen for IptvScreen {
     fn id(&self) -> ScreenId {
         match self.view {
-            View::Groups | View::Soon | View::Locked => ScreenId::S12a,
+            View::Groups | View::Locked => ScreenId::S12a,
+            View::Vod => match self.vod().map(|v| v.body(self.vod_loading())) {
+                Some(Body::Shelf | Body::List) => ScreenId::S12d,
+                _ => ScreenId::S12l,
+            },
+            View::Episodes => ScreenId::S12e,
             View::Items => ScreenId::S12b,
             View::Guide => ScreenId::S12c,
             View::Lists => ScreenId::S12f,
@@ -2165,7 +2494,8 @@ impl Screen for IptvScreen {
             View::Items => self.input_items(b, cx),
             View::Lists => self.input_lists(b, cx),
             View::Groups => self.input_groups(b, cx),
-            View::Soon | View::Locked => self.input_other(b, cx),
+            View::Vod | View::Episodes => self.input_vod(b, cx),
+            View::Locked => self.input_other(b, cx),
         }
     }
 
@@ -2180,7 +2510,18 @@ impl Screen for IptvScreen {
             View::Lists => self.draw_lists(f, cx, top)?,
             View::Url => self.draw_url(f, cx)?,
             View::Search => self.draw_search(f, cx)?,
-            View::Soon | View::Locked => self.draw_state(f, cx, top)?,
+            View::Vod => {
+                let loading = self.vod_loading();
+                if let Some(v) = self.vod_mut() {
+                    v.draw(f, cx, top, loading)?;
+                }
+            }
+            View::Episodes => {
+                if let Some(v) = self.vod_mut() {
+                    v.draw_series(f, cx, top)?;
+                }
+            }
+            View::Locked => self.draw_state(f, cx, top)?,
         }
         ui::toast(f, cx)
     }
@@ -2194,7 +2535,9 @@ impl Screen for IptvScreen {
             View::Lists => LIST_HINTS,
             View::Url => URL_HINTS,
             View::Search => SEARCH_HINTS,
-            View::Soon => SOON_HINTS,
+            View::Vod | View::Episodes => self
+                .vod()
+                .map_or(LIST_HINTS, |v| v.hints(self.vod_loading())),
             View::Locked => LOCKED_HINTS,
         }
     }
@@ -2209,6 +2552,8 @@ impl Screen for IptvScreen {
 
     fn touch(&mut self) {
         self.dirty = true;
+        // Back from the player: a chapter may be watched now.
+        self.watched_due = true;
     }
 
     fn playback(&mut self, _cx: &Cx) {
@@ -2250,7 +2595,22 @@ impl Screen for IptvScreen {
         if self.preview_due && self.view == View::Items {
             self.look(cx);
         }
-        Nav::Stay
+        if std::mem::take(&mut self.watched_due) {
+            let urls: Option<Vec<String>> = self
+                .vod()
+                .and_then(Vod::series)
+                .map(|s| s.episodes.iter().map(|e| e.url.clone()).collect());
+            if let Some(urls) = urls {
+                let watched = watched_of(cx, &urls);
+                if let Some(v) = self.vod_mut() {
+                    v.set_watched(watched);
+                }
+            }
+        }
+        match self.go.take() {
+            Some(id) => screens::open(id),
+            None => Nav::Stay,
+        }
     }
 }
 

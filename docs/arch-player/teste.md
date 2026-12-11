@@ -116,5 +116,7 @@ seen working becomes `done` in `paridade.md` with "2026-MM-DD <console>:
 | 21 | F148 | Music with headphones and the speaker; volume keys | sound on PipeWire, volume pill shows |
 | 22 | F091 | Before each release: play every channel of `/usr/share/arch-player/iptv/oficiais.m3u` (TV Câmara, Rádio Câmara, TV Cultura, France 24 English and Français, DW English, NASA TV) and open the broadcaster's page its comment names | each plays and is still published there; a dead or moved one is fixed or taken out of the list (source: `crates/archr-player/data/iptv/oficiais.m3u`) |
 
+| 23 | F095, F096, F077, S12d, S12e, s12l | IPTV › Filmes: walk the shelf (Left/Right, Up to the chips), Left/Right on the chips through Animes (empty, "Abrir Minhas listas"), Kids, Gêneros (A opens a genre, B back), A-Z; A on a film (it plays in S09a), leave it at 2:00, A again; X favourites it. Séries: A on a series, play a chapter to the end, B back | posters and the hero follow the focus; the film resumes ("Continuando de 2:00"); the favourite comes first with a star; the chapter gets its check; an empty category says what to add |
+
 Measures that need nobody (bench, RSS, captures) are in
 `medidas-plano2.md`; `tools/arch-player/bench-player.sh HOST` repeats them.

@@ -804,11 +804,12 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             iptv_now: None,
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
-        let mut art = RemoteArt::new(Arc::clone(&cx.net));
         match (job.fixture, &mockups) {
             (Fixture::Mockups, Some(fx)) => fx.apply(&mut cx, job.id),
             _ => cx.daemon = DaemonLink::recording(),
         }
+        // After the fixture: posters come from its network.
+        let mut art = RemoteArt::new(Arc::clone(&cx.net));
         let mut screen = screens::build(job.id, &mut cx);
         // Lists the screen fetches (the fixture's network): drawn once in.
         let until = Instant::now() + Duration::from_secs(5);

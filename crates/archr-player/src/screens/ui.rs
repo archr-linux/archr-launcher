@@ -210,6 +210,38 @@ pub enum Lead<'p> {
     /// A channel's logo `size` reference px high and 1.4 times as wide
     /// (`chLogo` of `online.js`).
     Wide(Logo<'p>, f32),
+    /// A picture from a URL `w` x `h` reference px, rounded 8, filling
+    /// its box (a series' poster beside its chapters, s12e).
+    Thumb(&'p str, f32, f32),
+}
+
+/// The picture at `url` filling `rect` (cut to its shape), rounded
+/// `radius`; until it comes (or without one) a tile of the raised surface
+/// with `mark` in the middle.
+pub fn picture(
+    f: &mut Frame,
+    cx: &Cx,
+    url: &str,
+    side: u32,
+    rect: Rect,
+    radius: f32,
+    mark: Icon,
+) -> Result<(), String> {
+    let r = f.radius(rect, radius);
+    let got = if url.is_empty() {
+        None
+    } else {
+        f.art.get(url, side)
+    };
+    if let Some(texture) = got {
+        let q = texture.query();
+        let crop = fill_crop(q.width, q.height, rect.width(), rect.height());
+        return f.shapes.cover(f.canvas, texture, rect, r, 255, crop);
+    }
+    f.fill(rect, radius, cx.theme.surface_elevated)?;
+    let mark_px = (rect.width().min(rect.height()) as f32 * 0.38) as i32;
+    let c = rect.center();
+    icon(f, mark, square(c.x(), c.y(), mark_px), cx.theme.muted)
 }
 
 /// A station's or channel's logo (`L.logo` of the mock-ups): its picture
@@ -270,6 +302,8 @@ pub enum Trail {
     CheckAccent,
     /// A favourite channel (`star`, #FF9F0A).
     Star,
+    /// A chapter watched to the end (`circle-check`, 18, the text colour).
+    CircleCheck,
 }
 
 /// One list row (`.r`): its texts and parts.
@@ -389,6 +423,19 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             )?;
             x += w + gap;
         }
+        Lead::Thumb(url, w, h) => {
+            let (w, h) = (m.px(*w), m.px(*h));
+            picture(
+                f,
+                cx,
+                url,
+                row.cover_side.max(w as u32),
+                Rect::new(x, mid - h / 2, w as u32, h as u32),
+                8. * m.scale,
+                Icon::Svg(crate::screens::icons::FILM),
+            )?;
+            x += w + gap;
+        }
         Lead::Tile(color, mark) => {
             let s = m.px(30.);
             let tile = Rect::new(x, mid - s / 2, s as u32, s as u32);
@@ -424,6 +471,15 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
                 crate::screens::icons::STAR,
                 Rect::new(right - i, mid - i / 2, i as u32, i as u32),
                 STAR,
+            )?;
+            right -= i + gap;
+        }
+        Trail::CircleCheck => {
+            let i = m.px(18.);
+            f.svg(
+                crate::screens::icons::CIRCLE_CHECK,
+                Rect::new(right - i, mid - i / 2, i as u32, i as u32),
+                cx.theme.text,
             )?;
             right -= i + gap;
         }

@@ -12,6 +12,7 @@ pub mod epg;
 pub mod favorites;
 pub mod sources;
 pub mod user;
+pub mod vod;
 
 use crate::radio::{clean_text, fold, stream_url};
 use favorites::IptvFavorites;

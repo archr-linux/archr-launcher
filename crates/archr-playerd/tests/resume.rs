@@ -1,5 +1,5 @@
 use archr_player_proto::{Item, Kind};
-use archr_playerd::resume::{ResumeStore, VIDEO_HISTORY};
+use archr_playerd::resume::{ResumeStore, VIDEO_HISTORY, WATCHED_HISTORY};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -83,4 +83,34 @@ fn drop_missing_removes_deleted_paths() {
     assert_eq!(s.video_at("/v/here.mp4"), Some(60.0));
     assert_eq!(s.video_at("/v/gone.mp4"), None);
     assert!(s.last().is_none());
+}
+
+#[test]
+fn video_watched_to_95_percent_is_remembered() {
+    let path = tmp("watched");
+    let url = "https://archive.org/download/x/ch01.mp4";
+    let mut s = ResumeStore::load(&path);
+    assert!(!s.watched(url));
+    s.record(&item(url), Kind::Video, 300.0, Some(600.0));
+    assert!(!s.watched(url));
+    s.record(&item(url), Kind::Video, 580.0, Some(600.0));
+    assert!(s.watched(url), "watched to 95 %: F077's check");
+    assert_eq!(s.video_at(url), None, "and starts again from the top");
+    s.save().unwrap();
+    assert!(ResumeStore::load(&path).watched(url));
+}
+
+#[test]
+fn watched_history_is_bounded() {
+    let mut s = ResumeStore::load(&tmp("watched-bound"));
+    for i in 0..(WATCHED_HISTORY + 10) {
+        s.record(
+            &item(&format!("/v/{i}.mp4")),
+            Kind::Video,
+            600.0,
+            Some(600.0),
+        );
+    }
+    assert!(!s.watched("/v/0.mp4"), "the oldest went first");
+    assert!(s.watched(&format!("/v/{}.mp4", WATCHED_HISTORY + 9)));
 }
