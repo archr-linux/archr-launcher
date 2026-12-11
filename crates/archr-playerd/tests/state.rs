@@ -251,6 +251,29 @@ fn speed_out_of_range_is_err() {
     assert_eq!(pl.snapshot().speed, 1.5);
 }
 
+/// A speed chosen for one video does not follow the next item: radio,
+/// TV and films played at 0.5x after a video was slowed (owner, 2026-12-11).
+#[test]
+fn a_new_load_plays_at_normal_speed() {
+    let (e, _, mut pl, now) = player("speed-reset");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/a.mkv"]), now));
+    ok(pl.handle(C1, Command::SetSpeed { speed: 0.5 }, now));
+    assert_eq!(pl.snapshot().speed, 0.5);
+    ok(pl.handle(C1, load(Kind::Radio, &["https://radio.example/live"]), now));
+    assert_eq!(pl.snapshot().speed, 1.0);
+    assert_eq!(e.calls().iter().filter(|c| *c == "speed 1").count(), 1, "{:?}", e.calls());
+}
+
+/// Live playback (radio, a stream with no end) runs at 1x only.
+#[test]
+fn live_playback_refuses_another_speed() {
+    let (_, _, mut pl, now) = player("speed-live");
+    ok(pl.handle(C1, load(Kind::Radio, &["https://radio.example/live"]), now));
+    let r = pl.handle(C1, Command::SetSpeed { speed: 0.5 }, now);
+    assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+    assert_eq!(pl.snapshot().speed, 1.0);
+}
+
 #[test]
 fn volume_clamps_to_100() {
     let (e, _, mut pl, now) = player("volume");
