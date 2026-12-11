@@ -9,7 +9,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F001 | Boot splash com barra de progresso, 4 chips e versão (S00). | S00 | todo |  |
 | F002 | Boas-vindas: idioma 2x3 (6 idiomas) e seletor de tema ao vivo (S01). [Arch Player: languages are the system's; no theme picker] | S01 | todo |  |
 | F003 | Termos de uso em 5 páginas (S02). | S02 | todo |  |
-| F004 | Aviso de transparência antes de Rádio e IPTV (S03, alvos 7 e 8). | S03 | todo |  |
+| F004 | Aviso de transparência antes de Rádio e IPTV (S03, alvos 7 e 8). | S03 | todo | 2026-12-11 (plan 3, Task 7, PC only): S03a/S03b over the home as the mock-ups at three sizes; asked once per version of the text (`NOTICE_VERSION` in `preferences.json`, owner decision 2; KPlayer asked every run); A accepts (Rádio Online/IPTV say "Em breve" until S11a/S12a exist), B back home with nothing saved, Y Termos "Em breve" until S02 (Task 18). |
 | F005 | Aviso e desbloqueio da Seção +18 (S03, alvo 18). | S03 | todo |  |
 | F006 | Aviso e confirmação para instalar/remover o Mini-Player de sistema, com reinício (S03, alvos 27 e 28) (!). | S03 | todo |  |
 | F007 | Tutorial de comandos (8 linhas), na 1ª execução e em "Rever comandos" (S04). | S04 | todo |  |

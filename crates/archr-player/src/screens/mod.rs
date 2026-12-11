@@ -13,6 +13,7 @@ pub mod home;
 pub mod icons;
 pub mod library;
 pub mod music;
+pub mod notices;
 pub mod options;
 pub mod pickers;
 pub mod playlists;
@@ -30,6 +31,8 @@ pub use visualizer::Visualizer;
 
 /// Every screen that can be opened and captured.
 pub const REGISTERED: &[ScreenId] = &[
+    ScreenId::S03a,
+    ScreenId::S03b,
     ScreenId::S06a,
     ScreenId::S06b,
     ScreenId::S07a,
@@ -75,12 +78,25 @@ pub enum Open {
     Search { from: ScreenId, query: String },
     /// S08e showing these bands, standing still (captures of the mock-up).
     Bands(Box<[f32; crate::viz::BANDS]>),
+    /// A notice (S03) and the screen it leads to once accepted.
+    Then(ScreenId),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
 pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
     use ScreenId::*;
     match id {
+        S03a | S03b => {
+            let n = notices::Notice::of(id).expect("a notice");
+            let then = match cx.pending.take() {
+                Some(Open::Then(then)) => then,
+                other => {
+                    cx.pending = other;
+                    n.target()
+                }
+            };
+            notices::notice_screen(cx, n, then)
+        }
         // The layout is `preferences.json`'s (F154); S06b shows the
         // inverted one whatever it says (`--screen s06b`, captures).
         S06a => Box::new(home::Home::new(cx)),

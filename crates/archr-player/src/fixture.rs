@@ -551,7 +551,11 @@ impl Mockups {
         cx.favorites = self.favorites.clone();
         cx.root = Some(self.root.clone());
         cx.daemon = DaemonLink::recording();
-        let home = matches!(id, ScreenId::S06a | ScreenId::S06b);
+        // The notices (S03a, S03b) are drawn over the home's body.
+        let home = matches!(
+            id,
+            ScreenId::S06a | ScreenId::S06b | ScreenId::S03a | ScreenId::S03b
+        );
         cx.now_playing = (id == ScreenId::S07a || home).then(|| Snapshot {
             kind: Some(Kind::Music),
             playing: true,

@@ -4,6 +4,9 @@ pub use archr_ui::state::Button;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScreenId {
+    /// The transparency notices before Rádio Online and IPTV (F004).
+    S03a,
+    S03b,
     /// The home (F009) and its inverted layout (F154).
     S06a,
     S06b,
@@ -44,12 +47,12 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 32] = {
+    pub const ALL: [ScreenId; 34] = {
         use ScreenId::*;
         [
-            S06a, S06b, S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a, S08b, S08c,
-            S08d, S08e, S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S10f,
-            S11a, S12a, S21, S21c,
+            S03a, S03b, S06a, S06b, S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a,
+            S08b, S08c, S08d, S08e, S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b,
+            S10c, S10f, S11a, S12a, S21, S21c,
         ]
     };
 
@@ -57,6 +60,8 @@ impl ScreenId {
     pub fn code(self) -> &'static str {
         use ScreenId::*;
         match self {
+            S03a => "s03a",
+            S03b => "s03b",
             S06a => "s06a",
             S06b => "s06b",
             S07a => "s07a",
@@ -96,6 +101,8 @@ impl ScreenId {
     pub fn slug(self) -> &'static str {
         use ScreenId::*;
         match self {
+            S03a => "s03a-aviso-radio",
+            S03b => "s03b-aviso-iptv",
             S06a => "s06a-inicio",
             S06b => "s06b-inicio-invertido",
             S07a => "s07a-biblioteca-musicas",

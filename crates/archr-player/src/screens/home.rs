@@ -6,7 +6,8 @@
 //! The cards' subtitles come from real data: the library's counts, the
 //! first favourite station. Cards whose screens are phase 6 (Arquivos,
 //! Notícias e Placar, Casa Smart) draw as the others and say "Em breve";
-//! so do Rádio Online and IPTV until their screens are registered. The
+//! so do Rádio Online and IPTV until their screens are registered (after
+//! their transparency notice, S03a/S03b, asked once per its text). The
 //! forecast of the saved place is fetched on a worker ([`Jobs`]) and kept
 //! in [`Cx::forecast`] for the other screens.
 use crate::app::{Cx, Frame};
@@ -15,6 +16,7 @@ use crate::layout::{Class, Metrics};
 use crate::library::MediaKind;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
+use crate::screens::notices::{self, Notice};
 use crate::screens::ui::{self, Icon};
 use crate::screens::{self, icons};
 use crate::weather::{self, Forecast, Location, Now, FORECAST_TTL};
@@ -61,7 +63,7 @@ pub const CARDS: [Card; 6] = [
 ];
 
 impl Card {
-    fn title_key(self) -> &'static str {
+    pub(crate) fn title_key(self) -> &'static str {
         match self {
             Card::Library => "player.home.library",
             Card::Files => "player.home.files",
@@ -72,7 +74,7 @@ impl Card {
         }
     }
 
-    fn icon(self) -> &'static str {
+    pub(crate) fn icon(self) -> &'static str {
         match self {
             Card::Library => icons::MUSIC,
             Card::Files => icons::FOLDER,
@@ -84,7 +86,7 @@ impl Card {
     }
 
     /// The icon's tile (`CARDS` of `onboarding.js`).
-    fn tint(self) -> Rgba {
+    pub(crate) fn tint(self) -> Rgba {
         let (r, g, b) = match self {
             Card::Library => (0xFF, 0x37, 0x5F),
             Card::Files => (0x30, 0xB0, 0xC7),
@@ -303,6 +305,8 @@ pub struct Home {
     /// thousandths): a daemon change redraws only when it changes this.
     shown: Option<(String, String, Option<u16>, bool)>,
     covers: Vec<PathBuf>,
+    /// Drawn under a dialog: no footer (the dialog has its own).
+    under: bool,
 }
 
 const WEATHER: usize = 6;
@@ -317,8 +321,23 @@ impl Home {
         Self::open(cx, Some(true))
     }
 
+    /// The home drawn under a dialog (the notices, S03): its layout from
+    /// `preferences.json`, its first card focused, nothing fetched.
+    pub fn under(cx: &Cx) -> Self {
+        Home {
+            under: true,
+            ..Self::make(cx, None)
+        }
+    }
+
     fn open(cx: &mut Cx, forced: Option<bool>) -> Self {
-        let mut home = Home {
+        let mut home = Self::make(cx, forced);
+        home.ask_forecast(cx);
+        home
+    }
+
+    fn make(cx: &Cx, forced: Option<bool>) -> Self {
+        Home {
             forced,
             inverted: forced.unwrap_or(cx.prefs.home_inverted),
             focus: 0,
@@ -332,9 +351,8 @@ impl Home {
             counts: None,
             shown: None,
             covers: Vec::new(),
-        };
-        home.ask_forecast(cx);
-        home
+            under: false,
+        }
     }
 
     pub fn focus(&self) -> Focus {
@@ -465,8 +483,11 @@ impl Home {
         let Focus::Card(card) = self.focus() else {
             return Self::weather(cx);
         };
-        match card_target(card) {
-            Some(id) if screens::REGISTERED.contains(&id) => Nav::Push(id),
+        match (card, card_target(card)) {
+            // F004: the transparency notice first, once per its text.
+            (Card::Radio, Some(id)) => notices::gate(cx, Notice::Radio, id),
+            (Card::Iptv, Some(id)) => notices::gate(cx, Notice::Iptv, id),
+            (_, Some(id)) if screens::REGISTERED.contains(&id) => Nav::Push(id),
             _ => Self::soon(cx),
         }
     }
@@ -993,7 +1014,9 @@ impl Screen for Home {
         if let Some(card) = CARDS.get(self.focus) {
             self.draw_card(f, cx, *card, l.cards[self.focus], true)?;
         }
-        chrome::footer_with(f, cx, HINTS, false)?;
+        if !self.under {
+            chrome::footer_with(f, cx, HINTS, false)?;
+        }
         ui::toast(f, cx)?;
         self.shown = Some(self.now_texts(cx));
         self.dirty = false;

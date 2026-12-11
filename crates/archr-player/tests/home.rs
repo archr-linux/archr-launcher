@@ -116,6 +116,9 @@ fn a_on_radio_and_iptv_opens_their_screens() {
     assert_eq!(card_target(Card::Iptv), Some(ScreenId::S12a));
     for card in [Card::Radio, Card::Iptv] {
         let mut cx = Cx::fixture(640, 480);
+        // Their notices accepted (tests/notices.rs asks them first).
+        cx.prefs.notice_radio = archr_player::screens::notices::NOTICE_VERSION;
+        cx.prefs.notice_iptv = archr_player::screens::notices::NOTICE_VERSION;
         let mut home = Home::new(&mut cx);
         focus_on(&mut home, &mut cx, card);
         let target = card_target(card).unwrap();
@@ -274,6 +277,7 @@ fn prefs_round_trip_and_bad_files_give_defaults() {
     assert_eq!(Prefs::load(&path), Prefs::default(), "missing file");
     let prefs = Prefs {
         home_inverted: true,
+        ..Prefs::default()
     };
     prefs.save(&path).unwrap();
     assert_eq!(Prefs::load(&path), prefs);

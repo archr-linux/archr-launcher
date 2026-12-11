@@ -17,6 +17,12 @@ pub const PREFS_LIMIT: u64 = 64 * 1024;
 pub struct Prefs {
     /// F154: the weather card on top and the player at the bottom (S06b).
     pub home_inverted: bool,
+    /// F004: the version of the Rádio Online notice accepted (S03a); 0 is
+    /// never. Asked again when it is not
+    /// [`crate::screens::notices::NOTICE_VERSION`].
+    pub notice_radio: u32,
+    /// F004: the same for the IPTV notice (S03b).
+    pub notice_iptv: u32,
 }
 
 impl Prefs {

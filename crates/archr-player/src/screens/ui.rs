@@ -488,6 +488,89 @@ pub fn wrap2(f: &mut Frame, s: &str, st: Style, width: i32) -> Vec<String> {
     }
 }
 
+/// [`wrap_with`] measuring with the frame's fonts.
+pub fn wrap(f: &mut Frame, s: &str, st: Style, width: i32, max: usize) -> Vec<String> {
+    wrap_with(s, width, max, |t| f.measure(t, st) as i32)
+}
+
+/// `s` in lines no wider than `width` (by `measure`), at most `max`, the
+/// last holding the rest (cut when drawn). Lines break at spaces and
+/// between CJK characters (Chinese has no spaces), never before a closing
+/// mark (`。`, `，` ...); a word wider than `width` stays whole.
+pub fn wrap_with(
+    s: &str,
+    width: i32,
+    max: usize,
+    mut measure: impl FnMut(&str) -> i32,
+) -> Vec<String> {
+    // The pieces a line may break between, each with whether a space
+    // goes before it.
+    let mut pieces: Vec<(String, bool)> = Vec::new();
+    for (n, word) in s.split(' ').filter(|w| !w.is_empty()).enumerate() {
+        let mut space = n > 0;
+        let mut run = String::new();
+        for c in word.chars() {
+            if closing_mark(c) {
+                // Stays with what it closes; a line may break after it.
+                match pieces.last_mut() {
+                    Some(last) if run.is_empty() && !space => last.0.push(c),
+                    _ => {
+                        run.push(c);
+                        pieces.push((std::mem::take(&mut run), space));
+                        space = false;
+                    }
+                }
+            } else if cjk(c) {
+                if !run.is_empty() {
+                    pieces.push((std::mem::take(&mut run), space));
+                    space = false;
+                }
+                pieces.push((c.to_string(), space));
+                space = false;
+            } else {
+                run.push(c);
+            }
+        }
+        if !run.is_empty() {
+            pieces.push((run, space));
+        }
+    }
+    let max = max.max(1);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for (piece, space) in pieces {
+        let next = if line.is_empty() {
+            piece.clone()
+        } else if space {
+            format!("{line} {piece}")
+        } else {
+            format!("{line}{piece}")
+        };
+        if !line.is_empty() && lines.len() + 1 < max && measure(&next) > width {
+            lines.push(std::mem::replace(&mut line, piece));
+        } else {
+            line = next;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// A character lines may break around (Han, kana, Hangul, full-width).
+fn cjk(c: char) -> bool {
+    matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
+}
+
+/// Marks that never start a line.
+fn closing_mark(c: char) -> bool {
+    matches!(
+        c,
+        '。' | '，' | '、' | '！' | '？' | '；' | '：' | '）' | '」' | '』' | '》' | '〉' | '】'
+    )
+}
+
 /// The empty state between `top` and `bottom`: an icon, a title, a hint
 /// and, while the daemon is away, a warning.
 pub fn empty(
@@ -606,6 +689,52 @@ pub struct Ask<'a> {
 /// tint, the title, the text, Cancelar and the red action; `ok` is the
 /// action's focus. Draws the question's footer too.
 pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
+    let cancel = cx.t("player.hint.cancel");
+    let danger = cx.theme.danger;
+    dialog(
+        f,
+        cx,
+        &Dialog {
+            icon: Icon::Glyph(q.glyph),
+            tint: danger,
+            title: q.title,
+            text: q.text,
+            cancel: &cancel,
+            action: q.action,
+            action_fill: danger,
+            action_text: white(0xFF),
+            hints: ASK_HINTS,
+        },
+        ok,
+    )
+}
+
+/// `lib.js`'s `notice` and `ask`: a `.dialog` with its icon on a tint of
+/// `tint`, the title, the text, the cancel button and the action.
+pub struct Dialog<'a> {
+    pub icon: Icon,
+    /// The icon's colour (its circle is this at 0x29).
+    pub tint: Rgba,
+    pub title: &'a str,
+    pub text: &'a str,
+    /// The left button (Cancelar, Voltar).
+    pub cancel: &'a str,
+    /// The right button (the action).
+    pub action: &'a str,
+    /// `.btn.red` (the danger colour, white text) or `.btn.pri` (the text
+    /// colour, black text).
+    pub action_fill: Rgba,
+    pub action_text: Rgba,
+    /// The footer under the dialog.
+    pub hints: &'static [(crate::nav::Hint, &'static str)],
+}
+
+/// The most lines a dialog's text takes (the last holds the rest).
+pub const DIALOG_LINES: usize = 5;
+
+/// The dialog over a scrim on whatever was drawn; `ok` is the action's
+/// focus (the cancel button's otherwise). Draws its footer too.
+pub fn dialog(f: &mut Frame, cx: &Cx, d: &Dialog, ok: bool) -> Result<(), String> {
     let m = cx.m;
     let s = m.scale;
     f.fill(Rect::new(0, 0, m.w, m.h), 0., SCRIM)?;
@@ -620,7 +749,7 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
         tracking: (-0.01 * 19. * s * 64.).round() as i16,
     };
     let dd = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
-    let lines = wrap2(f, q.text, dd, inner);
+    let lines = wrap(f, d.text, dd, inner, DIALOG_LINES);
     let (icon, btn) = (m.px(44.), m.px(40.));
     let dt_h = (19. * 1.2 * s).round() as i32;
     let dd_line = (15. * 1.35 * s).round() as i32;
@@ -628,23 +757,35 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
     let h = pad + icon + gap + dt_h + gap + dd_h + gap + m.px(4.) + btn + m.px(20.);
     let x = (m.w as i32 - w) / 2;
     let y = (m.h as i32 - h) / 2;
-    f.panel(
-        Rect::new(x, y, w as u32, h as u32),
+    let rect = Rect::new(x, y, w as u32, h as u32);
+    // `backdrop-filter: blur(30)`: what is behind the dialog melts into
+    // the scrimmed background; no text or border of the screen under it
+    // shows through the translucent fill.
+    let bg = cx.theme.background;
+    let under = |c: u8| (u16::from(c) * u16::from(0xFF - SCRIM.a) / 0xFF) as u8;
+    f.fill(
+        rect,
         26. * s,
-        (DIALOG_FILL, white(0x26), Some(white(0x33))),
+        Rgba {
+            r: under(bg.r),
+            g: under(bg.g),
+            b: under(bg.b),
+            a: 0xFF,
+        },
     )?;
-    let danger = cx.theme.danger;
+    f.panel(rect, 26. * s, (DIALOG_FILL, white(0x26), Some(white(0x33))))?;
     let mut ty = y + pad;
     let c = Rect::new(x + (w - icon) / 2, ty, icon as u32, icon as u32);
-    f.fill(c, icon as f32 / 2. - 0.5, Rgba { a: 0x29, ..danger })?;
-    f.icon(
-        q.glyph,
+    f.fill(c, icon as f32 / 2. - 0.5, Rgba { a: 0x29, ..d.tint })?;
+    self::icon(
+        f,
+        d.icon,
         square(c.center().x(), c.center().y(), m.px(22.)),
-        danger,
+        d.tint,
     )?;
     ty += icon + gap;
     let lh = line_h(dt.size) as i32;
-    line_centered(f, q.title, dt, x + pad, ty + dt_h / 2 - lh / 2, inner)?;
+    line_centered(f, d.title, dt, x + pad, ty + dt_h / 2 - lh / 2, inner)?;
     ty += dt_h + gap;
     let lh = line_h(dd.size) as i32;
     for l in &lines {
@@ -652,14 +793,13 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
         ty += dd_line;
     }
     ty += gap + m.px(4.);
-    // `.btns`: Cancelar, then the action (`.btn.red`), gap 10.
+    // `.btns`: the cancel button, then the action, gap 10.
     let bg = m.px(10.);
     let bw = (inner - bg) / 2;
     let label = style(Face::Semibold, m.body_px, cx.theme.text);
-    let cancel = cx.t("player.hint.cancel");
-    for (n, (text, on)) in [(cancel.as_str(), !ok), (q.action, ok)].iter().enumerate() {
+    for (n, (text, on)) in [(d.cancel, !ok), (d.action, ok)].iter().enumerate() {
         let r = Rect::new(x + pad + n as i32 * (bw + bg), ty, bw as u32, btn as u32);
-        let fill = if n == 1 { danger } else { white(0x1F) };
+        let fill = if n == 1 { d.action_fill } else { white(0x1F) };
         f.fill(r, btn as f32 / 2. - 0.5, fill)?;
         if *on {
             ring(f, cx, r, btn as f32 / 2., 2.)?;
@@ -667,7 +807,7 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
         let lh = line_h(label.size) as i32;
         let st = if n == 1 {
             Style {
-                color: white(0xFF),
+                color: d.action_text,
                 ..label
             }
         } else {
@@ -680,5 +820,5 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
             Align::Center,
         )?;
     }
-    chrome::footer_with(f, cx, ASK_HINTS, false)
+    chrome::footer_with(f, cx, d.hints, false)
 }
