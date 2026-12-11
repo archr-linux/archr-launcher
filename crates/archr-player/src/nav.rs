@@ -29,6 +29,7 @@ pub enum ScreenId {
     S09g,
     S10b,
     S10c,
+    S10f,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
     /// mock-ups): no screen of its own, only a capture.
@@ -36,11 +37,11 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 27] = {
+    pub const ALL: [ScreenId; 28] = {
         use ScreenId::*;
         [
             S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a, S08b, S08c, S08d, S08e,
-            S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S21, S21c,
+            S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S10f, S21, S21c,
         ]
     };
 
@@ -73,6 +74,7 @@ impl ScreenId {
             S09g => "s09g",
             S10b => "s10b",
             S10c => "s10c",
+            S10f => "s10f",
             S21 => "s21",
             S21c => "s21c",
         }
@@ -107,6 +109,7 @@ impl ScreenId {
             S09g => "s09g-video-travado",
             S10b => "s10b-opcoes-video",
             S10c => "s10c-opcoes-musica",
+            S10f => "s10f-opcoes-clima",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
         }
@@ -183,6 +186,10 @@ pub trait Screen {
     fn wake_at(&self) -> Option<std::time::Instant> {
         None
     }
+    /// Once a loop, on the top screen: takes the results of background
+    /// work it started (a lookup on [`crate::net::Jobs`]), which may show
+    /// a toast or change saved data.
+    fn poll(&mut self, _cx: &mut Cx) {}
     /// L2 or R2 pressed.
     fn trigger(&mut self, _t: Trigger, _cx: &mut Cx) -> Nav {
         Nav::Stay

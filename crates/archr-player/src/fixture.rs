@@ -592,6 +592,17 @@ impl Mockups {
             locked: id == ScreenId::S09g,
             ..crate::settings::Settings::default()
         };
+        // S10f's saved city, not shown in the bar (the mock-up's toggle).
+        cx.weather = crate::weather::WeatherStore {
+            location: (id == ScreenId::S10f).then(|| crate::weather::Location {
+                city: "Belo Horizonte".into(),
+                lat: -19.92,
+                lon: -43.94,
+                tz: "America/Sao_Paulo".into(),
+                source: crate::weather::LocSource::Manual,
+            }),
+            in_status_bar: false,
+        };
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),

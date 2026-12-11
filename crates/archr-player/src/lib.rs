@@ -15,6 +15,7 @@ pub mod screens;
 pub mod settings;
 pub mod video;
 pub mod viz;
+pub mod weather;
 
 /// Once, at the start of `main`, before any thread: the daemon's glibc
 /// settings (follow-up n) for the app too. With glibc's defaults the

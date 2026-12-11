@@ -205,3 +205,196 @@ fn save_queue_as_playlist_row_opens_name_keyboard() {
     assert!(s.naming().is_none());
     assert!(matches!(s.input(Button::B, &mut cx), Nav::Pop));
 }
+
+// ---- S10f, Options › Clima (Task 5; F114, F116) ----
+
+use archr_player::net::Net;
+use archr_player::weather::{LocSource, Location, WeatherStore, IP_SERVICES, WEATHER_PATH};
+use archr_scraper::{Http, NetError, Response};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+fn bh() -> Location {
+    Location {
+        city: "Belo Horizonte".into(),
+        lat: -19.92,
+        lon: -43.94,
+        tz: "America/Sao_Paulo".into(),
+        source: LocSource::Manual,
+    }
+}
+
+#[test]
+fn s10f_rows_follow_the_mockup() {
+    let (mut cx, _dir) = cx();
+    cx.weather.location = Some(bh());
+    let s = Options::new(Section::Weather);
+    assert_eq!(s.id(), ScreenId::S10f);
+    assert_eq!(ScreenId::parse("s10f"), Some(ScreenId::S10f));
+    assert_eq!(ScreenId::S10f.slug(), "s10f-opcoes-clima");
+    assert!(archr_player::screens::REGISTERED.contains(&ScreenId::S10f));
+    let labels: Vec<String> = s.rows().iter().map(|o| cx.t(Options::label(*o))).collect();
+    // docs/arch-player/maquetes/screens/media.js, s10f-opcoes-clima.
+    assert_eq!(
+        labels,
+        [
+            "Abrir o Clima",
+            "Usar localização do meu IP",
+            "Pesquisar cidade",
+            "Cidade na barra de status",
+            "Limpar localização salva",
+        ]
+    );
+    assert_eq!(s.focused(), Opt::WeatherOpen, "the first row has the focus");
+    assert_eq!(s.value_of(&cx, Opt::WeatherSearch), "Belo Horizonte");
+    cx.weather.location = None;
+    assert_eq!(s.value_of(&cx, Opt::WeatherSearch), "");
+}
+
+#[test]
+fn s10f_footer_has_only_a_and_b() {
+    use archr_player::nav::Hint;
+    // media.js: s10f's hints are ['A', 'B']; S10b and S10c keep ← →.
+    let hints: Vec<Hint> = Options::new(Section::Weather)
+        .hints()
+        .iter()
+        .map(|h| h.0)
+        .collect();
+    assert_eq!(hints, [Hint::A, Hint::B]);
+    let hints: Vec<Hint> = Options::new(Section::Music)
+        .hints()
+        .iter()
+        .map(|h| h.0)
+        .collect();
+    assert_eq!(hints, [Hint::A, Hint::LR, Hint::B]);
+}
+
+#[test]
+fn options_sidebar_has_no_update_section() {
+    // Owner's decision 6: no update page in the player.
+    let keys: Vec<&str> = archr_player::screens::options::SECTIONS
+        .iter()
+        .map(|s| s.0)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "player.options.general",
+            "player.options.video",
+            "player.options.music",
+            "player.options.iptv",
+            "player.options.radio",
+            "player.options.weather",
+            "player.options.screensaver",
+            "player.options.about",
+        ]
+    );
+}
+
+#[test]
+fn status_bar_city_toggle_saved() {
+    let (mut cx, _dir) = cx();
+    cx.weather.location = Some(bh());
+    let mut s = Options::new(Section::Weather);
+    focus(&mut s, &mut cx, Opt::WeatherStatusBar);
+    assert!(!cx.weather.in_status_bar, "off by default (KPlayer's)");
+    assert_eq!(cx.weather.status_city(), None);
+    s.input(Button::A, &mut cx);
+    assert!(cx.weather.in_status_bar);
+    assert_eq!(cx.weather.status_city(), Some("Belo Horizonte"));
+    assert!(WeatherStore::load(&cx.at(WEATHER_PATH)).in_status_bar);
+    s.input(Button::Left, &mut cx);
+    assert!(!cx.weather.in_status_bar);
+    assert!(!WeatherStore::load(&cx.at(WEATHER_PATH)).in_status_bar);
+}
+
+#[test]
+fn open_and_search_rows_say_soon() {
+    let (mut cx, _dir) = cx();
+    let mut s = Options::new(Section::Weather);
+    for opt in [Opt::WeatherOpen, Opt::WeatherSearch] {
+        cx.toast = None;
+        focus(&mut s, &mut cx, opt);
+        assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
+        assert_eq!(cx.toast.as_ref().map(|t| t.text.as_str()), Some("Em breve"));
+    }
+}
+
+#[test]
+fn clear_row_forgets_the_saved_place() {
+    let (mut cx, _dir) = cx();
+    cx.weather.location = Some(bh());
+    cx.weather.in_status_bar = true;
+    cx.save_weather();
+    let mut s = Options::new(Section::Weather);
+    focus(&mut s, &mut cx, Opt::WeatherClear);
+    s.input(Button::A, &mut cx);
+    assert!(cx.weather.location.is_none());
+    assert!(WeatherStore::load(&cx.at(WEATHER_PATH)).location.is_none());
+    assert_eq!(
+        cx.toast.as_ref().map(|t| t.text.as_str()),
+        Some("Localização apagada")
+    );
+}
+
+/// ipwho.is answers with Belo Horizonte; everything else fails.
+struct Ipwho;
+
+impl Http for Ipwho {
+    fn get(&self, url: &str, _limit: u64, _cancel: &AtomicBool) -> Result<Response, NetError> {
+        if !url.starts_with(IP_SERVICES[0]) {
+            return Err(NetError::Failed);
+        }
+        Ok(Response {
+            status: 200,
+            body: br#"{"success":true,"city":"Belo Horizonte","latitude":-19.9,"longitude":-43.9,"timezone":{"id":"America/Sao_Paulo"}}"#.to_vec(),
+        })
+    }
+}
+
+/// Polls `s` until `done` or 5 s.
+fn settle(s: &mut Options, cx: &mut Cx, done: impl Fn(&Options, &Cx) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !done(s, cx) && std::time::Instant::now() < until {
+        s.poll(cx);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn ip_row_locates_off_the_render_thread_and_saves() {
+    let (mut cx, dir) = cx();
+    cx.net = Arc::new(Net::new(Arc::new(Ipwho), dir.path().join("cache"), 1 << 20));
+    let mut s = Options::new(Section::Weather);
+    focus(&mut s, &mut cx, Opt::WeatherIp);
+    assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
+    // The answer comes on a worker; the screen asks to be looked at again
+    // while it waits.
+    assert!(s.wake_at().is_some());
+    settle(&mut s, &mut cx, |s, _| s.wake_at().is_none());
+    let loc = cx.weather.location.clone().expect("located");
+    assert_eq!(loc.city, "Belo Horizonte");
+    assert_eq!(loc.source, LocSource::Ip);
+    assert_eq!(WeatherStore::load(&cx.at(WEATHER_PATH)).location, Some(loc));
+    assert_eq!(
+        cx.toast.as_ref().map(|t| t.text.as_str()),
+        Some("Localização: Belo Horizonte")
+    );
+}
+
+#[test]
+fn ip_row_failure_says_so_and_keeps_the_old_place() {
+    let (mut cx, _dir) = cx();
+    cx.weather.location = Some(bh());
+    // Cx::fixture's network is offline.
+    let mut s = Options::new(Section::Weather);
+    focus(&mut s, &mut cx, Opt::WeatherIp);
+    s.input(Button::A, &mut cx);
+    settle(&mut s, &mut cx, |s, _| s.wake_at().is_none());
+    assert!(s.wake_at().is_none());
+    assert_eq!(cx.weather.location, Some(bh()));
+    assert_eq!(
+        cx.toast.as_ref().map(|t| t.text.as_str()),
+        Some("Não foi possível achar sua localização")
+    );
+}

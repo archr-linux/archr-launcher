@@ -112,7 +112,8 @@ pub fn top_bar(f: &mut Frame, cx: &Cx, crumb: Option<&str>, title: &str) -> Resu
     status(f, cx)
 }
 
-/// The status capsule at the right of the top bar: Wi-Fi, clock, battery.
+/// The status capsule at the right of the top bar: Wi-Fi, the saved
+/// city when "Cidade na barra de status" is on (F116), clock, battery.
 fn status(f: &mut Frame, cx: &Cx) -> Result<(), String> {
     let m = &cx.m;
     let pane = glass(cx);
@@ -148,6 +149,11 @@ fn status(f: &mut Frame, cx: &Cx) -> Result<(), String> {
             ink,
         )?;
         x += icon + gap;
+    }
+    if let Some(city) = cx.weather.status_city() {
+        let city_st = style(Face::Semibold, m.hint_px, cx.theme.text_secondary);
+        label(f, city, city_st, x, mid)?;
+        x += f.measure(city, city_st) as i32 + gap;
     }
     label(f, &clock, st, x, mid)?;
     x += clock_w;
@@ -195,6 +201,10 @@ fn status_width(f: &mut Frame, cx: &Cx) -> i32 {
     let mut w = m.px(12.) * 2 + clock_w;
     if f.status.wifi != archr_ui::status::Radio::Off {
         w += icon + gap;
+    }
+    if let Some(city) = cx.weather.status_city() {
+        let city_st = style(Face::Semibold, m.hint_px, cx.theme.text_secondary);
+        w += f.measure(city, city_st) as i32 + gap;
     }
     if battery.is_some() {
         w += gap + m.px(22.) + m.px(4.) + m.px(8.) + pct_w;

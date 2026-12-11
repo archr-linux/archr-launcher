@@ -10,6 +10,7 @@ use crate::nav::{ScreenId, Stack};
 use crate::net::{Net, CACHE_BUDGET, CACHE_PATH};
 use crate::screens::{self, Open};
 use crate::settings::{Settings, BRIGHTNESS_MIN, SETTINGS_PATH};
+use crate::weather::{WeatherStore, WEATHER_PATH};
 use archr_config::SystemCfg;
 use archr_player_proto::Snapshot;
 use archr_scraper::Curl;
@@ -309,6 +310,9 @@ pub struct Cx {
     /// The fetch layer (disk cache, stale copies): used from worker
     /// threads only, never from the render thread.
     pub net: Arc<Net>,
+    /// The saved weather place and the status bar switch
+    /// ([`Cx::save_weather`] writes them).
+    pub weather: WeatherStore,
 }
 
 impl Cx {
@@ -329,6 +333,7 @@ impl Cx {
             settings: Settings::default(),
             tools: Tools::recording(),
             net: Arc::new(Net::offline()),
+            weather: WeatherStore::default(),
         }
     }
 
@@ -351,6 +356,14 @@ impl Cx {
 
     /// Writes [`Cx::settings`] (called when a value changes, never per
     /// frame); a failure is logged, the value stays for this run.
+    /// Writes `weather.json`.
+    pub fn save_weather(&self) {
+        let path = self.at(WEATHER_PATH);
+        if let Err(e) = self.weather.save(&path) {
+            log::warn!("Arch Player: {}: {e}", path.display());
+        }
+    }
+
     pub fn save_settings(&self) {
         let path = self.at(SETTINGS_PATH);
         if let Err(e) = self.settings.save(&path) {
@@ -719,6 +732,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             settings: Settings::default(),
             tools: Tools::recording(),
             net: Arc::new(Net::offline()),
+            weather: WeatherStore::default(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         let mut art = RemoteArt::new(Arc::clone(&cx.net));
@@ -987,6 +1001,7 @@ pub fn run(options: Options) -> Result<(), String> {
                 hosts: archr_scraper::ANY_HOST_LAN,
             })),
         ),
+        weather: WeatherStore::load(&at(root.as_deref(), WEATHER_PATH)),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));
@@ -1075,6 +1090,8 @@ pub fn run(options: Options) -> Result<(), String> {
                 return Ok(());
             }
         }
+        // Background work of the top screen (a lookup it asked for).
+        stack.top().poll(&mut cx);
         if let Some(snapshot) = cx.daemon.drain() {
             cx.now_playing = Some(snapshot);
             stack.top().playback(&cx);

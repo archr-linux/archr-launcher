@@ -1,6 +1,6 @@
-//! S10b and S10c, the options of the video and of the music (KPlayer's
-//! "Opções", section 2.12 of `paridade.md`): the nine sections at the left
-//! (this plan builds Vídeo and Música; plan 3 adds the other seven), the
+//! S10b, S10c and S10f, the options of the video, of the music and of the
+//! weather (KPlayer's "Opções", section 2.12 of `paridade.md`): the eight
+//! sections at the left (owner's decision 6 took Atualização out), the
 //! section's rows at the right, exactly as the mock-ups list them. A
 //! changes a row, Left/Right adjust it, B, Y and SELECT close
 //! (`controls.js`, `options`). A changed value goes to the daemon and to
@@ -10,15 +10,21 @@
 //! gerais) are shown and open nothing yet (`paridade.md` lists them as
 //! todo). "Salvar fila como playlist" opens the name keyboard and saves
 //! the queue under the name typed; "Carregar playlist salva" opens S21.
+//!
+//! S10f (F114, F116): "Usar localização do meu IP" looks the place up on a
+//! worker ([`Jobs`]) and says the city in a toast; "Abrir o Clima" and
+//! "Pesquisar cidade" toast "Em breve" until the weather app (S15, phase 6).
 // `archr-levels` prints and sets the backlight level (the launcher's
 // Settings use it); `archr-osd` shows the pill.
 use crate::app::{Cx, Frame, LEVELS};
 use crate::chrome::{self, line_h, style, title_style, white};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
+use crate::net::Jobs;
 use crate::screens::pickers::{eq_name, sleep_label};
 use crate::screens::ui::{self, Icon, Row, Scroll, Trail};
 use crate::settings::{next_aspect, next_repeat, step_speed, BRIGHTNESS_MIN, BRIGHTNESS_STEP};
+use crate::weather::{locate_by_ip, Location};
 use archr_player_proto::{Aspect, Command, Item, Kind, Repeat, Track};
 use archr_ui::keyboard::Mode;
 use archr_ui::kit::{Align, Face, Glyph, Keyboard, Rgba};
@@ -26,11 +32,13 @@ use sdl2::rect::Rect;
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
     Video,
     Music,
+    Weather,
 }
 
 /// One option (KPlayer's OPT ids in `paridade.md` 2.12).
@@ -54,6 +62,11 @@ pub enum Opt {
     AudioTrack,
     Subtitles,
     Lock,
+    WeatherOpen,
+    WeatherIp,
+    WeatherSearch,
+    WeatherStatusBar,
+    WeatherClear,
 }
 
 /// `media.js`, s10c-opcoes-musica.
@@ -88,8 +101,20 @@ pub const VIDEO_ROWS: [Opt; 10] = [
     Opt::General,
 ];
 
+/// `media.js`, s10f-opcoes-clima.
+pub const WEATHER_ROWS: [Opt; 5] = [
+    Opt::WeatherOpen,
+    Opt::WeatherIp,
+    Opt::WeatherSearch,
+    Opt::WeatherStatusBar,
+    Opt::WeatherClear,
+];
+
+/// How often the screen looks for the IP lookup's answer.
+const POLL_EVERY: Duration = Duration::from_millis(100);
+
 /// The sidebar (`OPT_SECTIONS`): label key, icon, tile colour.
-const SECTIONS: [(&str, Icon, u32); 9] = [
+pub const SECTIONS: [(&str, Icon, u32); 8] = [
     ("player.options.general", Icon::Glyph(Glyph::Gear), 0x8E8E93),
     (
         "player.options.video",
@@ -117,11 +142,6 @@ const SECTIONS: [(&str, Icon, u32); 9] = [
         0x5E5CE6,
     ),
     (
-        "player.options.update",
-        Icon::Glyph(Glyph::Download),
-        0x30D158,
-    ),
-    (
         "player.options.screensaver",
         Icon::Svg(crate::screens::icons::MONITOR_PLAY),
         0xBF5AF2,
@@ -132,6 +152,11 @@ const SECTIONS: [(&str, Icon, u32); 9] = [
 const HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.change"),
     (Hint::LR, "player.hint.adjust"),
+    (Hint::B, "player.hint.back"),
+];
+/// S10f's footer: no row there has steps (`media.js`, hints A and B).
+const WEATHER_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.change"),
     (Hint::B, "player.hint.back"),
 ];
 /// The name keyboard (`controls.js`, `kbfm`).
@@ -179,6 +204,10 @@ pub struct Options {
     level: Arc<AtomicU8>,
     level_drawn: u8,
     asked_level: bool,
+    /// "Usar localização do meu IP"'s worker (made on first use).
+    locating: Option<Jobs<Result<Location, String>>>,
+    /// Its answer has not come yet.
+    looking: bool,
     dirty: bool,
 }
 
@@ -199,6 +228,8 @@ impl Options {
             level: Arc::new(AtomicU8::new(0)),
             level_drawn: 0,
             asked_level: false,
+            locating: None,
+            looking: false,
             dirty: true,
         }
     }
@@ -227,6 +258,30 @@ impl Options {
         match self.section {
             Section::Video => &VIDEO_ROWS,
             Section::Music => &MUSIC_ROWS,
+            Section::Weather => &WEATHER_ROWS,
+        }
+    }
+
+    /// The section's place in [`SECTIONS`].
+    fn section_index(&self) -> usize {
+        match self.section {
+            Section::Video => 1,
+            Section::Music => 2,
+            Section::Weather => 5,
+        }
+    }
+
+    /// F114: the place from the console's IP, looked up on a worker.
+    fn locate(&mut self, cx: &mut Cx) {
+        if self.looking {
+            return;
+        }
+        let jobs = self.locating.get_or_insert_with(Jobs::new);
+        let net = Arc::clone(&cx.net);
+        let cancel = jobs.token();
+        if jobs.spawn(0, move || locate_by_ip(&net, &cancel)) {
+            self.looking = true;
+            cx.say(cx.t("player.weather.locating"));
         }
     }
 
@@ -464,6 +519,10 @@ impl Options {
             Opt::Subtitles => {
                 crate::screens::command(cx, Command::CycleTrack { track: Track::Sub })
             }
+            Opt::WeatherStatusBar => {
+                cx.weather.in_status_bar = !cx.weather.in_status_bar;
+                cx.save_weather();
+            }
             // The rest open something: A only.
             _ if lr => {}
             Opt::Eq => return crate::screens::open(ScreenId::S08f),
@@ -474,13 +533,22 @@ impl Options {
             Opt::LoadPlaylist => return crate::screens::open(ScreenId::S21),
             Opt::Pocket => self.pocket_on(cx),
             Opt::Resume => return self.resume(cx),
+            // The weather app (S15, S15b) is phase 6.
+            Opt::WeatherOpen | Opt::WeatherSearch => cx.say(cx.t("player.soon")),
+            Opt::WeatherIp => self.locate(cx),
+            Opt::WeatherClear => {
+                cx.weather.clear();
+                cx.save_weather();
+                cx.say(cx.t("player.weather.cleared"));
+            }
             // Plan 3: S10h and S10a.
             Opt::Screensaver | Opt::General => {}
         }
         Nav::Stay
     }
 
-    fn label(opt: Opt) -> &'static str {
+    /// The row's catalog key.
+    pub fn label(opt: Opt) -> &'static str {
         match opt {
             Opt::Shuffle => "player.opt.shuffle",
             Opt::Eq => "player.opt.eq",
@@ -500,6 +568,11 @@ impl Options {
             Opt::AudioTrack => "player.opt.audio_track",
             Opt::Subtitles => "player.opt.subtitles",
             Opt::Lock => "player.opt.lock",
+            Opt::WeatherOpen => "player.opt.weather_open",
+            Opt::WeatherIp => "player.opt.weather_ip",
+            Opt::WeatherSearch => "player.opt.weather_search",
+            Opt::WeatherStatusBar => "player.opt.weather_status_bar",
+            Opt::WeatherClear => "player.opt.weather_clear",
         }
     }
 
@@ -551,6 +624,9 @@ impl Options {
                 crate::screens::video::selected_track(cx, Track::Sub).unwrap_or_default(),
             ),
             Opt::Eq => Right::Go(Some(eq_name(cx, &s.eq))),
+            Opt::WeatherStatusBar => Right::Toggle(cx.weather.in_status_bar),
+            // The saved city (the mock-up's "Belo Horizonte").
+            Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
         }
     }
@@ -560,10 +636,7 @@ impl Options {
         let s = m.scale;
         let square = m.class == Class::Square;
         f.panel(area, 22. * s, chrome::glass(cx))?;
-        let current = match self.section {
-            Section::Video => 1,
-            Section::Music => 2,
-        };
+        let current = self.section_index();
         let (row_h, tile, icon) = if square {
             (m.px(40.), m.px(28.), m.px(16.))
         } else {
@@ -766,6 +839,7 @@ impl Screen for Options {
         match self.section {
             Section::Video => ScreenId::S10b,
             Section::Music => ScreenId::S10c,
+            Section::Weather => ScreenId::S10f,
         }
     }
 
@@ -892,7 +966,7 @@ impl Screen for Options {
         let x = m.pad + side_w + m.px(16.);
         let w = m.w as i32 - m.pad - x;
         let h1 = title_style(cx, ((22. * m.scale - 0.01).ceil() as u16).max(1));
-        let name = cx.t(SECTIONS[if self.section == Section::Video { 1 } else { 2 }].0);
+        let name = cx.t(SECTIONS[self.section_index()].0);
         // `.h1`: line-height 1.15, the text centered on that line.
         let h1_h = (f32::from(h1.size) * 1.15).round() as i32;
         let lh = line_h(h1.size) as i32;
@@ -913,7 +987,7 @@ impl Screen for Options {
                 (bottom - group_top).max(1) as u32,
             ),
         )?;
-        chrome::footer_with(f, cx, HINTS, false)?;
+        chrome::footer_with(f, cx, self.hints(), false)?;
         ui::toast(f, cx)
     }
 
@@ -922,6 +996,8 @@ impl Screen for Options {
             ui::ASK_HINTS
         } else if self.naming.is_some() {
             NAME_HINTS
+        } else if self.section == Section::Weather {
+            WEATHER_HINTS
         } else {
             HINTS
         }
@@ -933,5 +1009,33 @@ impl Screen for Options {
 
     fn touch(&mut self) {
         self.dirty = true;
+    }
+
+    fn wake_at(&self) -> Option<Instant> {
+        self.looking.then(|| Instant::now() + POLL_EVERY)
+    }
+
+    fn poll(&mut self, cx: &mut Cx) {
+        let Some(jobs) = &self.locating else {
+            return;
+        };
+        for (_, found) in jobs.poll() {
+            self.looking = false;
+            self.dirty = true;
+            match found {
+                Ok(place) => {
+                    let text = cx
+                        .i18n
+                        .format("player.weather.located", &[("city", &place.city)]);
+                    cx.weather.location = Some(place);
+                    cx.save_weather();
+                    cx.say(text);
+                }
+                Err(e) => {
+                    log::info!("Arch Player: IP location: {e}");
+                    cx.say(cx.t("player.weather.locate_failed"));
+                }
+            }
+        }
     }
 }

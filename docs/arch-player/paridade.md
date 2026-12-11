@@ -118,10 +118,10 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F110 | 6 filtros de notícia e leitor com rolagem e navegação por matéria. | - | todo |  |
 | F111 | Placar ESPN em 10 ligas, filtros Todos/Ao vivo/Brasil/Europa. | - | todo |  |
 | F112 | Detalhe de partida: estatísticas, eventos, escalações, local, público, árbitro. | - | todo |  |
-| F113 | Clima Open-Meteo (atual, 6 horas, 5 dias) com geocodificação e mapa WMO em PT. | - | todo |  |
-| F114 | Localização por IP (ipwho.is e ip-api.com) ou cidade manual, persistida em `weather.cfg`. | - | todo |  |
+| F113 | Clima Open-Meteo (atual, 6 horas, 5 dias) com geocodificação e mapa WMO em PT. | - | todo | 2026-12-10 (plan 3, Task 5, PC only): `weather::now` (Open-Meteo, current + 4 hours + today's max/min, TTL 30 min, stale copy offline) and the WMO groups in the six languages; 6 hours, 5 days and geocoding come with S15 (phase 6). |
+| F114 | Localização por IP (ipwho.is e ip-api.com) ou cidade manual, persistida em `weather.cfg`. | - | todo | 2026-12-10 (plan 3, Task 5, PC only): S10f "Usar localização do meu IP" (ipwho.is, then ip-api.com, on a worker) saved in `weather.json`; "Limpar localização salva" works; the manual city waits for S15b (phase 6, row toasts "Em breve"). |
 | F115 | Saudação do Início reativa ao tempo com 9 grupos de sugestões. | - | todo |  |
-| F116 | Cabeçalho com cidade e fuso por IP-API, opcional. | - | todo |  |
+| F116 | Cabeçalho com cidade e fuso por IP-API, opcional. | - | todo | 2026-12-10 (plan 3, Task 5, PC only): S10f "Cidade na barra de status" (off by default) shows the saved city before the clock; no separate IP-API request (the clock is the system's, already local). |
 | F117 | Casa Smart: login por QR Smart Life, região US, código do usuário digitado. | - | todo |  |
 | F118 | Listar dispositivos (Smart Life/HA) com 5 filtros por categoria. | - | todo |  |
 | F119 | Controlar: ligar/desligar, brilho, temperatura de cor, temperatura do ar-condicionado, timer. | - | todo |  |
