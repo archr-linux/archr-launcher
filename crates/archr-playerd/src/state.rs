@@ -7,6 +7,8 @@ use crate::queue::Queue;
 use crate::reconnect::Policy;
 use crate::resume::ResumeStore;
 use crate::sleep::Sleep;
+use crate::spotify::supervisor::Supervisor;
+use crate::spotify::ws::Change;
 use crate::tracks::HlsVariant;
 use archr_player_proto::{
     choose, Command, Event, Header, Item, Kind, Reconnect, Reply, SleepAction, Snapshot, Variant,
@@ -208,6 +210,15 @@ pub struct Player<E: Engine, P: Power> {
     max_height: Option<u32>,
     /// The open HLS master's sizes as mpv lists them (tracks to select).
     hls: Vec<HlsVariant>,
+    /// Spotify through Soloist (plan 4), once the daemon runs it.
+    spotify: Option<Supervisor>,
+    /// Spotify is the active source: the snapshot is `spot_view`.
+    spot_source: bool,
+    /// Spotify played at the last tick (its start takes the source).
+    spot_was_playing: bool,
+    spot_view: Snapshot,
+    /// A client is subscribed (the app is open).
+    app_connected: bool,
 }
 
 impl<E: Engine, P: Power> Player<E, P> {
@@ -238,6 +249,153 @@ impl<E: Engine, P: Power> Player<E, P> {
             seed,
             max_height: None,
             hls: Vec::new(),
+            spotify: None,
+            spot_source: false,
+            spot_was_playing: false,
+            spot_view: Snapshot::default(),
+            app_connected: false,
+        }
+    }
+
+    /// Spotify through this supervisor (plan 4).
+    pub fn with_spotify(mut self, sup: Supervisor) -> Self {
+        self.snap.spotify = sup.info(Instant::now());
+        self.spotify = Some(sup);
+        self
+    }
+
+    /// Whether the app is open (a subscribed client): Soloist runs while
+    /// it is or while Spotify plays.
+    pub fn set_app_connected(&mut self, on: bool) {
+        self.app_connected = on;
+    }
+
+    /// Soloist's socket, for the server's poll(2).
+    pub fn spotify_fd(&self) -> Option<std::os::fd::RawFd> {
+        self.spotify.as_ref().and_then(Supervisor::fd)
+    }
+
+    /// Spotify takes the source: mpv pauses.
+    fn take_spotify(&mut self, now: Instant) {
+        if self.snap.playing {
+            self.pause(now);
+        }
+        self.spot_source = true;
+        self.refresh_spotify(now);
+    }
+
+    fn refresh_spotify(&mut self, now: Instant) {
+        let Some(sup) = self.spotify.as_ref() else {
+            return;
+        };
+        let info = sup.info(now);
+        if info != self.snap.spotify {
+            self.snap.spotify = info;
+            self.changed = true;
+        }
+        if self.spot_source {
+            let mut view = sup.snapshot(now);
+            view.sleep_left = self.snap.sleep_left;
+            view.eq = self.snap.eq.clone();
+            if view != self.spot_view {
+                self.spot_view = view;
+            }
+        }
+    }
+
+    /// Commands Spotify takes: its own, and the transport while it is the
+    /// source. None: mpv's.
+    fn spotify_apply(&mut self, cmd: &Command, now: Instant) -> Option<Result<(), String>> {
+        let own = matches!(
+            cmd,
+            Command::SpotifyEnable { .. }
+                | Command::SpotifyPlay { .. }
+                | Command::SpotifyHere
+                | Command::SpotifyRename { .. }
+                | Command::SpotifyRenew
+        );
+        let transport = self.spot_source
+            && matches!(
+                cmd,
+                Command::Play
+                    | Command::Pause
+                    | Command::Toggle
+                    | Command::Stop
+                    | Command::Next
+                    | Command::Prev
+                    | Command::Seek { .. }
+                    | Command::SetVolume { .. }
+                    | Command::SetShuffle { .. }
+                    | Command::SetRepeat { .. }
+            );
+        if !own && !transport {
+            return None;
+        }
+        let Some(sup) = self.spotify.as_mut() else {
+            return Some(Err("spotify is not available".into()));
+        };
+        let r = match cmd {
+            Command::SpotifyEnable { on } => {
+                let r = sup.set_enabled(*on).map_err(|e| e.to_string());
+                if !on {
+                    self.spot_source = false;
+                }
+                r
+            }
+            Command::SpotifyRename { name } => sup.rename(name, now).map_err(|e| e.to_string()),
+            Command::SpotifyRenew => {
+                sup.renew();
+                Ok(())
+            }
+            Command::SpotifyPlay { .. } | Command::SpotifyHere => {
+                let r = sup.send(cmd);
+                if r.is_ok() {
+                    self.take_spotify(now);
+                }
+                r
+            }
+            Command::Stop => sup.send(&Command::Pause),
+            cmd => sup.send(cmd),
+        };
+        self.refresh_spotify(now);
+        Some(r)
+    }
+
+    /// Soloist's supervision and the source: Spotify starting to play
+    /// takes it (mpv pauses).
+    fn tick_spotify(&mut self, now: Instant) {
+        let app = self.app_connected;
+        let Some(sup) = self.spotify.as_mut() else {
+            return;
+        };
+        let changes = sup.tick(now, app);
+        let playing = sup.playing();
+        let running = sup.running();
+        if !changes.is_empty() {
+            self.changed = true;
+        }
+        if playing && !self.spot_was_playing {
+            self.take_spotify(now);
+            self.changed = true;
+        }
+        self.spot_was_playing = playing;
+        if !running && self.spot_source {
+            self.spot_source = false;
+            self.changed = true;
+        }
+        self.refresh_spotify(now);
+        if self.spot_source {
+            let moved = changes.contains(&Change::Position);
+            let due = self
+                .last_pos_event
+                .is_none_or(|t| now.duration_since(t) >= POS_EVERY);
+            if (moved || self.spot_view.playing) && due {
+                self.last_pos_event = Some(now);
+                self.pending.push(Event::Position {
+                    pos: self.spot_view.pos,
+                    dur: self.spot_view.dur,
+                });
+            }
         }
     }
 
@@ -259,8 +417,13 @@ impl<E: Engine, P: Power> Player<E, P> {
         self.changed = true;
     }
 
+    /// What clients see: Spotify's snapshot while it is the source.
     pub fn snapshot(&self) -> &Snapshot {
-        &self.snap
+        if self.spot_source {
+            &self.spot_view
+        } else {
+            &self.snap
+        }
     }
 
     /// The reply carries id 0; the server puts the request's id in.
@@ -269,7 +432,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             Command::GetState => {
                 return Reply::State {
                     id: 0,
-                    state: self.snap.clone(),
+                    state: self.snapshot().clone(),
                 }
             }
             Command::Subscribe => return Reply::Ok { id: 0 },
@@ -280,7 +443,26 @@ impl<E: Engine, P: Power> Player<E, P> {
             _ => {}
         }
         self.changed = true;
-        match self.apply(client, cmd, now) {
+        if let Some(r) = self.spotify_apply(&cmd, now) {
+            return match r {
+                Ok(()) => Reply::Ok { id: 0 },
+                Err(error) => Reply::Err { id: 0, error },
+            };
+        }
+        let load = matches!(cmd, Command::Load { .. });
+        let r = self.apply(client, cmd, now);
+        // mpv plays (or was loaded): it is the source, Spotify pauses.
+        if r.is_ok() && (load || self.snap.playing) {
+            if let Some(sup) = self.spotify.as_mut() {
+                if sup.playing() {
+                    if let Err(e) = sup.send(&Command::Pause) {
+                        log::warn!("spotify pause: {e}");
+                    }
+                }
+            }
+            self.spot_source = false;
+        }
+        match r {
             Ok(()) => Reply::Ok { id: 0 },
             Err(error) => Reply::Err { id: 0, error },
         }
@@ -511,7 +693,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             Command::OverlayClear => self.engine.overlay(None),
             // Answered in handle(): nothing a client sees changes.
             Command::Pocket { .. } | Command::GetState | Command::Subscribe => {}
-            // Plan 4: Soloist's supervisor takes these (Task 3).
+            // Taken by spotify_apply (refused there without Spotify).
             Command::SpotifyEnable { .. }
             | Command::SpotifyPlay { .. }
             | Command::SpotifyHere
@@ -605,8 +787,14 @@ impl<E: Engine, P: Power> Player<E, P> {
             self.retry_at = None;
             self.retry(now);
         }
+        self.tick_spotify(now);
         if let Some(action) = self.sleep.due(now) {
             self.save_resume(now);
+            if let Some(sup) = self.spotify.as_mut().filter(|s| s.playing()) {
+                if let Err(e) = sup.send(&Command::Pause) {
+                    log::warn!("spotify pause: {e}");
+                }
+            }
             match action {
                 SleepAction::Pause => self.pause(now),
                 SleepAction::PowerOff => {
@@ -641,7 +829,8 @@ impl<E: Engine, P: Power> Player<E, P> {
         }
         if self.changed {
             self.changed = false;
-            self.pending.push(Event::State(self.snap.clone()));
+            self.refresh_spotify(now);
+            self.pending.push(Event::State(self.snapshot().clone()));
         }
         std::mem::take(&mut self.pending)
     }

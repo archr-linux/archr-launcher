@@ -72,6 +72,15 @@ pub fn serve<E: Engine, P: Power>(path: &Path, mut player: Player<E, P>) -> io::
                 revents: 0,
             });
         }
+        // Soloist's WebSocket wakes the loop too (plan 4).
+        let spotify_fd = player.spotify_fd();
+        if let Some(fd) = spotify_fd {
+            fds.push(libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            });
+        }
         let timeout = if player.snapshot().playing {
             TICK_PLAYING_MS
         } else {
@@ -118,6 +127,7 @@ pub fn serve<E: Engine, P: Power>(path: &Path, mut player: Player<E, P>) -> io::
             }
         }
 
+        player.set_app_connected(conns.iter().any(|c| c.subscribed && !c.dead));
         events.extend(player.tick(now));
         conns.retain_mut(|c| {
             if c.dead {

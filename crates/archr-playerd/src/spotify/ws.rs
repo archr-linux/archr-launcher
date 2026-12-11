@@ -230,6 +230,26 @@ impl Bridge {
         }
     }
 
+    /// A user is logged in (a phone paired the console).
+    pub fn logged_in(&self) -> bool {
+        self.logged_in
+    }
+
+    /// This console holds the account's playback.
+    pub fn active(&self) -> bool {
+        self.active
+    }
+
+    /// Spotify plays on this console (the snapshot's `playing`).
+    pub fn playing(&self) -> bool {
+        self.logged_in && self.active && matches!(self.status.as_str(), "playing" | "buffering")
+    }
+
+    /// Soloist's volume (0-100) as last reported.
+    pub fn volume(&self) -> u8 {
+        self.volume
+    }
+
     fn set_active(&mut self, active: bool, changes: &mut Vec<Change>) {
         if self.active && !active && self.logged_in {
             changes.push(Change::ControllerElsewhere(String::new()));
@@ -370,14 +390,13 @@ impl Bridge {
     /// The snapshot at `now_ms` (Unix ms, Soloist's own clock): the
     /// position moves on from Soloist's last sync at its speed.
     pub fn snapshot(&self, now_ms: u64) -> Snapshot {
-        let here = self.logged_in && self.active;
         let track = self.track.as_ref();
         let artist = track
             .filter(|t| !t.artists.is_empty())
             .map(|t| t.artists.join(", "));
         Snapshot {
             kind: Some(Kind::Spotify),
-            playing: here && matches!(self.status.as_str(), "playing" | "buffering"),
+            playing: self.playing(),
             index: 0,
             queue_len: usize::from(track.is_some()),
             item: track.map(|t| Item {

@@ -34,6 +34,14 @@ fn resume_path() -> std::path::PathBuf {
     std::path::PathBuf::from(home).join(".config/arch-player/resume.json")
 }
 
+/// Spotify Soloist's root: $HOME/.config/arch-player/spotify
+/// (/storage/.config/arch-player/spotify on the console).
+#[cfg(feature = "mpv")]
+fn spotify_root() -> std::path::PathBuf {
+    let home = std::env::var_os("HOME").unwrap_or_else(|| "/storage".into());
+    std::path::PathBuf::from(home).join(".config/arch-player/spotify")
+}
+
 #[cfg(feature = "mpv")]
 fn serve() -> Result<(), String> {
     use archr_playerd::{gpu, mpv::Mpv, resume::ResumeStore, state::*};
@@ -44,7 +52,10 @@ fn serve() -> Result<(), String> {
     let compat = std::fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default();
     let driver = gpu::detect(Path::new("/sys"), &compat);
     let engine = Mpv::new(gpu::hwdec_for(driver));
-    let player = Player::new(engine, Systemctl, store, std::time::Instant::now());
+    let spotify = spotify_root();
+    let device = archr_playerd::spotify::supervisor::device_name(&spotify);
+    let sup = archr_playerd::spotify::supervisor::Supervisor::new(spotify, device);
+    let player = Player::new(engine, Systemctl, store, std::time::Instant::now()).with_spotify(sup);
     archr_playerd::server::serve(&socket_path(), player).map_err(|e| e.to_string())
 }
 
