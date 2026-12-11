@@ -88,6 +88,7 @@ const S04_PAGES = [
   ['Spotify: configurar', [['spOff', 'Spotify desligado'], ['spSetup', 'O que é preciso'], ['spKeyQr', 'Chave pelo celular'], ['spKeyKb', 'Chave no console'], ['spDone', 'Pronto']]],
   ['Spotify: tocar', [['spWait', 'Aguardando o app'], ['spMusic', 'Tocando agora'], ['spLib', 'Biblioteca'], ['spList', 'Lista aberta'], ['spSearch', 'Busca']]],
   ['Spotify: avisos', [['spLink', 'Conectar biblioteca'], ['spPremium', 'Sem Premium'], ['spBadKey', 'Chave recusada'], ['spOffline', 'Sem internet'], ['spElsewhere', 'Outro aparelho']]],
+  ['Spotify: textos e nome', [['spInfo', 'Saiba mais'], ['spTerms', 'Termos do Spotify'], ['spName', 'Nome no Spotify (teclado)']]],
 ];
 {
   const placed = new Set();

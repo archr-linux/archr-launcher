@@ -169,18 +169,21 @@ const chev = (L) => `<span class="chev">${L.I('chevron-right')}</span>`;
 const tog = (on) => `<span class="tog${on ? ' on' : ''}"></span>`;
 const step = (L, v) => `<span class="stepper">${L.I('chevron-left')}<span>${v}</span>${L.I('chevron-right')}</span>`;
 const S10C_ROWS = [['Aleatório', 'tog', true], ['Equalizador', 'go', 'Rock'], ['Favoritar faixa', 'go'], ['Minhas favoritas', 'go'], ['Salvar fila como playlist', 'go'], ['Carregar playlist salva', 'go'], ['Apagar tela (modo bolso)', 'go'], ['Brilho da tela', 'val', '80%'], ['Repetição', 'val', 'Repetir fila'], ['Retomar mídia', 'go'], ['Velocidade', 'val', '1,00×'], ['Protetor de tela', 'go'], ['Timer de sono', 'val', 'Desativado'], ['Configurações gerais', 'go']];
-function options(L, sec, rows, focus = 0, sections = OPT_SECTIONS) {
-  const sb = `<div class="sb glass">${sections.map(([t, ic, c], i) => `<div class="r${i === sec ? ' cur' : ''}"><span class="tile-ic" style="background:${c}">${L.I(ic)}</span><span class="t ell">${t}</span></div>`).join('')}</div>`;
-  const rs = rows.map(([t, kind, v], i) => {
+// A section's icon may be ready-made markup (starts with "<": the Spotify
+// mark of s10k) instead of a Lucide name on a coloured tile. A row may carry a
+// second line (4th item), and `foot` goes under the rows (s10k's note).
+function options(L, sec, rows, focus = 0, sections = OPT_SECTIONS, foot = '') {
+  const sb = `<div class="sb glass">${sections.map(([t, ic, c], i) => `<div class="r${i === sec ? ' cur' : ''}">${ic.startsWith('<') ? ic : `<span class="tile-ic" style="background:${c}">${L.I(ic)}</span>`}<span class="t ell">${t}</span></div>`).join('')}</div>`;
+  const rs = rows.map(([t, kind, v, s], i) => {
     let trail = '';
     if (kind === 'tog') trail = tog(v);
     else if (kind === 'step') trail = i === focus ? step(L, v) : `<span class="v">${v}</span>`;
     else if (kind === 'go') trail = (v ? `<span class="v">${v}</span>` : '') + chev(L);
     else if (kind === 'val') trail = `<span class="v">${v}</span>`;
     else if (kind === 'danger') return L.row({ t: `<span class="bad">${t}</span>`, focus: i === focus });
-    return L.row({ t, focus: i === focus, trail });
+    return L.row({ t, s, focus: i === focus, trail });
   }).join('');
-  return { crumb: 'Tocando', title: 'Opções', body: `<div class="opt">${sb}<div class="oc"><span class="h1">${sections[sec][0]}</span><div class="group fit">${rs}</div></div></div>` };
+  return { crumb: 'Tocando', title: 'Opções', body: `<div class="opt">${sb}<div class="oc"><span class="h1">${sections[sec][0]}</span><div class="group fit">${rs}</div>${foot}</div></div>` };
 }
 
 module.exports = [
@@ -512,4 +515,4 @@ module.exports = [
   },
 ];
 // Shared with screens/spotify.js.
-Object.assign(module.exports, { LIB_TABS, LIB_CSS, PLAYER_CSS, TRANS, SONGS, songRow });
+Object.assign(module.exports, { LIB_TABS, LIB_CSS, PLAYER_CSS, TRANS, SONGS, songRow, options, OPT_CSS, OPT_SECTIONS });

@@ -97,4 +97,9 @@ module.exports = {
   spBadKey: { A: 'Enviar de novo', B: 'Voltar', Y: 'Digitar aqui' },
   spOffline: { A: 'Tentar de novo', B: 'Voltar', L1R1: 'Abas' },
   spElsewhere: { A: 'Tocar aqui', B: 'Voltar', Y: 'Biblioteca', L1R1: 'Abas' },
+  // Plan 4, Task 1: S30a's Y (s30b), S31a's Y (s31f), S32a's X (s32c, the
+  // name keyboard: Salvar like s21c's).
+  spInfo: { A: 'Configurar', B: 'Fechar' },
+  spTerms: { B: 'Voltar' },
+  spName: { A: 'Digitar', B: 'Voltar', X: 'Apagar', START: 'Salvar', DPAD: 'Mover' },
 };
