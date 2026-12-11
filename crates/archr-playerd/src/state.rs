@@ -243,6 +243,12 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.save_resume(now);
                 }
                 self.halt(now);
+                // A speed chosen for one video does not follow the next
+                // item (radio and TV played at 0.5x after one).
+                if self.snap.speed != 1.0 {
+                    self.engine.set_speed(1.0);
+                    self.snap.speed = 1.0;
+                }
                 self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
                 let q = Queue::new(with_allowed_headers(items), start, self.seed);
                 let at = match (at, kind) {
@@ -354,6 +360,10 @@ impl<E: Engine, P: Power> Player<E, P> {
             Command::SetSpeed { speed } => {
                 if !(SPEED_MIN..=SPEED_MAX).contains(&speed) {
                     return Err(format!("speed must be {SPEED_MIN} to {SPEED_MAX}"));
+                }
+                // Live playback (radio, a stream with no end) runs at 1x.
+                if speed != 1.0 && online(self.snap.kind) && self.snap.dur.is_none() {
+                    return Err("live playback runs at normal speed".into());
                 }
                 self.engine.set_speed(speed);
                 self.snap.speed = speed;

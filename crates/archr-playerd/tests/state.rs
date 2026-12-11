@@ -261,7 +261,12 @@ fn a_new_load_plays_at_normal_speed() {
     assert_eq!(pl.snapshot().speed, 0.5);
     ok(pl.handle(C1, load(Kind::Radio, &["https://radio.example/live"]), now));
     assert_eq!(pl.snapshot().speed, 1.0);
-    assert_eq!(e.calls().iter().filter(|c| *c == "speed 1").count(), 1, "{:?}", e.calls());
+    assert_eq!(
+        e.calls().iter().filter(|c| *c == "speed 1").count(),
+        1,
+        "{:?}",
+        e.calls()
+    );
 }
 
 /// Live playback (radio, a stream with no end) runs at 1x only.
