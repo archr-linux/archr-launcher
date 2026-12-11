@@ -984,6 +984,7 @@ pub fn run(options: Options) -> Result<(), String> {
             title: Some(tags.title),
             artist: tags.artist,
             album: tags.album,
+            headers: Vec::new(),
         };
         screens::load(&mut cx, *kind, vec![item], 0);
     }

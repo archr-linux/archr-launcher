@@ -6,11 +6,15 @@
 //! first.
 //! The video cases need the session (WAYLAND_DISPLAY, XDG_RUNTIME_DIR).
 
-use archr_player_proto::{Item, Kind};
+use archr_player_proto::{decode_reply, Item, Kind, Reply, Snapshot};
 use archr_playerd::engine::Engine;
 use archr_playerd::eq;
 use archr_playerd::gpu::{detect, hwdec_for};
 use archr_playerd::mpv::Mpv;
+use archr_playerd::resume::ResumeStore;
+use archr_playerd::state::{Player, Power};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -23,6 +27,7 @@ fn media(name: &str) -> Item {
         title: None,
         artist: None,
         album: None,
+        headers: Vec::new(),
     }
 }
 
@@ -260,6 +265,7 @@ fn track_changes_keep_the_heap_flat() {
                 title: None,
                 artist: None,
                 album: None,
+                headers: Vec::new(),
             };
             m.open(&item, Kind::Music, 0.0).unwrap();
             run(&mut m, 3);
@@ -307,4 +313,131 @@ fn memory_comes_back_after_a_video_and_when_idle() {
         "music after a video: {music:?} -> {after:?}"
     );
     assert!(idle.0 < music.0, "idle kept {idle:?} (music {music:?})");
+}
+
+/// Official streams (no pirate sources): Radio Swiss Jazz (SRG SSR) sends
+/// ICY titles; Rádio Câmara (Câmara dos Deputados) sends an empty one.
+/// ARCHR_RADIO_TITLED and ARCHR_RADIO_URL override them.
+const RADIO_SWISS_JAZZ: &str = "https://stream.srg-ssr.ch/m/rsj/mp3_128";
+const RADIO_CAMARA: &str = "https://stream3.camara.leg.br/radiocamara1t64";
+
+fn radio_url(var: &str, default: &str) -> String {
+    std::env::var(var).unwrap_or_else(|_| default.into())
+}
+
+fn station(url: String) -> Item {
+    Item {
+        path: url,
+        title: None,
+        artist: None,
+        album: None,
+        headers: Vec::new(),
+    }
+}
+
+/// F088: the station's now-playing reaches the engine within 15 s.
+#[test]
+#[ignore]
+fn radio_stream_reports_icy_title() {
+    let (mut m, _) = engine();
+    let url = radio_url("ARCHR_RADIO_TITLED", RADIO_SWISS_JAZZ);
+    m.open(&station(url.clone()), Kind::Radio, 0.0).unwrap();
+    let end = Instant::now() + Duration::from_secs(15);
+    let mut title = None;
+    while Instant::now() < end && title.is_none() {
+        run(&mut m, 1);
+        title = m
+            .stream_title()
+            .as_deref()
+            .and_then(archr_playerd::state::clean_title);
+    }
+    eprintln!("{url}: {title:?}");
+    assert!(title.is_some(), "no title from {url} in 15 s");
+    assert!(m.get_string("time-pos").is_some(), "the radio did not play");
+    assert_eq!(m.get_string("vo-configured").as_deref(), Some("no"));
+    m.stop();
+}
+
+type Conn = (UnixStream, BufReader<UnixStream>);
+
+fn conn(sock: &Path) -> Conn {
+    let w = UnixStream::connect(sock).unwrap();
+    w.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    (w.try_clone().unwrap(), BufReader::new(w))
+}
+
+/// One JSON line to the daemon, its reply line back (events skipped).
+fn ask(c: &mut Conn, line: &str) -> String {
+    c.0.write_all(format!("{line}\n").as_bytes()).unwrap();
+    loop {
+        let mut reply = String::new();
+        c.1.read_line(&mut reply).unwrap();
+        assert!(!reply.is_empty(), "daemon closed the connection");
+        if reply.contains("\"reply\"") {
+            return reply;
+        }
+    }
+}
+
+fn state(sock: &Path) -> Snapshot {
+    match decode_reply(&ask(&mut conn(sock), r#"{"id":1,"cmd":"get_state"}"#)) {
+        Ok(Reply::State { state, .. }) => state,
+        r => panic!("{r:?}"),
+    }
+}
+
+/// F089: a radio loaded by the app keeps playing after the app's
+/// connection closes (the real daemon over libmpv).
+#[test]
+#[ignore]
+fn radio_survives_the_app() {
+    struct NoPower;
+    impl Power for NoPower {
+        fn power_off(&mut self) {}
+    }
+    let dir = std::env::temp_dir().join(format!("archr-radio-live-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("sock");
+    let (s, store) = (sock.clone(), dir.join("resume.json"));
+    std::thread::spawn(move || {
+        let (m, _) = engine();
+        let p = Player::new(m, NoPower, ResumeStore::load(&store), Instant::now());
+        archr_playerd::server::serve(&s, p)
+    });
+    for _ in 0..200 {
+        if UnixStream::connect(&sock).is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let url = radio_url("ARCHR_RADIO_URL", RADIO_CAMARA);
+    {
+        let mut app = conn(&sock);
+        let load = format!(
+            r#"{{"id":2,"cmd":"load","kind":"radio","items":[{{"path":"{url}","title":"Rádio Câmara"}}],"start":0}}"#
+        );
+        let reply = ask(&mut app, &load);
+        assert!(reply.contains("\"ok\""), "{reply}");
+        let end = Instant::now() + Duration::from_secs(15);
+        while state(&sock).pos <= 0.5 {
+            assert!(Instant::now() < end, "the radio did not start in 15 s");
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        // The app goes: its connection closes here.
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    let before = state(&sock);
+    std::thread::sleep(Duration::from_secs(3));
+    let after = state(&sock);
+    eprintln!(
+        "{url}: pos {} -> {}, title {:?}",
+        before.pos, after.pos, after.stream_title
+    );
+    assert_eq!(after.kind, Some(Kind::Radio));
+    assert!(after.playing && !after.stopped, "{after:?}");
+    assert!(after.pos > before.pos + 1.0, "{before:?} -> {after:?}");
+    assert_eq!(after.reconnect, None);
+    ask(&mut conn(&sock), r#"{"id":3,"cmd":"stop"}"#);
+    let _ = std::fs::remove_dir_all(&dir);
 }

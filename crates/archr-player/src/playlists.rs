@@ -229,6 +229,7 @@ pub fn load_timed(path: &Path) -> io::Result<Vec<(Item, Option<u32>)>> {
             title,
             artist,
             album: None,
+            headers: Vec::new(),
         };
         items.push((item, secs));
         if items.len() >= MAX_QUEUE {

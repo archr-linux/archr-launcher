@@ -211,6 +211,7 @@ pub fn play_from(cx: &mut Cx, entries: &[usize], start: usize) -> bool {
                     title: Some(e.title.clone()),
                     artist: e.artist.clone(),
                     album: e.album.clone(),
+                    headers: Vec::new(),
                 }
             })
             .collect();

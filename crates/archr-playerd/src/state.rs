@@ -4,9 +4,12 @@
 
 use crate::engine::{Engine, EngineEvent, OverlaySpec};
 use crate::queue::Queue;
+use crate::reconnect::Policy;
 use crate::resume::ResumeStore;
 use crate::sleep::Sleep;
-use archr_player_proto::{Command, Event, Kind, Reply, SleepAction, Snapshot};
+use archr_player_proto::{
+    Command, Event, Header, Item, Kind, Reconnect, Reply, SleepAction, Snapshot,
+};
 use std::time::{Duration, Instant};
 
 /// A connection to the daemon.
@@ -61,6 +64,75 @@ const RELEASE_AFTER: Duration = Duration::from_secs(5);
 const POS_EVERY: Duration = Duration::from_millis(250);
 pub const SPEED_MIN: f32 = 0.5;
 pub const SPEED_MAX: f32 = 2.0;
+/// The longest stream title kept, in characters (F088).
+pub const TITLE_MAX: usize = 256;
+/// The longest header value passed to a stream, in bytes.
+pub const HEADER_MAX: usize = 1024;
+
+/// A radio or stream: played from the network, tried again when it drops.
+fn online(kind: Option<Kind>) -> bool {
+    matches!(kind, Some(Kind::Radio | Kind::Stream))
+}
+
+/// What a station says is playing, without control characters (an ICY
+/// title can carry any byte), trimmed, at most TITLE_MAX characters; None
+/// when nothing is left.
+pub fn clean_title(raw: &str) -> Option<String> {
+    let clean: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let clean: String = clean.trim().chars().take(TITLE_MAX).collect();
+    let clean = clean.trim_end();
+    (!clean.is_empty()).then(|| clean.to_owned())
+}
+
+/// The title a backend reports for a stream: the ICY title, else its
+/// media title unless that is only the URL or the URL's last part (what
+/// mpv shows when the stream has no tags). Not cleaned yet.
+pub fn title_from(icy: Option<&str>, media_title: Option<&str>, url: &str) -> Option<String> {
+    if let Some(icy) = icy.filter(|t| !t.trim().is_empty()) {
+        return Some(icy.to_owned());
+    }
+    let media = media_title.filter(|t| !t.trim().is_empty())?;
+    let last = url.rsplit('/').next().unwrap_or(url);
+    let bare = last.split(['?', '#']).next().unwrap_or(last);
+    (media != url && media != last && media != bare).then(|| media.to_owned())
+}
+
+/// Only `Referer` and `User-Agent` reach a stream, once each, with a short
+/// value that holds no control character (no header injection).
+pub fn allowed_headers(headers: Vec<Header>) -> Vec<Header> {
+    let mut out: Vec<Header> = Vec::new();
+    for h in headers {
+        let name = if h.name.eq_ignore_ascii_case("referer") {
+            "Referer"
+        } else if h.name.eq_ignore_ascii_case("user-agent") {
+            "User-Agent"
+        } else {
+            continue;
+        };
+        let value = h.value.trim();
+        if value.is_empty()
+            || value.len() > HEADER_MAX
+            || value.chars().any(char::is_control)
+            || out.iter().any(|o| o.name == name)
+        {
+            continue;
+        }
+        out.push(Header {
+            name: name.into(),
+            value: value.into(),
+        });
+    }
+    out
+}
+
+fn with_allowed_headers(mut items: Vec<Item>) -> Vec<Item> {
+    for it in &mut items {
+        if !it.headers.is_empty() {
+            it.headers = allowed_headers(std::mem::take(&mut it.headers));
+        }
+    }
+    items
+}
 
 pub struct Player<E: Engine, P: Power> {
     engine: E,
@@ -69,7 +141,8 @@ pub struct Player<E: Engine, P: Power> {
     sleep: Sleep,
     queue: Option<Queue>,
     snap: Snapshot,
-    /// The client that loaded the video or stream; music has none.
+    /// The client that loaded the video or stream; music and radio have
+    /// none.
     owner: Option<ClientId>,
     /// "Apagar tela": the client that turned the backlight down and the
     /// level to set back if it goes without waking the screen (killed,
@@ -86,6 +159,9 @@ pub struct Player<E: Engine, P: Power> {
     last_pos_event: Option<Instant>,
     /// When to give back what the last closed file left (follow-up n).
     release_at: Option<Instant>,
+    /// When a dropped radio or stream gets its next try (F089).
+    reconnect: Policy,
+    retry_at: Option<Instant>,
     /// A State event is due.
     changed: bool,
     pending: Vec<Event>,
@@ -113,6 +189,8 @@ impl<E: Engine, P: Power> Player<E, P> {
             dirty: false,
             last_pos_event: None,
             release_at: None,
+            reconnect: Policy::default(),
+            retry_at: None,
             changed: false,
             pending: Vec::new(),
             seed,
@@ -166,7 +244,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                 }
                 self.halt(now);
                 self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-                let q = Queue::new(items, start, self.seed);
+                let q = Queue::new(with_allowed_headers(items), start, self.seed);
                 let at = match (at, kind) {
                     (Some(at), _) => at,
                     (None, Kind::Video) => q
@@ -178,7 +256,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                 self.snap.queue_len = q.items().len();
                 self.queue = Some(q);
                 self.snap.kind = Some(kind);
-                self.owner = (kind != Kind::Music).then_some(client);
+                self.owner = matches!(kind, Kind::Video | Kind::Stream).then_some(client);
                 self.open_current(at, now);
                 self.queue_event();
             }
@@ -187,15 +265,21 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.engine.set_pause(false);
                     self.snap.playing = true;
                 } else if self.queue.is_some() {
-                    self.open_current(self.snap.pos, now);
+                    // A live stream opens at its live edge.
+                    let at = if online(self.snap.kind) {
+                        0.0
+                    } else {
+                        self.snap.pos
+                    };
+                    self.open_current(at, now);
                 } else {
                     return Err("nothing loaded".into());
                 }
             }
-            Command::Pause => self.pause(),
+            Command::Pause => self.pause(now),
             Command::Toggle => {
                 if self.snap.playing {
-                    self.pause();
+                    self.pause(now);
                 } else {
                     return self.apply(client, Command::Play, now);
                 }
@@ -229,7 +313,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             }
             Command::QueueAdd { items } => {
                 let q = self.queue.as_mut().ok_or("nothing loaded")?;
-                if !items.is_empty() && q.add(items) == 0 {
+                if !items.is_empty() && q.add(with_allowed_headers(items)) == 0 {
                     return Err("queue full".into());
                 }
                 self.snap.queue_len = q.items().len();
@@ -315,6 +399,13 @@ impl<E: Engine, P: Power> Player<E, P> {
         for ev in self.engine.poll(Duration::ZERO) {
             match ev {
                 EngineEvent::Position { pos, dur } => {
+                    if online(self.snap.kind) && self.open {
+                        // The stream gives data: it is playing again.
+                        self.reconnect.on_playing(now);
+                        if self.snap.reconnect.take().is_some() {
+                            self.changed = true;
+                        }
+                    }
                     if pos != self.snap.pos || dur != self.snap.dur {
                         self.snap.pos = pos;
                         self.snap.dur = dur;
@@ -343,10 +434,22 @@ impl<E: Engine, P: Power> Player<E, P> {
                 EngineEvent::Idle => {}
             }
         }
+        if self.open && online(self.snap.kind) {
+            let title = self.engine.stream_title().as_deref().and_then(clean_title);
+            if title != self.snap.stream_title {
+                self.snap.stream_title = title;
+                self.changed = true;
+            }
+        }
+        self.reconnect.tick(now);
+        if self.retry_at.is_some_and(|t| now >= t) {
+            self.retry_at = None;
+            self.retry(now);
+        }
         if let Some(action) = self.sleep.due(now) {
             self.save_resume(now);
             match action {
-                SleepAction::Pause => self.pause(),
+                SleepAction::Pause => self.pause(now),
                 SleepAction::PowerOff => {
                     self.halt(now);
                     self.power.power_off();
@@ -402,6 +505,11 @@ impl<E: Engine, P: Power> Player<E, P> {
     }
 
     fn end_of_file(&mut self, error: Option<String>, now: Instant) {
+        // A live radio or stream that ends or fails dropped; one with a
+        // length (a film) that reaches its end is over.
+        if online(self.snap.kind) && (error.is_some() || self.snap.dur.is_none()) {
+            return self.dropped(error, now);
+        }
         let (repeat, shuffle) = (self.snap.repeat, self.snap.shuffle);
         self.changed = true;
         let Some(q) = self.queue.as_mut() else {
@@ -457,6 +565,10 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.snap.audio = None;
                     self.snap.video = None;
                     self.snap.tracks.clear();
+                    self.snap.stream_title = None;
+                    self.snap.reconnect = None;
+                    self.retry_at = None;
+                    self.reconnect = Policy::default();
                     self.changed = true;
                     return;
                 }
@@ -477,9 +589,64 @@ impl<E: Engine, P: Power> Player<E, P> {
         }
     }
 
-    fn pause(&mut self) {
+    /// A radio or stream dropped (or its try failed): wait and try again,
+    /// or give up with an error and the end (F089).
+    fn dropped(&mut self, error: Option<String>, now: Instant) {
+        self.open = false;
+        self.changed = true;
+        if !self.snap.playing {
+            // Paused: not reopened behind the user's back; Play opens it.
+            self.halt(now);
+            self.snap.stopped = false;
+            return;
+        }
+        match self.reconnect.on_drop(now) {
+            Some(at) => {
+                self.retry_at = Some(at);
+                self.snap.reconnect = Some(Reconnect {
+                    attempt: self.reconnect.attempt(),
+                    of: self.reconnect.of(),
+                });
+            }
+            None => {
+                let error = error.unwrap_or_else(|| "the stream ended".into());
+                let message = match &self.snap.item {
+                    Some(item) => format!("{}: {error}", item.path),
+                    None => error,
+                };
+                self.pending.push(Event::Error { message });
+                self.halt(now);
+                self.pending.push(Event::Ended);
+            }
+        }
+    }
+
+    /// The next try of a dropped radio or stream: the same item again.
+    fn retry(&mut self, now: Instant) {
+        let kind = self.snap.kind.unwrap_or(Kind::Radio);
+        let Some((_, item)) = self.queue.as_ref().and_then(|q| q.current()) else {
+            return self.halt(now);
+        };
+        self.live = true;
+        match self.engine.open(item, kind, 0.0) {
+            Ok(()) => {
+                self.open = true;
+                self.release_at = Some(now + RELEASE_AFTER);
+                self.snap.pos = 0.0;
+                self.changed = true;
+            }
+            Err(message) => self.dropped(Some(message), now),
+        }
+    }
+
+    fn pause(&mut self, now: Instant) {
         if self.open {
             self.engine.set_pause(true);
+        } else if self.retry_at.is_some() {
+            // Paused while waiting to reconnect: no more tries; Play opens
+            // the station again.
+            self.halt(now);
+            self.snap.stopped = false;
         }
         self.snap.playing = false;
     }
@@ -491,6 +658,9 @@ impl<E: Engine, P: Power> Player<E, P> {
             self.open = false;
             self.release_at = Some(now + RELEASE_AFTER);
         }
+        self.retry_at = None;
+        self.reconnect = Policy::default();
+        self.snap.reconnect = None;
         if self.stopped_at.is_none() {
             self.stopped_at = Some(now);
         }

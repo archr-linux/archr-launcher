@@ -19,12 +19,22 @@ Types: `crates/archr-player-proto` (version 0.1.0). Client: `archr_player_proto:
 
 ## Ownership
 
-The connection that sent the `load` of a `video` or `stream` owns it. When that connection closes (the app quits or dies), the daemon stops the video or stream. `music` has no owner and keeps playing.
+The connection that sent the `load` of a `video` or `stream` owns it. When that connection closes (the app quits or dies), the daemon stops the video or stream. `music` and `radio` have no owner and keep playing (after the app closes, over games).
+
+## Radio and streams
+
+- `radio` is an online station (audio only); `stream` is IPTV and other online video. Older daemons refuse `radio`.
+- A load of either uses a 4 MiB read-ahead (mpv `demuxer-max-bytes`; files keep 8 MiB); mpv's `network-timeout` is 7 s.
+- Reconnect (F089): a live `radio` or `stream` that fails or ends is tried again after 3 s, then 6 s, then 12 s; meanwhile the state carries `reconnect` (`{"attempt":1,"of":3}`) and `playing` stays true until it plays again. A fourth drop sends `error` (`"<url>: <reason>"`) and `ended`. 30 s of steady play forgets earlier drops. `pause` while waiting stops the tries; `play` opens the station again at its live edge. A `stream` with a length (a film) that reaches its end is over, not dropped.
+- `stream_title` (F088): what the station says is playing (mpv's ICY title, else its media title when that is not just the URL), without control characters, at most 256 characters; absent when the station says nothing.
+- Item `headers` (optional, `[{"name":"Referer","value":"..."}]`): only `Referer` and `User-Agent` reach the stream (once each, value at most 1024 bytes, no control characters); any other header is dropped.
+- Resume keeps the last station played (`kind: radio`, position 0) as its last item, as it keeps the last music.
 
 ## Commands
 
 ```
 {"id":1,"cmd":"load","kind":"music","items":[{"path":"/storage/roms/music/a.flac","title":"A","artist":"B","album":"C"}],"start":0,"at":null,"lang":"pt_BR"}
+{"id":26,"cmd":"load","kind":"radio","items":[{"path":"https://stream3.camara.leg.br/radiocamara1t64","title":"Rádio Câmara","headers":[{"name":"User-Agent","value":"ArchPlayer"}]}],"start":0}
 {"id":2,"cmd":"play"}
 {"id":3,"cmd":"pause"}
 {"id":4,"cmd":"toggle"}
@@ -53,7 +63,7 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 {"id":25,"cmd":"subscribe"}
 ```
 
-- `kind`: `music`, `video`, `stream`. `at`: start position in seconds, or null (video resumes from its saved position).
+- `kind`: `music`, `video`, `stream`, `radio`. `at`: start position in seconds, or null (video resumes from its saved position).
 - `mode` (repeat): `off`, `one`, `all`. `action` (sleep): `pause`, `power_off`. `aspect`: `original`, `fill`, `stretch`. `track`: `audio`, `sub`.
 - `preset`: an equalizer preset id; `flat` turns the equalizer off.
 - `overlay`: a premultiplied BGRA image in a file (usually under `/dev/shm`) that mpv composites over the video; send it again after rewriting the file.
@@ -66,7 +76,9 @@ The connection that sent the `load` of a `video` or `stream` owns it. When that 
 {"reply":"state","id":24,"state":{"kind":"music","playing":true,"index":0,"queue_len":1,"item":{"path":"/storage/roms/music/a.flac"},"pos":12.5,"dur":215.0,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":{"codec":"flac","rate":44100,"channels":2,"bitrate":null}}}
 ```
 
-- `dur` null = live stream. `sleep_left`: minutes left, null when off.
+- `dur` null = live stream.
+- `stream_title` and `reconnect` (radio and streams; absent otherwise and
+  from older daemons): see "Radio and streams". `sleep_left`: minutes left, null when off.
 - `video` (video only, absent otherwise and from older daemons):
   `{"codec":"h264","w":1280,"h":720}`, mpv's codec name, 0 while unknown.
 - `tracks` (absent when empty and from older daemons): audio and subtitle

@@ -479,6 +479,7 @@ fn footer_chip_only_while_something_is_open() {
         title: Some("A".into()),
         artist: None,
         album: None,
+        headers: Vec::new(),
     };
     cx.now_playing = Some(Snapshot {
         kind: Some(Kind::Music),

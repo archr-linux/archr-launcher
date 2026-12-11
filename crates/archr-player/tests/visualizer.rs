@@ -23,6 +23,7 @@ fn cx_playing(playing: bool) -> Cx {
             title: Some("Song".into()),
             artist: Some("Artist".into()),
             album: None,
+            headers: Vec::new(),
         }),
         pos: 10.,
         dur: Some(200.),

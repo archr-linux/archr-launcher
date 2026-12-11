@@ -22,6 +22,7 @@ fn item(path: &Path) -> Item {
         title: path.file_stem().map(|s| s.to_string_lossy().into_owned()),
         artist: Some("Artist".into()),
         album: Some("Album".into()),
+        headers: Vec::new(),
     }
 }
 

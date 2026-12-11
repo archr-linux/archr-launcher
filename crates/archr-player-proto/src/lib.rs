@@ -33,8 +33,21 @@ pub fn socket_path() -> PathBuf {
 pub enum Kind {
     Music,
     Video,
-    /// Radio and IPTV (plan 3).
+    /// IPTV and other online video: stops when the app that loaded it
+    /// goes, as a video does.
     Stream,
+    /// An online radio station (F089): audio with no owner, it keeps
+    /// playing when the app closes and over games, as music does. Older
+    /// daemons refuse it.
+    Radio,
+}
+
+/// An HTTP header sent with a stream. The daemon passes only `Referer` and
+/// `User-Agent` (some official streams check them) and drops the rest.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Header {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -46,6 +59,10 @@ pub struct Item {
     pub artist: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album: Option<String>,
+    /// Sent with a stream (radio, IPTV); absent for files and from older
+    /// apps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<Header>,
 }
 
 /// F040.
@@ -254,6 +271,13 @@ pub struct TrackInfo {
     pub selected: bool,
 }
 
+/// A dropped stream being tried again: "Tentativa 1 de 3" (S11b, F089).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Reconnect {
+    pub attempt: u8,
+    pub of: u8,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Snapshot {
     pub kind: Option<Kind>,
@@ -283,6 +307,14 @@ pub struct Snapshot {
     /// daemons never send it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
+    /// What a radio or stream says is playing (ICY title, F088), without
+    /// control characters, at most 256 characters. Absent from older
+    /// daemons and when the station says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_title: Option<String>,
+    /// Some while a dropped radio or stream is being tried again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconnect: Option<Reconnect>,
 }
 
 impl Default for Snapshot {
@@ -305,6 +337,8 @@ impl Default for Snapshot {
             video: None,
             tracks: Vec::new(),
             stopped: false,
+            stream_title: None,
+            reconnect: None,
         }
     }
 }

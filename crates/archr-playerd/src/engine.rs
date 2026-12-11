@@ -58,6 +58,10 @@ pub trait Engine {
     /// pages no longer in use). Called a moment after a file closes and
     /// after `shutdown`.
     fn release_memory(&mut self);
+    /// What the open radio or stream says is playing (ICY title, F088),
+    /// as the backend read it at its last metadata change; None when it
+    /// says nothing. A plain getter: the daemon cleans and compares it.
+    fn stream_title(&mut self) -> Option<String>;
 }
 
 #[cfg(any(test, feature = "fake"))]
@@ -72,6 +76,7 @@ pub mod fake {
         events: VecDeque<EngineEvent>,
         fail: Vec<String>,
         shutdowns: usize,
+        title: Option<String>,
     }
 
     /// Records every call as a short string; clones share the record.
@@ -89,6 +94,10 @@ pub mod fake {
         pub fn fail(&self, path: &str) {
             self.0.lock().unwrap().fail.push(path.into());
         }
+        /// What the station says from now on (the next `stream_title`).
+        pub fn set_stream_title(&self, title: Option<&str>) {
+            self.0.lock().unwrap().title = title.map(str::to_owned);
+        }
         pub fn shutdowns(&self) -> usize {
             self.0.lock().unwrap().shutdowns
         }
@@ -100,7 +109,17 @@ pub mod fake {
     impl Engine for FakeEngine {
         fn open(&mut self, item: &Item, kind: Kind, at: f64) -> Result<(), String> {
             let k = format!("{kind:?}").to_lowercase();
-            self.call(format!("open {} {k} {at}", item.path));
+            let headers = if item.headers.is_empty() {
+                String::new()
+            } else {
+                let h: Vec<String> = item
+                    .headers
+                    .iter()
+                    .map(|h| format!("{}: {}", h.name, h.value))
+                    .collect();
+                format!(" [{}]", h.join("|"))
+            };
+            self.call(format!("open {} {k} {at}{headers}", item.path));
             if self.0.lock().unwrap().fail.contains(&item.path) {
                 return Err(format!("{}: no such file", item.path));
             }
@@ -153,6 +172,9 @@ pub mod fake {
         }
         fn release_memory(&mut self) {
             self.call("release_memory".into());
+        }
+        fn stream_title(&mut self) -> Option<String> {
+            self.0.lock().unwrap().title.clone()
         }
     }
 }

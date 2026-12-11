@@ -6,6 +6,7 @@ fn item(path: &str) -> Item {
         title: Some("t".into()),
         artist: None,
         album: None,
+        headers: Vec::new(),
     }
 }
 
@@ -139,6 +140,8 @@ fn snapshot_live_has_no_dur() {
         video: None,
         tracks: Vec::new(),
         stopped: false,
+        stream_title: None,
+        reconnect: None,
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
@@ -346,4 +349,60 @@ fn load_carries_the_app_language_optionally() {
         Command::Load { lang, .. } => assert_eq!(lang, None),
         c => panic!("{c:?}"),
     }
+}
+
+#[test]
+fn radio_kind_is_radio_on_the_wire() {
+    assert_eq!(encode(&Kind::Radio), "\"radio\"\n");
+}
+
+#[test]
+fn snapshot_without_new_fields_decodes() {
+    // The state line api.md documents for plan 2's daemon.
+    let line = r#"{"reply":"state","id":24,"state":{"kind":"music","playing":true,"index":0,"queue_len":1,"item":{"path":"/storage/roms/music/a.flac"},"pos":12.5,"dur":215.0,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":{"codec":"flac","rate":44100,"channels":2,"bitrate":null}}}"#;
+    match decode_reply(line).unwrap() {
+        Reply::State { state, .. } => {
+            assert_eq!(state.stream_title, None);
+            assert_eq!(state.reconnect, None);
+            assert!(state.item.unwrap().headers.is_empty());
+        }
+        r => panic!("{r:?}"),
+    }
+    // A snapshot without them writes neither.
+    let line = encode(&Event::State(Snapshot::default()));
+    assert!(!line.contains("stream_title"), "{line}");
+    assert!(!line.contains("reconnect"), "{line}");
+}
+
+#[test]
+fn stream_fields_round_trip() {
+    let snap = Event::State(Snapshot {
+        kind: Some(Kind::Radio),
+        stream_title: Some("Djavan - Flor de Lis".into()),
+        reconnect: Some(Reconnect { attempt: 2, of: 3 }),
+        ..Snapshot::default()
+    });
+    let line = encode(&snap);
+    assert!(
+        line.contains(r#""reconnect":{"attempt":2,"of":3}"#),
+        "{line}"
+    );
+    assert_eq!(decode_event(&line).unwrap(), snap);
+}
+
+#[test]
+fn headers_absent_when_empty() {
+    let line = encode(&item("/a.flac"));
+    assert!(!line.contains("headers"), "{line}");
+    let mut it = item("https://radio.example/stream");
+    it.headers.push(Header {
+        name: "Referer".into(),
+        value: "https://radio.example/".into(),
+    });
+    let line = encode(&it);
+    assert!(
+        line.contains(r#""headers":[{"name":"Referer","value":"https://radio.example/"}]"#),
+        "{line}"
+    );
+    assert_eq!(serde_json::from_str::<Item>(line.trim()).unwrap(), it);
 }

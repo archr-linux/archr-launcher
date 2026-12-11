@@ -201,6 +201,7 @@ impl Line {
             title: self.title.clone(),
             artist: self.artist.clone(),
             album: self.album.clone(),
+            headers: Vec::new(),
         }
     }
 }

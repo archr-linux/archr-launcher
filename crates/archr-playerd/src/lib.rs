@@ -7,6 +7,7 @@ pub mod mem;
 #[cfg(feature = "mpv")]
 pub mod mpv;
 pub mod queue;
+pub mod reconnect;
 pub mod resume;
 pub mod server;
 pub mod sleep;

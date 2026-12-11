@@ -1,4 +1,4 @@
-use archr_player_proto::{Command, Event, Item, Kind, Reply, SleepAction};
+use archr_player_proto::{Command, Event, Header, Item, Kind, Reply, SleepAction};
 use archr_playerd::engine::fake::FakeEngine;
 use archr_playerd::engine::EngineEvent;
 use archr_playerd::resume::ResumeStore;
@@ -30,6 +30,7 @@ fn item(path: &str) -> Item {
         title: None,
         artist: None,
         album: None,
+        headers: Vec::new(),
     }
 }
 
@@ -586,4 +587,344 @@ fn memory_goes_back_after_each_file_and_the_idle_release() {
     let calls = e.calls();
     let n = calls.len();
     assert_eq!(&calls[n - 2..], ["shutdown", "release_memory"], "{calls:?}");
+}
+
+const RADIO: &str = "https://radio.example/live.mp3";
+
+fn opens(e: &FakeEngine, path: &str) -> usize {
+    let prefix = format!("open {path} ");
+    e.calls().iter().filter(|c| c.starts_with(&prefix)).count()
+}
+
+fn drop_stream(e: &FakeEngine) {
+    e.push(EngineEvent::EndOfFile {
+        error: Some("network timeout".into()),
+    });
+}
+
+fn reconnect(pl: &Player<FakeEngine, CountPower>) -> Option<(u8, u8)> {
+    pl.snapshot().reconnect.as_ref().map(|r| (r.attempt, r.of))
+}
+
+/// F089: a radio has no owner; it plays over games and after the app goes.
+#[test]
+fn radio_survives_its_client_going() {
+    let (e, _, mut pl, now) = player("radio-owner");
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), now));
+    assert_eq!(opens(&e, RADIO), 1, "{:?}", e.calls());
+    pl.client_gone(C1);
+    assert!(!e.calls().contains(&"stop".to_string()));
+    assert!(pl.snapshot().playing);
+    assert_eq!(pl.snapshot().kind, Some(Kind::Radio));
+}
+
+#[test]
+fn stream_still_stops_when_its_owner_goes() {
+    let (e, _, mut pl, now) = player("stream-owner");
+    ok(pl.handle(
+        C1,
+        load(Kind::Stream, &["https://tv.example/live.m3u8"]),
+        now,
+    ));
+    pl.client_gone(C2);
+    assert!(pl.snapshot().playing);
+    pl.client_gone(C1);
+    assert!(e.calls().contains(&"stop".to_string()));
+    assert!(!pl.snapshot().playing);
+}
+
+/// F089: a dropped stream is tried again after 3, 6 and 12 s; the fourth
+/// drop is an error and the end.
+#[test]
+fn reconnect_waits_3_6_12_then_errors() {
+    let (e, _, mut pl, t0) = player("reconnect");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    pl.tick(t0);
+    drop_stream(&e);
+    let ev = pl.tick(t0);
+    assert!(
+        !ev.iter().any(|e| matches!(e, Event::Error { .. })),
+        "{ev:?}"
+    );
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+    pl.tick(at(2_900));
+    assert_eq!(opens(&e, RADIO), 1, "not before 3 s");
+    pl.tick(at(3_000));
+    assert_eq!(opens(&e, RADIO), 2, "first try at 3 s");
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+    drop_stream(&e);
+    pl.tick(at(3_000));
+    assert_eq!(reconnect(&pl), Some((2, 3)));
+    pl.tick(at(8_900));
+    assert_eq!(opens(&e, RADIO), 2, "6 s after the second drop");
+    pl.tick(at(9_000));
+    assert_eq!(opens(&e, RADIO), 3);
+    drop_stream(&e);
+    pl.tick(at(9_000));
+    assert_eq!(reconnect(&pl), Some((3, 3)));
+    pl.tick(at(20_900));
+    assert_eq!(opens(&e, RADIO), 3, "12 s after the third drop");
+    pl.tick(at(21_000));
+    assert_eq!(opens(&e, RADIO), 4);
+    drop_stream(&e);
+    let ev = pl.tick(at(21_000));
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Error { .. })),
+        "{ev:?}"
+    );
+    assert!(ev.iter().any(|e| matches!(e, Event::Ended)), "{ev:?}");
+    assert_eq!(reconnect(&pl), None);
+    assert!(!pl.snapshot().playing);
+    pl.tick(at(60_000));
+    assert_eq!(opens(&e, RADIO), 4, "given up");
+}
+
+#[test]
+fn reconnect_count_resets_after_30_s_stable() {
+    let (e, _, mut pl, t0) = player("reconnect-reset");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let playing = |e: &FakeEngine, pos: f64| e.push(EngineEvent::Position { pos, dur: None });
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    playing(&e, 0.5);
+    pl.tick(t0);
+    drop_stream(&e);
+    pl.tick(at(1_000));
+    pl.tick(at(4_000));
+    assert_eq!(opens(&e, RADIO), 2);
+    playing(&e, 0.5);
+    pl.tick(at(5_000));
+    assert_eq!(reconnect(&pl), None, "playing again");
+    for s in 6..=36 {
+        playing(&e, s as f64);
+        pl.tick(at(s * 1_000));
+    }
+    drop_stream(&e);
+    pl.tick(at(36_000));
+    assert_eq!(reconnect(&pl), Some((1, 3)), "the count starts over");
+    pl.tick(at(38_900));
+    assert_eq!(opens(&e, RADIO), 2);
+    pl.tick(at(39_000));
+    assert_eq!(opens(&e, RADIO), 3, "3 s again, not 6");
+}
+
+/// Paused while waiting to reconnect: no more tries; Play opens the
+/// station again from the live edge.
+#[test]
+fn pause_while_reconnecting_stops_the_tries() {
+    let (e, _, mut pl, t0) = player("reconnect-pause");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    e.push(EngineEvent::Position {
+        pos: 120.0,
+        dur: None,
+    });
+    pl.tick(t0);
+    drop_stream(&e);
+    pl.tick(at(1_000));
+    ok(pl.handle(C1, Command::Toggle, at(2_000)));
+    assert!(!pl.snapshot().playing);
+    assert_eq!(reconnect(&pl), None);
+    pl.tick(at(10_000));
+    assert_eq!(opens(&e, RADIO), 1, "no try while paused");
+    ok(pl.handle(C1, Command::Play, at(11_000)));
+    assert_eq!(opens(&e, RADIO), 2);
+    let calls = e.calls();
+    let last_open = calls.iter().rev().find(|c| c.starts_with("open"));
+    assert_eq!(
+        last_open,
+        Some(&format!("open {RADIO} radio 0")),
+        "{calls:?}"
+    );
+    assert!(pl.snapshot().playing);
+}
+
+/// A paused radio whose connection drops is not reopened behind the
+/// user's back: it stays paused until Play.
+#[test]
+fn paused_radio_that_drops_stays_paused() {
+    let (e, _, mut pl, t0) = player("reconnect-paused");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    ok(pl.handle(C1, Command::Pause, at(500)));
+    drop_stream(&e);
+    pl.tick(at(1_000));
+    pl.tick(at(30_000));
+    assert_eq!(opens(&e, RADIO), 1);
+    assert_eq!(reconnect(&pl), None);
+    assert!(!pl.snapshot().playing);
+    ok(pl.handle(C1, Command::Play, at(31_000)));
+    assert_eq!(opens(&e, RADIO), 2);
+}
+
+/// The mpv engine's choice: the ICY title, else mpv's media-title unless
+/// that is only the URL or its last part (what mpv shows for a stream
+/// with no tags).
+#[test]
+fn stream_title_prefers_icy_then_a_real_media_title() {
+    use archr_playerd::state::title_from;
+    let url = "https://radio.example/live/stream.mp3?type=http";
+    assert_eq!(
+        title_from(Some("Djavan - Flor de Lis"), Some("Rádio X"), url).as_deref(),
+        Some("Djavan - Flor de Lis")
+    );
+    assert_eq!(
+        title_from(Some(""), Some("Rádio X"), url).as_deref(),
+        Some("Rádio X")
+    );
+    assert_eq!(title_from(None, Some(url), url), None);
+    assert_eq!(title_from(None, Some("stream.mp3?type=http"), url), None);
+    assert_eq!(title_from(None, Some("stream.mp3"), url), None);
+    assert_eq!(title_from(None, None, url), None);
+}
+
+/// A stream with a length (a public-domain film) that reaches its end is
+/// over, not dropped; a live one ending cleanly is a drop.
+#[test]
+fn stream_with_a_length_ends_without_reconnect() {
+    let (e, _, mut pl, t0) = player("vod-end");
+    ok(pl.handle(
+        C1,
+        load(Kind::Stream, &["https://archive.example/film.mp4"]),
+        t0,
+    ));
+    e.push(EngineEvent::Position {
+        pos: 5000.0,
+        dur: Some(5000.0),
+    });
+    e.push(EngineEvent::EndOfFile { error: None });
+    let ev = pl.tick(t0);
+    assert!(ev.iter().any(|e| matches!(e, Event::Ended)), "{ev:?}");
+    assert_eq!(reconnect(&pl), None);
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    e.push(EngineEvent::EndOfFile { error: None });
+    let ev = pl.tick(t0);
+    assert!(!ev.iter().any(|e| matches!(e, Event::Ended)), "{ev:?}");
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+}
+
+/// F088: what the station says is playing, without control characters and
+/// at most 256 characters.
+#[test]
+fn stream_title_reaches_snapshot_cleaned() {
+    let (e, _, mut pl, now) = player("icy");
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), now));
+    pl.tick(now);
+    e.set_stream_title(Some("Djavan\u{7} - Flor de Lis"));
+    let ev = pl.tick(now);
+    assert_eq!(
+        pl.snapshot().stream_title.as_deref(),
+        Some("Djavan - Flor de Lis")
+    );
+    assert!(ev.iter().any(|e| matches!(e, Event::State(_))), "{ev:?}");
+    e.set_stream_title(Some(&"ã".repeat(300)));
+    pl.tick(now);
+    let t = pl.snapshot().stream_title.clone().unwrap();
+    assert_eq!(t.chars().count(), 256);
+    // Nothing but control characters is no title.
+    e.set_stream_title(Some("\u{1}\u{2}\n"));
+    pl.tick(now);
+    assert_eq!(pl.snapshot().stream_title, None);
+    // Not carried over to the next item.
+    e.set_stream_title(Some("Old"));
+    pl.tick(now);
+    e.set_stream_title(None);
+    ok(pl.handle(C1, load(Kind::Radio, &["https://other.example/s"]), now));
+    pl.tick(now);
+    assert_eq!(pl.snapshot().stream_title, None);
+}
+
+#[test]
+fn only_referer_and_user_agent_headers_pass() {
+    let (e, _, mut pl, now) = player("headers");
+    let h = |name: &str, value: &str| Header {
+        name: name.into(),
+        value: value.into(),
+    };
+    let mut it = item(RADIO);
+    it.headers = vec![
+        h("referer", "https://radio.example/"),
+        h("Cookie", "session=1"),
+        h("User-Agent", "ArchPlayer/1.0 (KHTML, like Gecko)"),
+        h("X-Forwarded-For", "1.2.3.4"),
+        h("Referer", "https://second.example/"),
+        h("User-Agent", "bad\r\nInjected: yes"),
+    ];
+    ok(pl.handle(
+        C1,
+        Command::Load {
+            kind: Kind::Radio,
+            items: vec![it],
+            start: 0,
+            at: None,
+            lang: None,
+        },
+        now,
+    ));
+    assert!(
+        e.calls().contains(&format!(
+            "open {RADIO} radio 0 [Referer: https://radio.example/|User-Agent: ArchPlayer/1.0 (KHTML, like Gecko)]"
+        )),
+        "{:?}",
+        e.calls()
+    );
+}
+
+#[test]
+fn resume_keeps_last_radio_station() {
+    let (path, st) = store("radio-resume");
+    let e = FakeEngine::default();
+    let now = Instant::now();
+    let mut pl = Player::new(e.clone(), CountPower::default(), st, now);
+    let mut station = item(RADIO);
+    station.title = Some("Rádio Câmara".into());
+    ok(pl.handle(
+        C1,
+        Command::Load {
+            kind: Kind::Radio,
+            items: vec![station.clone()],
+            start: 0,
+            at: None,
+            lang: None,
+        },
+        now,
+    ));
+    ok(pl.handle(C1, Command::Stop, now));
+    let saved = ResumeStore::load(&path);
+    let (it, kind, _) = saved.last().expect("a last item");
+    assert_eq!(kind, Kind::Radio);
+    assert_eq!(it, &station);
+}
+
+/// Review focus: radio, then IPTV, then radio in one session; each load
+/// replaces the last one, the ownership follows the kind and a pending
+/// reconnect of the old one never fires.
+#[test]
+fn radio_then_stream_then_radio_replaces_cleanly() {
+    let (e, _, mut pl, t0) = player("kinds");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    const TV: &str = "https://tv.example/live.m3u8";
+    const RADIO2: &str = "https://radio2.example/live.aac";
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    drop_stream(&e);
+    pl.tick(t0);
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+    ok(pl.handle(C1, load(Kind::Stream, &[TV]), at(1_000)));
+    assert_eq!(reconnect(&pl), None);
+    assert_eq!(pl.snapshot().kind, Some(Kind::Stream));
+    pl.tick(at(5_000));
+    assert_eq!(opens(&e, RADIO), 1, "the old radio's retry never fires");
+    assert_eq!(opens(&e, TV), 1);
+    ok(pl.handle(C2, load(Kind::Radio, &[RADIO2]), at(6_000)));
+    assert_eq!(pl.snapshot().kind, Some(Kind::Radio));
+    let stops = e.calls().iter().filter(|c| *c == "stop").count();
+    // The IPTV's owner goes: the radio that replaced it is nobody's.
+    pl.client_gone(C1);
+    pl.client_gone(C2);
+    assert_eq!(e.calls().iter().filter(|c| *c == "stop").count(), stops);
+    assert!(pl.snapshot().playing);
+    assert_eq!(
+        pl.snapshot().item.as_ref().map(|i| i.path.as_str()),
+        Some(RADIO2)
+    );
 }

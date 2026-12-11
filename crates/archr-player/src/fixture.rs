@@ -560,6 +560,7 @@ impl Mockups {
                 title: Some("Águas de Março".into()),
                 artist: Some("Elis Regina".into()),
                 album: Some("Elis & Tom".into()),
+                headers: Vec::new(),
             }),
             ..Snapshot::default()
         });
@@ -628,6 +629,7 @@ impl Mockups {
                 title: Some("Peixe Vivo".into()),
                 artist: Some("Cantigas de Minas".into()),
                 album: Some("Cantigas de Minas".into()),
+                headers: Vec::new(),
             };
             (vec![item], 62., 135.)
         } else {
@@ -641,6 +643,7 @@ impl Mockups {
                     title: Some(e.title.clone()),
                     artist: Some(artist.into()),
                     album: e.album.clone(),
+                    headers: Vec::new(),
                 })
                 .collect();
             (items, 81., 212.)
@@ -686,6 +689,7 @@ impl Mockups {
             title: Some(title.into()),
             artist: artist.map(Into::into),
             album: album.map(Into::into),
+            headers: Vec::new(),
         };
         let mut snap = Snapshot {
             kind: Some(Kind::Video),
@@ -756,6 +760,7 @@ impl Mockups {
                     title: Some("NASA TV".into()),
                     artist: Some("Agora: ISS Live".into()),
                     album: Some("14:00 – 16:00".into()),
+                    headers: Vec::new(),
                 });
                 (snap.pos, snap.dur) = (42., None);
                 snap.tracks.clear();

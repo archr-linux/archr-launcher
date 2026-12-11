@@ -20,6 +20,7 @@ fn video_item(path: &str) -> Item {
         title: Some("Trilha Serra do Cipó".into()),
         artist: None,
         album: None,
+        headers: Vec::new(),
     }
 }
 

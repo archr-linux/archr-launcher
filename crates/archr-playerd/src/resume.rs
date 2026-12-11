@@ -98,6 +98,15 @@ impl ResumeStore {
                 v.insert(0, entry);
                 v.truncate(VIDEO_HISTORY);
             }
+            // The last station, for "Retomar mídia"; a live stream has no
+            // position to come back to.
+            Kind::Radio => {
+                self.data.last = Some(Last {
+                    item: item.clone(),
+                    kind,
+                    pos: 0.0,
+                })
+            }
             Kind::Stream => {}
         }
     }

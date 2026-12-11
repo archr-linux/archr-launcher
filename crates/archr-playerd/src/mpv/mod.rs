@@ -13,7 +13,7 @@ use std::time::Duration;
 /// docs/arch-player/spike-video.md), music never opens one. gpu-context
 /// stays auto: that picked waylandvk on libmali and wayland (GL) on
 /// panfrost, the contexts measured.
-const OPTIONS: [(&str, &str); 16] = [
+const OPTIONS: [(&str, &str); 17] = [
     ("ao", "pipewire"),
     ("vo", "gpu"),
     ("fullscreen", "yes"),
@@ -25,7 +25,10 @@ const OPTIONS: [(&str, &str); 16] = [
     ("terminal", "no"),
     ("config", "no"),
     ("cache", "yes"),
-    ("demuxer-max-bytes", "8MiB"),
+    ("demuxer-max-bytes", DEMUX_FILE),
+    // A radio or stream that stops answering for 7 s has dropped (F089:
+    // the daemon tries it again); files never wait on the network.
+    ("network-timeout", "7"),
     ("demuxer-max-back-bytes", "2MiB"),
     // Subtitles (follow-up q): a track in the user's language (`slang`,
     // from the app), even under audio in that language; else the file's
@@ -34,6 +37,11 @@ const OPTIONS: [(&str, &str); 16] = [
     ("subs-fallback", "default"),
     ("subs-fallback-forced", "yes"),
 ];
+
+/// mpv's read-ahead: files, and radio or IPTV (a live stream needs less;
+/// both bounded).
+const DEMUX_FILE: &str = "8MiB";
+const DEMUX_STREAM: &str = "4MiB";
 
 // Observed properties (reply_userdata).
 const TIME_POS: u64 = 1;
@@ -44,6 +52,8 @@ const CHANNELS: u64 = 5;
 const BITRATE: u64 = 6;
 const TRACKS: u64 = 7;
 const FORMAT: u64 = 8;
+const ICY_TITLE: u64 = 9;
+const MEDIA_TITLE: u64 = 10;
 
 pub struct Mpv {
     h: *mut ffi::mpv_handle,
@@ -63,6 +73,12 @@ pub struct Mpv {
     slang: String,
     /// A video is open: its code stays resident (release_memory).
     video_open: bool,
+    /// What the open stream says is playing: mpv's icy-title and
+    /// media-title, changed by mpv's property notifications (no polling).
+    icy_title: Option<String>,
+    media_title: Option<String>,
+    /// The open item's path or URL.
+    url: String,
 }
 
 fn cstr(s: &str) -> Result<CString, String> {
@@ -99,6 +115,9 @@ impl Mpv {
             tracks: None,
             slang: String::new(),
             video_open: false,
+            icy_title: None,
+            media_title: None,
+            url: String::new(),
         }
     }
 
@@ -143,6 +162,14 @@ impl Mpv {
             // A node; as a string mpv prints it as JSON. It changes when a
             // file opens and when a track is chosen.
             (TRACKS, "track-list", ffi::MPV_FORMAT_STRING),
+            // A station's now playing (F088): mpv notifies them when the
+            // stream's metadata changes (libmpv 2 has no metadata event).
+            (
+                ICY_TITLE,
+                "metadata/by-key/icy-title",
+                ffi::MPV_FORMAT_STRING,
+            ),
+            (MEDIA_TITLE, "media-title", ffi::MPV_FORMAT_STRING),
         ] {
             let n = cstr(name)?;
             // SAFETY: live handle, NUL-terminated name.
@@ -274,6 +301,16 @@ impl Mpv {
                     self.tracks = s;
                 }
             }
+            ICY_TITLE | MEDIA_TITLE => {
+                let s = (!none)
+                    .then(|| unsafe { CStr::from_ptr(*(p.data as *const *const std::ffi::c_char)) })
+                    .map(|s| s.to_string_lossy().into_owned());
+                if id == ICY_TITLE {
+                    self.icy_title = s;
+                } else {
+                    self.media_title = s;
+                }
+            }
             BITRATE => {
                 // Changes continuously on VBR files; reported with the rest.
                 self.audio.bitrate = f64v().map(|b| b.max(0.0) as u32);
@@ -289,12 +326,26 @@ impl Engine for Mpv {
             return Err(format!("{}: no such file", item.path));
         }
         self.ensure()?;
-        let music = kind == Kind::Music;
-        self.video_open = !music;
-        self.set_prop("vid", if music { "no" } else { "auto" });
-        self.set_prop("audio-display", if music { "no" } else { "embedded-first" });
-        let hwdec = if music { "no" } else { self.hwdec };
+        let audio_only = matches!(kind, Kind::Music | Kind::Radio);
+        let online = matches!(kind, Kind::Radio | Kind::Stream);
+        self.video_open = !audio_only;
+        self.set_prop("vid", if audio_only { "no" } else { "auto" });
+        let display = if audio_only { "no" } else { "embedded-first" };
+        self.set_prop("audio-display", display);
+        let hwdec = if audio_only { "no" } else { self.hwdec };
         self.set_prop("hwdec", hwdec);
+        let demux = if online { DEMUX_STREAM } else { DEMUX_FILE };
+        self.set_prop("demuxer-max-bytes", demux);
+        // Only Referer and User-Agent ever get here (state::allowed_headers);
+        // appended one by one: a User-Agent holds commas.
+        self.set_prop("http-header-fields", "");
+        for h in &item.headers {
+            let field = format!("{}: {}", h.name, h.value);
+            self.command(&["change-list", "http-header-fields", "append", &field]);
+        }
+        self.icy_title = None;
+        self.media_title = None;
+        self.url = item.path.clone();
         self.set_prop("start", &format!("{at}"));
         self.set_prop("pause", "no");
         self.pos = None;
@@ -470,6 +521,14 @@ impl Engine for Mpv {
         if !self.video_open {
             crate::mem::drop_code();
         }
+    }
+
+    fn stream_title(&mut self) -> Option<String> {
+        crate::state::title_from(
+            self.icy_title.as_deref(),
+            self.media_title.as_deref(),
+            &self.url,
+        )
     }
 }
 

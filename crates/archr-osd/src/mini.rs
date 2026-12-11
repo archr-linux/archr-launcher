@@ -1291,6 +1291,7 @@ mod tests {
                 title: Some("Águas de Março".into()),
                 artist: Some("Elis Regina e Tom Jobim".into()),
                 album: None,
+                headers: Vec::new(),
             }),
             pos: 81.0,
             dur: Some(212.0),
