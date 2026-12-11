@@ -8,9 +8,12 @@ use crate::library::favorites::{Favorites, FAVORITES_PATH};
 use crate::library::LibraryHandle;
 use crate::nav::{ScreenId, Stack};
 use crate::net::{Net, CACHE_BUDGET, CACHE_PATH};
+use crate::prefs::{Prefs, PREFS_PATH};
+use crate::radio::favorites::{self as radio_favorites, RadioFavorites};
+use crate::screens::home::Moment;
 use crate::screens::{self, Open};
 use crate::settings::{Settings, BRIGHTNESS_MIN, SETTINGS_PATH};
-use crate::weather::{WeatherStore, WEATHER_PATH};
+use crate::weather::{Forecast, WeatherStore, WEATHER_PATH};
 use archr_config::SystemCfg;
 use archr_player_proto::Snapshot;
 use archr_scraper::Curl;
@@ -313,6 +316,15 @@ pub struct Cx {
     /// The saved weather place and the status bar switch
     /// ([`Cx::save_weather`] writes them).
     pub weather: WeatherStore,
+    /// The conditions at the saved place, once fetched (the home asks).
+    pub forecast: Option<Forecast>,
+    /// `preferences.json` ([`Cx::save_prefs`] writes it).
+    pub prefs: Prefs,
+    /// The favourite stations (F086).
+    pub radio_favorites: RadioFavorites,
+    /// The day and hour screens show; None is now (captures fix the
+    /// mock-ups' Monday 8 December, 14:32).
+    pub clock: Option<Moment>,
 }
 
 impl Cx {
@@ -334,6 +346,10 @@ impl Cx {
             tools: Tools::recording(),
             net: Arc::new(Net::offline()),
             weather: WeatherStore::default(),
+            forecast: None,
+            prefs: Prefs::default(),
+            radio_favorites: RadioFavorites::default(),
+            clock: None,
         }
     }
 
@@ -360,6 +376,14 @@ impl Cx {
     pub fn save_weather(&self) {
         let path = self.at(WEATHER_PATH);
         if let Err(e) = self.weather.save(&path) {
+            log::warn!("Arch Player: {}: {e}", path.display());
+        }
+    }
+
+    /// Writes `preferences.json`.
+    pub fn save_prefs(&self) {
+        let path = self.at(PREFS_PATH);
+        if let Err(e) = self.prefs.save(&path) {
             log::warn!("Arch Player: {}: {e}", path.display());
         }
     }
@@ -733,6 +757,10 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             tools: Tools::recording(),
             net: Arc::new(Net::offline()),
             weather: WeatherStore::default(),
+            forecast: None,
+            prefs: Prefs::default(),
+            radio_favorites: RadioFavorites::default(),
+            clock: None,
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         let mut art = RemoteArt::new(Arc::clone(&cx.net));
@@ -1002,6 +1030,10 @@ pub fn run(options: Options) -> Result<(), String> {
             })),
         ),
         weather: WeatherStore::load(&at(root.as_deref(), WEATHER_PATH)),
+        forecast: None,
+        prefs: Prefs::load(&at(root.as_deref(), PREFS_PATH)),
+        radio_favorites: RadioFavorites::load(&at(root.as_deref(), radio_favorites::PATH)),
+        clock: None,
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));
@@ -1035,7 +1067,9 @@ pub fn run(options: Options) -> Result<(), String> {
         };
         screens::load(&mut cx, *kind, vec![item], 0);
     }
-    let mut stack = Stack::new(build(options.screen, &mut cx));
+    // The home at the root, the screen asked for (the player of
+    // `--open`, `--screen`) over it: B there goes home.
+    let mut stack = screens::stack_on(options.screen, &mut cx);
     let mut connected = false;
     let mut generation = cx.library.generation();
     let mut frames = Frames::new();

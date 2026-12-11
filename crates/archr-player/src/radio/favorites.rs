@@ -11,6 +11,8 @@ use std::path::Path;
 pub const MAX_FAVORITES: usize = 40;
 /// The file's name in the player's data folder.
 pub const FILE: &str = "radio-favorites.tsv";
+/// Where it lives on the console (the player's data folder).
+pub const PATH: &str = "/storage/.config/arch-player/radio-favorites.tsv";
 /// The largest file read (40 lines of a long name and URL fit many times).
 const FILE_LIMIT: u64 = 256 * 1024;
 
@@ -72,6 +74,11 @@ impl RadioFavorites {
         }
         self.items.push((s.name.clone(), s.url.clone()));
         Toggle::Added
+    }
+
+    /// The first favourite's name (the home's Rádio Online card).
+    pub fn first_name(&self) -> Option<&str> {
+        self.items.first().map(|(name, _)| name.as_str())
     }
 
     pub fn contains(&self, url: &str) -> bool {

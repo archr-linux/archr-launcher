@@ -104,6 +104,14 @@ pub struct Now {
     pub at: SystemTime,
 }
 
+/// The conditions of a place, as the home fetched them (`Cx::forecast`):
+/// shown only while that place is still the saved one.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Forecast {
+    pub place: Location,
+    pub now: Now,
+}
+
 /// `weather.json` (F114, F116).
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub struct WeatherStore {
@@ -272,7 +280,7 @@ pub fn forecast_url(at: &Location) -> String {
 }
 
 #[derive(Deserialize)]
-struct Forecast {
+struct OpenMeteo {
     current: Current,
     hourly: Hourly,
     daily: Daily,
@@ -313,7 +321,7 @@ fn wmo(v: f64) -> u8 {
 /// Open-Meteo's answer as [`Now`] (`at` = now); None when anything shown
 /// is missing.
 pub fn parse_now(body: &[u8]) -> Option<Now> {
-    let f: Forecast = serde_json::from_slice(body).ok()?;
+    let f: OpenMeteo = serde_json::from_slice(body).ok()?;
     let temp_c = degrees(f.current.temperature_2m)?;
     let code = wmo(f.current.weather_code);
     let hi = degrees((*f.daily.temperature_2m_max.first()?)?)?;

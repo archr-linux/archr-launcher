@@ -14,7 +14,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F006 | Aviso e confirmação para instalar/remover o Mini-Player de sistema, com reinício (S03, alvos 27 e 28) (!). | S03 | todo |  |
 | F007 | Tutorial de comandos (8 linhas), na 1ª execução e em "Rever comandos" (S04). | S04 | todo |  |
 | F008 | Novidades da versão, uma vez por versão, com rolagem (S05). | S05 | todo |  |
-| F009 | Início com 6 cards (estilo Original), saudação reativa ao clima, mini-player e card de clima grande, invertíveis (S06). | S06 | todo |  |
+| F009 | Início com 6 cards (estilo Original), saudação reativa ao clima, mini-player e card de clima grande, invertíveis (S06). | S06 | todo | 2026-12-11 (plan 3, Task 6, PC only): S06a/S06b drawn as the mock-ups at three sizes; the app opens on the home (`--open`/`--screen` open over it); Arquivos, Notícias e Placar and Casa Smart say "Em breve" (phase 6), Rádio Online and IPTV too until S11a/S12a are registered. |
 | F010 | Início redesenhado com 8 cards para os 4 temas secretos (S06). | S06 | replaced | spec: system themes (the 4 secret layouts were theme styles) |
 | F011 | Biblioteca de Músicas e Vídeos: vista automática em cache, vista Locais, vista Pasta, favoritas, filtro Todos/Músicas/Vídeos (S07). | S07 | doing | 2026-12-09 .10 (Task 18): S07a lists roms/music (a subfolder included) with covers and the side card; capture matches the mock-up layout; the rest needs the owner's checklist (teste.md). |
 | F012 | Busca por teclado virtual na Biblioteca (S07, S23). | S07,S23 | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
@@ -120,7 +120,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F112 | Detalhe de partida: estatísticas, eventos, escalações, local, público, árbitro. | - | todo |  |
 | F113 | Clima Open-Meteo (atual, 6 horas, 5 dias) com geocodificação e mapa WMO em PT. | - | todo | 2026-12-10 (plan 3, Task 5, PC only): `weather::now` (Open-Meteo, current + 4 hours + today's max/min, TTL 30 min, stale copy offline) and the WMO groups in the six languages; 6 hours, 5 days and geocoding come with S15 (phase 6). |
 | F114 | Localização por IP (ipwho.is e ip-api.com) ou cidade manual, persistida em `weather.cfg`. | - | todo | 2026-12-10 (plan 3, Task 5, PC only): S10f "Usar localização do meu IP" (ipwho.is, then ip-api.com, on a worker) saved in `weather.json`; "Limpar localização salva" works; the manual city waits for S15b (phase 6, row toasts "Em breve"). |
-| F115 | Saudação do Início reativa ao tempo com 9 grupos de sugestões. | - | todo |  |
+| F115 | Saudação do Início reativa ao tempo com 9 grupos de sugestões. | - | todo | 2026-12-11 (plan 3, Task 6, PC only): KPlayer's groups (storm, rain, snow, fog, cold, hot, clear, cloudy; plain copy with no weather) per morning/afternoon/night, one line each in the six languages. |
 | F116 | Cabeçalho com cidade e fuso por IP-API, opcional. | - | todo | 2026-12-10 (plan 3, Task 5, PC only): S10f "Cidade na barra de status" (off by default) shows the saved city before the clock; no separate IP-API request (the clock is the system's, already local). |
 | F117 | Casa Smart: login por QR Smart Life, região US, código do usuário digitado. | - | todo |  |
 | F118 | Listar dispositivos (Smart Life/HA) com 5 filtros por categoria. | - | todo |  |
@@ -159,7 +159,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F151 | 14 temas públicos (nomes, paletas e estilo Original). | - | replaced | spec: system themes replace KPlayer themes (Douglas, 08/12) |
 | F152 | 4 temas secretos (Console Blade, Hi-Fi Deck, Editorial Claro, Cinema Glass) liberados por Cima Cima Baixo Baixo L1 R1. | - | replaced | spec: system themes replace KPlayer themes (Douglas, 08/12) |
 | F153 | Adaptação de tela: Auto (escala sem barras), Preencher, Clássico 4:3; base 640x480. | - | todo |  |
-| F154 | Layout invertível do Início. | - | todo |  |
+| F154 | Layout invertível do Início. | - | todo | 2026-12-11 (plan 3, Task 6, PC only): `preferences.json` `home_inverted` draws S06b; its switch comes with S10a (Task 15). |
 | F155 | Animações: transição entre telas, aura de foco, backdrop animado, toasts, equalizador animado. | - | todo |  |
 | F156 | Sons das teclas (5 sons sintetizados), desligável. | - | todo |  |
 | F157 | 6 idiomas completos (PT-BR, EN, ES, RU, FR, DE) com tabela de tradução (completar o que o original deixou em PT). | - | todo |  |

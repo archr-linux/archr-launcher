@@ -4,6 +4,9 @@ pub use archr_ui::state::Button;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScreenId {
+    /// The home (F009) and its inverted layout (F154).
+    S06a,
+    S06b,
     S07a,
     S07b,
     S07c,
@@ -30,6 +33,10 @@ pub enum ScreenId {
     S10b,
     S10c,
     S10f,
+    /// Rádio Online and IPTV: what the home's cards open (Tasks 8 and 11
+    /// register them; not built yet).
+    S11a,
+    S12a,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
     /// mock-ups): no screen of its own, only a capture.
@@ -37,11 +44,12 @@ pub enum ScreenId {
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 28] = {
+    pub const ALL: [ScreenId; 32] = {
         use ScreenId::*;
         [
-            S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a, S08b, S08c, S08d, S08e,
-            S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S10f, S21, S21c,
+            S06a, S06b, S07a, S07b, S07c, S07d, S07e, S07f, S07g, S07h, S07i, S08a, S08b, S08c,
+            S08d, S08e, S08f, S08g, S09a, S09b, S09c, S09d, S09e, S09f, S09g, S10b, S10c, S10f,
+            S11a, S12a, S21, S21c,
         ]
     };
 
@@ -49,6 +57,8 @@ impl ScreenId {
     pub fn code(self) -> &'static str {
         use ScreenId::*;
         match self {
+            S06a => "s06a",
+            S06b => "s06b",
             S07a => "s07a",
             S07b => "s07b",
             S07c => "s07c",
@@ -75,6 +85,8 @@ impl ScreenId {
             S10b => "s10b",
             S10c => "s10c",
             S10f => "s10f",
+            S11a => "s11a",
+            S12a => "s12a",
             S21 => "s21",
             S21c => "s21c",
         }
@@ -84,6 +96,8 @@ impl ScreenId {
     pub fn slug(self) -> &'static str {
         use ScreenId::*;
         match self {
+            S06a => "s06a-inicio",
+            S06b => "s06b-inicio-invertido",
             S07a => "s07a-biblioteca-musicas",
             S07b => "s07b-biblioteca-videos",
             S07c => "s07c-biblioteca-artistas",
@@ -110,6 +124,8 @@ impl ScreenId {
             S10b => "s10b-opcoes-video",
             S10c => "s10c-opcoes-musica",
             S10f => "s10f-opcoes-clima",
+            S11a => "s11a-radio",
+            S12a => "s12a-iptv-grupos",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
         }

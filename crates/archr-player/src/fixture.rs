@@ -551,19 +551,44 @@ impl Mockups {
         cx.favorites = self.favorites.clone();
         cx.root = Some(self.root.clone());
         cx.daemon = DaemonLink::recording();
-        cx.now_playing = (id == ScreenId::S07a).then(|| Snapshot {
+        let home = matches!(id, ScreenId::S06a | ScreenId::S06b);
+        cx.now_playing = (id == ScreenId::S07a || home).then(|| Snapshot {
             kind: Some(Kind::Music),
             playing: true,
             queue_len: 1,
             item: Some(Item {
                 path: self.playing.to_string_lossy().into_owned(),
                 title: Some("Águas de Março".into()),
-                artist: Some("Elis Regina".into()),
+                // The home's panel: "Elis Regina e Tom Jobim" at 1:21 of 3:32.
+                artist: Some(
+                    if home {
+                        "Elis Regina e Tom Jobim"
+                    } else {
+                        "Elis Regina"
+                    }
+                    .into(),
+                ),
                 album: Some("Elis & Tom".into()),
                 headers: Vec::new(),
             }),
+            pos: if home { 81. } else { 0. },
+            dur: home.then_some(212.),
             ..Snapshot::default()
         });
+        // The mock-ups' Monday, 8 December, 14:32; S06's favourite station.
+        cx.clock = Some(crate::screens::home::Moment::MOCKUPS);
+        if home {
+            cx.radio_favorites.toggle(&crate::radio::Station {
+                uuid: None,
+                name: "Antena 1".into(),
+                url: "https://example.com/antena1".into(),
+                tags: String::new(),
+                country: String::new(),
+                codec: "STREAM".into(),
+                bitrate: 0,
+                favicon: None,
+            });
+        }
         if matches!(
             id,
             ScreenId::S08a
@@ -593,16 +618,37 @@ impl Mockups {
             ..crate::settings::Settings::default()
         };
         // S10f's saved city, not shown in the bar (the mock-up's toggle).
+        let bh = crate::weather::Location {
+            city: "Belo Horizonte".into(),
+            lat: -19.92,
+            lon: -43.94,
+            tz: "America/Sao_Paulo".into(),
+            source: crate::weather::LocSource::Manual,
+        };
         cx.weather = crate::weather::WeatherStore {
-            location: (id == ScreenId::S10f).then(|| crate::weather::Location {
-                city: "Belo Horizonte".into(),
-                lat: -19.92,
-                lon: -43.94,
-                tz: "America/Sao_Paulo".into(),
-                source: crate::weather::LocSource::Manual,
-            }),
+            location: (id == ScreenId::S10f || home).then(|| bh.clone()),
             in_status_bar: false,
         };
+        // S06's sky: 27°, partly cloudy, 29° / 18°, rain from 17 h.
+        cx.forecast = home.then(|| {
+            let hour = |hour, code, temp_c| crate::weather::Hour { hour, code, temp_c };
+            crate::weather::Forecast {
+                place: bh,
+                now: crate::weather::Now {
+                    temp_c: 27,
+                    code: 2,
+                    hi: 29,
+                    lo: 18,
+                    hours: [
+                        hour(15, 2, 28),
+                        hour(16, 2, 27),
+                        hour(17, 61, 25),
+                        hour(18, 61, 23),
+                    ],
+                    at: std::time::SystemTime::now(),
+                },
+            }
+        });
         cx.pending = match id {
             ScreenId::S07e => Some(Open::Album {
                 artist: "Milton e Lô".into(),

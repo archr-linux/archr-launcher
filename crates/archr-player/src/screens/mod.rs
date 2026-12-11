@@ -3,12 +3,13 @@
 //! this list.
 use crate::app::Cx;
 use crate::library::{Index, MediaKind};
-use crate::nav::{Nav, Screen, ScreenId};
+use crate::nav::{Nav, Screen, ScreenId, Stack};
 use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
 use std::path::{Path, PathBuf};
 
 mod empty;
 mod folders;
+pub mod home;
 pub mod icons;
 pub mod library;
 pub mod music;
@@ -29,6 +30,8 @@ pub use visualizer::Visualizer;
 
 /// Every screen that can be opened and captured.
 pub const REGISTERED: &[ScreenId] = &[
+    ScreenId::S06a,
+    ScreenId::S06b,
     ScreenId::S07a,
     ScreenId::S07b,
     ScreenId::S07c,
@@ -78,6 +81,10 @@ pub enum Open {
 pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
     use ScreenId::*;
     match id {
+        // The layout is `preferences.json`'s (F154); S06b shows the
+        // inverted one whatever it says (`--screen s06b`, captures).
+        S06a => Box::new(home::Home::new(cx)),
+        S06b => Box::new(home::Home::inverted(cx)),
         S07b => Box::new(Grid::new(cx, S07b)),
         S07c => Box::new(Grid::new(cx, S07c)),
         S07d => Box::new(Grid::new(cx, S07d)),
@@ -86,7 +93,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S07g => Box::new(Places::new(cx)),
         S07h => Box::new(Songs::new(cx, S07h)),
         S07i => Box::new(Search::new(cx)),
-        S07a => Box::new(Songs::new(cx, S07a)),
+        S07a | S11a | S12a => Box::new(Songs::new(cx, S07a)),
         S08a | S08b | S08c | S08d => MusicScreen::open(cx, MusicTab::of(id)),
         S08e => Box::new(Visualizer::new(cx)),
         S08f => Box::new(pickers::Equalizer::new(cx)),
@@ -137,6 +144,17 @@ pub fn tab_step(cx: &mut Cx, from: ScreenId, step: i32) -> Nav {
     Nav::Replace(to)
 }
 
+/// The stack the app starts with: the home at the root and `start` over
+/// it (the player of `--open FILE`, a `--screen`), so B there goes home
+/// and B on the home leaves the app.
+pub fn stack_on(start: ScreenId, cx: &mut Cx) -> Stack {
+    let mut stack = Stack::new(build(ScreenId::S06a, cx));
+    if !matches!(start, ScreenId::S06a | ScreenId::S06b) {
+        stack.apply(Nav::Push(start), cx, &mut |id, cx| build(id, cx));
+    }
+    stack
+}
+
 /// Push `id` when it is built, stay otherwise (the player, the options).
 pub fn open(id: ScreenId) -> Nav {
     if REGISTERED.contains(&id) {
@@ -146,17 +164,16 @@ pub fn open(id: ScreenId) -> Nav {
     }
 }
 
-/// X on the library: the player, when something plays.
+/// X on the library, L1/R1 on the home: the player of what is open
+/// (music and radio S08a, a video S09a, a live channel S09f).
 pub fn to_player(cx: &Cx) -> Nav {
-    let playing = cx.now_playing.as_ref().is_some_and(|s| s.item.is_some());
-    if !playing {
+    let Some(snap) = cx.now_playing.as_ref().filter(|s| s.item.is_some()) else {
         return Nav::Stay;
-    }
-    let kind = cx.now_playing.as_ref().map(|s| s.kind);
-    open(if kind == Some(Some(Kind::Video)) {
-        ScreenId::S09a
-    } else {
-        ScreenId::S08a
+    };
+    open(match snap.kind {
+        Some(Kind::Video) => ScreenId::S09a,
+        Some(Kind::Stream) => ScreenId::S09f,
+        _ => ScreenId::S08a,
     })
 }
 
