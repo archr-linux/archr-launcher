@@ -1,0 +1,8 @@
+#EXTM3U
+#EXTINF:-1,Alfa FM
+https://stream.example.net/alfa
+#EXTINF:-1 tvg-logo="https://example.net/b.png",Beta AM
+http://stream.example.net/beta
+# a comment with http://not.a.station.example/
+rtmp://stream.example.net/nope
+https://stream.example.net/gama

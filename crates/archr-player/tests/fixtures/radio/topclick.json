@@ -1,0 +1,7 @@
+[
+  {"changeuuid":"c1","stationuuid":"96a1b2c3-0000-4000-8000-000000000001","name":"Estação Um","url":"http://stream.example.com/um","url_resolved":"https://stream.example.com/um.mp3","homepage":"https://example.com/","favicon":"https://example.com/um.png","tags":"news,talk","country":"Brazil","countrycode":"BR","codec":"MP3","bitrate":128,"clickcount":900},
+  {"changeuuid":"c2","stationuuid":"96a1b2c3-0000-4000-8000-000000000002","name":"Estação Dois","url":"https://stream.example.org/dois","url_resolved":"","favicon":"","tags":"pop","country":"Brazil","codec":"AAC","bitrate":64},
+  {"changeuuid":"c3","stationuuid":"96a1b2c3-0000-4000-8000-000000000003","name":"Estação\u0007 Três","url":"http://stream.example.net/tres","url_resolved":"http://stream.example.net/tres","favicon":"file:///etc/passwd","tags":"rock","country":"Portugal","codec":"OGG","bitrate":"96"},
+  {"changeuuid":"c4","stationuuid":"96a1b2c3-0000-4000-8000-000000000004","name":"Estação RTMP","url":"rtmp://stream.example.com/live","url_resolved":"rtmp://stream.example.com/live","tags":"","country":"","codec":"","bitrate":0},
+  {"changeuuid":"c5","stationuuid":"96a1b2c3-0000-4000-8000-000000000005","name":"Estação sem endereço","tags":"","country":"","codec":"MP3","bitrate":128}
+]

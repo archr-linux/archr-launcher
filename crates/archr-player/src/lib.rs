@@ -10,6 +10,7 @@ pub mod library;
 pub mod nav;
 pub mod net;
 pub mod playlists;
+pub mod radio;
 pub mod screens;
 pub mod settings;
 pub mod video;

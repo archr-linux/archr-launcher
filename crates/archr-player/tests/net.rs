@@ -433,3 +433,19 @@ fn cancel_all_drops_waiting_and_late_results() {
     got.extend(jobs.poll());
     assert_eq!(got, vec![(60, 3)]);
 }
+
+#[test]
+fn failed_hosts_are_remembered_for_their_time_and_bounded() {
+    use archr_player::net::DOWN_HOSTS;
+    let net = Net::offline();
+    net.host_failed("a.example", Duration::from_secs(600));
+    net.host_failed("gone.example", Duration::ZERO);
+    assert!(net.host_down("a.example"));
+    assert!(!net.host_down("gone.example"), "its time is over");
+    assert!(!net.host_down("b.example"));
+    for i in 0..DOWN_HOSTS {
+        net.host_failed(&format!("h{i}.example"), Duration::from_secs(600));
+    }
+    assert!(!net.host_down("a.example"), "the oldest mark went first");
+    assert!(net.host_down(&format!("h{}.example", DOWN_HOSTS - 1)));
+}

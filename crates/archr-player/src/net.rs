@@ -9,7 +9,7 @@
 //! disk or to the log (lists may carry tokens).
 use archr_scraper::{Http, NetError, Response};
 use sha2::{Digest, Sha256};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
@@ -28,6 +28,9 @@ pub const TIMEOUT: Duration = Duration::from_secs(7);
 pub const JOB_WORKERS: usize = 2;
 /// Jobs that may wait for a worker; one more is refused.
 pub const JOB_QUEUE: usize = 16;
+/// Hosts remembered as failed (see [`Net::host_failed`]); the oldest
+/// mark goes first.
+pub const DOWN_HOSTS: usize = 32;
 /// The cache's place under the player's data.
 pub const CACHE_PATH: &str = "/storage/.config/arch-player/cache";
 
@@ -59,6 +62,8 @@ pub struct Net {
     timeout: Duration,
     /// One writer trims the cache at a time.
     trim: Mutex<()>,
+    /// Hosts that failed lately, until when they are skipped.
+    down: Mutex<HashMap<String, Instant>>,
 }
 
 /// No network at all: captures and tests that do not ask for one.
@@ -87,6 +92,7 @@ impl Net {
             budget,
             timeout: TIMEOUT,
             trim: Mutex::new(()),
+            down: Mutex::new(HashMap::new()),
         }
     }
 
@@ -195,6 +201,37 @@ impl Net {
             }),
             _ => Err(error),
         }
+    }
+
+    /// One GET past the cache, nothing kept (a directory's click count).
+    pub fn get_fresh(
+        &self,
+        url: &str,
+        limit: u64,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<u8>, NetError> {
+        self.fetch(&*self.http, url, limit, cancel)
+    }
+
+    /// Remembers that `host` failed: [`Net::host_down`] says so for `for_`.
+    /// At most [`DOWN_HOSTS`] are kept.
+    pub fn host_failed(&self, host: &str, for_: Duration) {
+        let mut down = self.down.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        down.retain(|_, until| *until > now);
+        while down.len() >= DOWN_HOSTS {
+            let Some(first) = down.iter().min_by_key(|(_, u)| **u).map(|(h, _)| h.clone()) else {
+                break;
+            };
+            down.remove(&first);
+        }
+        down.insert(host.to_owned(), now + for_);
+    }
+
+    /// `host` failed less than its skip time ago.
+    pub fn host_down(&self, host: &str) -> bool {
+        let down = self.down.lock().unwrap_or_else(|e| e.into_inner());
+        down.get(host).is_some_and(|until| *until > Instant::now())
     }
 
     /// The cached copy of `url`, whatever its age, without the network (a

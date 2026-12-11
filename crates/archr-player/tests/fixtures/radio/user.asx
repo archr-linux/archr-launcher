@@ -1,0 +1,7 @@
+<ASX version="3.0">
+  <TITLE>Lista</TITLE>
+  <ENTRY>
+    <TITLE>Rádio ASX</TITLE>
+    <REF HREF="https://stream.example.org/asx?a=1&amp;b=2" />
+  </ENTRY>
+</ASX>
