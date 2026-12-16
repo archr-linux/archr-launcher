@@ -150,6 +150,122 @@ fn spotify_name_ok(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+/// What a Tuya (Smart Life) device is, as the smart-home screens group it.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TuyaCategory {
+    Light,
+    Plug,
+    Climate,
+    Sensor,
+    #[default]
+    Other,
+}
+
+/// One device of the smart-home list (plan 5, Task 15). Every option is
+/// absent when the device does not have it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct TuyaRow {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub room: String,
+    #[serde(default)]
+    pub category: TuyaCategory,
+    #[serde(default)]
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    /// 10..=1000 (Tuya's `bright_value_v2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bright: Option<u16>,
+    /// 0..=1000 (`temp_value_v2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_temp: Option<u16>,
+    /// The A/C's target, 16..=30 (`temp_set`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ac_set: Option<u8>,
+    /// Seconds left of the countdown (`countdown_1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countdown: Option<u32>,
+    /// Hidden by the user in the panel (F122).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    /// What the row shows next to the name: "80%", "23 °C"; empty when
+    /// there is nothing to say.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
+}
+
+/// What a client asks of one device. The daemon clamps every value to
+/// the device's range and refuses what the device does not have.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum TuyaSet {
+    Power {
+        on: bool,
+    },
+    /// 100..=1000, in steps of 100.
+    Bright {
+        value: u16,
+    },
+    /// 0..=1000.
+    ColorTemp {
+        value: u16,
+    },
+    /// 16..=30.
+    AcTemp {
+        value: u8,
+    },
+    /// 0, 900, 1800, 3600 or 7200 seconds.
+    Timer {
+        secs: u32,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum TuyaFail {
+    /// The user code was not accepted (or is not 4 to 32 of `[A-Za-z0-9_-]`).
+    BadUserCode,
+    /// Nobody scanned the QR in ten minutes.
+    QrExpired,
+    /// The answer names a gateway outside Tuya's official ones.
+    Region,
+    Network,
+    /// An answer that cannot be read (shape or decryption).
+    Format,
+    /// Tuya refused; the daemon's log has the code and message.
+    Api,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum TuyaState {
+    /// No session (S18c); `user_code` carries the one saved, if any.
+    NotLinked,
+    /// The QR waits for the phone (S18d); `qr` is its content.
+    Linking {
+        qr: String,
+    },
+    Loading,
+    Ready,
+    Failed {
+        error: TuyaFail,
+    },
+}
+
+/// The smart-home part of a snapshot: absent until a client asked
+/// (`tuya_list`), and from older daemons. Tokens never appear here.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct TuyaInfo {
+    pub state: TuyaState,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user_code: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<TuyaRow>,
+}
+
 /// An HTTP header sent with a stream. The daemon passes only `Referer` and
 /// `User-Agent` (some official streams check them) and drops the rest.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -421,6 +537,26 @@ pub enum Command {
     /// unless "Continuar tocando nos jogos" is on; music and radio go on.
     /// Older daemons refuse it as unknown.
     GameStarted,
+    /// Casa Smart (plan 5): link a Smart Life account by the user code
+    /// of its app; the snapshot's `tuya` shows the QR to scan.
+    TuyaLinkStart {
+        user_code: String,
+    },
+    TuyaLinkCancel,
+    /// The devices: from the daemon's list when it is under 30 s old,
+    /// else asked of Tuya; `refresh` always asks. Starts nothing in the
+    /// background: the daemon talks to Tuya only for a request like this.
+    TuyaList {
+        refresh: bool,
+    },
+    /// Not waited for: the answer is `ok`, the result arrives in `tuya`.
+    /// `device`, not `id`: that is the request's own (flattened).
+    TuyaSet {
+        device: String,
+        set: TuyaSet,
+    },
+    /// Log out of Tuya and delete the session and the user code.
+    TuyaForget,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -562,6 +698,10 @@ pub struct Snapshot {
     /// The one playing now (Automática's "agora 480p").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant_now: Option<usize>,
+    /// Casa Smart (plan 5); absent until a client sent `tuya_list` and
+    /// from older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuya: Option<TuyaInfo>,
 }
 
 impl Default for Snapshot {
@@ -590,6 +730,7 @@ impl Default for Snapshot {
             variants: Vec::new(),
             variant: None,
             variant_now: None,
+            tuya: None,
         }
     }
 }

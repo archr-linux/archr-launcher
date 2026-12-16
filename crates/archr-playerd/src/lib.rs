@@ -14,3 +14,4 @@ pub mod sleep;
 pub mod spotify;
 pub mod state;
 pub mod tracks;
+pub mod tuya;

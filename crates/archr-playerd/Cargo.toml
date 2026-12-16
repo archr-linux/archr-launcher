@@ -18,6 +18,13 @@ tungstenite = { version = "0.26", default-features = false, features = ["handsha
 # pure Rust; already in the workspace through archr-scraper's tests).
 archr-scraper = { path = "../archr-scraper" }
 flate2 = "1"
+# Casa Smart (plan 5, Task 15): Tuya's device-sharing crypto and signing.
+hmac = "0.12"
+sha2 = "0.10"
+md-5 = "0.10"
+aes-gcm = "0.10"
+base64 = "0.22"
+rand = "0.9"
 
 [features]
 # FakeEngine, for the tests.
@@ -44,4 +51,5 @@ name = "mpv_live"
 required-features = ["mpv"]
 
 [dev-dependencies]
+tempfile = "3"
 archr-playerd = { path = ".", features = ["fake"] }

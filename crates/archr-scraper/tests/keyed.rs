@@ -247,3 +247,32 @@ fn post_body_and_secret_header_go_in_the_config() {
         Some(NetError::Failed)
     );
 }
+
+fn region_host(host: &str) -> bool {
+    host == "apigw.tuyaus.com" || host.starts_with("apigw-") && host.ends_with(".tuyaus.com")
+}
+
+#[test]
+fn host_filter_decides_instead_of_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (script, rec) = recorder(dir.path());
+    let c = CurlKeyed::new(HOSTS, dir.path().join("tmp"), T)
+        .with_host_filter(region_host)
+        .with_program(script);
+    assert!(c.allowed("https://apigw-ueaz.tuyaus.com/x"));
+    assert!(c.allowed("https://apigw.tuyaus.com/x?a=b"));
+    // The list is not consulted when a filter is set; https only, no userinfo, no port.
+    assert!(!c.allowed("https://api.example.test/"));
+    assert!(!c.allowed("http://apigw.tuyaus.com/"));
+    assert!(!c.allowed("https://apigw.tuyaus.com:8443/"));
+    assert!(!c.allowed("https://user@apigw.tuyaus.com/"));
+    assert!(!c.allowed("https://apigw.tuyaus.com.evil.test/"));
+    let r = c
+        .send(
+            &get("https://apigw-ueaz.tuyaus.com/v1", &[], 64),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(r.status, 200);
+    assert!(rec.join("argv").exists());
+}

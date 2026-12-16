@@ -28,6 +28,14 @@ fn send(json: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `$HOME/.config/arch-player` (`/storage/.config/arch-player` on the
+/// console): the resume file, the Tuya session and the panel's hidden ids.
+#[cfg(feature = "mpv")]
+fn arch_player_dir() -> std::path::PathBuf {
+    let home = std::env::var_os("HOME").unwrap_or_else(|| "/storage".into());
+    std::path::PathBuf::from(home).join(".config/arch-player")
+}
+
 /// Where resume positions live: $HOME/.config/arch-player/resume.json.
 fn resume_path() -> std::path::PathBuf {
     let home = std::env::var_os("HOME").unwrap_or_else(|| "/storage".into());
@@ -67,7 +75,17 @@ fn serve() -> Result<(), String> {
         });
     let sup =
         archr_playerd::spotify::supervisor::Supervisor::new(spotify, device).with_renewer(renewer);
-    let player = Player::new(engine, Systemctl, store, std::time::Instant::now()).with_spotify(sup);
+    // Casa Smart (plan 5, Task 15): the worker thread starts idle; it talks
+    // to Tuya only when a client asks.
+    let tuya_dir = arch_player_dir();
+    let tuya = archr_playerd::tuya::Service::spawn(
+        std::sync::Arc::new(archr_playerd::tuya::transport(tuya_dir.join("tmp"))),
+        tuya_dir.join("tuya.json"),
+        tuya_dir.join("tuya-panel.json"),
+    );
+    let player = Player::new(engine, Systemctl, store, std::time::Instant::now())
+        .with_spotify(sup)
+        .with_tuya(tuya);
     archr_playerd::server::serve(&socket_path(), player).map_err(|e| e.to_string())
 }
 

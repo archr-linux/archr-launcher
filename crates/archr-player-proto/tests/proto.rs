@@ -151,6 +151,7 @@ fn snapshot_live_has_no_dur() {
         variants: Vec::new(),
         variant: None,
         variant_now: None,
+        tuya: None,
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
@@ -738,4 +739,107 @@ fn spotify_play_then_takes_only_tracks() {
     ] {
         assert!(decode_request(&line(bad)).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn tuya_on_the_wire() {
+    use archr_player_proto::{TuyaCategory, TuyaFail, TuyaInfo, TuyaRow, TuyaSet, TuyaState};
+    let cmds = [
+        (
+            Command::TuyaLinkStart {
+                user_code: "ab12cd".into(),
+            },
+            r#"{"id":1,"cmd":"tuya_link_start","user_code":"ab12cd"}"#,
+        ),
+        (
+            Command::TuyaLinkCancel,
+            r#"{"id":1,"cmd":"tuya_link_cancel"}"#,
+        ),
+        (
+            Command::TuyaList { refresh: true },
+            r#"{"id":1,"cmd":"tuya_list","refresh":true}"#,
+        ),
+        (
+            Command::TuyaSet {
+                device: "bf01aa02".into(),
+                set: TuyaSet::Power { on: true },
+            },
+            r#"{"id":1,"cmd":"tuya_set","device":"bf01aa02","set":{"power":{"on":true}}}"#,
+        ),
+        (Command::TuyaForget, r#"{"id":1,"cmd":"tuya_forget"}"#),
+    ];
+    for (cmd, wire) in cmds {
+        let req = Request { id: 1, cmd };
+        assert_eq!(encode(&req), format!("{wire}\n"));
+        assert_eq!(decode_request(wire).unwrap(), req);
+    }
+    for set in [
+        TuyaSet::Bright { value: 600 },
+        TuyaSet::ColorTemp { value: 300 },
+        TuyaSet::AcTemp { value: 24 },
+        TuyaSet::Timer { secs: 1800 },
+    ] {
+        let s = serde_json::to_string(&set).unwrap();
+        assert_eq!(serde_json::from_str::<TuyaSet>(&s).unwrap(), set, "{s}");
+    }
+    let info = TuyaInfo {
+        state: TuyaState::Linking {
+            qr: "tuyaSmart--qrLogin?token=abc".into(),
+        },
+        user_code: "ab12cd".into(),
+        rows: vec![TuyaRow {
+            id: "bf01aa02".into(),
+            name: "Sala".into(),
+            room: "Casa".into(),
+            category: TuyaCategory::Light,
+            online: true,
+            on: Some(true),
+            bright: Some(800),
+            state: "80%".into(),
+            ..Default::default()
+        }],
+    };
+    let snap = Snapshot {
+        tuya: Some(info.clone()),
+        ..Snapshot::default()
+    };
+    let line = encode(&snap);
+    assert!(
+        line.contains(r#""tuya":{"state":{"linking":{"qr":"#),
+        "{line}"
+    );
+    assert!(
+        !line.contains("color_temp"),
+        "empty options are skipped: {line}"
+    );
+    assert_eq!(
+        decode_reply(&format!(
+            r#"{{"reply":"state","id":1,"state":{}}}"#,
+            line.trim()
+        ))
+        .map(|r| match r {
+            Reply::State { state, .. } => state.tuya,
+            _ => None,
+        }),
+        Ok(Some(info))
+    );
+    for st in [
+        TuyaState::NotLinked,
+        TuyaState::Loading,
+        TuyaState::Ready,
+        TuyaState::Failed {
+            error: TuyaFail::Region,
+        },
+    ] {
+        let s = serde_json::to_string(&st).unwrap();
+        assert_eq!(serde_json::from_str::<TuyaState>(&s).unwrap(), st, "{s}");
+    }
+}
+
+#[test]
+fn old_snapshot_decodes_without_tuya() {
+    let old = r#"{"kind":null,"playing":false,"index":0,"queue_len":0,"item":null,"pos":0.0,"dur":null,"volume":100,"shuffle":false,"repeat":"off","speed":1.0,"eq":"flat","sleep_left":null,"audio":null}"#;
+    let snap: Snapshot = serde_json::from_str(old).unwrap();
+    assert!(snap.tuya.is_none());
+    assert!(!encode(&snap).contains("tuya"));
 }

@@ -81,6 +81,14 @@ pub fn serve<E: Engine, P: Power>(path: &Path, mut player: Player<E, P>) -> io::
                 revents: 0,
             });
         }
+        // Casa Smart's worker too: a change of its own wakes the loop.
+        if let Some(fd) = player.tuya_fd() {
+            fds.push(libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            });
+        }
         let timeout = if player.snapshot().playing {
             TICK_PLAYING_MS
         } else {
@@ -92,6 +100,7 @@ pub fn serve<E: Engine, P: Power>(path: &Path, mut player: Player<E, P>) -> io::
             return Err(io::Error::last_os_error());
         }
         let now = Instant::now();
+        player.drain_tuya_wake();
 
         for (c, fd) in conns.iter_mut().zip(&fds[1..]) {
             if fd.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {

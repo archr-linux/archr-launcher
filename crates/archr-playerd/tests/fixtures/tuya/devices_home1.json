@@ -1,0 +1,7 @@
+{"success":true,"t":1765900011000,"result":[
+ {"id":"bf0000000000000001aaaa","name":"Luz da sala","category":"dj","product_name":"Smart Bulb","online":true,"roomName":"Sala","ip":"203.0.113.10","status":[{"code":"switch_led","value":true},{"code":"work_mode","value":"white"},{"code":"bright_value_v2","value":800},{"code":"temp_value_v2","value":500},{"code":"countdown_1","value":0}]},
+ {"id":"bf0000000000000002bbbb","name":"Tomada do ventilador","category":"cz","online":true,"roomName":"Quarto","ip":"203.0.113.11","status":[{"code":"switch_1","value":false},{"code":"countdown_1","value":0},{"code":"cur_power","value":0}]},
+ {"id":"bf0000000000000003cccc","name":"Ar condicionado","category":"kt","online":true,"roomName":"Quarto","status":[{"code":"switch","value":true},{"code":"temp_set","value":24},{"code":"temp_current","value":26},{"code":"mode","value":"cold"},{"code":"countdown_1","value":0}]},
+ {"id":"bf0000000000000004dddd","name":"Sensor da varanda","category":"wsdcg","online":true,"status":[{"code":"va_temperature","value":235},{"code":"va_humidity","value":61},{"code":"battery_percentage","value":90}]},
+ {"id":"bf0000000000000005eeee","name":"Abajur","category":"dj","online":false,"roomName":"Sala","status":[{"code":"switch_led","value":false},{"code":"bright_value_v2","value":300}]}
+]}

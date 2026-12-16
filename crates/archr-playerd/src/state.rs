@@ -10,6 +10,7 @@ use crate::sleep::Sleep;
 use crate::spotify::supervisor::Supervisor;
 use crate::spotify::ws::Change;
 use crate::tracks::HlsVariant;
+use crate::tuya::Service;
 use archr_player_proto::{
     choose, Command, Event, Header, Item, Kind, Reconnect, Reply, SleepAction, Snapshot, Variant,
     MAX_VARIANTS,
@@ -219,6 +220,10 @@ pub struct Player<E: Engine, P: Power> {
     spot_view: Snapshot,
     /// A client is subscribed (the app is open).
     app_connected: bool,
+    /// Casa Smart's worker (plan 5, Task 15), once the daemon runs it.
+    tuya: Option<Service>,
+    /// The last `Service::version` put in the snapshot.
+    tuya_seen: u64,
 }
 
 impl<E: Engine, P: Power> Player<E, P> {
@@ -254,7 +259,71 @@ impl<E: Engine, P: Power> Player<E, P> {
             spot_was_playing: false,
             spot_view: Snapshot::default(),
             app_connected: false,
+            tuya: None,
+            tuya_seen: 0,
         }
+    }
+
+    /// Casa Smart through this worker (plan 5, Task 15).
+    pub fn with_tuya(mut self, svc: Service) -> Self {
+        self.tuya_seen = svc.version();
+        self.tuya = Some(svc);
+        self
+    }
+
+    /// The worker's wake pipe, for the server's poll(2).
+    pub fn tuya_fd(&self) -> Option<std::os::fd::RawFd> {
+        self.tuya.as_ref().map(Service::wake_fd)
+    }
+
+    /// Empties the wake pipe (the server calls it after every poll).
+    pub fn drain_tuya_wake(&self) {
+        if let Some(t) = self.tuya.as_ref() {
+            t.drain_wake();
+        }
+    }
+
+    /// The worker published since the last look: the snapshot follows.
+    fn refresh_tuya(&mut self) {
+        let Some(t) = self.tuya.as_ref() else {
+            return;
+        };
+        let v = t.version();
+        if v == self.tuya_seen {
+            return;
+        }
+        self.tuya_seen = v;
+        let info = t.info();
+        if info != self.snap.tuya {
+            self.snap.tuya = info.clone();
+            self.spot_view.tuya = info;
+            self.changed = true;
+        }
+    }
+
+    /// Casa Smart's commands; None for any other.
+    fn tuya_apply(&mut self, cmd: &Command) -> Option<Result<(), String>> {
+        let own = matches!(
+            cmd,
+            Command::TuyaLinkStart { .. }
+                | Command::TuyaLinkCancel
+                | Command::TuyaList { .. }
+                | Command::TuyaSet { .. }
+                | Command::TuyaForget
+        );
+        if !own {
+            return None;
+        }
+        let Some(t) = self.tuya.as_ref() else {
+            return Some(Err("tuya is not available".into()));
+        };
+        Some(match cmd {
+            Command::TuyaLinkStart { user_code } => t.link_start(user_code),
+            Command::TuyaLinkCancel => t.link_cancel(),
+            Command::TuyaList { refresh } => t.list(*refresh),
+            Command::TuyaSet { device, set } => t.set(device, *set),
+            _ => t.forget(),
+        })
     }
 
     /// Spotify through this supervisor (plan 4).
@@ -297,6 +366,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             let mut view = sup.snapshot(now);
             view.sleep_left = self.snap.sleep_left;
             view.eq = self.snap.eq.clone();
+            view.tuya = self.snap.tuya.clone();
             if view != self.spot_view {
                 self.spot_view = view;
             }
@@ -459,6 +529,12 @@ impl<E: Engine, P: Power> Player<E, P> {
                 return Reply::Ok { id: 0 };
             }
             _ => {}
+        }
+        if let Some(r) = self.tuya_apply(&cmd) {
+            return match r {
+                Ok(()) => Reply::Ok { id: 0 },
+                Err(error) => Reply::Err { id: 0, error },
+            };
         }
         self.changed = true;
         if let Some(r) = self.spotify_apply(&cmd, now) {
@@ -726,6 +802,12 @@ impl<E: Engine, P: Power> Player<E, P> {
             | Command::SpotifyKeepInGames { .. } => return Err("spotify is not available".into()),
             // Taken by spotify_apply.
             Command::GameStarted => {}
+            // Taken by tuya_apply.
+            Command::TuyaLinkStart { .. }
+            | Command::TuyaLinkCancel
+            | Command::TuyaList { .. }
+            | Command::TuyaSet { .. }
+            | Command::TuyaForget => return Err("tuya is not available".into()),
         }
         Ok(())
     }
@@ -815,6 +897,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             self.retry(now);
         }
         self.tick_spotify(now);
+        self.refresh_tuya();
         if let Some(action) = self.sleep.due(now) {
             self.save_resume(now);
             if let Some(sup) = self.spotify.as_mut().filter(|s| s.playing()) {

@@ -115,6 +115,9 @@ pub struct CurlKeyed {
     user_agent: String,
     program: PathBuf,
     loopback: bool,
+    /// Decides the host instead of `hosts` (a family of names no static
+    /// list holds): called with the bare host of an https URL.
+    host_filter: Option<fn(&str) -> bool>,
 }
 
 impl CurlKeyed {
@@ -128,6 +131,7 @@ impl CurlKeyed {
             user_agent: format!("archr-scraper/{}", env!("CARGO_PKG_VERSION")),
             program: PathBuf::from("curl"),
             loopback: false,
+            host_filter: None,
         }
     }
 
@@ -141,6 +145,13 @@ impl CurlKeyed {
 
     pub fn with_user_agent(mut self, user_agent: String) -> Self {
         self.user_agent = user_agent;
+        self
+    }
+
+    /// https to the hosts `filter` accepts, in place of the list given to
+    /// `new`; a port, userinfo or anything but a bare host never reaches it.
+    pub fn with_host_filter(mut self, filter: fn(&str) -> bool) -> Self {
+        self.host_filter = Some(filter);
         self
     }
 
@@ -164,6 +175,9 @@ impl CurlKeyed {
                 return false;
             };
             return scheme == "http" && port.parse::<u16>().is_ok();
+        }
+        if let Some(filter) = self.host_filter {
+            return scheme == "https" && !host_port.contains(':') && filter(host_port);
         }
         scheme == "https" && self.hosts.contains(&host_port)
     }
