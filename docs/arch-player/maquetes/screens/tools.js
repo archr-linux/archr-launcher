@@ -47,7 +47,7 @@ const FILES = [
   ['folder', '#FF9F0A', 'ports', 'Pasta · 62 itens', ''],
   ['folder', '#FF9F0A', 'videos', 'Pasta · 46 itens', ''],
   ['file-archive', '#8E8E93', 'Fotos 2025.zip', '312 MB · ontem', ''],
-  ['file-text', '#0A84FF', 'Guia do Arch R.pdf', '4,2 MB · 2 dez', ''],
+  ['file-text', '#0A84FF', 'Guia do ArcherOS.pdf', '4,2 MB · 2 dez', ''],
   ['file-code', '#30D158', 'abrir-videos.sh', '1 KB · hoje', ''],
   ['list-music', '#BF5AF2', 'Rádios favoritas.m3u', '2 KB · 28 nov', ''],
   ['file-video', '#0A84FF', 'Trilha Serra do Cipó.mkv', '652 MB · 3 dez', ''],
@@ -75,7 +75,7 @@ const ED_CSS = `
 `;
 const CODE = [
   '<span class="kw">#!/bin/bash</span>',
-  '<span class="cm"># Abre os vídeos no Arch Player</span>',
+  '<span class="cm"># Abre os vídeos no Archer Player</span>',
   '',
   '<span class="vr">PASTA</span>=<span class="st">"/storage/roms/videos"</span>',
   '<span class="kw">cd</span> <span class="vr">"$PASTA"</span> || <span class="kw">exit</span> 1',
@@ -186,17 +186,17 @@ module.exports = [
 `,
     noFocus: true,
     view: (L) => ({
-      crumb: 'Arquivos', title: 'Guia do Arch R.pdf',
+      crumb: 'Arquivos', title: 'Guia do ArcherOS.pdf',
       body: `<div class="pdf"><div class="page fit"><span class="ps">3 · Primeiros passos</span><span class="ph">Ligando o console</span><i style="width:96%"></i><i style="width:88%"></i><i style="width:92%"></i><i style="width:60%"></i><div class="fig"></div><i style="width:94%"></i><i style="width:90%"></i><i style="width:84%"></i><i style="width:70%"></i><i style="width:93%"></i><i style="width:40%"></i><i style="width:91%"></i><i style="width:86%"></i><i style="width:95%"></i><i style="width:78%"></i><i style="width:89%"></i><i style="width:52%"></i><i style="width:94%"></i><i style="width:87%"></i><i style="width:90%"></i><i style="width:66%"></i></div><div class="pdfi"><span class="pill">3 / 12</span><span class="pill">${L.I('zoom-in')}100%</span></div></div>`,
     }),
   },
   {
     id: 's16f-acoes', group: 'Arquivos', name: 'Modal: ações', ctl: 'modal', hints: ['A', 'UD', 'B'], css: FM_CSS + MENU_CSS,
-    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(menu(L, 'Guia do Arch R.pdf', '4,2 MB · PDF', [['Abrir PDF', 'file-text'], ['Abrir no PdfCraft', 'file-text'], ['Copiar', 'copy'], ['Mover', 'scissors'], ['Colar', 'clipboard-paste'], ['Compactar em .zip', 'archive'], ['Renomear', 'pencil'], ['Criar pasta', 'folder-plus'], ['Atalhos de pastas', 'folder-open'], ['Mostrar ocultos', 'eye'], ['Apagar', 'trash-2', 'bad']], 2), h) }),
+    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(menu(L, 'Guia do ArcherOS.pdf', '4,2 MB · PDF', [['Abrir PDF', 'file-text'], ['Abrir no PdfCraft', 'file-text'], ['Copiar', 'copy'], ['Mover', 'scissors'], ['Colar', 'clipboard-paste'], ['Compactar em .zip', 'archive'], ['Renomear', 'pencil'], ['Criar pasta', 'folder-plus'], ['Atalhos de pastas', 'folder-open'], ['Mostrar ocultos', 'eye'], ['Apagar', 'trash-2', 'bad']], 2), h) }),
   },
   {
     id: 's16g-apagar', group: 'Arquivos', name: 'Modal: confirmar apagar', ctl: 'confirm', hints: ['A', 'B'], css: FM_CSS,
-    view: (L, h) => ({ ...fmScreen(L, { focus: 5, marks: [4, 5] }), overlay: L.overlay(`<div class="dialog"><span class="dic" style="background:#FF453A29;color:#FF453A">${L.I('trash-2')}</span><span class="dt">Apagar 2 itens?</span><span class="dd">Fotos 2025.zip e Guia do Arch R.pdf</span><div class="btns"><span class="btn">Cancelar</span><span class="btn red focus">Apagar</span></div></div>`, h) }),
+    view: (L, h) => ({ ...fmScreen(L, { focus: 5, marks: [4, 5] }), overlay: L.overlay(`<div class="dialog"><span class="dic" style="background:#FF453A29;color:#FF453A">${L.I('trash-2')}</span><span class="dt">Apagar 2 itens?</span><span class="dd">Fotos 2025.zip e Guia do ArcherOS.pdf</span><div class="btns"><span class="btn">Cancelar</span><span class="btn red focus">Apagar</span></div></div>`, h) }),
   },
   {
     id: 's16h-teclado', group: 'Arquivos', name: 'Modal: teclado (renomear)', ctl: 'kbfm', hints: ['A', 'X', 'START', 'B'], css: FM_CSS + `.sheet{gap:10rem;padding-bottom:56rem}.sheet .hd{display:flex;align-items:center;justify-content:space-between}`,
@@ -212,7 +212,7 @@ module.exports = [
   },
   {
     id: 's16j-atalhos', group: 'Arquivos', name: 'Modal: atalhos de pastas', ctl: 'modal', hints: ['A', 'UD', 'B'], css: FM_CSS + MENU_CSS,
-    view: (L, h) => ({ ...fmScreen(L, {}), overlay: L.overlay(menu(L, 'Ir para', '', [['/', 'hard-drive'], ['/storage/roms', 'folder'], ['/storage/roms/ports', 'folder'], ['/storage/roms/music', 'folder'], ['/storage/roms/videos', 'folder'], ['/roms2', 'folder'], ['/home', 'folder'], ['Pasta do Arch Player', 'folder']], 1), h) }),
+    view: (L, h) => ({ ...fmScreen(L, {}), overlay: L.overlay(menu(L, 'Ir para', '', [['/', 'hard-drive'], ['/storage/roms', 'folder'], ['/storage/roms/ports', 'folder'], ['/storage/roms/music', 'folder'], ['/storage/roms/videos', 'folder'], ['/roms2', 'folder'], ['/home', 'folder'], ['Pasta do Archer Player', 'folder']], 1), h) }),
   },
   {
     id: 's16k-executar', group: 'Arquivos', name: 'Modal: executar script', ctl: 'modal', hints: ['A', 'UD', 'B'], css: FM_CSS + MENU_CSS + `.menu{width:320rem}`,
@@ -228,7 +228,7 @@ module.exports = [
   },
   {
     id: 's16n-escolha-pdf', group: 'Arquivos', name: 'Modal: abrir PDF com', ctl: 'confirm', hints: ['A', 'LR', 'B'], css: FM_CSS,
-    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(`<div class="dialog"><span class="dic" style="background:#0A84FF29;color:#0A84FF">${L.I('file-text')}</span><span class="dt">Abrir com</span><span class="dd">Guia do Arch R.pdf</span><div class="btns"><span class="btn pri focus">Arch Player</span><span class="btn">PdfCraft</span></div></div>`, h) }),
+    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(`<div class="dialog"><span class="dic" style="background:#0A84FF29;color:#0A84FF">${L.I('file-text')}</span><span class="dt">Abrir com</span><span class="dd">Guia do ArcherOS.pdf</span><div class="btns"><span class="btn pri focus">Archer Player</span><span class="btn">PdfCraft</span></div></div>`, h) }),
   },
   // ---------- S18 smart home ----------
   {

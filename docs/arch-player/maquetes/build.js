@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Arch Player mock-ups: writes html/<id>.html per screen, renders each at
+// Archer Player mock-ups: writes html/<id>.html per screen, renders each at
 // 640x480, 720x720 and 1024x768 to png/<id>-<w>x<h>.png with headless
 // Chromium (playwright-core), checks every render and writes index.html
 // (gallery, images by relative path png/...) and check.txt.
@@ -210,7 +210,7 @@ function gallery(results) {
   const secs = groups.map((g, i) => `<section id="g${i}"><h2>${g.name}</h2>${g.items.map((s) => `
   <article id="${s.id}"><h3><code>${s.id}</code> ${s.name}</h3><div class="sizes">${SIZES.map(([w, h]) => `<figure><a href="png/${s.id}-${w}x${h}.png"><img src="png/${s.id}-${w}x${h}.png" style="width:${w / 2}px;height:${h / 2}px" alt="${s.id} ${w}x${h}" loading="lazy"></a><figcaption>${w}×${h}</figcaption></figure>`).join('')}</div></article>`).join('')}</section>`).join('');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arch Player — maquetes</title><style>
+<title>Archer Player — maquetes</title><style>
 :root{color-scheme:dark;--bg:#0b0b0e;--fg:#f5f5f7;--mut:#8e8e93;--line:#2a2a33}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 Inter,system-ui,sans-serif;padding:0 24px 64px}
 header{position:sticky;top:0;background:#0b0b0ef2;backdrop-filter:blur(12px);padding:16px 0 10px;border-bottom:1px solid var(--line);z-index:2}
@@ -220,7 +220,7 @@ h2{font-size:19px;margin:36px 0 8px;padding-top:8px;border-top:1px solid var(--l
 .sizes{display:flex;gap:16px;overflow-x:auto;align-items:flex-start;padding-bottom:6px}
 figure{margin:0;flex:none}figure img{display:block;border-radius:8px;outline:1px solid var(--line)}
 figcaption{color:var(--mut);font-size:13px;margin-top:4px}
-</style></head><body><header><h1>Arch Player — maquetes</h1>
+</style></head><body><header><h1>Archer Player — maquetes</h1>
 <p class="meta">${SCREENS.length} telas · ${SCREENS.length * 3} imagens (metade do tamanho real; clique para abrir) · verificação automática: ${total} problema(s)</p><nav>${nav}</nav></header>${secs}</body></html>`;
 }
 

@@ -1,4 +1,4 @@
-// S30-S35: Spotify in the Arch Player (plan 3). The console runs Spotify
+// S30-S35: Spotify in the Archer Player (plan 3). The console runs Spotify
 // Soloist, the official Spotify Connect receiver, downloaded from Spotify's
 // server on the user's console; the library comes from the Spotify Web API
 // with the user's own Client ID. Facts behind these screens:
@@ -15,7 +15,7 @@ const { LIB_TABS, LIB_CSS, PLAYER_CSS, TRANS, options, OPT_CSS, OPT_SECTIONS } =
 const BRAND = require('../brand/spotify');
 const { qr, QR_CSS, MINI_CSS, GAME_BG, miniCard } = require('./tools');
 
-const DEVICE = 'Arch R (R36S)';
+const DEVICE = 'ArcherOS (R36S)';
 const tabsSp = (L) => L.tabs([...LIB_TABS(L).slice(0, -1), ['Spotify'], LIB_TABS(L).slice(-1)[0]], 6);
 const mark = (size) => `<span class="spm" style="width:${size}rem;height:${size}rem"></span>`;
 const SPOT = (size = 18, cls = '') => `<span class="spat ${cls}">${mark(size)}<span>Spotify</span></span>`;
@@ -160,7 +160,7 @@ const trRow = (L, [k, t, a, d], i, focus, extra = {}) => L.row({ t, s: a, lead: 
 
 
 // ---------- S33e-S33n: the account player (owner, 2026-12-11) ----------
-// Spotify in the Arch Player is a full player with the user's account: browse
+// Spotify in the Archer Player is a full player with the user's account: browse
 // and play everything on the console. Names, titles and pictures below are
 // neutral placeholders (no real artist, album or cover art). Facts from the
 // Web API as of February 2026 (developer.spotify.com, "February 2026
@@ -254,7 +254,7 @@ const MARK_CSS = `
 .spat.nb.big svg{font-size:36rem}
 `;
 function offBody(L, v) {
-  return `${tabsSp(L)}<div class="emp"><div class="box">${MARK(L, v, true)}<span class="h1">Sua conta do Spotify no console</span><span class="sub">Toque suas músicas pelo Arch Player e controle pelo console ou pelo celular.</span><div class="row-f"><span class="pill" style="background:#FF9F0A29;color:#FFB340">Não configurado</span><span class="pill">${L.I('crown')}Precisa do Premium</span></div><span class="btn pri focus">${L.I('settings')}Configurar</span></div></div>`;
+  return `${tabsSp(L)}<div class="emp"><div class="box">${MARK(L, v, true)}<span class="h1">Sua conta do Spotify no console</span><span class="sub">Toque suas músicas pelo Archer Player e controle pelo console ou pelo celular.</span><div class="row-f"><span class="pill" style="background:#FF9F0A29;color:#FFB340">Não configurado</span><span class="pill">${L.I('crown')}Precisa do Premium</span></div><span class="btn pri focus">${L.I('settings')}Configurar</span></div></div>`;
 }
 function reqBody(L, v) {
   return `${steps(L, 0)}<div class="su"><div class="hero">${MARK(L, v, true)}<span class="h1">Antes de começar</span><span class="sub">Leva uns 5 minutos e só precisa ser feito uma vez.</span></div><div class="col-f"><div class="group">${L.row({ t: 'Spotify Premium', s: 'Na conta que vai criar a chave', ic: 'crown', icBg: '#FF9F0A' })}${L.row({ t: 'Celular ou computador', s: 'Para criar a chave no site do Spotify', ic: 'smartphone', icBg: '#0A84FF' })}${L.row({ t: 'Mesma rede Wi-Fi', s: 'Console e celular na mesma rede', ic: 'wifi', icBg: '#30B0C7' })}${L.row({ t: 'Download do Spotify', s: 'O console baixa direto do Spotify', ic: 'download', icBg: '#30D158' })}</div><div class="acts"><span class="btn pri focus">Continuar${L.I('chevron-right')}</span></div></div></div>`;
@@ -270,7 +270,7 @@ function infoDialog(L, v) {
   const rows = [
     ['speaker', '#0A84FF', 'Spotify Soloist', 'O receptor oficial do Spotify'],
     ['crown', '#FF9F0A', 'Precisa do Premium', 'Na conta que vai criar a chave'],
-    ['download', '#30D158', 'Vem do Spotify', 'O Arch R não distribui o Soloist'],
+    ['download', '#30D158', 'Vem do Spotify', 'O ArcherOS não distribui o Soloist'],
     ['power', '#8E8E93', 'Só quando você usa', 'Com o player aberto ou tocando'],
   ].map(([ic, icBg, t, s]) => L.row({ t, s, ic, icBg })).join('');
   return `<div class="dialog si"><span class="lgo">${MARK(L, v, false, true)}</span><span class="dt">Como funciona</span><div class="group">${rows}</div><div class="btns"><span class="btn">Fechar</span><span class="btn pri focus">Configurar</span></div></div>`;
@@ -343,7 +343,7 @@ for (const [v, suf, tag] of VARIANTS) {
       view: (L, h) => ({ crumb: 'Biblioteca', title: 'Configurar Spotify', body: reqBody(L, v), overlay: L.overlay(termsDialog(L, v), h) }),
     },
     {
-      id: `s32c-spotify-renomear${suf}`, group: GROUP4, name: `Renomear (X em S32a; padrão “Arch R (modelo)”) · ${tag}`, ctl: 'spName', hints: ['A', 'X', 'START', 'B'], css: SP_CSS + MARK_CSS + NAME_CSS,
+      id: `s32c-spotify-renomear${suf}`, group: GROUP4, name: `Renomear (X em S32a; padrão “ArcherOS (modelo)”) · ${tag}`, ctl: 'spName', hints: ['A', 'X', 'START', 'B'], css: SP_CSS + MARK_CSS + NAME_CSS,
       view: (L) => ({ crumb: 'Spotify', title: 'Renomear', body: nameBody(L, v) }),
     },
     {
@@ -379,7 +379,7 @@ module.exports = [
     id: 's31d-spotify-baixando', group: 'Spotify: entrada e configuração', name: 'Passo 3: baixando o Soloist do Spotify', ctl: 'progress', hints: ['B'], css: SP_CSS + PROG_CSS, noFocus: true,
     view: (L) => ({
       crumb: 'Biblioteca', title: 'Configurar Spotify',
-      body: `${steps(L, 2)}<div class="pg"><div class="row-f"><span class="h1 grow">Baixando do servidor do Spotify</span><span class="pct">64%</span></div>${L.bar(64, 'blue')}<div class="times"><span>Spotify Soloist</span><span>falta pouco</span></div><div class="group">${L.row({ t: 'Chave recebida', ic: 'circle-check', v: '<span class="ok">ok</span>' })}${L.row({ t: 'Baixando o Soloist', ic: 'download', v: '64%' })}${L.row({ t: 'Conferir e instalar', ic: 'shield-check', v: 'a seguir' })}</div><span class="note">${L.I('info')}O Arch R não distribui o Soloist: ele vem direto do Spotify.</span></div>`,
+      body: `${steps(L, 2)}<div class="pg"><div class="row-f"><span class="h1 grow">Baixando do servidor do Spotify</span><span class="pct">64%</span></div>${L.bar(64, 'blue')}<div class="times"><span>Spotify Soloist</span><span>falta pouco</span></div><div class="group">${L.row({ t: 'Chave recebida', ic: 'circle-check', v: '<span class="ok">ok</span>' })}${L.row({ t: 'Baixando o Soloist', ic: 'download', v: '64%' })}${L.row({ t: 'Conferir e instalar', ic: 'shield-check', v: 'a seguir' })}</div><span class="note">${L.I('info')}O ArcherOS não distribui o Soloist: ele vem direto do Spotify.</span></div>`,
     }),
   },
   {
@@ -391,10 +391,10 @@ module.exports = [
   },
   // ---------- S32 connect + now playing ----------
   {
-    id: 's32a-spotify-aguardando', group: 'Spotify: conexão e reprodução', name: 'Escolha o Arch R no app do Spotify', ctl: 'spWait', hints: ['Y', 'X', 'B'], css: SP_CSS + NOW_CSS, noFocus: true,
+    id: 's32a-spotify-aguardando', group: 'Spotify: conexão e reprodução', name: 'Escolha o ArcherOS no app do Spotify', ctl: 'spWait', hints: ['Y', 'X', 'B'], css: SP_CSS + NOW_CSS, noFocus: true,
     view: (L) => ({
       crumb: 'Biblioteca', title: 'Spotify',
-      body: `<div class="wt"><div class="in"><span class="h1">Escolha o Arch R no app do Spotify</span><ol><li><b>1</b><span>Abra o Spotify no celular ou no computador.</span></li><li><b>2</b><span>Toque em Dispositivos, perto do botão de tocar.</span></li><li><b>3</b><span>Escolha <b style="all:unset;font-weight:700;color:var(--text)">${DEVICE}</b>.</span></li></ol><div class="row-f" style="margin-top:4rem"><span class="spin"></span><span class="sub">Aguardando · Wi-Fi Casa</span></div></div><div class="dev glass"><span class="di">${L.I('speaker')}</span><div class="col-f dc"><span class="h2 ell">${DEVICE}</span><span class="sub">Pronto para tocar</span>${SPOT(18)}</div></div></div>`,
+      body: `<div class="wt"><div class="in"><span class="h1">Escolha o ArcherOS no app do Spotify</span><ol><li><b>1</b><span>Abra o Spotify no celular ou no computador.</span></li><li><b>2</b><span>Toque em Dispositivos, perto do botão de tocar.</span></li><li><b>3</b><span>Escolha <b style="all:unset;font-weight:700;color:var(--text)">${DEVICE}</b>.</span></li></ol><div class="row-f" style="margin-top:4rem"><span class="spin"></span><span class="sub">Aguardando · Wi-Fi Casa</span></div></div><div class="dev glass"><span class="di">${L.I('speaker')}</span><div class="col-f dc"><span class="h2 ell">${DEVICE}</span><span class="sub">Pronto para tocar</span>${SPOT(18)}</div></div></div>`,
     }),
   },
   {
@@ -540,7 +540,7 @@ module.exports = [
     id: 's34d-spotify-sem-rede', group: 'Spotify: avisos e erros', name: 'Sem internet', ctl: 'spOffline', hints: ['A', 'B'], css: SP_CSS + LIB_CSS + ENTRY_CSS,
     view: (L) => ({
       crumb: 'Início', title: 'Biblioteca',
-      body: `${tabsSp(L)}<div class="emp"><div class="box"><span class="tile-ic" style="width:56rem;height:56rem;border-radius:50%;background:#FFFFFF1F;color:var(--text2);font-size:28rem">${L.I('wifi-off')}</span><span class="h1">Sem internet</span><span class="sub">O Spotify precisa do Wi-Fi. Quando a rede voltar, o Arch Player reconecta o Spotify sozinho.</span>${SPOT(18)}<span class="btn pri focus">${L.I('refresh-cw')}Tentar de novo</span></div></div>`,
+      body: `${tabsSp(L)}<div class="emp"><div class="box"><span class="tile-ic" style="width:56rem;height:56rem;border-radius:50%;background:#FFFFFF1F;color:var(--text2);font-size:28rem">${L.I('wifi-off')}</span><span class="h1">Sem internet</span><span class="sub">O Spotify precisa do Wi-Fi. Quando a rede voltar, o Archer Player reconecta o Spotify sozinho.</span>${SPOT(18)}<span class="btn pri focus">${L.I('refresh-cw')}Tentar de novo</span></div></div>`,
     }),
   },
   {

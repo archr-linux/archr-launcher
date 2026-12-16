@@ -58,7 +58,7 @@ function homeBody(L, inverted) {
 // ---------- notices (S03) over the home ----------
 function notice(L, h, { icon, color, title, text, cancel = 'Voltar', ok, okCls = 'pri', extra = '' }) {
   const dlg = `<div class="dialog"><span class="dic" style="background:${color}29;color:${color}">${L.I(icon)}</span><span class="dt">${title}</span><span class="dd">${text}</span>${extra}<div class="btns"><span class="btn">${cancel}</span><span class="btn ${okCls} focus">${ok}</span></div></div>`;
-  return { title: 'Arch Player', body: homeBody(L, false), bg: '', overlay: L.overlay(dlg, h) };
+  return { title: 'Archer Player', body: homeBody(L, false), bg: '', overlay: L.overlay(dlg, h) };
 }
 
 
@@ -139,7 +139,7 @@ module.exports = [
     view: (L) => ({
       noTop: true, noFoot: true,
       bg: `<div class="wash bleed" style="background:radial-gradient(35% 35% at 50% 40%,#0A84FF55,transparent 70%),radial-gradient(30% 30% at 60% 60%,#BF5AF244,transparent 70%)"></div>`,
-      body: `<div class="sp">${brand(L, 88)}<span class="nm">Arch Player</span><span class="pill">1.0.0</span><div class="prog">${L.bar(62, 'blue')}<span class="sub">Preparando rádios e IPTV</span></div><div class="chips"><span class="pill lit">${L.I('check')}Biblioteca</span><span class="pill lit">${L.I('check')}Rádio</span><span class="pill">IPTV</span><span class="pill">Placar</span></div></div>`,
+      body: `<div class="sp">${brand(L, 88)}<span class="nm">Archer Player</span><span class="pill">1.0.0</span><div class="prog">${L.bar(62, 'blue')}<span class="sub">Preparando rádios e IPTV</span></div><div class="chips"><span class="pill lit">${L.I('check')}Biblioteca</span><span class="pill lit">${L.I('check')}Rádio</span><span class="pill">IPTV</span><span class="pill">Placar</span></div></div>`,
     }),
   },
   {
@@ -163,15 +163,15 @@ module.exports = [
     view: (L) => ({
       crumb: 'Opções', title: 'Termos de uso',
       body: `<div class="tm glass"><div class="row-f"><span class="caps">Página 2 de 5</span></div><span class="h1">Transparência: IPTV e Rádio</span>
-<p>O Arch Player não hospeda canais nem rádios. Ele toca endereços públicos: os canais abertos que as próprias emissoras publicam, listas públicas como a iptv-org e o diretório Radio Browser.</p>
+<p>O Archer Player não hospeda canais nem rádios. Ele toca endereços públicos: os canais abertos que as próprias emissoras publicam, listas públicas como a iptv-org e o diretório Radio Browser.</p>
 <p>Listas e endereços que você adicionar ficam só no seu console e são de sua responsabilidade.</p>
-<p>Canais e rádios podem sair do ar ou mudar de endereço sem aviso. A lista embutida é revista a cada versão do Arch R.</p>
+<p>Canais e rádios podem sair do ar ou mudar de endereço sem aviso. A lista embutida é revista a cada versão do ArcherOS.</p>
 <div class="pg"><i></i><i class="on"></i><i></i><i></i><i></i></div></div>`,
     }),
   },
   {
     id: 's03a-aviso-radio', group: 'Avisos e consentimento', name: 'Aviso de transparência: Rádio', ctl: 'notice', hints: ['A', 'Y', 'B'], css: HOME_CSS,
-    view: (L, h) => notice(L, h, { icon: 'radio', color: '#FF9F0A', title: 'Rádio Online', text: 'As estações vêm do diretório público Radio Browser. O Arch Player não hospeda nem controla as transmissões.', ok: 'Aceitar' }),
+    view: (L, h) => notice(L, h, { icon: 'radio', color: '#FF9F0A', title: 'Rádio Online', text: 'As estações vêm do diretório público Radio Browser. O Archer Player não hospeda nem controla as transmissões.', ok: 'Aceitar' }),
   },
   {
     id: 's03b-aviso-iptv', group: 'Avisos e consentimento', name: 'Aviso de transparência: IPTV', ctl: 'notice', hints: ['A', 'Y', 'B'], css: HOME_CSS,
@@ -220,17 +220,17 @@ module.exports = [
       const items = [['library', '#FF375F', 'Artistas, álbuns e capas de todo formato'], ['mic-vocal', '#BF5AF2', 'Letras sincronizadas'], ['audio-lines', '#0A84FF', 'Visualizadores que seguem o som'], ['tv', '#30B0C7', 'IPTV com guia de programação'], ['gamepad-2', '#30D158', 'Mini-Player com L3 + R3'], ['palette', '#FF9F0A', 'Tema e idioma do sistema']];
       return {
         title: 'Novidades',
-        body: `<div class="nv"><div class="hd">${brand(L, 48)}<div class="col-f" style="gap:2rem"><span class="h1">Arch Player 1.0.0</span><span class="sub">8 de dezembro de 2026</span></div></div><div class="list fit">${items.map(([ic, c, t], i) => L.row({ t, ic, icBg: c, focus: i === 0 })).join('')}</div></div>`,
+        body: `<div class="nv"><div class="hd">${brand(L, 48)}<div class="col-f" style="gap:2rem"><span class="h1">Archer Player 1.0.0</span><span class="sub">8 de dezembro de 2026</span></div></div><div class="list fit">${items.map(([ic, c, t], i) => L.row({ t, ic, icBg: c, focus: i === 0 })).join('')}</div></div>`,
       };
     },
   },
   {
     id: 's06a-inicio', group: 'Início', name: 'Início (clima embaixo)', ctl: 'home', hints: ['A', 'X', 'Y', 'L1R1'], css: HOME_CSS,
-    view: (L) => ({ title: 'Arch Player', body: homeBody(L, false) }),
+    view: (L) => ({ title: 'Archer Player', body: homeBody(L, false) }),
   },
   {
     id: 's06b-inicio-invertido', group: 'Início', name: 'Início (layout invertido)', ctl: 'home', hints: ['A', 'X', 'Y', 'L1R1'], css: HOME_CSS,
-    view: (L) => ({ title: 'Arch Player', body: homeBody(L, true) }),
+    view: (L) => ({ title: 'Archer Player', body: homeBody(L, true) }),
   },
 ];
 module.exports.push(...S04B);

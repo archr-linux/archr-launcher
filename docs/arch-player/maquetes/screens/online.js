@@ -308,7 +308,7 @@ module.exports = [
       const rows = ADULT_PROVIDERS.map(([m, n, s], i) => L.row({ t: n, s, lead: greyLogo(m), focus: i === 0, chev: true })).join('');
       return {
         crumb: 'Início', title: 'IPTV',
-        body: `${L.tabs(IPTV_TABS_OPEN, 4)}<div class="ip"><div class="list fit">${rows}</div><div class="prev adl glass"><span class="caps">Seção +18</span><span class="sub">Conteúdo de serviços externos, fora do Arch R.</span><span class="sub">Nada desta seção aparece em outras abas, na busca, nos favoritos ou no Mini‑Player.</span><div class="row-f" style="gap:6rem;flex-wrap:wrap"><span class="pill green">${L.I('lock-open')}Desbloqueada</span><span class="pill">${L.I('lock-keyhole')}PIN ativo</span></div></div></div>`,
+        body: `${L.tabs(IPTV_TABS_OPEN, 4)}<div class="ip"><div class="list fit">${rows}</div><div class="prev adl glass"><span class="caps">Seção +18</span><span class="sub">Conteúdo de serviços externos, fora do ArcherOS.</span><span class="sub">Nada desta seção aparece em outras abas, na busca, nos favoritos ou no Mini‑Player.</span><div class="row-f" style="gap:6rem;flex-wrap:wrap"><span class="pill green">${L.I('lock-open')}Desbloqueada</span><span class="pill">${L.I('lock-keyhole')}PIN ativo</span></div></div></div>`,
       };
     },
   },

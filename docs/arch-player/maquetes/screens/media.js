@@ -473,7 +473,7 @@ module.exports = [
   },
   {
     id: 's10i-opcoes-sobre', group: 'Opções', name: 'Sobre', ctl: 'options', hints: ['A', 'B'], css: OPT_CSS,
-    view: (L) => options(L, 7, [['Arch Player', 'val', '1.0.0'], ['Baseado no KPlayer', 'val', 'kaiaum01'], ['Licença', 'val', 'GPL-2.0'], ['Créditos e licenças', 'go']]),
+    view: (L) => options(L, 7, [['Archer Player', 'val', '1.0.0'], ['Baseado no KPlayer', 'val', 'kaiaum01'], ['Licença', 'val', 'GPL-2.0'], ['Créditos e licenças', 'go']]),
   },
   {
     id: 's10j-creditos', group: 'Opções', name: 'Créditos e licenças (de Sobre)', ctl: 'terms', hints: ['B'], noFocus: true,
@@ -486,7 +486,7 @@ module.exports = [
 .sq .cr .cn,.sq .cr .cd{font-size:16rem}`,
     view: (L) => {
       const items = [
-        ['KPlayer, de kaiaum01 · GPL-2.0', 'O Arch Player recria o KPlayer para o Arch R, com a mesma licença. github.com/kaiaum01/KPlayer'],
+        ['KPlayer, de kaiaum01 · GPL-2.0', 'O Archer Player recria o KPlayer para o ArcherOS, com a mesma licença. github.com/kaiaum01/KPlayer'],
         ['libmpv e FFmpeg · GPL e LGPL', 'Tocam músicas, vídeos, rádios e canais.'],
         ['iptv-org', 'Listas públicas de canais abertos.'],
         ['Radio Browser', 'Diretório comunitário de rádios online.'],
@@ -495,7 +495,7 @@ module.exports = [
       ];
       return {
         crumb: 'Sobre', title: 'Créditos e licenças',
-        body: `<div class="tm glass"><span class="h1">Arch Player 1.0.0 · GPL-2.0</span><div class="cr">${items.map(([n, t]) => `<div class="ci"><span class="cn">${n}</span><span class="cd">${t}</span></div>`).join('')}</div></div>`,
+        body: `<div class="tm glass"><span class="h1">Archer Player 1.0.0 · GPL-2.0</span><div class="cr">${items.map(([n, t]) => `<div class="ci"><span class="cn">${n}</span><span class="cd">${t}</span></div>`).join('')}</div></div>`,
       };
     },
   },
