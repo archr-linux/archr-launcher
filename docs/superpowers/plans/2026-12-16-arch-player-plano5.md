@@ -13,19 +13,23 @@ mock-ups at 640x480, 720x720 and 1024x768, fed only by legitimate sources.
 in the app behind plan 3's `net.rs` (`Net`, `Jobs`, bounded disk cache,
 stale-on-error) plus one new keyed HTTP client (`archr_scraper::keyed`,
 grown from plan 4's `webapi::CurlApi`) for services that need a key in a
-header. Service keys are the user's own, entered through plan 4's LAN page
-(QR + PIN) or the on-screen keyboard, kept 0600 under
-`/storage/.config/arch-player/`. Tuya traffic goes through `archr-playerd`
-only (one owner of the rotating tokens; the mini-player's Casa panel in
-`archr-osd` asks the daemon). File operations run on a job thread with
+header. News, scores and smart home work with no key, from the sources KPlayer
+used (owner's decisions 5-7); the optional keys (NewsData, API-Football)
+are the user's own, entered through plan 4's LAN page (QR + PIN) or the
+on-screen keyboard, kept 0600 under `/storage/.config/arch-player/`.
+Tuya traffic (KPlayer's Smart Life user code + QR linking over Tuya's
+device sharing protocol) goes through `archr-playerd` only (one owner of
+the rotating tokens; the mini-player's Casa panel in `archr-osd` asks
+the daemon). File operations run on a job thread with
 progress and cancel; archives use the system `7z` (p7zip, packaged).
 Diagnostics read sysfs/procfs through readers moved from the launcher into
 `archr-ui`.
 
 **Tech Stack:** Rust 2021 (workspace `archr-launcher`), sdl2 0.38 via
 `archr-ui`, `quick-xml` 0.37 (RSS 2.0, RSS 1.0/RDF, Atom), `serde_json`,
-`zip` 2 (deflate only: compress and backup), `hmac` 0.12 + `sha2` 0.10
-(Tuya signing), `archr_scraper::http` and the new `archr_scraper::keyed`
+`zip` 2 (deflate only: compress and backup), `hmac` 0.12, `sha2` 0.10,
+`md-5` 0.10, `aes-gcm` 0.10, `base64` 0.22, `rand` 0.9 (Tuya device
+sharing: request signing and AES-128-GCM payloads), `archr_scraper::http` and the new `archr_scraper::keyed`
 (system `curl`), system `7z` (p7zip), `qrcodegen` through `archr-ui`,
 tiny-skia (`archr-osd`), libpulse (server name only), bash.
 
@@ -38,10 +42,18 @@ F107-F134, F138, F143-F145, S13-S20; KPlayer feature text in its
 sections S13-S20 and 2.6-2.15), the mock-ups `docs/arch-player/maquetes/`
 (`screens/online.js` for S13-S15, `screens/tools.js` for S16-S20 and S24c,
 `controls.js` for every footer), KPlayer's source
-(https://github.com/kaiaum01/KPlayer, read-only, GPL-2.0, credit kaiaum01)
-as the behavioural reference. `api.md` documents every protocol change.
+(https://github.com/kaiaum01/KPlayer, read-only, GPL-2.0, credit kaiaum01;
+local copy `/home/douglas/archr-build/tmp/kplayer-src`, files
+`ports/kplayer/{news_fetch.py,football_fetch.py,tuya_ctl.py}`) as the
+behavioural reference: its flows and endpoints are followed, no code is
+copied. `api.md` documents every protocol change.
 
 ## Owner's decisions (Douglas, 2026-12-16) — binding, they override the tasks below
+
+Decisions 1-4 were given with the plan; 5-8 are the answers of
+2026-12-16 09:35 (Telegram) to Task 1's questions, recorded in
+`ledger-plan5.md`. Where 3 and 5-7 seem to differ, 5-7 win: KPlayer's
+sources stay, the legitimate sources are added beside them.
 
 1. Phase 6 scope: Notícias, Placar, Clima completo, Casa Smart/Tuya,
    Arquivos (file manager only), Wi-Fi Transfer, Diagnóstico.
@@ -55,34 +67,52 @@ as the behavioural reference. `api.md` documents every protocol change.
    Weather keeps Open-Meteo (already in `weather.rs`).
 4. Mock-ups are contracts: each screen task ends with a capture compared
    with its mock-up at the three sizes.
+5. **Casa Smart exactly as KPlayer** ("quanto mais facilitar pro usuário,
+   melhor"): the Smart Life user code typed on the console (s18c-codigo),
+   then the QR of Tuya's device-sharing login scanned with the Smart Life
+   app (s18d-qr), with the client id KPlayer uses (the Home Assistant
+   sharing client id `HA_3y9q4ak7g4ephrvke`, schema `haauthorize`). No
+   Tuya IoT project, no Access ID/Secret, no Tuya row in Options.
+   s18c-codigo and s18d-qr stay as drawn; `smartCode`/`smartQr` unchanged.
+6. **Placar from KPlayer's source by default, no key:** ESPN's public JSON
+   (`site.api.espn.com/apis/site/v2/sports/soccer/<league>/scoreboard` and
+   `.../summary?event=<id>`), as `football_fetch.py` calls it.
+   **API-Football is an option**: the user turns it on by saving their own
+   key in Options › Contas e chaves (s10l row "Placar (API-Football,
+   opcional)"). Both providers sit behind one trait. No
+   s14d-placar-sem-chave (dropped).
+7. **Notícias: all sources offered:** KPlayer's G1/GE feeds, Agência
+   Brasil (pt_BR) and DW (the other languages); NewsData.io optional with
+   the user's key (s10l row "Notícias (NewsData, opcional)").
+8. **Mock-ups of Task 1** (s16f-acoes, s16k-executar, s10l-opcoes-contas,
+   s10m-chave) are drawn and await the owner's look; the tasks that code
+   them go ahead and their compare step uses them as they are now. A
+   change Douglas asks for later is redrawn and re-compared in the task
+   that owns the screen.
 
-## Calls made for this plan (Claude's; Task 1 asks Douglas to confirm)
+## Calls made for this plan (Claude's, within decisions 5-8)
 
-- **News:** KPlayer read NewsData.io (user's key) and, without a key, five
-  Globo RSS feeds (G1/GE: free to read, but Globo's terms do not license
-  reuse in an app). Replacement: public RSS of public broadcasters/agencies,
-  credited on every item: **Agência Brasil (EBC)** for pt_BR (its texts are
-  published under a Creative Commons attribution licence; feeds checked
-  2026-12-16: `rss/ultimasnoticias`, `internacional`, `justica`,
-  `cultura`, `esportes` answer 200) and **DW (Deutsche Welle)** for the
-  other five languages (`rss.dw.com/rdf/rss-{en,sp,br,ru,de,chi}-all`
-  answer 200; DW offers its feeds for personal use with attribution).
-  NewsData.io stays as KPlayer had it: optional, the user's own key (F107).
-- **Scores:** KPlayer used ESPN's undocumented internal API (grey). No
-  key-less legitimate API gives KPlayer's parity (10 leagues, live, stats,
-  events, lineups): football-data.org's free tier has delayed scores and no
-  lineups/stats; TheSportsDB's free key returns 3 events a day and no
-  live. Replacement: **API-Football (api-sports.io, v3)** with the user's
-  own free key (100 requests/day, every endpoint): one request lists the
-  day for all ten leagues, one opens a match. Whether the free plan serves
-  the current season is checked in Task 5 step 1 with a free key; if not,
-  football-data.org's free key is the fallback and Douglas decides.
-- **Smart home:** KPlayer impersonated Home Assistant's Tuya sharing
-  client id (grey). Replacement: **Tuya's documented OpenAPI** with the
-  user's own Tuya IoT project (Access ID, Access Secret, data centre),
-  the Smart Life account linked to that project by the user. This changes
-  S18c/S18d (no "user code" QR flow): Task 1 redraws them for approval;
-  Tasks 15-17 wait for it.
+- **News sources per language:** pt_BR reads, per filter, KPlayer's G1/GE
+  feed and Agência Brasil's (KPlayer's mapping: Breaking = `g1/`, World =
+  `g1/mundo/`, Crime = `g1/brasil/`, Entertainment = `g1/pop-arte/`,
+  Sports = `ge/`; Agência Brasil: `ultimasnoticias`, `internacional`,
+  `justica`, `cultura`, `esportes`), merged, deduplicated by link, each
+  item credited ("g1", "ge", "Agência Brasil"). The other five languages
+  read DW (`rss.dw.com/rdf/rss-{en,sp,ru,de,chi}-all` and the section
+  feeds that answer). G1/GE are Portuguese and stay in pt_BR only. No
+  source chooser is drawn; whether Douglas wants one is an open question
+  in the ledger.
+- **Scores provider choice:** with an API-Football key saved, the list and
+  the details come from API-Football; without one, from ESPN. When
+  API-Football answers Quota, BadKey or Season, that refresh falls back to
+  ESPN and S14a toasts the reason (the scores never go blank because of
+  the option). Match ids carry their provider.
+- **Tuya region:** KPlayer pins every authenticated call to
+  `apigw.tuyaus.com` (Americas). The plan does the same (Brazilian Smart
+  Life accounts are on the Americas data centre); a login answer that
+  names another endpoint is recorded and shown as "Região não suportada"
+  rather than followed (no host outside the list). Open question in the
+  ledger for users of other regions.
 - Wi-Fi Transfer binds the LAN address only (plan 4's `lan_ip`), never
   `0.0.0.0`, and receives files only.
 
@@ -91,15 +121,17 @@ as the behavioural reference. `api.md` documents every protocol change.
 - No KPlayer feature may be removed except by the spec's `replaced` rows
   and decision 2 above. No pirate URLs anywhere (code, tests, fixtures,
   docs). Allowed network hosts in this plan, exact:
-  `agenciabrasil.ebc.com.br`, `rss.dw.com`, `newsdata.io`,
-  `v3.football.api-sports.io`, `media.api-sports.io` (logos),
-  `api.open-meteo.com`, `geocoding-api.open-meteo.com`, `ipwho.is`,
-  `ip-api.com` (plan 3), `openapi.tuyaus.com`, `openapi-ueaz.tuyaus.com`,
-  `openapi.tuyaeu.com`, `openapi-weaz.tuyaeu.com`, `openapi.tuyacn.com`,
-  `openapi.tuyain.com`; article/thumbnail/video URLs come from the feeds
-  and pass `net::public_url` (Task 3).
-- Secrets (NewsData key, API-Football key, Tuya Access Secret and tokens,
-  archive passwords, the Wi-Fi Transfer PIN): only in
+  news `g1.globo.com`, `ge.globo.com`, `agenciabrasil.ebc.com.br`,
+  `rss.dw.com`, `newsdata.io`; scores `site.api.espn.com`,
+  `a.espncdn.com` (crests), `v3.football.api-sports.io`,
+  `media.api-sports.io` (crests, option); weather `api.open-meteo.com`,
+  `geocoding-api.open-meteo.com`, `ipwho.is`, `ip-api.com` (plan 3);
+  smart home `apigw.iotbing.com` (QR login), `apigw.tuyaus.com`
+  (authenticated calls). Article/thumbnail/video/crest URLs come from the
+  answers and pass `net::public_url` (Task 3).
+- Secrets (NewsData key, API-Football key, Tuya access and refresh
+  tokens, archive passwords, the Wi-Fi Transfer PIN): only in
+
   `/storage/.config/arch-player/keys.json` and `tuya.json` (mode 0600,
   directory 0700, written to a temp file then renamed) or in memory.
   Never in argv, URLs, logs, journald, panic texts, `{:?}`, captures,
@@ -154,7 +186,8 @@ as the behavioural reference. `api.md` documents every protocol change.
 ## Review Focus
 
 - **Hostile or odd remote data**: a captive portal answering HTML to a
-  feed or to API-Football, a 20 MB feed, RSS 1.0/RDF vs RSS 2.0 vs Atom,
+  feed, ESPN, API-Football or Tuya, a 20 MB feed, an ESPN answer missing
+  `competitions`/`competitors`, a Tuya `result` that does not decrypt, RSS 1.0/RDF vs RSS 2.0 vs Atom,
   CDATA with `<script>`, entities, a date in RFC 822 with a named zone, a
   thumbnail URL to `http://192.168.0.1/` or `file:`, a Tuya answer with
   500 devices. Expected: limits hold, private/loopback/link-local and
@@ -178,11 +211,13 @@ as the behavioural reference. `api.md` documents every protocol change.
   argv. Expected: none of them ever holds a secret. Tests in Tasks 2, 9,
   13, 14 and 15.
 - **Quota and session expiry**: API-Football's 100/day used up (HTTP 200
-  with `errors.requests`), 429, a Tuya token expired or refreshed by the
-  daemon while the app sends a command, the Tuya trial project expired,
-  Wi-Fi gone while a screen waits. Expected: cached data with a "usando
-  cache" toast, a clear message for quota/expiry, no retry loop, one
-  refresh at a time. Tests in Tasks 5 and 15.
+  with `errors.requests`), 429 from ESPN or API-Football, a Tuya access
+  token expired or refreshed by the daemon while the app sends a command,
+  the refresh token refused (the user removed the link in Smart Life), a
+  QR left unscanned, Wi-Fi gone while a screen waits. Expected: cached
+  data with a "usando cache" toast, API-Football falling back to ESPN, a
+  clear message for quota/expiry, Casa Smart back to S18c when the link
+  is gone, no retry loop, one refresh at a time. Tests in Tasks 5 and 15.
 
 ---
 
@@ -192,12 +227,13 @@ as the behavioural reference. `api.md` documents every protocol change.
   `CurlKeyed` (headers in, status + headers + body out, exact host list,
   secrets on stdin). `crates/archr-player/src/spotify/webapi.rs` uses it.
 - `crates/archr-player/src/keys.rs` (new): `keys.json` (NewsData,
-  API-Football).
+  API-Football; both optional).
 - `crates/archr-player/src/lan.rs` (new): `lan_ip`, `listen`, `draw_pin`,
   `same`, `spaced` moved out of `spotify/pair.rs` (shared with transfer).
 - `crates/archr-player/src/news/` (new): `mod.rs`, `feeds.rs`,
   `newsdata.rs`.
-- `crates/archr-player/src/scores/` (new): `mod.rs`, `apifootball.rs`.
+- `crates/archr-player/src/scores/` (new): `mod.rs` (types, provider
+  trait, cache, choice), `espn.rs` (default), `apifootball.rs` (option).
 - `crates/archr-player/src/weather.rs`: full forecast and city search.
 - `crates/archr-ui/src/sysinfo.rs` (new): readers moved from
   `crates/archr-launcher/src/settings/info.rs` (launcher calls them).
@@ -206,7 +242,10 @@ as the behavioural reference. `api.md` documents every protocol change.
   (script handoff).
 - `crates/archr-player/src/transfer.rs` (new), `diag.rs` (new),
   `backup.rs` (new).
-- `crates/archr-playerd/src/tuya/` (new): `mod.rs`, `sign.rs`, `api.rs`;
+- `crates/archr-playerd/src/tuya/` (new): `mod.rs`, `crypto.rs` (device
+  sharing signing and AES-128-GCM), `login.rs` (user code + QR),
+  `api.rs` (homes, devices, commands, token);
+
   `crates/archr-player-proto/src/lib.rs`: Tuya commands and rows.
 - `crates/archr-player/src/screens/`: `keys.rs` (S10l, S10m), `news.rs`
   (S13), `scores.rs` (S14), `weather.rs` (S15), `files.rs` (S16a, S16f-j),
@@ -222,7 +261,7 @@ as the behavioural reference. `api.md` documents every protocol change.
 
 ---
 
-### Task 1: Version 0.17.0, mock-up changes, out-of-scope rows, the owner's gate
+### Task 1: Version 0.17.0, mock-up changes, out-of-scope rows, the owner's gate (DONE: 77bd8989)
 
 **Files:**
 - Modify: `docs/arch-player/maquetes/screens/tools.js`, `screens/online.js`, `controls.js`, `index.html`, `check.txt`, `png/*`
@@ -239,40 +278,42 @@ as the behavioural reference. `api.md` documents every protocol change.
     Mini-Player, Cancelar.
   - s16c, s16e, s16l, s16m, s16n removed from `module.exports` and
     `png/`; `controls.js` loses `editor` and `pdf`.
-  - `s10l-opcoes-contas` (Options › Contas e chaves: rows "Notícias
-    (NewsData, opcional)", "Placar (API-Football)", "Casa Smart (Tuya)",
-    each with Configurada/Não configurada; `options` controls).
-  - `s10m-chave` (a service key by the phone: s31b's look, QR + address +
-    PIN, "ou digite" with A opening the keyboard; `keyPage` controls =
-    s31b's).
-  - `s14d-placar-sem-chave` (S14a's tabs and chips, empty state "O Placar
-    usa uma chave gratuita da API-Football", button "Configurar chave").
-  - `s18c-codigo` → `s18c-vincular` (Tuya project: Access ID, Access
-    Secret, data centre by the phone page, s10m's look) and `s18d-qr` →
-    `s18d-vincular-app` (steps: "No site da Tuya, abra o projeto › Devices
-    › Link App Account e escaneie com o Smart Life", spinner "Aguardando
-    dispositivos"); controls `smartCode`/`smartQr` updated.
-- S04 pages follow the new `controls.js` (`s04_follows_controls_js`
-  green).
+  - `s10l-opcoes-contas` (Options gains the section "Contas e chaves"
+    after Clima, in s10l only; two rows "Notícias (NewsData, opcional)"
+    and "Placar (API-Football, opcional)", state "Configurada" / "Não
+    configurada" as each row's second line; note "Sem chave, Notícias e
+    Placar usam as fontes padrão. As chaves são suas e ficam só neste
+    console."; `options` controls). No Casa Smart row (decision 5).
+  - `s10m-chave` (one service's key by the phone, drawn for Placar
+    (API-Football, opcional), NewsData uses the same page: s31b's look,
+    QR + address + PIN, "ou digite aqui, no console" beside the Y glyph;
+    controls `keyPage` = A Novo PIN, Y Digitar aqui, B Voltar).
+  - s14d-placar-sem-chave, s18c-vincular and s18d-vincular-app were drawn
+    and dropped (decisions 5, 6); `s18c-codigo`, `s18d-qr`, `smartCode`,
+    `smartQr` are as before.
+- S04 pages follow the new `controls.js`: 387 bindings, 18 pages, card
+  `keyPage` in "Teclados e diagnóstico", locale key `player.cmd.key_page`
+  (`s04_follows_controls_js` green).
 
-- [ ] **Step 1: Write the views and controls tables**, reusing `qr`,
+- [x] **Step 1: Write the views and controls tables**, reusing `qr`,
   `fmScreen`, `menu`, `L.keyboard`, s31b's helpers from `spotify.js`.
-- [ ] **Step 2: Render.** Run: `cd docs/arch-player/maquetes && node build.js s10l s10m s14d s16f s16k s18c s18d`. Expected: `ok` at three sizes each; `check.txt` has no s16c/e/l/m/n.
-- [ ] **Step 3: Run** `$C cargo test -p archr-player --test onboarding`. Expected: FAIL in `s04_follows_controls_js` (editor/pdf rows gone, new tables).
-- [ ] **Step 4: Update S04's pages** (`COMMAND_PAGES` and texts in six locales) and the version bump.
-- [ ] **Step 5: Run** the same. Expected: PASS.
-- [ ] **Step 6: Parity rows.** F130 and F131 → `replaced` "removed by
+- [x] **Step 2: Render.** Run: `cd docs/arch-player/maquetes && node build.js`. Result: 153 screens, 459 renders, 0 issues; `check.txt` has no s16c/e/l/m/n.
+- [x] **Step 3: Run** `$C cargo test -p archr-player --test onboarding`. Result: FAIL in `s04_follows_controls_js` (editor/pdf rows gone, new tables).
+- [x] **Step 4: Update S04's pages** (`COMMAND_PAGES` and texts in six locales) and the version bump.
+- [x] **Step 5: Run** the same. Result: 16 passed.
+- [x] **Step 6: Parity rows.** F130 and F131 → `replaced` "removed by
   owner 2026-12-16 (PDF reader and text editor out of the player)";
   F022/F023/F133 keep their other parts and say which part was removed;
-  F108 (Globo RSS → Agência Brasil/DW RSS), F111 (ESPN → API-Football,
-  user's key), F117 (HA sharing client id → Tuya OpenAPI, user's
-  project) noted "source replaced 2026-12-16 (owner's rule: legitimate
-  sources)". Run `python3 tools/arch-player/check_parity.py docs/arch-player/paridade.md`. Expected: exit 0.
-- [ ] **Step 7: Commit** `0.17.0: plan 5 mock-ups, S04 pages, out-of-scope rows`.
-- [ ] **Step 8: Ask Douglas** (gallery artifact, Telegram link only after
-  it is live): the seven mock-ups and the three source calls above. Record
-  the answers in `ledger-plan5.md`. Tasks 2-4, 7-14 do not wait; Tasks 5-6
-  wait for the scores answer, Tasks 15-17 for the Tuya answer.
+  F108, F111, F117 say KPlayer's source is kept by the owner's decision
+  of 2026-12-16 (F108 adds Agência Brasil/DW, F111 adds API-Football as
+  an option, F117 code + QR unchanged). `check_parity.py` exit 0.
+- [x] **Step 7: Commit** `0.17.0: plan 5 mock-ups, S04 pages, out-of-scope rows` (77bd8989).
+- [x] **Step 8: Douglas answered** (2026-12-16 09:35): decisions 5-8,
+  recorded in `ledger-plan5.md`. No task waits on a source answer now; the
+  gallery with s16f, s16k, s10l and s10m goes to Douglas for his look
+  (artifact, Telegram link only after it is live) without holding the
+  tasks.
+
 
 ---
 
@@ -304,18 +345,32 @@ as the behavioural reference. `api.md` documents every protocol change.
               pub fn get(&self, s: Service) -> Option<&Secret>; pub fn set(&mut self, s: Service, v: Option<Secret>); }
   pub fn looks_valid(s: Service, v: &str) -> bool;   // NewsData: "pub_" + 20-60 [A-Za-z0-9]; API-Football: 32 hex
   // pair.rs
-  pub enum Form { SoloistKey, ClientId, Service(Service), Tuya }          // Tuya: three fields
-  pub enum Received { /* existing */ ServiceKey(Service, Secret), Tuya(TuyaCreds) }
-  pub struct TuyaCreds { pub access_id: String, pub secret: Secret, pub region: String } // parsed again by playerd::tuya::Region
+  pub enum Form { SoloistKey, ClientId, Service(Service) }
+  pub enum Received { /* existing */ ServiceKey(Service, Secret) }
   ```
+  Both keys are optional: with none saved, Notícias and Placar use their
+  default sources (decisions 6, 7). Tuya has no key and no form here
+  (decision 5: its linking is S18c/S18d, Task 16).
   `CurlKeyed` = plan 4's `webapi::CurlApi` generalised (same rules: URL,
   headers and body in curl's config on stdin, zeroed after; `env_clear`;
   no redirects; https and exact hosts; body and header files 0600 under
   `tmp`, removed after). `webapi` keeps its behaviour through it.
-  S10l rows as `s10l`; A on a row opens S10m with the service; S10m runs
-  the page (`Form::Service`/`Form::Tuya`) or the keyboard (`Mode::Key`);
-  a saved key toasts "Chave salva" and the row reads Configurada; Y on a
-  configured row asks "Apagar a chave?".
+  S10l as `s10l`: section "Contas e chaves" after Clima, two rows
+  ("Notícias (NewsData, opcional)", "Placar (API-Football, opcional)")
+  with the state as the second line, and the note under them. A on a row
+  opens S10m with the service; S10m (controls `keyPage`) runs the page
+  (`Form::Service`), A draws a new PIN, Y opens the keyboard
+  (`Mode::Key`), B goes back; a saved key toasts "Chave salva" and the
+  row reads Configurada. On S10l Y is "Voltar" (`options` table), so a
+  configured row's A opens the confirm dialog in s21b's style (controls
+  `confirm`) "Chave do <serviço>" with Trocar (opens S10m) and Apagar
+  (deletes the key; the row reads Não configurada and the default
+  source is used again); ledger ruling, no new mock-up. S10m's back pill reads "Contas e chaves" on **one line** at
+  every size: the mock-up's render wraps it to two lines at 640x480, and
+  the implementation must not copy that; it uses the kit's back-pill
+  rule (ellipsized like the other back pills, or a shorter catalog
+  string that fits), and the ledger notes the difference from the
+  mock-up.
 
 - [ ] **Step 1: Write the failing tests:** keyed `no_secret_in_argv`
   (fake curl on PATH records argv and env: no secret), `refuses_unlisted_host`,
@@ -323,24 +378,30 @@ as the behavioural reference. `api.md` documents every protocol change.
   `response_headers_returned` (`x-ratelimit-requests-remaining: 97`),
   `temp_files_removed_and_0600`; keys `round_trip_mode_0600`,
   `broken_file_is_empty_keys`, `debug_never_shows_a_key`,
-  `looks_valid_rules`; pair `service_page_hands_the_key_once`,
-  `tuya_page_needs_three_fields`; logging `secret_values_never_logged`
-  (a log line with a saved key's value is written as `<removed>`);
-  `spotify_webapi` stays green.
+  `looks_valid_rules`; pair `service_page_hands_the_key_once`; screens
+  (in `tests/keys.rs`) `s10l_has_two_optional_rows_with_state`,
+  `configured_row_a_offers_trocar_and_apagar`,
+
+  `s10m_a_new_pin_y_keyboard_b_back`,
+  `s10m_back_pill_is_one_line_at_640x480` (laid out at 640x480: the pill
+  text is one line whose width fits the pill, ellipsized or shortened);
+  logging `secret_values_never_logged` (a log line with a saved key's
+  value is written as `<removed>`); `spotify_webapi` stays green.
 - [ ] **Step 2: Run** `$C cargo test -p archr-scraper --test keyed && $C cargo test -p archr-player --test keys --test spotify_pair --test logging --test spotify_webapi`. Expected: FAIL (no modules).
 - [ ] **Step 3: Implement** (move the LAN helpers into `lan.rs`, pair.rs re-uses them).
 - [ ] **Step 4: Run** the same and `$C cargo test -p archr-player --test captures`. Expected: PASS.
-- [ ] **Step 5: Compare** `flock -o /tmp/archr-build.lock tools/arch-player/compare.sh s10l s10m`. Expected: 6 pairs match (look at each); ledger differences.
+- [ ] **Step 5: Compare** `flock -o /tmp/archr-build.lock tools/arch-player/compare.sh s10l s10m`. Expected: 6 pairs match (look at each); ledger differences (s10m's back pill on one line at 640x480 is the expected one).
+
 - [ ] **Step 6: Commit** `0.17.1: player keyed client, service keys, Options › Contas (S10l, S10m)`.
 
 ---
 
-### Task 3: News data: public feeds, NewsData, filters
+### Task 3: News data: KPlayer's feeds, Agência Brasil, DW, NewsData, filters
 
 **Files:**
 - Create: `crates/archr-player/src/news/{mod.rs,feeds.rs,newsdata.rs}`
 - Modify: `crates/archr-player/src/net.rs` (`public_url`), `src/art.rs` (uses it), `src/lib.rs`, version files
-- Test: `crates/archr-player/tests/news.rs`, fixtures `tests/fixtures/news/{agenciabrasil.xml,dw-rdf.xml,atom.xml,newsdata.json,portal.html}` (recorded 2026-12-16+, trimmed to 5 items each)
+- Test: `crates/archr-player/tests/news.rs`, fixtures `tests/fixtures/news/{g1.xml,ge.xml,agenciabrasil.xml,dw-rdf.xml,atom.xml,newsdata.json,portal.html}` (recorded 2026-12-16+, trimmed to 5 items each)
 
 **Interfaces:**
 - Consumes: `Net::get`, `Jobs`, `Keys`, `KeyedHttp`.
@@ -364,15 +425,23 @@ as the behavioural reference. `api.md` documents every protocol change.
   // net.rs
   pub fn public_url(url: &str) -> bool;   // http/https only; host not localhost/*.local; IP literals not private, loopback, link-local, CGNAT, ULA
   ```
-  Sources: pt_BR = Agência Brasil `https://agenciabrasil.ebc.com.br/rss/<x>/feed.xml` with Breaking =
-  `ultimasnoticias`, World = `internacional`, Crime = `justica`,
-  Entertainment = `cultura`, Sports = `esportes`; en/es/ru/de/zh_CN =
+  Sources (decision 7; `sources` returns every feed of the language, all
+  used together): pt_BR = KPlayer's Globo feeds, as `news_fetch.py`:
+  Breaking `https://g1.globo.com/rss/g1/`, World `.../rss/g1/mundo/`,
+  Crime `.../rss/g1/brasil/`, Entertainment `.../rss/g1/pop-arte/`,
+  Sports `https://ge.globo.com/rss/ge/` (source names "g1", "ge"), **and**
+  Agência Brasil `https://agenciabrasil.ebc.com.br/rss/<x>/feed.xml` with
+  Breaking = `ultimasnoticias`, World = `internacional`, Crime =
+  `justica`, Entertainment = `cultura`, Sports = `esportes` (source name
+  "Agência Brasil"); a filter merges both of its feeds; en/es/ru/de/zh_CN =
   DW `https://rss.dw.com/rdf/rss-<en|sp|ru|de|chi>-all` for All plus
   the DW section feeds that answer for that language (Step 1 records
   which); a filter with no feed in a language keeps the items of `All`
   whose link path names the section (`/sports/`, `/culture/` ... table in
   feeds.rs) and otherwise shows S13a's empty state. All = the union of the
   language's feeds, deduplicated by link, newest first, `MAX_ARTICLES`.
+  One feed failing never empties a filter that has another feed; the
+  rest of the feeds still fill it.
   With a NewsData key: `https://newsdata.io/api/1/latest?language=<xx>`
   (+`country=br` for pt_BR) `&category=` KPlayer's mapping, key in the
   `X-ACCESS-KEY` header; errors fall back to the feeds (F108). `breaking`
@@ -387,7 +456,13 @@ as the behavioural reference. `api.md` documents every protocol change.
 - [ ] **Step 1: Record fixtures** from each source (curl on the PC,
   trimmed); try every DW section feed for the five languages and write
   the working list into `feeds.rs`'s table and the ledger.
-- [ ] **Step 2: Write the failing tests:** `agencia_brasil_items_parse`
+- [ ] **Step 2: Write the failing tests:** `g1_and_ge_items_parse`
+  (source "g1" / "ge", date, image from the description's `<img>`),
+  `pt_br_filter_merges_globo_and_agencia_brasil` (Sports: items from
+  `ge` and `esportes`, deduplicated, newest first),
+  `one_feed_down_keeps_the_others`, `pt_br_sources_table` (the five
+  Globo URLs above and the five Agência Brasil ones, exact),
+  `agencia_brasil_items_parse`
   (title, source "Agência Brasil", date, image), `dw_rdf_parses`,
   `atom_parses`, `newsdata_parses_and_maps_categories`,
   `html_portal_is_an_error_not_items`, `all_is_union_dedup_newest_first`,
@@ -400,7 +475,8 @@ as the behavioural reference. `api.md` documents every protocol change.
 - [ ] **Step 3: Run** `$C cargo test -p archr-player --test news`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run** the same and `$C cargo test -p archr-player --test art --test net`. Expected: PASS.
-- [ ] **Step 6: Commit** `0.17.2: player news from public feeds and NewsData (F107, F108, F109)`.
+- [ ] **Step 6: Commit** `0.17.2: player news from g1/ge, Agência Brasil, DW and NewsData (F107, F108, F109)`.
+
 
 ---
 
@@ -439,110 +515,170 @@ as the behavioural reference. `api.md` documents every protocol change.
 
 ---
 
-### Task 5: Scores data (API-Football) — after Task 1's scores answer
+### Task 5: Scores data: ESPN by default, API-Football as an option
 
 **Files:**
-- Create: `crates/archr-player/src/scores/{mod.rs,apifootball.rs}`
+- Create: `crates/archr-player/src/scores/{mod.rs,espn.rs,apifootball.rs}`
 - Modify: `src/lib.rs`, version files
-- Test: `crates/archr-player/tests/scores.rs`, fixtures `tests/fixtures/scores/{day.json,fixture-live.json,fixture-done.json,prediction.json,quota.json}` (recorded with a free key, names kept: public sports data)
+- Test: `crates/archr-player/tests/scores.rs`, fixtures `tests/fixtures/scores/espn/{scoreboard-bra1.json,scoreboard-eng1.json,summary-live.json,summary-done.json}` and `tests/fixtures/scores/apifootball/{day.json,fixture-live.json,fixture-done.json,prediction.json,quota.json}` (names kept: public sports data; trimmed)
 
 **Interfaces:**
-- Consumes: `KeyedHttp`, `Keys::get(Service::ApiFootball)`, `Net`'s cache dir (cache files named by SHA-256 of the path, as `net.rs`).
+- Consumes: `KeyedHttp` (ESPN calls carry no secret header), `Keys::get(Service::ApiFootball)`, `Net`'s cache dir (cache files named by SHA-256 of provider + path, as `net.rs`).
 - Produces:
   ```rust
+  pub enum Provider { Espn, ApiFootball }
   pub enum Region { SouthAmerica, Europe }
-  pub struct League { pub id: u32, pub key: &'static str, pub region: Region }
-  pub const LEAGUES: [League; 10] = [/* 71 Brasileirão A, 72 B, 73 Copa do Brasil, 13 Libertadores, 11 Sul-Americana,
-                                        39 Premier League, 140 La Liga, 135 Serie A, 78 Bundesliga, 2 Champions League */];
+  pub struct League { pub espn: &'static str, pub apifootball: u32, pub name: &'static str, pub region: Region }
+  pub const LEAGUES: [League; 10] = [/* KPlayer's list, this order:
+      bra.1/71 Brasileirão Série A, bra.2/72 Brasileirão Série B, bra.copa_do_brasil/73 Copa do Brasil,
+      conmebol.libertadores/13 Libertadores, conmebol.sudamericana/11 Sul-Americana, eng.1/39 Premier League,
+      esp.1/140 La Liga, ita.1/135 Serie A, ger.1/78 Bundesliga, uefa.champions/2 Champions League */];
   pub enum Filter { All, Live, Brazil, Europe }        // s14a chips; Brazil = Region::SouthAmerica
   pub const MAX_MATCHES: usize = 150; pub const PER_LEAGUE: usize = 18; pub const MAX_EVENTS: usize = 40;
+  pub const BODY_LIMIT: u64 = 2 * 1024 * 1024;       // KPlayer's read cap
   pub const LIST_TTL: Duration = 10 min; pub const LIVE_TTL: Duration = 60 s;
   pub const DONE_DETAIL_TTL: Duration = 24 h; pub const DETAILS_KEPT: usize = 8; pub const QUOTA_FLOOR: u32 = 5;
-  pub enum Status { Scheduled { kickoff: SystemTime }, Live { minute: u8 }, HalfTime, Finished, Postponed }
-  pub struct Team { pub id: u32, pub name: String, pub logo: Option<String> }
-  pub struct Match { pub id: u64, pub league: u32, pub round: String, pub home: Team, pub away: Team,
+  pub const ESPN_PARALLEL: usize = 5;                 // KPlayer's pool for the ten scoreboards
+  pub struct MatchId { pub provider: Provider, pub league: usize /* index in LEAGUES */, pub id: u64 }
+  pub enum Status { Scheduled { kickoff: SystemTime }, Live { minute: String /* "67'", "90'+3'" */ }, HalfTime, Finished, Postponed }
+  pub struct Team { pub id: String, pub name: String, pub logo: Option<String> }
+  pub struct Match { pub id: MatchId, pub round: String, pub home: Team, pub away: Team,
                      pub goals: Option<(u8, u8)>, pub status: Status }
   pub struct Stat { pub key: &'static str, pub home: String, pub away: String, pub share: (f32, f32) }
   pub enum EventKind { Goal, OwnGoal, Penalty, MissedPenalty, Yellow, Red, Sub, Var }
-  pub struct Event { pub minute: u16, pub extra: Option<u8>, pub kind: EventKind, pub home: bool, pub player: String, pub assist: String }
-  pub struct Lineup { pub formation: String, pub start: Vec<(u8, String)>, pub subs: Vec<(u8, String)>, pub coach: String }
+  pub struct Event { pub minute: String, pub kind: EventKind, pub home: bool, pub player: String, pub assist: String }
+  pub struct Lineup { pub formation: String, pub start: Vec<(String, String)>, pub subs: Vec<(String, String)>, pub coach: String }
   pub struct Detail { pub venue: String, pub city: String, pub attendance: Option<u32>, pub referee: String,
                       pub stats: Vec<Stat>, pub events: Vec<Event>, pub lineups: Option<[Lineup; 2]>, pub form: [String; 2] }
-  pub enum ScoresError { NoKey, BadKey, Quota, Season, Network, Format }
-  pub struct Day { pub matches: Vec<Match>, pub stale: bool, pub remaining: Option<u32> }
-  pub fn parse_day(body: &[u8]) -> Result<Vec<Match>, ScoresError>;          // keeps LEAGUES only; live, finished, scheduled order
-  pub fn parse_detail(fixture: &[u8], prediction: Option<&[u8]>) -> Result<Detail, ScoresError>;
-  pub fn day(api: &dyn KeyedHttp, key: &Secret, cache: &Path, date: NaiveDate, tz: &str, refresh: bool, cancel: &AtomicBool) -> Result<Day, ScoresError>;
-  pub fn detail(api: &dyn KeyedHttp, key: &Secret, cache: &Path, id: u64, live: bool, cancel: &AtomicBool) -> Result<Detail, ScoresError>;
+  pub enum ScoresError { BadKey, Quota, Season, Network, Format }
+  pub trait ScoresSource: Send + Sync {
+      fn provider(&self) -> Provider;
+      fn day(&self, tz: &str, cancel: &AtomicBool) -> Result<(Vec<Match>, Option<u32> /* quota left */), ScoresError>;
+      fn detail(&self, id: &MatchId, cancel: &AtomicBool) -> Result<Detail, ScoresError>;
+  }
+  pub struct Espn { /* Arc<dyn KeyedHttp> */ }          impl Espn { pub fn new(http: Arc<dyn KeyedHttp>) -> Self; }
+  pub struct ApiFootball { /* Arc<dyn KeyedHttp>, Secret */ } impl ApiFootball { pub fn new(http: Arc<dyn KeyedHttp>, key: Secret) -> Self; }
+  pub fn choose(keys: &Keys, http: Arc<dyn KeyedHttp>) -> Box<dyn ScoresSource>;   // ApiFootball when a key is saved, else Espn
+  pub struct Day { pub matches: Vec<Match>, pub stale: bool, pub remaining: Option<u32>,
+                   pub provider: Provider, pub fell_back: Option<ScoresError> }
+  pub fn day(src: &dyn ScoresSource, espn: &Espn, cache: &Path, tz: &str, refresh: bool, cancel: &AtomicBool) -> Result<Day, ScoresError>;
+  pub fn detail(src: &dyn ScoresSource, espn: &Espn, cache: &Path, id: &MatchId, live: bool, cancel: &AtomicBool) -> Result<Detail, ScoresError>;
+  pub fn parse_espn_scoreboard(body: &[u8], league: usize) -> Result<Vec<Match>, ScoresError>;
+  pub fn parse_espn_summary(body: &[u8]) -> Result<Detail, ScoresError>;
+  pub fn parse_apifootball_day(body: &[u8]) -> Result<Vec<Match>, ScoresError>;   // keeps LEAGUES only
+  pub fn parse_apifootball_detail(fixture: &[u8], prediction: Option<&[u8]>) -> Result<Detail, ScoresError>;
   ```
-  Requests: `GET https://v3.football.api-sports.io/fixtures?date=YYYY-MM-DD&timezone=<IANA>`
-  (one per refresh, every league); `GET /fixtures?id=<id>` (events,
-  lineups, statistics in one answer); `GET /predictions?fixture=<id>`
-  only for `form` (last five, `teams.*.league.form`), once per match,
-  cached 24 h. Key in `x-apisports-key`. Stats in KPlayer's order:
-  posse, finalizações, no gol, escanteios, faltas, amarelos, vermelhos,
-  defesas, impedimentos, passes certos (`share` from the numbers; "%" kept).
-  The list TTL is `LIVE_TTL` while a match is live, else `LIST_TTL`;
+  **ESPN (default, no key), as `football_fetch.py`:** list =
+  `GET https://site.api.espn.com/apis/site/v2/sports/soccer/<espn>/scoreboard`
+  for each of the ten leagues (no date parameter, `ESPN_PARALLEL` at a
+  time, 7 s timeout), first `PER_LEAGUE` events each; status from
+  `status.type.state` (`pre`/`in`/`post`), `name` `STATUS_HALFTIME` →
+  HalfTime, `STATUS_POSTPONED` → Postponed, minute from
+  `status.displayClock`; kickoff from the event's `date`; names
+  `team.shortDisplayName` (else `displayName`); crest `team.logo`; round
+  from `week.number` ("38ª rodada") when given, else empty. Detail =
+  `GET .../soccer/<espn>/summary?event=<id>` (9 s): venue, attendance and
+  referee from `gameInfo`; form from `header.competitions[0].competitors[].form`;
+  formation and starters (11, jersey + `shortName`) and subs from
+  `rosters`; events from `keyEvents` (first `MAX_EVENTS`; KPlayer's
+  filter: goal, card, substitution, penalty, own goal); stats from
+  `boxscore.teams[].statistics` in KPlayer's order and keys
+  (`possessionPct` Posse de bola (with "%"), `totalShots` Finalizações,
+  `shotsOnTarget` No gol, `wonCorners` Escanteios, `foulsCommitted`
+  Faltas, `yellowCards` Cartões amarelos, `redCards` Cartões vermelhos,
+  `saves` Defesas, `offsides` Impedimentos, `accuratePasses` Passes
+  certos; a stat missing on both sides is left out). League code must
+  match `[a-z0-9._-]{2,40}` and the event id `[0-9]{4,16}` before a URL
+  is built. 429 or a non-JSON answer → `Network`/`Format` with the
+  cached day.
+  **API-Football (option, the user's key):**
+  `GET https://v3.football.api-sports.io/fixtures?date=YYYY-MM-DD&timezone=<IANA>`
+  (one request for every league, today in `tz`); `GET /fixtures?id=<id>`
+  (events, lineups, statistics in one answer); `GET /predictions?fixture=<id>`
+  only for `form`, once per match, cached 24 h. Key in `x-apisports-key`.
   `remaining` from `x-ratelimit-requests-remaining`; at or below
-  `QUOTA_FLOOR` only Y fetches and S14 toasts it. HTTP 200 with
+  `QUOTA_FLOOR` only Y fetches. HTTP 200 with
   `errors.requests`/`errors.token`/`errors.plan` maps to Quota/BadKey/Season.
-  Attendance shows only when the source gives it (API-Football does not:
-  "Público" is left out; ledger ruling).
+  API-Football gives no attendance: "Público" is left out for its matches.
+  **Choice and fallback:** `day`/`detail` call `src`; when `src` is
+  API-Football and answers BadKey, Quota or Season, the same call is made
+  once on `espn` and the result carries `provider: Espn` and
+  `fell_back: Some(<error>)` (no retry loop; ESPN's own failure gives the
+  stale cache or the error). The list TTL is `LIVE_TTL` while a match is
+  live, else `LIST_TTL`. A `MatchId` is only opened with its own
+  provider (an API-Football id after the key is deleted reloads the day).
 
-- [ ] **Step 1: Check the free plan** with a free key (Douglas's or one
-  made for the project, read from `~/.archr/credentials.env` with `sed`,
-  never committed): today's date and a live match. Record fixtures; if
-  the answer is `errors.plan` for the current season, stop and ask
-  Douglas (fallback football-data.org free key: fewer leagues, delayed,
-  no details) before going on. Ledger.
-- [ ] **Step 2: Write the failing tests:** `day_keeps_only_the_ten_leagues`,
-  `order_live_finished_scheduled`, `at_most_18_per_league_and_150`,
-  `live_minute_and_halftime`, `detail_stats_in_kplayer_order`,
-  `detail_events_at_most_40`, `lineups_eleven_and_formation`,
-  `form_from_prediction`, `quota_error_maps_and_no_retry`,
-  `bad_key_maps`, `season_error_maps`, `ttl_shorter_while_live`
+- [ ] **Step 1: Record fixtures.** ESPN (no key): the `bra.1` and `eng.1`
+  scoreboards of a match day and the summaries of a live and a finished
+  match. API-Football: with a free key (Douglas's, read from
+  `~/.archr/credentials.env` with `sed`, never committed) today's day, a
+  live and a finished fixture, a prediction and a quota answer; without a
+  key yet, the answer examples of API-Football's v3 documentation, and
+  Task 18 re-checks with a real key. If the free plan answers
+  `errors.plan` for the current season, ledger and tell Douglas (the
+  default ESPN is unaffected). Ledger.
+- [ ] **Step 2: Write the failing tests:** `leagues_table_is_kplayers`
+  (ten ESPN codes and names above, in order), `no_key_chooses_espn`,
+  `saved_key_chooses_api_football`, `espn_day_requests_ten_scoreboards`
+  (fake transport: ten GETs to the exact URLs, no key header),
+  `espn_at_most_18_per_league_and_150`, `espn_order_live_finished_scheduled`,
+  `espn_status_live_minute_halftime_postponed`, `espn_detail_stats_in_kplayer_order`
+  (possession "58%", a stat absent on both sides left out),
+  `espn_detail_venue_attendance_referee` (Maracanã, 62418),
+  `espn_events_at_most_40_and_kinds`, `espn_lineups_eleven_and_formation`,
+  `espn_form_from_header`, `espn_ids_validated_before_url`
+  (`../x` league or `12ab` id → `Format`, no request),
+  `espn_html_answer_is_format_error`, `apifootball_day_keeps_only_the_ten_leagues`,
+  `apifootball_detail_and_form_from_prediction`, `apifootball_quota_falls_back_to_espn`
+  (Day.provider Espn, fell_back Quota, one ESPN round, no retry),
+  `apifootball_bad_key_and_season_fall_back`, `ttl_shorter_while_live`
   (fake clock: second call within 60 s → 0 requests; 90 s → 1),
   `stale_copy_on_network_error`, `quota_floor_blocks_auto_refresh`,
   `key_never_in_url_or_cache_name`.
 - [ ] **Step 3: Run** `$C cargo test -p archr-player --test scores`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run** the same. Expected: PASS.
-- [ ] **Step 6: Commit** `0.17.4: player scores from API-Football (F111, F112)`.
+- [ ] **Step 6: Commit** `0.17.4: player scores from ESPN, API-Football as an option (F111, F112)`.
 
 ---
 
-### Task 6: Scores screens (S14a, S14b, S14c, S14d)
+### Task 6: Scores screens (S14a, S14b, S14c)
 
 **Files:**
 - Create: `crates/archr-player/src/screens/scores.rs`
-- Modify: `src/nav.rs` (`S14a`, `S14b`, `S14c`, `S14d`), `src/screens/{mod.rs,news.rs}`, `src/fixture.rs` (the mock-up's matches), `locales/*.toml`, version files
+- Modify: `src/nav.rs` (`S14a`, `S14b`, `S14c`), `src/screens/{mod.rs,news.rs}`, `src/fixture.rs` (the mock-up's matches), `locales/*.toml`, version files
 - Test: `crates/archr-player/tests/scores_screens.rs`
 
 **Interfaces:**
-- Consumes: `scores::*` (Task 5), S10m (Task 2).
-- Produces: `pub struct ScoresScreen` (ids S14a list, S14d no key) and
-  `pub struct MatchScreen` (S14b Estatísticas, S14b's Eventos tab drawn
-  with s14b's look, S14c Escalações). Controls (`scores`): Up/Down;
-  Left/Right or X filter; A details; Y refresh; L1/R1 to S13a; B back.
-  (`match`): X or Left/Right tab; Up/Down scroll; Y refresh; B back.
-  Rows as s14a: status column ("Fim", "67'" in red while live, kickoff
-  "17:00" local), names, score, crest (team logo through RemoteArt, else
-  a neutral circle with the initials), league headers "Brasileirão ·
-  38ª rodada". S14d (no key) A opens S10m for API-Football; a key saved
-  there returns to S14a. Errors: Quota → toast "Limite diário da
-  API-Football atingido; volta amanhã" with the cached day; BadKey →
-  S14d with "A chave foi recusada".
+- Consumes: `scores::{choose, day, detail, Espn, Day, Match, MatchId, Detail, Filter, Provider, ScoresError}` (Task 5), `Keys` (Task 2).
+- Produces: `pub struct ScoresScreen` (S14a list) and `pub struct
+  MatchScreen` (S14b Estatísticas, S14b's Eventos tab drawn with s14b's
+  look, S14c Escalações). Controls (`scores`): Up/Down; Left/Right or X
+  filter; A details; Y refresh; L1/R1 to S13a; B back. (`match`): X or
+  Left/Right tab; Up/Down scroll; Y refresh; B back. Rows as s14a: status
+  column ("Fim", "67'" in red while live, kickoff "17:00" local), names,
+  score, crest (`Team::logo` through RemoteArt, after `public_url`; else a
+  neutral circle with the initials), league headers "Brasileirão · 38ª
+  rodada". S14b's venue line "Maracanã · Público 62.418" (Público only
+  when `attendance` is given). Works with no key at all (ESPN). With
+  `Day::fell_back` set, S14a keeps the list it got and toasts once per
+  refresh: Quota → "Limite diário da API-Football atingido; usando a fonte
+  padrão", BadKey → "A chave da API-Football foi recusada; usando a fonte
+  padrão", Season → "A API-Football não cobre esta temporada no plano
+  gratuito; usando a fonte padrão". No S14d screen exists.
 
-- [ ] **Step 1: Write the failing tests:** `no_key_opens_s14d`,
-  `s14d_a_opens_key_page_and_returns`, `filters_live_brazil_europe`,
+- [ ] **Step 1: Write the failing tests:** `works_without_any_key`
+  (S14a fills from the ESPN fixtures), `filters_live_brazil_europe`,
   `l1r1_back_to_news`, `a_opens_match_tabs_cycle_with_x`,
   `live_status_red_and_minute`, `kickoff_in_local_time`,
-  `quota_toast_keeps_list`, `bad_key_goes_to_s14d`.
+  `attendance_shown_only_when_given`, `fell_back_toasts_and_keeps_list`
+  (each of Quota, BadKey, Season gives its text once),
+  `y_refreshes_even_below_quota_floor`.
 - [ ] **Step 2: Run** `$C cargo test -p archr-player --test scores_screens`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `$C cargo test -p archr-player`. Expected: PASS.
-- [ ] **Step 5: Compare** `compare.sh s14`. Expected: 12 pairs match; ledger.
-- [ ] **Step 6: Commit** `0.17.5: player scores screens (S14a-S14d; F020)`.
+- [ ] **Step 5: Compare** `compare.sh s14`. Expected: 9 pairs match (s14a, s14b, s14c at three sizes); ledger.
+- [ ] **Step 6: Commit** `0.17.5: player scores screens (S14a-S14c; F020)`.
 
 ---
 
@@ -941,73 +1077,131 @@ as the behavioural reference. `api.md` documents every protocol change.
 
 ---
 
-### Task 15: Tuya OpenAPI in the daemon — after Task 1's Tuya answer
+### Task 15: Tuya device sharing in the daemon (KPlayer's Smart Life login)
 
 **Files:**
-- Create: `crates/archr-playerd/src/tuya/{mod.rs,sign.rs,api.rs}`
-- Modify: `crates/archr-playerd/Cargo.toml` (`hmac = "0.12"`, `sha2`, `archr-scraper`), `src/{lib.rs,server.rs,main.rs}`, `crates/archr-player-proto/src/lib.rs`, `tests/proto.rs`, `docs/arch-player/api.md`, version files
-- Test: `crates/archr-playerd/tests/tuya.rs`, fixtures `tests/fixtures/tuya/*.json` (recorded with Douglas's project, ids/names replaced, no secret)
+- Create: `crates/archr-playerd/src/tuya/{mod.rs,crypto.rs,login.rs,api.rs}`
+- Modify: `crates/archr-playerd/Cargo.toml` (`hmac = "0.12"`, `sha2 = "0.10"`, `md-5 = "0.10"`, `aes-gcm = "0.10"`, `base64 = "0.22"`, `rand = "0.9"`, `archr-scraper`), `src/{lib.rs,server.rs,main.rs}`, `crates/archr-player-proto/src/lib.rs`, `tests/proto.rs`, `docs/arch-player/api.md`, version files
+- Test: `crates/archr-playerd/tests/tuya.rs`, fixtures `tests/fixtures/tuya/*.json` (recorded with Douglas's Smart Life account after he links it on the PC, ids/names/uid replaced, no token)
 
 **Interfaces:**
 - Produces:
   ```rust
-  // archr_playerd::tuya
-  pub enum Region { Us, UsEast, Eu, EuWest, Cn, In }  impl Region { pub fn host(self) -> &'static str; pub fn parse(s: &str) -> Option<Self>; }
-  pub struct Creds { pub access_id: String, pub secret: Secret, pub region: Region }
-  pub const TUYA_PATH: &str = "/storage/.config/arch-player/tuya.json";     // creds + tokens, 0600
+  // archr_playerd::tuya — the protocol KPlayer's tuya_ctl.py speaks (Tuya device sharing, as Home Assistant's)
+  pub const LOGIN_HOST: &str = "https://apigw.iotbing.com";
+  pub const API_HOST: &str = "https://apigw.tuyaus.com";        // every authenticated call (KPlayer pins the US region)
+  pub const CLIENT_ID: &str = "HA_3y9q4ak7g4ephrvke";           // the client id KPlayer uses (owner's decision 5)
+  pub const SCHEMA: &str = "haauthorize";
+  pub const TUYA_PATH: &str = "/storage/.config/arch-player/tuya.json";       // user code + session, 0600
   pub const PANEL_PATH: &str = "/storage/.config/arch-player/tuya-panel.json"; // hidden ids (F122), not secret
   pub const MAX_DEVICES: usize = 48; pub const RENEW_BEFORE: Duration = Duration::from_secs(60);
   pub const LIST_TTL: Duration = Duration::from_secs(30);
-  pub fn sign(c: &Creds, access_token: Option<&str>, t_ms: u64, nonce: &str, method: &str, path_query: &str, body: &[u8]) -> String;
-      // HMAC-SHA256 hex upper of client_id + [access_token] + t + nonce + (method \n sha256(body) \n \n path_query)
+  pub const QR_POLL: Duration = Duration::from_millis(2800); pub const QR_GIVE_UP: Duration = Duration::from_secs(10 * 60);
+  pub fn valid_user_code(s: &str) -> bool;     // [A-Za-z0-9_-]{4,32}
+  pub fn valid_qr_token(s: &str) -> bool;      // [A-Za-z0-9._:-]{8,180}
+  pub fn valid_device_id(s: &str) -> bool;     // [A-Za-z0-9_-]{6,64}
+  pub fn valid_dp_code(s: &str) -> bool;       // [A-Za-z0-9_-]{1,48}
+  // crypto.rs
+  pub fn hash_key(rid: &str, refresh_token: &str) -> String;           // md5 hex of rid + refresh_token
+  pub fn secret(rid: &str, sid: &str, hash_key: &str) -> String;       // HMAC-SHA256(key = rid, msg = hash_key [+ "_" + ecode(sid)]) hex, first 16 chars
+  pub fn encrypt(json: &str, secret: &str, nonce12: &[u8; 12]) -> String;   // AES-128-GCM, key = secret's 16 ASCII bytes: b64(nonce) + b64(ct + tag)
+  pub fn decrypt(data: &str, secret: &str) -> Result<String, TuyaError>;    // first 16 b64 chars = nonce
+  pub fn sign(hash_key: &str, headers: &[(&str, &str)], query_enc: &str, body_enc: &str) -> String;
+      // HMAC-SHA256(hash_key, "X-appKey=..||X-requestId=..||X-sid=..||X-time=..||X-token=.." (present, non-empty, this order) + query_enc + body_enc) hex
+  pub fn nonce() -> [u8; 12];   // 12 chars of "ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678"
+  // login.rs
+  pub struct Qr { pub token: String, pub content: String /* "tuyaSmart--qrLogin?token=<token>" */ }
+  pub fn start(http: &dyn KeyedHttp, user_code: &str, cancel: &AtomicBool) -> Result<Qr, TuyaError>;
+      // POST LOGIN_HOST/v1.0/m/life/home-assistant/qrcode/tokens?clientid=CLIENT_ID&usercode=<code>&schema=SCHEMA, empty body → result.qrcode
+  pub fn poll(http: &dyn KeyedHttp, qr: &Qr, user_code: &str, cancel: &AtomicBool) -> Result<Option<Session>, TuyaError>;
+      // GET LOGIN_HOST/v1.0/m/life/home-assistant/qrcode/tokens/<token>?clientid=CLIENT_ID&usercode=<code>
+      // → None while unscanned; Some when result has access_token + refresh_token (expire_time, uid, username, terminal_id)
+  pub struct Session { pub user_code: String, pub username: String, pub uid: String, pub terminal_id: String,
+                       pub access: Secret, pub refresh: Secret, pub expires_ms: u64 }
+  impl Session { pub fn load(p: &Path) -> Option<Self>; pub fn save(&self, p: &Path) -> io::Result<()>; }  // 0600, temp + rename
+  // api.rs
   pub enum Category { Light, Plug, Climate, Sensor, Other }
-  pub fn classify(tuya_category: &str) -> Category;   // KPlayer's lists (paridade 2.9)
+  pub fn classify(tuya_category: &str) -> Category;   // KPlayer's lists: dj dd fwd xdd dc tgq tgkg | cz pc kg tdq dlq | kt wk fs cs qn kj | wsdcg pir mcs rqbj ywbj sj ldcg
   pub struct Device { pub id: String, pub name: String, pub room: String, pub category: Category, pub online: bool,
                       pub power_code: Option<String>, pub on: Option<bool>, pub bright: Option<u16>, pub color_temp: Option<u16>,
                       pub ac_set: Option<u8>, pub ac_now: Option<i16>, pub countdown: Option<u32>, pub sensor: Option<String> }
   pub enum Set { Power(bool), Bright(u16), ColorTemp(u16), AcTemp(u8), Timer(u32) }
-  pub fn commands(d: &Device, s: Set) -> Option<serde_json::Value>;   // codes: switch_led/switch_1/switch/Power/power (detected),
-      // bright_value_v2 100..=1000 step 100, temp_value_v2 0..=1000, temp_set 16..=30, countdown_1 0/900/1800/3600/7200
-  pub enum TuyaError { NoCreds, BadCreds, NotLinked, Expired, Quota, Network, Api(i64) }
-  pub struct Session { /* creds, token, KeyedHttp */ }
-  impl Session { pub fn devices(&mut self, cancel: &AtomicBool) -> Result<Vec<Device>, TuyaError>;
-                 pub fn set(&mut self, id: &str, s: Set, cancel: &AtomicBool) -> Result<(), TuyaError>; }
+  pub fn commands(d: &Device, s: Set) -> Option<serde_json::Value>;   // {"commands":[{"code","value"}]}; power code detected in
+      // KPlayer's order switch_led, switch_1, switch, Power, power, then any bool "*switch*"; bright_value_v2 100..=1000 step 100,
+      // temp_value_v2 0..=1000, temp_set 16..=30, countdown_1 0/900/1800/3600/7200
+  pub enum TuyaError { NotLinked, BadUserCode, QrExpired, Revoked, Region, Network, Format, Api(String) }
+  pub struct Client { /* Session, Arc<dyn KeyedHttp>, path */ }
+  impl Client { pub fn devices(&mut self, cancel: &AtomicBool) -> Result<Vec<Device>, TuyaError>;
+                pub fn set(&mut self, id: &str, s: Set, cancel: &AtomicBool) -> Result<(), TuyaError>;
+                pub fn logout(self, cancel: &AtomicBool); }   // best effort, then deletes TUYA_PATH
   // proto (serde(default), skipped when empty)
   pub struct TuyaRow { pub id: String, pub name: String, pub room: String, pub category: TuyaCategory, pub online: bool,
                        pub on: Option<bool>, pub bright: Option<u16>, pub color_temp: Option<u16>, pub ac_set: Option<u8>,
                        pub countdown: Option<u32>, pub hidden: bool, pub state: String /* "80%", "23 °C" */ }
-  pub enum Command { /* existing */ TuyaList { refresh: bool }, TuyaSet { id: String, set: TuyaSet }, TuyaForget }
-  pub struct Snapshot { /* existing */ pub tuya: Option<TuyaInfo> }   // TuyaInfo { state: TuyaState, rows: Vec<TuyaRow> }
-  pub enum TuyaState { NotLinked, Loading, Ready, Failed(TuyaFail) }
+  pub enum Command { /* existing */ TuyaLinkStart { user_code: String }, TuyaLinkCancel, TuyaList { refresh: bool },
+                     TuyaSet { id: String, set: TuyaSet }, TuyaForget }
+  pub struct Snapshot { /* existing */ pub tuya: Option<TuyaInfo> }   // TuyaInfo { state: TuyaState, user_code: String, rows: Vec<TuyaRow> }
+  pub enum TuyaState { NotLinked, Linking { qr: String /* QR content */ }, Loading, Ready, Failed(TuyaFail) }
   ```
-  Endpoints (Step 1 confirms each against Tuya's docs and the recording):
-  `GET /v1.0/token?grant_type=1`, `GET /v1.0/token/{refresh_token}`,
-  `GET /v2.0/cloud/thing/device?page_size=20` (paged to `MAX_DEVICES`),
-  `GET /v1.0/iot-03/devices/{id}/status`, `POST /v1.0/iot-03/devices/{id}/commands`.
-  The daemon owns the only `Session` (worker thread, never the socket
-  loop); token renewed `RENEW_BEFORE` the end or on codes 1010/1011,
-  one renewal at a time; `tuya.json` rewritten after each renewal.
-  `TuyaForget` deletes `tuya.json` (S18a's R2 "Sair da conta"). Nothing
-  Tuya runs while no app or card asked within `LIST_TTL` (no polling with
-  everything closed).
+  Authenticated calls (all on `API_HOST`, as `tuya_ctl.py`): per request
+  a fresh `rid` (UUID v4 text from `rand`), `sid` empty, `hash_key`,
+  `secret`; query parameters and body sent encrypted (`?encdata=<enc>`,
+  body `{"encdata":"<enc>"}`); headers `X-appKey: CLIENT_ID`,
+  `X-requestId`, `X-sid`, `X-time` (ms), `X-token` (access token),
+  `X-sign`; a string `result` is decrypted with the same `secret`.
+  Endpoints: `GET /v1.0/m/life/users/homes`; `GET
+  /v1.0/m/life/ha/home/devices` with `{"homeId": <id>}` per home (device
+  status comes in the list), and when every home is empty `GET
+  /v1.0/m/life/ha/access/devices`; `POST /v1.1/m/thing/<id>/commands`;
+  token renewal `GET /v1.0/m/token/<refresh_token>` (`RENEW_BEFORE` the
+  end, or once after codes `1010`, `28841001`, `1004`); logout `POST
+  /v1.0/m/token/terminal/expire` with `{"accessToken","terminalId"}`.
+  Devices sorted online first, then name; at most `MAX_DEVICES`. The
+  daemon owns the only `Client` (worker thread, never the socket loop),
+  one renewal at a time, `tuya.json` rewritten after each. A refused
+  renewal → `Revoked`: `tuya.json` keeps only the user code and the state
+  is `NotLinked` (S18c with the code filled in). `TuyaLinkStart` runs
+  `start`, publishes `Linking { qr }`, polls every `QR_POLL` until a
+  session, `TuyaLinkCancel` or `QR_GIVE_UP` (`QrExpired`). A login answer
+  or an endpoint outside the two hosts → `Region` (no request outside the
+  list). Nothing Tuya runs while no app or card asked within `LIST_TTL`
+  (no polling with everything closed). Tokens and the access/refresh
+  values never reach `Snapshot`, logs or `{:?}`; the user code is not a
+  secret (KPlayer shows it) and appears in S18d.
 
-- [ ] **Step 1: Record** with Douglas's Tuya project (Access ID/Secret
-  from `~/.archr/credentials.env` read with `sed`): token, device list,
-  status of a light, a plug and the A/C if present, one command, an
-  expired token, a wrong secret. Replace ids, names, `uid`, IP fields;
-  grep fixtures for the secret and token prefixes: nothing. Ledger.
-- [ ] **Step 2: Write the failing tests:** `sign_matches_tuya_doc_example`
-  (the worked example of Tuya's signing page), `classify_kplayer_lists`,
-  `power_code_detected`, `commands_ranges_clamped` (bright 1050 → 1000,
-  AcTemp 31 → 30, Timer 600 → None), `devices_cap_48`,
-  `token_renewed_before_expiry_once` (two concurrent `set`s → one renewal),
-  `code_1010_renews_and_retries_once`, `bad_secret_maps_bad_creds`,
-  `trial_expired_maps_expired`, `no_secret_in_logs_or_debug`,
-  `forget_removes_file`, proto `tuya_on_the_wire`, `old_snapshot_decodes_without_tuya`.
+- [ ] **Step 1: Record** with Douglas's Smart Life account: on the PC run
+  the login once (a throwaway test binary of this task, user code from
+  `~/.archr/credentials.env` read with `sed`), Douglas scans the QR (a
+  Telegram ask, not a blocker for Steps 2-5: the crypto tests use fixed
+  vectors), then record homes, devices (a light, a plug, the A/C if
+  present), one command, a renewal, a refused renewal. Store fixtures as
+  the decrypted JSON plus one encrypted answer with its `rid` and a
+  dummy refresh token re-encrypted by the test helper; replace ids,
+  names, `uid`, IP fields; grep fixtures for the token prefixes:
+  nothing. Ledger.
+- [ ] **Step 2: Write the failing tests:** `secret_matches_tuya_sharing`
+  (fixed `rid`, `hash_key` → the 16-char value computed by Home
+  Assistant's `tuya-device-sharing-sdk` for the same inputs, recorded in
+  the test), `encrypt_decrypt_round_trip` and `decrypt_known_vector`,
+  `sign_header_order_and_skips_empty`, `nonce_alphabet_and_length`,
+  `start_url_has_client_id_user_code_schema` (fake transport sees the
+  exact URL, POST, empty body), `qr_content_format`,
+  `poll_none_until_tokens_then_session_saved_0600`,
+  `bad_user_code_refused_before_request` (`ab`, `a b`, 33 chars),
+  `requests_only_to_the_two_hosts`, `homes_then_devices_then_fallback`,
+  `classify_kplayer_lists`, `power_code_detected_in_kplayer_order`,
+  `commands_ranges_clamped` (bright 1050 → 1000, AcTemp 31 → 30, Timer
+  600 → None), `devices_cap_48_online_first`,
+  `token_renewed_before_expiry_once` (two concurrent `set`s → one
+  renewal), `code_1010_renews_and_retries_once`,
+  `refused_renewal_is_revoked_and_keeps_user_code`,
+  `qr_gives_up_after_10_min` (fake clock), `link_cancel_stops_polling`,
+  `logout_calls_expire_then_deletes_file`, `no_token_in_logs_snapshot_or_debug`,
+  proto `tuya_on_the_wire`, `old_snapshot_decodes_without_tuya`.
 - [ ] **Step 3: Run** `$C cargo test -p archr-playerd --test tuya && $C cargo test -p archr-player-proto`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run** `$C cargo test -p archr-playerd && $C cargo test -p archr-player-proto`. Expected: PASS.
-- [ ] **Step 6: Commit** `0.17.14: playerd Tuya OpenAPI session (F117-F121)`.
+- [ ] **Step 6: Commit** `0.17.14: playerd Tuya via Smart Life user code and QR (F117-F121)`.
 
 ---
 
@@ -1015,35 +1209,46 @@ as the behavioural reference. `api.md` documents every protocol change.
 
 **Files:**
 - Create: `crates/archr-player/src/screens/smart.rs`
-- Modify: `src/nav.rs` (`S18a`, `S18b`, `S18c`, `S18d`), `src/screens/{mod.rs,home.rs}`, `src/fixture.rs` (the mock-up's DEV list), `locales/*.toml`, version files
+- Modify: `src/nav.rs` (`S18a`, `S18b`, `S18c`, `S18d`), `src/screens/{mod.rs,home.rs}`, `src/fixture.rs` (the mock-up's DEV list), `crates/archr-ui/src/keyboard.rs` (`Mode::UserCode`: s18c's layout, digits, A-Z, `-`, aA, delete, Limpar, Gerar QR) if no existing mode draws it, `locales/*.toml`, version files
 - Test: `crates/archr-player/tests/smart.rs`
 
 **Interfaces:**
-- Consumes: proto `TuyaList`, `TuyaSet`, `TuyaForget`, `Snapshot.tuya` (Task 15); pair `Form::Tuya` (Task 2); `PANEL_PATH`.
-- Produces: `SmartScreen` (S18a grid; S18b device), `SmartLink` (S18c
-  credentials by the phone or keyboard, writes `tuya.json` 0600 through
-  `tuya::Creds`; S18d waits for the first device list, every 3 s, at
-  most 10 min); `home::card_target(Card::SmartHome) == Some(S18a)`
-  (S18c when `NotLinked`). Controls (`smart`): D-pad grid (3 columns, 2 on
-  square); A toggles power; X device settings (S18b; with no devices S18c);
-  Y refresh; L1/R1 filter (Todos, Luzes, Tomadas, Clima, Sensores); L2
-  S18c; R2 asks "Sair da conta?" then `TuyaForget`; B back. (`device`):
-  rows Ligada, Brilho (A/C: Temperatura 16-30), Cor da luz (temperature
-  of colour), Desligar em (0, 15, 30, 60, 120 min), Mostrar no
-  Mini-Player (F122, saved in `PANEL_PATH`); Left/Right adjust; rows the
-  device lacks are hidden. A command shows its new state at once and
-  reverts with a toast if the daemon reports failure.
+- Consumes: proto `TuyaLinkStart`, `TuyaLinkCancel`, `TuyaList`, `TuyaSet`, `TuyaForget`, `Snapshot.tuya` (`TuyaState`, `user_code`, rows) (Task 15); `tuya::valid_user_code`; `PANEL_PATH`; the QR drawer of `archr_ui`.
+- Produces: `SmartScreen` (S18a grid; S18b device) and `SmartLink`
+  (S18c, S18d). `home::card_target(Card::SmartHome) == Some(S18a)` when
+  linked, S18c when `NotLinked`. Controls (`smart`): D-pad grid (3
+  columns, 2 on square); A toggles power; X device settings (S18b; with
+  no devices S18c); Y refresh; L1/R1 filter (Todos, Luzes, Tomadas,
+  Clima, Sensores); L2 S18c ("Código"); R2 asks "Sair da conta?" then
+  `TuyaForget`; B back. (`device`): rows Ligada, Brilho (A/C:
+  Temperatura 16-30), Cor da luz (temperature of colour), Desligar em
+  (0, 15, 30, 60, 120 min), Mostrar no Mini-Player (F122, saved in
+  `PANEL_PATH`); Left/Right adjust; rows the device lacks are hidden. A
+  command shows its new state at once and reverts with a toast if the
+  daemon reports failure. S18c as s18c-codigo (controls `smartCode`: A
+  types, X deletes, START "Gerar QR", B back; header "Código do usuário",
+  hint "Smart Life › Eu › Configurações › Conta"), prefilled with the
+  saved user code; START with an invalid code toasts "Código inválido"
+  and sends nothing; a valid one sends `TuyaLinkStart` and opens S18d.
+  S18d as s18d-qr (controls `smartQr`: B back = `TuyaLinkCancel`): the QR
+  of `Linking.qr`, "Escaneie com o Smart Life", "Código <code>", spinner
+  "Aguardando confirmação"; `Ready` opens S18a; `QrExpired` toasts "O QR
+  expirou" and returns to S18c; `BadUserCode` returns to S18c with
+  "Código do usuário não aceito pelo Smart Life"; `Region` shows "Região
+  não suportada".
 
 - [ ] **Step 1: Write the failing tests:** `home_card_opens_s18a_or_s18c`,
   `filters_by_category`, `a_toggles_power_via_daemon`, `optimistic_state_reverts_on_failure`,
   `device_rows_follow_capabilities`, `brightness_steps_of_10_percent`,
   `timer_values_cycle`, `hide_in_mini_player_saved`, `r2_forgets_after_confirm`,
-  `link_page_writes_tuya_json_0600`, `s18d_waits_and_opens_s18a_when_devices_arrive`,
-  `expired_trial_message`.
+  `l2_opens_s18c_with_saved_code`, `start_with_invalid_code_sends_nothing`,
+  `start_sends_link_start_and_opens_s18d`, `s18d_shows_qr_and_code`,
+  `s18d_ready_opens_s18a`, `s18d_b_cancels_link`, `qr_expired_returns_to_s18c`,
+  `revoked_session_lands_on_s18c`.
 - [ ] **Step 2: Run** `$C cargo test -p archr-player --test smart`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `$C cargo test -p archr-player`. Expected: PASS (`phase6_cards_toast_soon` deleted: no home card toasts now; any `player.soon` use left in `crates/archr-player/src` is listed in the ledger with its reason).
-- [ ] **Step 5: Compare** `compare.sh s18`. Expected: 12 pairs match; ledger.
+- [ ] **Step 5: Compare** `compare.sh s18`. Expected: 12 pairs match (s18a, s18b, s18c-codigo, s18d-qr at three sizes; the QR's pattern differs by content, its size and place match); ledger.
 - [ ] **Step 6: Commit** `0.17.15: player Casa Smart (S18a-S18d; F025, F118, F119, F122)`.
 
 ---
@@ -1056,15 +1261,16 @@ as the behavioural reference. `api.md` documents every protocol change.
 - Test: `crates/archr-osd/src/tuya_panel.rs` (unit tests), `crates/archr-osd/tests/` capture of s24c if the crate has capture tests (as plan 3 Task 19 did for S24b)
 
 **Interfaces:**
-- Consumes: proto `TuyaList`, `TuyaSet`, `Snapshot.tuya` (`hidden` rows left out), plan 3's `PanelProvider`.
+- Consumes: proto `TuyaList`, `TuyaSet`, `Snapshot.tuya` (`TuyaState::Ready`, rows with `hidden` left out) (Task 15), plan 3's `PanelProvider`. The panel never starts a link (`TuyaLinkStart` is S18c's alone).
 - Produces: `pub struct TuyaPanel` implementing `PanelProvider`; rows as
   s24c (device rows with a toggle, Atualizar, Ocultar painel); controls
   `miniTuya`: Up/Down, A toggles, Y refresh, B back to the Player panel.
   The Casa tab and the Player panel's "Casa Smart" row exist only when
-  `Snapshot.tuya` is `Ready` with at least one visible device.
+  `Snapshot.tuya` is `Ready` with at least one visible device (not while
+  `NotLinked`, `Linking` or after `Revoked`).
 
 - [ ] **Step 1: Write the failing tests:** `panel_absent_when_not_linked`,
-  `hidden_devices_left_out`, `a_sends_tuya_set_power`, `y_sends_refresh`,
+  `panel_absent_while_linking`, `hidden_devices_left_out`, `a_sends_tuya_set_power`, `y_sends_refresh`,
   `b_returns_to_player_panel`, `rows_cap_fit_the_card` (six device rows
   at 640x480, as s24c).
 - [ ] **Step 2: Run** `$C cargo test -p archr-osd tuya_panel`. Expected: FAIL.
@@ -1078,7 +1284,7 @@ as the behavioural reference. `api.md` documents every protocol change.
 ### Task 18: Packaging, console measures, parity, owner's checklist
 
 **Files:**
-- Modify (ap-pkg worktree): `projects/ArchR/packages/multimedia/arch-player/package.mk` (`PKG_DEPENDS_TARGET` + `p7zip`; `CREDITS` gains Agência Brasil, DW, API-Football, Tuya, Open-Meteo lines)
+- Modify (ap-pkg worktree): `projects/ArchR/packages/multimedia/arch-player/package.mk` (`PKG_DEPENDS_TARGET` + `p7zip`; `CREDITS` gains lines for g1/ge (Globo), Agência Brasil (EBC), DW, NewsData.io, ESPN, API-Football, Tuya/Smart Life, Open-Meteo, and KPlayer (kaiaum01, GPL-2.0) as the reference for these flows)
 - Create: `docs/arch-player/medidas-plano5.md`, `tools/arch-player/test_parity_plan5.sh`
 - Modify: `docs/arch-player/paridade.md`, `teste.md`, `raw/ledger-plan5.md`, `docs/arch-player/api.md`, `tools/arch-player/bench-player.sh` (cases: home start, S16a on a 4096-entry folder, S13a/S14a open)
 
@@ -1104,15 +1310,25 @@ as the behavioural reference. `api.md` documents every protocol change.
   A row worse than its reference is a stop: ledger, tell Douglas.
 - [ ] **Step 4: Security checks on the consoles:** `ss -ltnp` with S19
   open (only the LAN address, one port) and closed (nothing);
-  `ps -eo args` during a scores refresh, a Tuya command and a password
-  extraction (no secret); `stat -c %a` of `keys.json` and `tuya.json`
+  `ps -eo args` during a scores refresh with an API-Football key, a Tuya
+  command, a Tuya token renewal and a password extraction (no secret);
+  `ss -tnp` during news, scores and Casa Smart use (only hosts of the
+  Global Constraints list, plus feed/crest hosts that passed
+  `public_url`); `stat -c %a` of `keys.json` and `tuya.json`
   (600); `journalctl --user` and the player log grepped for the keys
   (nothing); `archr-report` zip listing (no arch-player config file).
 - [ ] **Step 5: Owner's checklist** in `teste.md` (section "Plano 5",
-  numbered after plan 4's last row): news filters, reader, a video
-  article; scores with Douglas's key (filters, a live match's tabs);
-  weather by IP and by typed city; Casa Smart linking from the phone, a
-  light on/off, brightness, timer, hide in mini-player, S24c over a game;
+  numbered after plan 4's last row): news filters in pt_BR (items from
+  g1/ge and Agência Brasil, each credited) and in English (DW), reader, a
+  video article, NewsData with Douglas's key; scores with no key (ESPN:
+  filters, a live match's three tabs, Público), then with an API-Football
+  key saved in Contas e chaves (S10m by the phone) and with a wrong key
+  (toast, ESPN list kept); weather by IP and by typed city; Casa Smart
+  linking with the Smart Life user code typed in S18c and the QR of S18d
+  scanned with the Smart Life app, a light on/off, brightness, timer,
+  hide in mini-player, S24c over a game, "Sair da conta" then linking
+  again;
+
   Arquivos: copy/move/delete/rename/new folder/zip/extract with password,
   shortcuts, hidden files, media list, a script with and without the
   mini-player; Wi-Fi Transfer from a phone (each category, wrong PIN);
