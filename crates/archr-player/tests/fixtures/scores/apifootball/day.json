@@ -1,0 +1,429 @@
+{
+ "get": "fixtures",
+ "parameters": {
+  "date": "2026-12-16",
+  "timezone": "America/Sao_Paulo"
+ },
+ "errors": [],
+ "results": 6,
+ "paging": {
+  "current": 1,
+  "total": 1
+ },
+ "response": [
+  {
+   "fixture": {
+    "id": 1001,
+    "referee": "Wilton Pereira Sampaio, Brazil",
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T20:00:00-03:00",
+    "timestamp": 1781650800,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Maracanã",
+     "city": "Rio de Janeiro"
+    },
+    "status": {
+     "long": "Match Finished",
+     "short": "FT",
+     "elapsed": 90,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 71,
+    "name": "Serie A",
+    "country": "Brazil",
+    "logo": "https://media.api-sports.io/football/leagues/71.png",
+    "flag": null,
+    "season": 2026,
+    "round": "Regular Season - 38"
+   },
+   "teams": {
+    "home": {
+     "id": 127,
+     "name": "Flamengo",
+     "logo": "https://media.api-sports.io/football/teams/127.png",
+     "winner": null
+    },
+    "away": {
+     "id": 131,
+     "name": "Corinthians",
+     "logo": "https://media.api-sports.io/football/teams/131.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 1002,
+    "referee": "Raphael Claus, Brazil",
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T20:00:00-03:00",
+    "timestamp": 1781650800,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Allianz Parque",
+     "city": "São Paulo"
+    },
+    "status": {
+     "long": "Second Half",
+     "short": "2H",
+     "elapsed": 67,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 71,
+    "name": "Serie A",
+    "country": "Brazil",
+    "logo": "https://media.api-sports.io/football/leagues/71.png",
+    "flag": null,
+    "season": 2026,
+    "round": "Regular Season - 38"
+   },
+   "teams": {
+    "home": {
+     "id": 121,
+     "name": "Palmeiras",
+     "logo": "https://media.api-sports.io/football/teams/121.png",
+     "winner": null
+    },
+    "away": {
+     "id": 126,
+     "name": "Sao Paulo",
+     "logo": "https://media.api-sports.io/football/teams/126.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 1003,
+    "referee": null,
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T17:00:00-03:00",
+    "timestamp": 1781640000,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Anfield",
+     "city": "Liverpool"
+    },
+    "status": {
+     "long": "Not Started",
+     "short": "NS",
+     "elapsed": null,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 39,
+    "name": "Premier League",
+    "country": "England",
+    "logo": "https://media.api-sports.io/football/leagues/39.png",
+    "flag": null,
+    "season": 2026,
+    "round": "Regular Season - 17"
+   },
+   "teams": {
+    "home": {
+     "id": 40,
+     "name": "Liverpool",
+     "logo": "https://media.api-sports.io/football/teams/40.png",
+     "winner": null
+    },
+    "away": {
+     "id": 42,
+     "name": "Arsenal",
+     "logo": "https://media.api-sports.io/football/teams/42.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": null,
+    "away": null
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 1004,
+    "referee": null,
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T20:00:00-03:00",
+    "timestamp": 1781650800,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Estadio",
+     "city": "Fortaleza"
+    },
+    "status": {
+     "long": "Match Finished",
+     "short": "FT",
+     "elapsed": 90,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 75,
+    "name": "Serie C",
+    "country": "Brazil",
+    "logo": "https://media.api-sports.io/football/leagues/75.png",
+    "flag": null,
+    "season": 2026,
+    "round": "Regular Season - 20"
+   },
+   "teams": {
+    "home": {
+     "id": 900,
+     "name": "Ferroviario",
+     "logo": "https://media.api-sports.io/football/teams/900.png",
+     "winner": null
+    },
+    "away": {
+     "id": 901,
+     "name": "Floresta",
+     "logo": "https://media.api-sports.io/football/teams/901.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 1005,
+    "referee": null,
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T20:00:00-03:00",
+    "timestamp": 1781650800,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Old Trafford",
+     "city": "Manchester"
+    },
+    "status": {
+     "long": "Halftime",
+     "short": "HT",
+     "elapsed": 45,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 2,
+    "name": "UEFA Champions League",
+    "country": "World",
+    "logo": "https://media.api-sports.io/football/leagues/2.png",
+    "flag": null,
+    "season": 2026,
+    "round": "League Stage - 6"
+   },
+   "teams": {
+    "home": {
+     "id": 33,
+     "name": "Manchester United",
+     "logo": "https://media.api-sports.io/football/teams/33.png",
+     "winner": null
+    },
+    "away": {
+     "id": 157,
+     "name": "Bayern Munich",
+     "logo": "https://media.api-sports.io/football/teams/157.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 2
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 1006,
+    "referee": null,
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T20:00:00-03:00",
+    "timestamp": 1781650800,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Beira-Rio",
+     "city": "Porto Alegre"
+    },
+    "status": {
+     "long": "Match Postponed",
+     "short": "PST",
+     "elapsed": null,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 71,
+    "name": "Serie A",
+    "country": "Brazil",
+    "logo": "https://media.api-sports.io/football/leagues/71.png",
+    "flag": null,
+    "season": 2026,
+    "round": "Regular Season - 38"
+   },
+   "teams": {
+    "home": {
+     "id": 119,
+     "name": "Internacional",
+     "logo": "https://media.api-sports.io/football/teams/119.png",
+     "winner": null
+    },
+    "away": {
+     "id": 134,
+     "name": "Botafogo",
+     "logo": "https://media.api-sports.io/football/teams/134.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": null,
+    "away": null
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   }
+  }
+ ]
+}

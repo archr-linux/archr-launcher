@@ -1,0 +1,1284 @@
+{
+ "gameInfo": {
+  "venue": {
+   "fullName": "Estadio do Maracana",
+   "address": {
+    "city": "Rio de Janeiro",
+    "country": "Brazil"
+   }
+  },
+  "attendance": 62418,
+  "officials": [
+   {
+    "fullName": "Wilton Pereira Sampaio",
+    "displayName": "Wilton Pereira Sampaio",
+    "position": {
+     "name": "Referee",
+     "displayName": "Referee"
+    },
+    "order": 1
+   }
+  ]
+ },
+ "header": {
+  "id": "401841341",
+  "competitions": [
+   {
+    "date": "2026-12-03T00:30Z",
+    "status": {
+     "type": {
+      "id": "28",
+      "name": "STATUS_FULL_TIME",
+      "state": "post",
+      "completed": true,
+      "description": "Full Time",
+      "detail": "FT",
+      "shortDetail": "FT"
+     }
+    },
+    "competitors": [
+     {
+      "homeAway": "home",
+      "form": "DDDWW",
+      "score": "0",
+      "team": {
+       "id": "819",
+       "displayName": "Flamengo",
+       "form": "DDDWW"
+      }
+     },
+     {
+      "homeAway": "away",
+      "form": "DWLLL",
+      "score": "0",
+      "team": {
+       "id": "9318",
+       "displayName": "Chapecoense",
+       "form": "DWLLL"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "819"
+    },
+    "statistics": [
+     {
+      "name": "foulsCommitted",
+      "displayValue": "9"
+     },
+     {
+      "name": "yellowCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "redCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "offsides",
+      "displayValue": "1"
+     },
+     {
+      "name": "wonCorners",
+      "displayValue": "14"
+     },
+     {
+      "name": "saves",
+      "displayValue": "1"
+     },
+     {
+      "name": "possessionPct",
+      "displayValue": "58.3"
+     },
+     {
+      "name": "totalShots",
+      "displayValue": "22"
+     },
+     {
+      "name": "shotsOnTarget",
+      "displayValue": "7"
+     },
+     {
+      "name": "shotPct",
+      "displayValue": "0.3"
+     },
+     {
+      "name": "penaltyKickGoals",
+      "displayValue": "0"
+     },
+     {
+      "name": "penaltyKickShots",
+      "displayValue": "0"
+     },
+     {
+      "name": "accuratePasses",
+      "displayValue": "617"
+     },
+     {
+      "name": "totalPasses",
+      "displayValue": "682"
+     },
+     {
+      "name": "passPct",
+      "displayValue": "0.9"
+     },
+     {
+      "name": "accurateCrosses",
+      "displayValue": "7"
+     },
+     {
+      "name": "totalCrosses",
+      "displayValue": "26"
+     },
+     {
+      "name": "crossPct",
+      "displayValue": "0.3"
+     },
+     {
+      "name": "totalLongBalls",
+      "displayValue": "24"
+     },
+     {
+      "name": "accurateLongBalls",
+      "displayValue": "19"
+     },
+     {
+      "name": "longballPct",
+      "displayValue": "0.8"
+     },
+     {
+      "name": "blockedShots",
+      "displayValue": "5"
+     },
+     {
+      "name": "effectiveTackles",
+      "displayValue": "12"
+     },
+     {
+      "name": "totalTackles",
+      "displayValue": "19"
+     },
+     {
+      "name": "tacklePct",
+      "displayValue": "0.6"
+     },
+     {
+      "name": "interceptions",
+      "displayValue": "4"
+     },
+     {
+      "name": "effectiveClearance",
+      "displayValue": "4"
+     },
+     {
+      "name": "totalClearance",
+      "displayValue": "4"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "9318"
+    },
+    "statistics": [
+     {
+      "name": "foulsCommitted",
+      "displayValue": "4"
+     },
+     {
+      "name": "yellowCards",
+      "displayValue": "1"
+     },
+     {
+      "name": "redCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "offsides",
+      "displayValue": "1"
+     },
+     {
+      "name": "wonCorners",
+      "displayValue": "0"
+     },
+     {
+      "name": "saves",
+      "displayValue": "7"
+     },
+     {
+      "name": "possessionPct",
+      "displayValue": "41.7"
+     },
+     {
+      "name": "totalShots",
+      "displayValue": "5"
+     },
+     {
+      "name": "shotsOnTarget",
+      "displayValue": "1"
+     },
+     {
+      "name": "shotPct",
+      "displayValue": "0.2"
+     },
+     {
+      "name": "penaltyKickGoals",
+      "displayValue": "0"
+     },
+     {
+      "name": "penaltyKickShots",
+      "displayValue": "0"
+     },
+     {
+      "name": "accuratePasses",
+      "displayValue": "337"
+     },
+     {
+      "name": "totalPasses",
+      "displayValue": "404"
+     },
+     {
+      "name": "passPct",
+      "displayValue": "0.8"
+     },
+     {
+      "name": "accurateCrosses",
+      "displayValue": "2"
+     },
+     {
+      "name": "totalCrosses",
+      "displayValue": "5"
+     },
+     {
+      "name": "crossPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "totalLongBalls",
+      "displayValue": "66"
+     },
+     {
+      "name": "accurateLongBalls",
+      "displayValue": "28"
+     },
+     {
+      "name": "longballPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "blockedShots",
+      "displayValue": "1"
+     },
+     {
+      "name": "effectiveTackles",
+      "displayValue": "13"
+     },
+     {
+      "name": "totalTackles",
+      "displayValue": "17"
+     },
+     {
+      "name": "tacklePct",
+      "displayValue": "0.8"
+     },
+     {
+      "name": "interceptions",
+      "displayValue": "12"
+     },
+     {
+      "name": "effectiveClearance",
+      "displayValue": "22"
+     },
+     {
+      "name": "totalClearance",
+      "displayValue": "22"
+     }
+    ]
+   }
+  ]
+ },
+ "rosters": [
+  {
+   "homeAway": "home",
+   "formation": "4-2-3-1",
+   "roster": [
+    {
+     "starter": true,
+     "jersey": "1",
+     "athlete": {
+      "id": "215388",
+      "displayName": "Agustín Rossi",
+      "shortName": "A. Rossi"
+     },
+     "position": {
+      "abbreviation": "G"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "13",
+     "athlete": {
+      "id": "170369",
+      "displayName": "Danilo",
+      "shortName": "Danilo"
+     },
+     "position": {
+      "abbreviation": "CD-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "3",
+     "athlete": {
+      "id": "252316",
+      "displayName": "Léo Ortiz",
+      "shortName": "L. Ortiz"
+     },
+     "position": {
+      "abbreviation": "CD-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "26",
+     "athlete": {
+      "id": "125514",
+      "displayName": "Alex Sandro",
+      "shortName": "Alex Sandro"
+     },
+     "position": {
+      "abbreviation": "LB"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "2",
+     "athlete": {
+      "id": "188368",
+      "displayName": "Guillermo Varela",
+      "shortName": "G. Varela"
+     },
+     "position": {
+      "abbreviation": "RB"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "10",
+     "athlete": {
+      "id": "179767",
+      "displayName": "Giorgian de Arrascaeta",
+      "shortName": "G. de Arrascaeta"
+     },
+     "position": {
+      "abbreviation": "AM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "21",
+     "athlete": {
+      "id": "165778",
+      "displayName": "Jorginho",
+      "shortName": "Jorginho"
+     },
+     "position": {
+      "abbreviation": "LM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "52",
+     "athlete": {
+      "id": "334752",
+      "displayName": "Evertton",
+      "shortName": "Evertton"
+     },
+     "position": {
+      "abbreviation": "RM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "9",
+     "athlete": {
+      "id": "235017",
+      "displayName": "Pedro",
+      "shortName": "Pedro"
+     },
+     "position": {
+      "abbreviation": "F"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "16",
+     "athlete": {
+      "id": "253937",
+      "displayName": "Samuel Lino",
+      "shortName": "S. Lino"
+     },
+     "position": {
+      "abbreviation": "AM-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "27",
+     "athlete": {
+      "id": "201683",
+      "displayName": "Bruno Henrique",
+      "shortName": "Bruno Henrique"
+     },
+     "position": {
+      "abbreviation": "AM-R"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "7",
+     "athlete": {
+      "id": "234765",
+      "displayName": "Luiz Araújo",
+      "shortName": "L. Araújo"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "44",
+     "athlete": {
+      "id": "254145",
+      "displayName": "Vitão",
+      "shortName": "Vitão"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "22",
+     "athlete": {
+      "id": "246844",
+      "displayName": "Emerson Royal",
+      "shortName": "E. Royal"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "11",
+     "athlete": {
+      "id": "234715",
+      "displayName": "Lucas Paquetá",
+      "shortName": "L. Paquetá"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "6",
+     "athlete": {
+      "id": "203077",
+      "displayName": "Ayrton Lucas",
+      "shortName": "Ayrton Lucas"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "8",
+     "athlete": {
+      "id": "172269",
+      "displayName": "Saúl Ñíguez",
+      "shortName": "S. Ñíguez"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "49",
+     "athlete": {
+      "id": "343843",
+      "displayName": "Dyogo Alves",
+      "shortName": "D. Alves"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "18",
+     "athlete": {
+      "id": "251889",
+      "displayName": "Nicolás de la Cruz",
+      "shortName": "N. de la Cruz"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "5",
+     "athlete": {
+      "id": "202533",
+      "displayName": "Erick Pulgar",
+      "shortName": "E. Pulgar"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "4",
+     "athlete": {
+      "id": "145405",
+      "displayName": "Léo Pereira",
+      "shortName": "L. Pereira"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "30",
+     "athlete": {
+      "id": "414769",
+      "displayName": "Joaquin Freitas",
+      "shortName": "J. Freitas"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "15",
+     "athlete": {
+      "id": "208700",
+      "displayName": "Jorge Carrascal",
+      "shortName": "J. Carrascal"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    }
+   ]
+  },
+  {
+   "homeAway": "away",
+   "formation": "5-4-1",
+   "roster": [
+    {
+     "starter": true,
+     "jersey": "30",
+     "athlete": {
+      "id": "269645",
+      "displayName": "Matheus",
+      "shortName": "Matheus"
+     },
+     "position": {
+      "abbreviation": "G"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "3",
+     "athlete": {
+      "id": "319649",
+      "displayName": "Eduardo Doma",
+      "shortName": "Eduardo Doma"
+     },
+     "position": {
+      "abbreviation": "CD"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "21",
+     "athlete": {
+      "id": "338663",
+      "displayName": "Kauan",
+      "shortName": "Kauan"
+     },
+     "position": {
+      "abbreviation": "CD-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "25",
+     "athlete": {
+      "id": "250918",
+      "displayName": "Victor Caetano",
+      "shortName": "V. Caetano"
+     },
+     "position": {
+      "abbreviation": "CD-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "12",
+     "athlete": {
+      "id": "301225",
+      "displayName": "Fernando",
+      "shortName": "Fernando"
+     },
+     "position": {
+      "abbreviation": "LB"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "5",
+     "athlete": {
+      "id": "285446",
+      "displayName": "Heitor",
+      "shortName": "Heitor"
+     },
+     "position": {
+      "abbreviation": "RB"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "88",
+     "athlete": {
+      "id": "202554",
+      "displayName": "Yago Felipe",
+      "shortName": "Yago Felipe"
+     },
+     "position": {
+      "abbreviation": "CM-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "19",
+     "athlete": {
+      "id": "396967",
+      "displayName": "David",
+      "shortName": "D. David"
+     },
+     "position": {
+      "abbreviation": "CM-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "22",
+     "athlete": {
+      "id": "287768",
+      "displayName": "Max",
+      "shortName": "Max"
+     },
+     "position": {
+      "abbreviation": "LM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "20",
+     "athlete": {
+      "id": "234012",
+      "displayName": "Bruno",
+      "shortName": "Bruno"
+     },
+     "position": {
+      "abbreviation": "RM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "9",
+     "athlete": {
+      "id": "3108270",
+      "displayName": "Túlio Eduardo Silva De Oliveira",
+      "shortName": "T. Silva De Oliveira"
+     },
+     "position": {
+      "abbreviation": "F"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "6",
+     "athlete": {
+      "id": "319505",
+      "displayName": "Mancha",
+      "shortName": "Mancha"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "80",
+     "athlete": {
+      "id": "306516",
+      "displayName": "Miguel Carvalho",
+      "shortName": "M. Carvalho"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "39",
+     "athlete": {
+      "id": "385180",
+      "displayName": "Rodrigo Endrio Azevedo Tiago",
+      "shortName": "R. Azevedo Tiago"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "70",
+     "athlete": {
+      "id": "359385",
+      "displayName": "Rubens Tadeu Hartmann Ricoldi",
+      "shortName": "R. Hartmann Ricoldi"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "26",
+     "athlete": {
+      "id": "314590",
+      "displayName": "Everton",
+      "shortName": "Everton"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "66",
+     "athlete": {
+      "id": "3106017",
+      "displayName": "Juan Ferreira Leite",
+      "shortName": "J. Ferreira Leite"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "55",
+     "athlete": {
+      "id": "3097100",
+      "displayName": "Rosivan Macedo Soares",
+      "shortName": "R. Macedo Soares"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "35",
+     "athlete": {
+      "id": "418723",
+      "displayName": "Vinicius Eduardo De Almeida Gomes Da Silva",
+      "shortName": "V. De Almeida Gomes Da Silva"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "14",
+     "athlete": {
+      "id": "338662",
+      "displayName": "Gabriel Werner",
+      "shortName": "G. Werner"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    }
+   ]
+  }
+ ],
+ "keyEvents": [
+  {
+   "id": "55996804",
+   "type": {
+    "text": "Kickoff"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 0.0,
+    "displayValue": ""
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56001584",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": "Delay in match because of an injury Heitor (Chapecoense).",
+   "shortText": null,
+   "clock": {
+    "value": 1505.0,
+    "displayValue": "26'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56001583",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 1505.0,
+    "displayValue": "26'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56001585",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": "Delay over. They are ready to continue.",
+   "shortText": null,
+   "clock": {
+    "value": 1536.0,
+    "displayValue": "26'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56001586",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 1536.0,
+    "displayValue": "26'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56004973",
+   "type": {
+    "text": "Halftime"
+   },
+   "text": "First Half ends, Flamengo 0, Chapecoense 0.",
+   "shortText": null,
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'+2'"
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56005624",
+   "type": {
+    "text": "Start 2nd Half"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56006369",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Yago Felipe (Chapecoense) is shown the yellow card for a bad foul.",
+   "shortText": "Yago Felipe Yellow Card",
+   "clock": {
+    "value": 3154.0,
+    "displayValue": "53'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Yago Felipe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56007626",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Flamengo. Erick Pulgar replaces Evertton Araújo.",
+   "shortText": "Erick Pulgar Substitution",
+   "clock": {
+    "value": 3474.0,
+    "displayValue": "58'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Erick Pulgar"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Evertton"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56007627",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Flamengo. Jorge Carrascal replaces Bruno Henrique.",
+   "shortText": "Jorge Carrascal Substitution",
+   "clock": {
+    "value": 3485.0,
+    "displayValue": "59'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Jorge Carrascal"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Bruno Henrique"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56009944",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Flamengo. Dyogo Alves replaces Agustín Rossi.",
+   "shortText": "Dyogo Alves Substitution",
+   "clock": {
+    "value": 4246.0,
+    "displayValue": "71'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Dyogo Alves"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Agustín Rossi"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56010111",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Flamengo. Nicolás de la Cruz replaces Jorginho.",
+   "shortText": "Nicolás de la Cruz Substitution",
+   "clock": {
+    "value": 4257.0,
+    "displayValue": "71'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Nicolás de la Cruz"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Jorginho"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56011044",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Chapecoense. Rubens replaces Bruno Tubarão.",
+   "shortText": "Rubens Tadeu Hartmann Ricoldi Su",
+   "clock": {
+    "value": 4647.0,
+    "displayValue": "78'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Rubens Tadeu Hartmann Ricoldi"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Bruno"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56011331",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Chapecoense. Miguel Carvalho replaces David.",
+   "shortText": "Miguel Carvalho Substitution",
+   "clock": {
+    "value": 4659.0,
+    "displayValue": "78'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Miguel Carvalho"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "David"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56011445",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Flamengo. Joaquín Freitas replaces Giorgian de Arrascaeta.",
+   "shortText": "Joaquin Freitas Substitution",
+   "clock": {
+    "value": 4802.0,
+    "displayValue": "81'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "819",
+    "displayName": "Flamengo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Joaquin Freitas"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Giorgian de Arrascaeta"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56013169",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Chapecoense. Mancha replaces Max.",
+   "shortText": "Mancha Substitution",
+   "clock": {
+    "value": 5264.0,
+    "displayValue": "88'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Mancha"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Max"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56013170",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Chapecoense. Rodrigo Endrio replaces Túlio.",
+   "shortText": "Rodrigo Endrio Azevedo Tiago Sub",
+   "clock": {
+    "value": 5269.0,
+    "displayValue": "88'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Rodrigo Endrio Azevedo Tiago"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Túlio Eduardo Silva De Oliveira"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56013973",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Chapecoense. Rosivan replaces Yago Felipe.",
+   "shortText": "Rosivan Macedo Soares Substituti",
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+3'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "9318",
+    "displayName": "Chapecoense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Rosivan Macedo Soares"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Yago Felipe"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56013974",
+   "type": {
+    "text": "End Regular Time"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+4'"
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  }
+ ]
+}

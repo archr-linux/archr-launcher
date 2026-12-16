@@ -19,6 +19,7 @@ pub mod playlists;
 pub mod prefs;
 pub mod quality;
 pub mod radio;
+pub mod scores;
 pub mod screens;
 pub mod settings;
 pub mod spotify;

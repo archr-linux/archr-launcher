@@ -1,0 +1,373 @@
+{
+ "leagues": [
+  {
+   "name": "English Premier League",
+   "abbreviation": "Premier League"
+  }
+ ],
+ "day": {
+  "date": "2026-12-19"
+ },
+ "events": [
+  {
+   "id": "401879203",
+   "date": "2026-12-19T12:30Z",
+   "name": "Newcastle United at Brentford",
+   "shortName": "NEW @ BRE",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0'",
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Sat, December 19th at 7:30 AM EST",
+     "shortDetail": "Scheduled"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401879203",
+     "date": "2026-12-19T12:30Z",
+     "venue": {
+      "id": "9658",
+      "fullName": "Gtech Community Stadium",
+      "address": {
+       "city": "Brentford",
+       "country": "England"
+      }
+     },
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0'",
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Sat, December 19th at 7:30 AM EST",
+       "shortDetail": "Scheduled"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "form": "WDDWW",
+       "team": {
+        "id": "337",
+        "abbreviation": "BRE",
+        "displayName": "Brentford",
+        "shortDisplayName": "Brentford",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/337.png"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "form": "DLWWD",
+       "team": {
+        "id": "361",
+        "abbreviation": "NEW",
+        "displayName": "Newcastle United",
+        "shortDisplayName": "Newcastle",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/361.png"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401878740",
+   "date": "2026-12-19T15:00Z",
+   "name": "Coventry City at AFC Bournemouth",
+   "shortName": "COV @ BOU",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0'",
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Sat, December 19th at 10:00 AM EST",
+     "shortDetail": "Scheduled"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401878740",
+     "date": "2026-12-19T15:00Z",
+     "venue": {
+      "id": "6020",
+      "fullName": "Vitality Stadium",
+      "address": {
+       "city": "Bournemouth",
+       "country": "England"
+      }
+     },
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0'",
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Sat, December 19th at 10:00 AM EST",
+       "shortDetail": "Scheduled"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "form": "DLLDW",
+       "team": {
+        "id": "349",
+        "abbreviation": "BOU",
+        "displayName": "AFC Bournemouth",
+        "shortDisplayName": "Bournemouth",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/349.png"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "form": "LLWLW",
+       "team": {
+        "id": "388",
+        "abbreviation": "COV",
+        "displayName": "Coventry City",
+        "shortDisplayName": "Coventry",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/388.png"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401879201",
+   "date": "2026-12-19T15:00Z",
+   "name": "Fulham at Leeds United",
+   "shortName": "FUL @ LEE",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0'",
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Sat, December 19th at 10:00 AM EST",
+     "shortDetail": "Scheduled"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401879201",
+     "date": "2026-12-19T15:00Z",
+     "venue": {
+      "id": "190",
+      "fullName": "Elland Road",
+      "address": {
+       "city": "Leeds",
+       "country": "England"
+      }
+     },
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0'",
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Sat, December 19th at 10:00 AM EST",
+       "shortDetail": "Scheduled"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "form": "DWLWW",
+       "team": {
+        "id": "357",
+        "abbreviation": "LEE",
+        "displayName": "Leeds United",
+        "shortDisplayName": "Leeds",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/357.png"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "form": "LDDLD",
+       "team": {
+        "id": "370",
+        "abbreviation": "FUL",
+        "displayName": "Fulham",
+        "shortDisplayName": "Fulham",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/370.png"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401879199",
+   "date": "2026-12-19T15:00Z",
+   "name": "Hull City at Manchester City",
+   "shortName": "HUL @ MNC",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0'",
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Sat, December 19th at 10:00 AM EST",
+     "shortDetail": "Scheduled"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401879199",
+     "date": "2026-12-19T15:00Z",
+     "venue": {
+      "id": "4036",
+      "fullName": "Etihad Stadium",
+      "address": {
+       "city": "Manchester",
+       "country": "England"
+      }
+     },
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0'",
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Sat, December 19th at 10:00 AM EST",
+       "shortDetail": "Scheduled"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "form": "WDLDW",
+       "team": {
+        "id": "382",
+        "abbreviation": "MNC",
+        "displayName": "Manchester City",
+        "shortDisplayName": "Man City",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/382.png"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "form": "WWDWW",
+       "team": {
+        "id": "306",
+        "abbreviation": "HUL",
+        "displayName": "Hull City",
+        "shortDisplayName": "Hull",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/306.png"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401879200",
+   "date": "2026-12-19T17:30Z",
+   "name": "Tottenham Hotspur at Liverpool",
+   "shortName": "TOT @ LIV",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0'",
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Sat, December 19th at 12:30 PM EST",
+     "shortDetail": "Scheduled"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401879200",
+     "date": "2026-12-19T17:30Z",
+     "venue": {
+      "id": "192",
+      "fullName": "Anfield",
+      "address": {
+       "city": "Liverpool",
+       "country": "England"
+      }
+     },
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0'",
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Sat, December 19th at 12:30 PM EST",
+       "shortDetail": "Scheduled"
+      }
+     },
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "form": "DLLWD",
+       "team": {
+        "id": "364",
+        "abbreviation": "LIV",
+        "displayName": "Liverpool",
+        "shortDisplayName": "Liverpool",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/364.png"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "form": "LDDWW",
+       "team": {
+        "id": "367",
+        "abbreviation": "TOT",
+        "displayName": "Tottenham Hotspur",
+        "shortDisplayName": "Spurs",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/367.png"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

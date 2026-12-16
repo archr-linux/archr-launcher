@@ -1,0 +1,646 @@
+{
+ "get": "fixtures",
+ "parameters": {
+  "id": "1001"
+ },
+ "errors": [],
+ "results": 1,
+ "paging": {
+  "current": 1,
+  "total": 1
+ },
+ "response": [
+  {
+   "fixture": {
+    "id": 1001,
+    "referee": "Wilton Pereira Sampaio, Brazil",
+    "timezone": "America/Sao_Paulo",
+    "date": "2026-12-16T20:00:00-03:00",
+    "timestamp": 1781650800,
+    "periods": {
+     "first": null,
+     "second": null
+    },
+    "venue": {
+     "id": null,
+     "name": "Maracanã",
+     "city": "Rio de Janeiro"
+    },
+    "status": {
+     "long": "Match Finished",
+     "short": "FT",
+     "elapsed": 90,
+     "extra": null
+    }
+   },
+   "league": {
+    "id": 71,
+    "name": "Serie A",
+    "country": "Brazil",
+    "logo": "https://media.api-sports.io/football/leagues/71.png",
+    "flag": null,
+    "season": 2026,
+    "round": "Regular Season - 38"
+   },
+   "teams": {
+    "home": {
+     "id": 127,
+     "name": "Flamengo",
+     "logo": "https://media.api-sports.io/football/teams/127.png",
+     "winner": null
+    },
+    "away": {
+     "id": 131,
+     "name": "Corinthians",
+     "logo": "https://media.api-sports.io/football/teams/131.png",
+     "winner": null
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": null,
+     "away": null
+    },
+    "fulltime": {
+     "home": null,
+     "away": null
+    },
+    "extratime": {
+     "home": null,
+     "away": null
+    },
+    "penalty": {
+     "home": null,
+     "away": null
+    }
+   },
+   "events": [
+    {
+     "time": {
+      "elapsed": 12,
+      "extra": null
+     },
+     "team": {
+      "id": 127,
+      "name": "Flamengo"
+     },
+     "player": {
+      "id": 1,
+      "name": "G. Arrascaeta"
+     },
+     "assist": {
+      "id": 2,
+      "name": "Pedro"
+     },
+     "type": "Goal",
+     "detail": "Normal Goal",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 34,
+      "extra": null
+     },
+     "team": {
+      "id": 131,
+      "name": "Corinthians"
+     },
+     "player": {
+      "id": 3,
+      "name": "Y. Gil"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Goal",
+     "detail": "Own Goal",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 38,
+      "extra": null
+     },
+     "team": {
+      "id": 131,
+      "name": "Corinthians"
+     },
+     "player": {
+      "id": 4,
+      "name": "R. Garro"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Card",
+     "detail": "Yellow Card",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 52,
+      "extra": null
+     },
+     "team": {
+      "id": 127,
+      "name": "Flamengo"
+     },
+     "player": {
+      "id": 5,
+      "name": "E. Pulgar"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Card",
+     "detail": "Red Card",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 60,
+      "extra": null
+     },
+     "team": {
+      "id": 131,
+      "name": "Corinthians"
+     },
+     "player": {
+      "id": 6,
+      "name": "Memphis"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Goal",
+     "detail": "Penalty",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 63,
+      "extra": null
+     },
+     "team": {
+      "id": 127,
+      "name": "Flamengo"
+     },
+     "player": {
+      "id": 7,
+      "name": "Gabigol"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Goal",
+     "detail": "Missed Penalty",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 65,
+      "extra": null
+     },
+     "team": {
+      "id": 127,
+      "name": "Flamengo"
+     },
+     "player": {
+      "id": 8,
+      "name": "Bruno Henrique"
+     },
+     "assist": {
+      "id": 9,
+      "name": "Cebolinha"
+     },
+     "type": "subst",
+     "detail": "Substitution 1",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 70,
+      "extra": null
+     },
+     "team": {
+      "id": 131,
+      "name": "Corinthians"
+     },
+     "player": {
+      "id": 10,
+      "name": "Romero"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Var",
+     "detail": "Goal cancelled",
+     "comments": null
+    },
+    {
+     "time": {
+      "elapsed": 90,
+      "extra": 3
+     },
+     "team": {
+      "id": 127,
+      "name": "Flamengo"
+     },
+     "player": {
+      "id": 11,
+      "name": "L. Pereira"
+     },
+     "assist": {
+      "id": null,
+      "name": null
+     },
+     "type": "Card",
+     "detail": "Yellow Card",
+     "comments": null
+    }
+   ],
+   "lineups": [
+    {
+     "team": {
+      "id": 127,
+      "name": "Flamengo",
+      "logo": null,
+      "colors": null
+     },
+     "coach": {
+      "id": 1,
+      "name": "Filipe Luís",
+      "photo": null
+     },
+     "formation": "4-2-3-1",
+     "startXI": [
+      {
+       "player": {
+        "id": 100,
+        "name": "Rossi",
+        "number": 1,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 101,
+        "name": "Varela",
+        "number": 2,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 102,
+        "name": "Léo Pereira",
+        "number": 3,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 103,
+        "name": "Danilo",
+        "number": 4,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 104,
+        "name": "Ayrton Lucas",
+        "number": 5,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 105,
+        "name": "Pulgar",
+        "number": 6,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 106,
+        "name": "Jorginho",
+        "number": 7,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 107,
+        "name": "Arrascaeta",
+        "number": 8,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 108,
+        "name": "De La Cruz",
+        "number": 9,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 109,
+        "name": "Plata",
+        "number": 10,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 110,
+        "name": "Pedro",
+        "number": 11,
+        "pos": "M",
+        "grid": null
+       }
+      }
+     ],
+     "substitutes": [
+      {
+       "player": {
+        "id": 200,
+        "name": "Matheus Cunha",
+        "number": 20,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 201,
+        "name": "Cebolinha",
+        "number": 21,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 202,
+        "name": "Gabigol",
+        "number": 22,
+        "pos": "M",
+        "grid": null
+       }
+      }
+     ]
+    },
+    {
+     "team": {
+      "id": 131,
+      "name": "Corinthians",
+      "logo": null,
+      "colors": null
+     },
+     "coach": {
+      "id": 1,
+      "name": "Ramón Díaz",
+      "photo": null
+     },
+     "formation": "4-3-3",
+     "startXI": [
+      {
+       "player": {
+        "id": 100,
+        "name": "Hugo Souza",
+        "number": 1,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 101,
+        "name": "Fagner",
+        "number": 2,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 102,
+        "name": "Gustavo Henrique",
+        "number": 3,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 103,
+        "name": "Cacá",
+        "number": 4,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 104,
+        "name": "Hugo",
+        "number": 5,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 105,
+        "name": "Garro",
+        "number": 6,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 106,
+        "name": "Raniele",
+        "number": 7,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 107,
+        "name": "Rodrigo Garro",
+        "number": 8,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 108,
+        "name": "Yuri Alberto",
+        "number": 9,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 109,
+        "name": "Memphis",
+        "number": 10,
+        "pos": "M",
+        "grid": null
+       }
+      },
+      {
+       "player": {
+        "id": 110,
+        "name": "Romero",
+        "number": 11,
+        "pos": "M",
+        "grid": null
+       }
+      }
+     ],
+     "substitutes": [
+      {
+       "player": {
+        "id": 200,
+        "name": "Carrillo",
+        "number": 20,
+        "pos": "M",
+        "grid": null
+       }
+      }
+     ]
+    }
+   ],
+   "statistics": [
+    {
+     "team": {
+      "id": 127,
+      "name": "Flamengo",
+      "logo": null
+     },
+     "statistics": [
+      {
+       "type": "Shots on Goal",
+       "value": 5
+      },
+      {
+       "type": "Total Shots",
+       "value": 15
+      },
+      {
+       "type": "Fouls",
+       "value": 11
+      },
+      {
+       "type": "Corner Kicks",
+       "value": 6
+      },
+      {
+       "type": "Offsides",
+       "value": 2
+      },
+      {
+       "type": "Ball Possession",
+       "value": "58%"
+      },
+      {
+       "type": "Yellow Cards",
+       "value": 1
+      },
+      {
+       "type": "Red Cards",
+       "value": 1
+      },
+      {
+       "type": "Goalkeeper Saves",
+       "value": 3
+      },
+      {
+       "type": "Passes accurate",
+       "value": 410
+      }
+     ]
+    },
+    {
+     "team": {
+      "id": 131,
+      "name": "Corinthians",
+      "logo": null
+     },
+     "statistics": [
+      {
+       "type": "Shots on Goal",
+       "value": 3
+      },
+      {
+       "type": "Total Shots",
+       "value": 8
+      },
+      {
+       "type": "Fouls",
+       "value": 14
+      },
+      {
+       "type": "Corner Kicks",
+       "value": 3
+      },
+      {
+       "type": "Offsides",
+       "value": 4
+      },
+      {
+       "type": "Ball Possession",
+       "value": "42%"
+      },
+      {
+       "type": "Yellow Cards",
+       "value": 1
+      },
+      {
+       "type": "Red Cards",
+       "value": null
+      },
+      {
+       "type": "Goalkeeper Saves",
+       "value": 4
+      },
+      {
+       "type": "Passes accurate",
+       "value": 290
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

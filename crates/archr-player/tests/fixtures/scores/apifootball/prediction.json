@@ -1,0 +1,52 @@
+{
+ "get": "predictions",
+ "parameters": {
+  "fixture": "1001"
+ },
+ "errors": [],
+ "results": 1,
+ "paging": {
+  "current": 1,
+  "total": 1
+ },
+ "response": [
+  {
+   "predictions": {
+    "winner": null
+   },
+   "league": {
+    "id": 71
+   },
+   "teams": {
+    "home": {
+     "id": 127,
+     "name": "Flamengo",
+     "last_5": {
+      "played": 5,
+      "form": "80%",
+      "att": "60%",
+      "def": "20%"
+     },
+     "league": {
+      "form": "WWDLWDWLWWDWWLWWWDLWWDW",
+      "fixtures": {}
+     }
+    },
+    "away": {
+     "id": 131,
+     "name": "Corinthians",
+     "last_5": {
+      "played": 5,
+      "form": "40%",
+      "att": "40%",
+      "def": "40%"
+     },
+     "league": {
+      "form": "LDLWDLLDWWLDLLDWL",
+      "fixtures": {}
+     }
+    }
+   }
+  }
+ ]
+}

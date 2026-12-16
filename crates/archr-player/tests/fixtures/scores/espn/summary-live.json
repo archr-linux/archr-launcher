@@ -1,0 +1,1663 @@
+{
+ "gameInfo": {
+  "venue": {
+   "fullName": "Arena da Baixada",
+   "address": {
+    "city": "Curitiba",
+    "country": "Brazil"
+   }
+  },
+  "attendance": 0,
+  "officials": []
+ },
+ "header": {
+  "id": "401841338",
+  "competitions": [
+   {
+    "date": "2026-12-03T00:30Z",
+    "status": {
+     "type": {
+      "id": "2",
+      "name": "STATUS_SECOND_HALF",
+      "state": "in",
+      "completed": false,
+      "description": "Second Half",
+      "detail": "67'",
+      "shortDetail": "67'"
+     }
+    },
+    "competitors": [
+     {
+      "homeAway": "home",
+      "form": "DLWLL",
+      "score": "1",
+      "team": {
+       "id": "3458",
+       "displayName": "Athletico Paranaense",
+       "form": "DLWLL"
+      }
+     },
+     {
+      "homeAway": "away",
+      "form": "DWDLD",
+      "score": "1",
+      "team": {
+       "id": "2026",
+       "displayName": "São Paulo",
+       "form": "DWDLD"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "3458"
+    },
+    "statistics": [
+     {
+      "name": "foulsCommitted",
+      "displayValue": "16"
+     },
+     {
+      "name": "yellowCards",
+      "displayValue": "2"
+     },
+     {
+      "name": "redCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "offsides",
+      "displayValue": "2"
+     },
+     {
+      "name": "wonCorners",
+      "displayValue": "1"
+     },
+     {
+      "name": "saves",
+      "displayValue": "2"
+     },
+     {
+      "name": "possessionPct",
+      "displayValue": "45.7"
+     },
+     {
+      "name": "totalShots",
+      "displayValue": "15"
+     },
+     {
+      "name": "shotsOnTarget",
+      "displayValue": "5"
+     },
+     {
+      "name": "shotPct",
+      "displayValue": "0.3"
+     },
+     {
+      "name": "penaltyKickGoals",
+      "displayValue": "0"
+     },
+     {
+      "name": "penaltyKickShots",
+      "displayValue": "0"
+     },
+     {
+      "name": "accuratePasses",
+      "displayValue": "377"
+     },
+     {
+      "name": "totalPasses",
+      "displayValue": "444"
+     },
+     {
+      "name": "passPct",
+      "displayValue": "0.8"
+     },
+     {
+      "name": "accurateCrosses",
+      "displayValue": "7"
+     },
+     {
+      "name": "totalCrosses",
+      "displayValue": "16"
+     },
+     {
+      "name": "crossPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "totalLongBalls",
+      "displayValue": "38"
+     },
+     {
+      "name": "accurateLongBalls",
+      "displayValue": "14"
+     },
+     {
+      "name": "longballPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "blockedShots",
+      "displayValue": "1"
+     },
+     {
+      "name": "effectiveTackles",
+      "displayValue": "8"
+     },
+     {
+      "name": "totalTackles",
+      "displayValue": "12"
+     },
+     {
+      "name": "tacklePct",
+      "displayValue": "0.7"
+     },
+     {
+      "name": "interceptions",
+      "displayValue": "12"
+     },
+     {
+      "name": "effectiveClearance",
+      "displayValue": "9"
+     },
+     {
+      "name": "totalClearance",
+      "displayValue": "9"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "2026"
+    },
+    "statistics": [
+     {
+      "name": "foulsCommitted",
+      "displayValue": "17"
+     },
+     {
+      "name": "yellowCards",
+      "displayValue": "4"
+     },
+     {
+      "name": "redCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "offsides",
+      "displayValue": "3"
+     },
+     {
+      "name": "wonCorners",
+      "displayValue": "3"
+     },
+     {
+      "name": "saves",
+      "displayValue": "4"
+     },
+     {
+      "name": "possessionPct",
+      "displayValue": "54.3"
+     },
+     {
+      "name": "totalShots",
+      "displayValue": "8"
+     },
+     {
+      "name": "shotsOnTarget",
+      "displayValue": "2"
+     },
+     {
+      "name": "shotPct",
+      "displayValue": "0.3"
+     },
+     {
+      "name": "penaltyKickGoals",
+      "displayValue": "0"
+     },
+     {
+      "name": "penaltyKickShots",
+      "displayValue": "0"
+     },
+     {
+      "name": "accuratePasses",
+      "displayValue": "471"
+     },
+     {
+      "name": "totalPasses",
+      "displayValue": "533"
+     },
+     {
+      "name": "passPct",
+      "displayValue": "0.9"
+     },
+     {
+      "name": "accurateCrosses",
+      "displayValue": "0"
+     },
+     {
+      "name": "totalCrosses",
+      "displayValue": "11"
+     },
+     {
+      "name": "crossPct",
+      "displayValue": "0.0"
+     },
+     {
+      "name": "totalLongBalls",
+      "displayValue": "48"
+     },
+     {
+      "name": "accurateLongBalls",
+      "displayValue": "21"
+     },
+     {
+      "name": "longballPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "blockedShots",
+      "displayValue": "4"
+     },
+     {
+      "name": "effectiveTackles",
+      "displayValue": "7"
+     },
+     {
+      "name": "totalTackles",
+      "displayValue": "10"
+     },
+     {
+      "name": "tacklePct",
+      "displayValue": "0.7"
+     },
+     {
+      "name": "interceptions",
+      "displayValue": "8"
+     },
+     {
+      "name": "effectiveClearance",
+      "displayValue": "19"
+     },
+     {
+      "name": "totalClearance",
+      "displayValue": "19"
+     }
+    ]
+   }
+  ]
+ },
+ "rosters": [
+  {
+   "homeAway": "home",
+   "formation": "3-4-2-1",
+   "roster": [
+    {
+     "starter": true,
+     "jersey": "1",
+     "athlete": {
+      "id": "322655",
+      "displayName": "Mycael",
+      "shortName": "Mycael"
+     },
+     "position": {
+      "abbreviation": "G"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "33",
+     "athlete": {
+      "id": "270242",
+      "displayName": "Juan Felipe Aguirre",
+      "shortName": "J. Felipe Aguirre"
+     },
+     "position": {
+      "abbreviation": "CD"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "37",
+     "athlete": {
+      "id": "309499",
+      "displayName": "Lucas Esquivel",
+      "shortName": "L. Esquivel"
+     },
+     "position": {
+      "abbreviation": "CD-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "25",
+     "athlete": {
+      "id": "360826",
+      "displayName": "Dantas",
+      "shortName": "Dantas"
+     },
+     "position": {
+      "abbreviation": "CD-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "14",
+     "athlete": {
+      "id": "113352",
+      "displayName": "Luiz Gustavo",
+      "shortName": "Luiz Gustavo"
+     },
+     "position": {
+      "abbreviation": "CM-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "16",
+     "athlete": {
+      "id": "173351",
+      "displayName": "Jádson",
+      "shortName": "Jádson"
+     },
+     "position": {
+      "abbreviation": "CM-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "7",
+     "athlete": {
+      "id": "197049",
+      "displayName": "Stiven Mendoza",
+      "shortName": "S. Mendoza"
+     },
+     "position": {
+      "abbreviation": "LM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "29",
+     "athlete": {
+      "id": "287688",
+      "displayName": "Gastón Benavídez",
+      "shortName": "G. Benavídez"
+     },
+     "position": {
+      "abbreviation": "RM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "18",
+     "athlete": {
+      "id": "340596",
+      "displayName": "Kerwin Vargas",
+      "shortName": "K. Vargas"
+     },
+     "position": {
+      "abbreviation": "F"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "8",
+     "athlete": {
+      "id": "361359",
+      "displayName": "João Cruz",
+      "shortName": "J. Cruz"
+     },
+     "position": {
+      "abbreviation": "CF-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "21",
+     "athlete": {
+      "id": "380327",
+      "displayName": "Leozinho",
+      "shortName": "Leozinho"
+     },
+     "position": {
+      "abbreviation": "CF-R"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "55",
+     "athlete": {
+      "id": "400904",
+      "displayName": "Bruno Baldini",
+      "shortName": "Bruno Baldini"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "47",
+     "athlete": {
+      "id": "361383",
+      "displayName": "Chiqueti",
+      "shortName": "Chiqueti"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "23",
+     "athlete": {
+      "id": "153754",
+      "displayName": "Santos",
+      "shortName": "Santos"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "19",
+     "athlete": {
+      "id": "378910",
+      "displayName": "Jorge Rivaldo",
+      "shortName": "J. Rivaldo"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "10",
+     "athlete": {
+      "id": "296574",
+      "displayName": "Bruno Zapelli",
+      "shortName": "B. Zapelli"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "12",
+     "athlete": {
+      "id": "198761",
+      "displayName": "Gilberto",
+      "shortName": "Gilberto"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "53",
+     "athlete": {
+      "id": "361357",
+      "displayName": "Eduardo",
+      "shortName": "Eduardo"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "27",
+     "athlete": {
+      "id": "94976",
+      "displayName": "Juan Portilla",
+      "shortName": "J. Portilla"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "6",
+     "athlete": {
+      "id": "338881",
+      "displayName": "Leonardo Derik",
+      "shortName": "Leonardo Derik"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "70",
+     "athlete": {
+      "id": "315283",
+      "displayName": "Renan",
+      "shortName": "Renan"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "5",
+     "athlete": {
+      "id": "315789",
+      "displayName": "Filipinho",
+      "shortName": "Filipinho"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "3",
+     "athlete": {
+      "id": "200660",
+      "displayName": "Léo",
+      "shortName": "Léo"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    }
+   ]
+  },
+  {
+   "homeAway": "away",
+   "formation": "3-4-2-1",
+   "roster": [
+    {
+     "starter": true,
+     "jersey": "23",
+     "athlete": {
+      "id": "199013",
+      "displayName": "Rafael",
+      "shortName": "Rafael"
+     },
+     "position": {
+      "abbreviation": "G"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "54",
+     "athlete": {
+      "id": "383055",
+      "displayName": "Luis Osorio",
+      "shortName": "L. Osorio"
+     },
+     "position": {
+      "abbreviation": "CD"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "12",
+     "athlete": {
+      "id": "252800",
+      "displayName": "Iago",
+      "shortName": "Iago"
+     },
+     "position": {
+      "abbreviation": "CD-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "28",
+     "athlete": {
+      "id": "357362",
+      "displayName": "Newton",
+      "shortName": "Newton"
+     },
+     "position": {
+      "abbreviation": "CD-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "29",
+     "athlete": {
+      "id": "319168",
+      "displayName": "Pablo Maia",
+      "shortName": "Pablo Maia"
+     },
+     "position": {
+      "abbreviation": "CM-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "48",
+     "athlete": {
+      "id": "402686",
+      "displayName": "Djhordney Ferreira",
+      "shortName": "D. Ferreira"
+     },
+     "position": {
+      "abbreviation": "CM-R"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "45",
+     "athlete": {
+      "id": "399076",
+      "displayName": "Lucca Marques",
+      "shortName": "L. Marques"
+     },
+     "position": {
+      "abbreviation": "LM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "32",
+     "athlete": {
+      "id": "376489",
+      "displayName": "Pedro Lima",
+      "shortName": "Pedro Lima"
+     },
+     "position": {
+      "abbreviation": "RM"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "49",
+     "athlete": {
+      "id": "383042",
+      "displayName": "Ryan Francisco",
+      "shortName": "Ryan Francisco"
+     },
+     "position": {
+      "abbreviation": "F"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "43",
+     "athlete": {
+      "id": "402683",
+      "displayName": "Gustavo Santana",
+      "shortName": "G. Santana"
+     },
+     "position": {
+      "abbreviation": "CF-L"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "11",
+     "athlete": {
+      "id": "296573",
+      "displayName": "Ferreira",
+      "shortName": "Ferreira"
+     },
+     "position": {
+      "abbreviation": "CF-R"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "34",
+     "athlete": {
+      "id": "402684",
+      "displayName": "Tetê",
+      "shortName": "Tetê"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "8",
+     "athlete": {
+      "id": "266282",
+      "displayName": "Marcos Antonio",
+      "shortName": "Marcos Antonio"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "41",
+     "athlete": {
+      "id": "383059",
+      "displayName": "João Pedro",
+      "shortName": "João Pedro"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "19",
+     "athlete": {
+      "id": "206953",
+      "displayName": "Lucas Ramon",
+      "shortName": "L. Ramon"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "55",
+     "athlete": {
+      "id": "5335314",
+      "displayName": "Lucas Miranda De Souza",
+      "shortName": "L. Miranda De Souza"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "46",
+     "athlete": {
+      "id": "399075",
+      "displayName": "Pedro Ferreira",
+      "shortName": "P. Ferreira"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "40",
+     "athlete": {
+      "id": "379484",
+      "displayName": "Igor Felisberto",
+      "shortName": "I. Felisberto"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "53",
+     "athlete": {
+      "id": "371525",
+      "displayName": "Isac",
+      "shortName": "Isac"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "18",
+     "athlete": {
+      "id": "199065",
+      "displayName": "Wendell",
+      "shortName": "Wendell"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "58",
+     "athlete": {
+      "id": "399079",
+      "displayName": "Bezerra",
+      "shortName": "Bezerra"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "27",
+     "athlete": {
+      "id": "259879",
+      "displayName": "Joao Victor",
+      "shortName": "Joao Victor"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "31",
+     "athlete": {
+      "id": "215961",
+      "displayName": "Carlos Coronel",
+      "shortName": "C. Coronel"
+     },
+     "position": {
+      "abbreviation": "SUB"
+     }
+    }
+   ]
+  }
+ ],
+ "keyEvents": [
+  {
+   "id": "55996825",
+   "type": {
+    "text": "Kickoff"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 0.0,
+    "displayValue": ""
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56000267",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Lucca Marques (São Paulo) is shown the yellow card for a bad foul.",
+   "shortText": "Lucca Marques Yellow Card",
+   "clock": {
+    "value": 1110.0,
+    "displayValue": "19'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Lucca Marques"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56000689",
+   "type": {
+    "text": "Goal"
+   },
+   "text": "Goal! Athletico Paranaense 1, São Paulo 0. Kerwin Vargas (Athletico Paranaense) left footed shot from outside the box to the bottom left corner. Assisted by Leozinho.",
+   "shortText": "Kerwin Vargas Goal",
+   "clock": {
+    "value": 1308.0,
+    "displayValue": "22'"
+   },
+   "scoringPlay": true,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Kerwin Vargas"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Leozinho"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56001450",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Jádson (Athletico Paranaense) is shown the yellow card for a bad foul.",
+   "shortText": "Jádson Yellow Card",
+   "clock": {
+    "value": 1552.0,
+    "displayValue": "26'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Jádson"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56003134",
+   "type": {
+    "text": "Own Goal"
+   },
+   "text": "Own Goal by Gastón Benavídez, Athletico Paranaense. Athletico Paranaense 1, São Paulo 1.",
+   "shortText": "Gastón Benavídez Own Goal",
+   "clock": {
+    "value": 2153.0,
+    "displayValue": "36'"
+   },
+   "scoringPlay": true,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Gastón Benavídez"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56004428",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Ferreira (São Paulo) is shown the yellow card for a bad foul.",
+   "shortText": "Ferreira Yellow Card",
+   "clock": {
+    "value": 2324.0,
+    "displayValue": "39'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Ferreira"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56005249",
+   "type": {
+    "text": "Halftime"
+   },
+   "text": "First Half ends, Athletico Paranaense 1, São Paulo 1.",
+   "shortText": null,
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'+4'"
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56005800",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Athletico Paranaense. Jorge Rivaldo replaces Leozinho.",
+   "shortText": "Jorge Rivaldo Substitution",
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Jorge Rivaldo"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Leozinho"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56005953",
+   "type": {
+    "text": "Start 2nd Half"
+   },
+   "text": "Second Half begins Athletico Paranaense 1, São Paulo 1.",
+   "shortText": null,
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56006860",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Djhordney (São Paulo) is shown the yellow card for a bad foul.",
+   "shortText": "Djhordney Ferreira Yellow Card",
+   "clock": {
+    "value": 2924.0,
+    "displayValue": "49'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Djhordney Ferreira"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56008413",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 3380.0,
+    "displayValue": "57'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56008415",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 3411.0,
+    "displayValue": "57'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56015306",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": "Delay in match (São Paulo).",
+   "shortText": null,
+   "clock": {
+    "value": 3443.0,
+    "displayValue": "58'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56008420",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 3443.0,
+    "displayValue": "58'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56015307",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": "Delay over. They are ready to continue.",
+   "shortText": null,
+   "clock": {
+    "value": 3452.0,
+    "displayValue": "58'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56008698",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 3452.0,
+    "displayValue": "58'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56009454",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Athletico Paranaense. Bruno Zapelli replaces Jádson.",
+   "shortText": "Bruno Zapelli Substitution",
+   "clock": {
+    "value": 3704.0,
+    "displayValue": "62'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Bruno Zapelli"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Jádson"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56009455",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Athletico Paranaense. Dudu Kogitzki replaces João Cruz.",
+   "shortText": "Eduardo Substitution",
+   "clock": {
+    "value": 3716.0,
+    "displayValue": "62'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Eduardo"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "João Cruz"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56010542",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": "Delay in match because of an injury Pedro Lima (São Paulo).",
+   "shortText": null,
+   "clock": {
+    "value": 4097.0,
+    "displayValue": "69'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56010543",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 4097.0,
+    "displayValue": "69'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56010544",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": "Delay over. They are ready to continue.",
+   "shortText": null,
+   "clock": {
+    "value": 4130.0,
+    "displayValue": "69'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56010545",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 4130.0,
+    "displayValue": "69'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56010580",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, São Paulo. Igor Felisberto replaces Pedro Lima because of an injury.",
+   "shortText": "Igor Felisberto Substitution",
+   "clock": {
+    "value": 4133.0,
+    "displayValue": "69'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Igor Felisberto"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Pedro Lima"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56011232",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, São Paulo. Victor Sá replaces Gustavo Santana.",
+   "shortText": "Joao Victor Substitution",
+   "clock": {
+    "value": 4411.0,
+    "displayValue": "74'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Joao Victor"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Gustavo Santana"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56011624",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, São Paulo. Marcos Antônio replaces Lucca Marques.",
+   "shortText": "Marcos Antonio Substitution",
+   "clock": {
+    "value": 4417.0,
+    "displayValue": "74'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Marcos Antonio"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Lucca Marques"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56011873",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": "Delay in match because of an injury Ferreira (São Paulo).",
+   "shortText": null,
+   "clock": {
+    "value": 4578.0,
+    "displayValue": "77'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56011708",
+   "type": {
+    "text": "Start Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 4578.0,
+    "displayValue": "77'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56011874",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": "Delay over. They are ready to continue.",
+   "shortText": null,
+   "clock": {
+    "value": 4627.0,
+    "displayValue": "78'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": []
+  },
+  {
+   "id": "56011875",
+   "type": {
+    "text": "End Delay"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 4627.0,
+    "displayValue": "78'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": []
+  },
+  {
+   "id": "56012201",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, São Paulo. Pedro Ferreira replaces Ferreira because of an injury.",
+   "shortText": "Pedro Ferreira Substitution",
+   "clock": {
+    "value": 4650.0,
+    "displayValue": "78'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Pedro Ferreira"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Ferreira"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56012202",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, São Paulo. Tetê replaces Ryan Francisco.",
+   "shortText": "Tetê Substitution",
+   "clock": {
+    "value": 4655.0,
+    "displayValue": "78'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Tetê"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Ryan Francisco"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56012203",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Athletico Paranaense. Gilberto replaces Gastón Benavídez.",
+   "shortText": "Gilberto Substitution",
+   "clock": {
+    "value": 4708.0,
+    "displayValue": "79'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Gilberto"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Gastón Benavídez"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56013306",
+   "type": {
+    "text": "Substitution"
+   },
+   "text": "Substitution, Athletico Paranaense. Renan Peixoto replaces Juan Aguirre.",
+   "shortText": "Renan Substitution",
+   "clock": {
+    "value": 5137.0,
+    "displayValue": "86'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Renan"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Juan Felipe Aguirre"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56014294",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Victor Sá (São Paulo) is shown the yellow card for a bad foul.",
+   "shortText": "Joao Victor Yellow Card",
+   "clock": {
+    "value": 5315.0,
+    "displayValue": "89'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "2026",
+    "displayName": "São Paulo"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Joao Victor"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56014872",
+   "type": {
+    "text": "Yellow Card"
+   },
+   "text": "Gilberto (Athletico Paranaense) is shown the yellow card for a bad foul.",
+   "shortText": "Gilberto Yellow Card",
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+4'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "3458",
+    "displayName": "Athletico Paranaense"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Gilberto"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56015134",
+   "type": {
+    "text": "End Regular Time"
+   },
+   "text": null,
+   "shortText": null,
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+7'"
+   },
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  }
+ ]
+}
