@@ -2577,6 +2577,8 @@
 "player.adult.unlocked" = "18+ section unlocked"
 "player.adult.ph_sub" = "Categories, search and most viewed"
 "player.adult.xv_sub" = "Tags, best, new and search"
+"player.adult.xh_sub" = "Categories, best and search"
+"player.adult.sx_sub" = "Tags, most viewed, new and search"
 "player.adult.section" = "18+ section"
 "player.adult.external" = "Content from outside services, not part of ArcherOS."
 "player.adult.private" = "Nothing in this section shows in other tabs, the search, favorites or the Mini-Player."

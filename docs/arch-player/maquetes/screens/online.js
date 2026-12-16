@@ -54,7 +54,7 @@ const chLogo = (c, size = 40) => {
   return `<div class="cover" style="width:${sz}rem;height:${size}rem;border-radius:${Math.round(size / 4)}rem;background:${bg};display:flex;align-items:center;justify-content:center;font-size:${fs}rem;font-weight:700;color:#fff;box-shadow:inset 0 0 0 1rem #FFFFFF1F">${m}</div>`;
 };
 const IPTV_TABS_OPEN = IPTV_TABS.map((t) => (t[0] === '+18' ? ['+18', 'lock-open'] : t));
-const ADULT_PROVIDERS = [['PH', 'PornHub', 'Categorias, busca e mais vistos'], ['XV', 'XVideos', 'Tags, melhores, novos e busca']];
+const ADULT_PROVIDERS = [['PH', 'PornHub', 'Categorias, busca e mais vistos'], ['XV', 'XVideos', 'Tags, melhores, novos e busca'], ['XH', 'xHamster', 'Categorias, melhores e busca'], ['SX', 'SxyPrn', 'Tags, mais vistos, novos e busca']];
 const greyLogo = (m) => `<div class="cover" style="width:56rem;height:40rem;border-radius:10rem;background:#3A3A42;display:flex;align-items:center;justify-content:center;font-size:15rem;font-weight:700;color:#C7C7CC;box-shadow:inset 0 0 0 1rem #FFFFFF1F">${m}</div>`;
 const ADULT_CSS = `
 .adl{padding:12rem 14rem;border-radius:18rem;gap:8rem;align-self:start}

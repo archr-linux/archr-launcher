@@ -2577,6 +2577,8 @@
 "player.adult.unlocked" = "Раздел 18+ открыт"
 "player.adult.ph_sub" = "Категории, поиск и популярные"
 "player.adult.xv_sub" = "Теги, лучшие, новые и поиск"
+"player.adult.xh_sub" = "Категории, лучшие и поиск"
+"player.adult.sx_sub" = "Теги, популярные, новые и поиск"
 "player.adult.section" = "Раздел 18+"
 "player.adult.external" = "Контент внешних сервисов, не часть ArcherOS."
 "player.adult.private" = "Ничего из этого раздела не появляется в других вкладках, поиске, избранном или мини-плеере."

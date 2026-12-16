@@ -2577,6 +2577,8 @@
 "player.adult.unlocked" = "Bereich 18+ entsperrt"
 "player.adult.ph_sub" = "Kategorien, Suche und meistgesehen"
 "player.adult.xv_sub" = "Tags, beste, neue und Suche"
+"player.adult.xh_sub" = "Kategorien, beste und Suche"
+"player.adult.sx_sub" = "Tags, meistgesehen, neue und Suche"
 "player.adult.section" = "Bereich 18+"
 "player.adult.external" = "Inhalte externer Dienste, nicht Teil von ArcherOS."
 "player.adult.private" = "Nichts aus diesem Bereich erscheint in anderen Tabs, in der Suche, in den Favoriten oder im Mini-Player."

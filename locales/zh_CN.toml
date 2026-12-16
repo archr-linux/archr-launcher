@@ -2584,6 +2584,8 @@
 "player.adult.unlocked" = "18+ 区已解锁"
 "player.adult.ph_sub" = "分类、搜索和最多观看"
 "player.adult.xv_sub" = "标签、最佳、最新和搜索"
+"player.adult.xh_sub" = "分类、最佳和搜索"
+"player.adult.sx_sub" = "标签、最多观看、最新和搜索"
 "player.adult.section" = "18+ 专区"
 "player.adult.external" = "来自外部服务的内容，不属于 ArcherOS。"
 "player.adult.private" = "本专区的内容不会出现在其他标签页、搜索、收藏或迷你播放器中。"

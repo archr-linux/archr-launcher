@@ -2577,6 +2577,8 @@
 "player.adult.unlocked" = "Seção +18 liberada"
 "player.adult.ph_sub" = "Categorias, busca e mais vistos"
 "player.adult.xv_sub" = "Tags, melhores, novos e busca"
+"player.adult.xh_sub" = "Categorias, melhores e busca"
+"player.adult.sx_sub" = "Tags, mais vistos, novos e busca"
 "player.adult.section" = "Seção +18"
 "player.adult.external" = "Conteúdo de serviços externos, fora do ArcherOS."
 "player.adult.private" = "Nada desta seção aparece em outras abas, na busca, nos favoritos ou no Mini-Player."

@@ -17,7 +17,9 @@
 //! memory ([`Cx::adult`]).
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style, white};
-use crate::iptv::adult::{self, AdultItem, PhOrder, PhQuery, Provider, Query, XvPath};
+use crate::iptv::adult::{
+    self, AdultItem, PhOrder, PhQuery, Provider, Query, SxPath, XhPath, XvPath,
+};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
@@ -341,7 +343,9 @@ enum SecKind {
 const SECTIONS: usize = 5;
 
 /// A provider's sections: label key, icon, what it shows. PornHub as the
-/// mock-up; XVideos as KPlayer's rows (home, best, new, tags, search).
+/// mock-up; XVideos as KPlayer's rows (home, best, new, tags, search);
+/// xHamster the same with categories; SxyPrn most viewed, new, best, tags,
+/// search.
 fn sections(p: Provider) -> [(&'static str, &'static str, SecKind); SECTIONS] {
     match p {
         Provider::PornHub => [
@@ -382,6 +386,48 @@ fn sections(p: Provider) -> [(&'static str, &'static str, SecKind); SECTIONS] {
                 "player.adult.newest",
                 icons::SPARKLES,
                 SecKind::List(Query::Xv(XvPath::New)),
+            ),
+            ("player.adult.tags", icons::LAYOUT_GRID, SecKind::Categories),
+            ("player.adult.search", icons::SEARCH, SecKind::Search),
+        ],
+        Provider::XHamster => [
+            (
+                "player.adult.featured",
+                icons::FLAME,
+                SecKind::List(Query::Xh(XhPath::Home)),
+            ),
+            (
+                "player.adult.best",
+                icons::THUMBS_UP,
+                SecKind::List(Query::Xh(XhPath::Best)),
+            ),
+            (
+                "player.adult.newest",
+                icons::SPARKLES,
+                SecKind::List(Query::Xh(XhPath::New)),
+            ),
+            (
+                "player.adult.categories",
+                icons::LAYOUT_GRID,
+                SecKind::Categories,
+            ),
+            ("player.adult.search", icons::SEARCH, SecKind::Search),
+        ],
+        Provider::SxyPrn => [
+            (
+                "player.adult.most_viewed",
+                icons::FLAME,
+                SecKind::List(Query::Sx(SxPath::Viewed)),
+            ),
+            (
+                "player.adult.newest",
+                icons::SPARKLES,
+                SecKind::List(Query::Sx(SxPath::New)),
+            ),
+            (
+                "player.adult.best",
+                icons::THUMBS_UP,
+                SecKind::List(Query::Sx(SxPath::Best)),
             ),
             ("player.adult.tags", icons::LAYOUT_GRID, SecKind::Categories),
             ("player.adult.search", icons::SEARCH, SecKind::Search),
@@ -855,6 +901,8 @@ impl AdultBrowser {
                 let q = match p {
                     Provider::PornHub => Query::Ph(PhQuery::Category(slug)),
                     Provider::XVideos => Query::Xv(XvPath::Tag(slug)),
+                    Provider::XHamster => Query::Xh(XhPath::Category(slug)),
+                    Provider::SxyPrn => Query::Sx(SxPath::Tag(slug)),
                 };
                 self.show_list(cx, q, false);
                 self.from_categories = true;
@@ -896,6 +944,8 @@ impl AdultBrowser {
         let q = match p {
             Provider::PornHub => Query::Ph(PhQuery::Search(text)),
             Provider::XVideos => Query::Xv(XvPath::Search(text)),
+            Provider::XHamster => Query::Xh(XhPath::Search(text)),
+            Provider::SxyPrn => Query::Sx(SxPath::Search(text)),
         };
         self.show_list(cx, q, false);
     }
@@ -941,6 +991,8 @@ impl AdultBrowser {
             let sub = cx.t(match p {
                 Provider::PornHub => "player.adult.ph_sub",
                 Provider::XVideos => "player.adult.xv_sub",
+                Provider::XHamster => "player.adult.xh_sub",
+                Provider::SxyPrn => "player.adult.sx_sub",
             });
             let mut row = Row::new(p.name());
             row.sub = Some(&sub);
