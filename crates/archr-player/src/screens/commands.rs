@@ -683,9 +683,6 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                 binds: &[
                     (Hint::DPad, "player.hint.move"),
                     (Hint::A, "player.hint.type"),
-                    // Not in controls.js: with the focus on a city of the
-                    // results A picks it (Task 7, 2026-12-16).
-                    (Hint::A, "player.hint.choose"),
                     (Hint::B, "player.hint.back"),
                     (Hint::X, "player.hint.erase"),
                 ],

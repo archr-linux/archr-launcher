@@ -651,3 +651,25 @@ fn s04_pages_fit_or_scroll_in_every_locale() {
         }
     }
 }
+
+#[test]
+fn s04_weather_search_card_has_only_controls_js_bindings() {
+    // S15b's footer and S04's "Buscar cidade" are `weatherSearch` and
+    // nothing more: no extra binding is advertised (Task 7, fix round 1).
+    let js: Vec<Hint> = controls_js()
+        .iter()
+        .filter(|(t, ..)| t == "weatherSearch")
+        .map(|(_, b, _)| js_hint(b))
+        .collect();
+    assert_eq!(js.len(), 4);
+    let i18n = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
+    let card: Vec<Hint> = commands::entries(&i18n)
+        .iter()
+        .filter(|e| e.table == "weatherSearch")
+        .map(|e| e.hint)
+        .collect();
+    assert_eq!(card.len(), js.len(), "{card:?}");
+    for h in &js {
+        assert!(card.contains(h), "{h:?}");
+    }
+}

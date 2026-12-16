@@ -1,5 +1,4 @@
 # Arch Player plan 5: rulings and approvals
-
 - Task 1 (0.17.0, 2026-12-16): OWNER'S ANSWERS (Douglas, Telegram, 2026-12-16 09:35), binding, they override the plan's "calls made":
   1. Casa Smart: as KPlayer does it (user code + QR, KPlayer's client id), the easiest for the user. s18c-codigo and s18d-qr stay as drawn; no Tuya row in Options; Tasks 15-17 do not wait on a Tuya project.
   2. Placar: KPlayer's source (ESPN) is the default, no key needed; API-Football is an OPTION the user turns on with their own free key. s14d-placar-sem-chave is not needed (scores work without a key).
@@ -88,4 +87,5 @@
 - Task 7: Difference from the mock-up (s15c, expected): hero texts within 1-2 px (the browser's font metrics), the 720 square shows four of the five days where the mock-up shows four too (the last row is drawn only when it fits whole); at 1024 the metric tiles and the hours panel are sized in reference px scaled as a whole (53.75 and 84.25) to match the mock-up's heights.
 - Task 7: Locales: added `player.weather.*` (UV bands, "Agora", "Hoje", the seven short weekdays, the six metric names and units, the feels-like line, S15a's title and rows, S15b's hint, searching, none, failed, S15c's failed hint, offline) in the six languages; the WMO group names were already translated by plan 3.
 - Task 7: Note: the brief's TDD order: the data tests (`tests/weather.rs`) were run red (compile error, then the UV test failing on the locale) before `weather.rs` got its code; `tests/weather_screens.rs` was run red (missing symbols) before the screen existed; both then passed on their first full run.
-- Task 7: Ruling: S04's "Buscar cidade" card lists A "Escolher" too (not in controls.js): S15b's footer says it while a city has the focus, and the app-bindings test requires every footer binding on S04 — cost if wrong: one line in `commands.rs` and the footer's results set.
+- Task 7 fix 1: Ruling (controller): S15b's footer is the mock-up's three hints always (`PICK_HINTS` and S04's extra A "Escolher" are gone); A still picks a result. `s04_weather_search_card_has_only_controls_js_bindings` pins the card to controls.js's four — cost if wrong: one hint set.
+- Task 7 fix 1: Locales: zh_CN checked against `ArchR-UI-SC.otf` (fc-query charset): missing 湿 风 紫 落 感 哪 击; stand-ins: RH 值 (humidity), 气流速度 (wind), UV 指数, 日没 (sunset), 相当 {feels}° (feels like), 你的位置, 输入名称后按搜索; every other new string's glyphs are present — a later subset rebuild can swap them, cost if wrong: seven strings.

@@ -43,12 +43,6 @@ const SEARCH_HINTS: &[(Hint, &str)] = &[
     (Hint::X, "player.hint.erase"),
     (Hint::B, "player.hint.back"),
 ];
-/// The results have the focus: A picks.
-const PICK_HINTS: &[(Hint, &str)] = &[
-    (Hint::A, "player.hint.choose"),
-    (Hint::X, "player.hint.erase"),
-    (Hint::B, "player.hint.back"),
-];
 /// `controls.js`, `weather`.
 const FORECAST_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.refresh"),
@@ -420,16 +414,7 @@ impl WeatherScreen {
             Some(&cx.t("player.options.weather")),
             &cx.t("player.opt.weather_search"),
         )?;
-        chrome::footer_with(
-            f,
-            cx,
-            if self.in_results {
-                PICK_HINTS
-            } else {
-                SEARCH_HINTS
-            },
-            false,
-        )?;
+        chrome::footer_with(f, cx, SEARCH_HINTS, false)?;
         let bottom = m.h as i32 - m.foot_h;
         let width = m.w as i32 - 2 * m.pad;
         let field_bottom = search::field(f, cx, self.kb.text(), m.top_h)?;
@@ -964,7 +949,6 @@ impl Screen for WeatherScreen {
     fn hints(&self) -> &'static [(Hint, &'static str)] {
         match self.id {
             ScreenId::S15a => SETUP_HINTS,
-            ScreenId::S15b if self.in_results => PICK_HINTS,
             ScreenId::S15b => SEARCH_HINTS,
             _ => FORECAST_HINTS,
         }
