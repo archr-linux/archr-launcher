@@ -212,10 +212,38 @@ fn starts_with_exact_arguments() {
             "--ws",
             "127.0.0.1:0",
             "-i",
-            "40"
+            "100"
         ]
     );
     assert!(!argv.iter().any(|a| a.contains("KEYKEYKEY123")));
+}
+
+/// Soloist at 100 is unity gain, like mpv at 100: the console's volume
+/// keys (the system sink) are the only ones that set how loud the console
+/// is. A lower volume the phone set is never carried into the next start
+/// (owner's report, 0.16.13: Spotify at its maximum quieter than the rest).
+#[test]
+fn restart_starts_at_full_volume_after_the_phone_lowered_it() {
+    let script = format!(
+        "listen\naccept\nsend rec-auth_state.json\nraw {}\nsend rec-volume_changed.json\n",
+        playing_here()
+    );
+    let root = rig("volkeep", &script);
+    let (net, clock) = (Net::new(), Clock::new());
+    let mut sup = supervisor(&root, &net);
+    pump(&mut sup, &clock, true, |s| {
+        s.snapshot(Instant::now()).volume == 35
+    });
+    sup.rename("Sala", clock.now()).unwrap();
+    pump(&mut sup, &clock, true, |_| runs(&root).len() == 2);
+    let argv = &runs(&root)[1]["argv"];
+    let i = argv
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|a| a == "-i")
+        .expect("-i given");
+    assert_eq!(argv[i + 1], "100");
 }
 
 #[test]

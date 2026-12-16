@@ -258,7 +258,7 @@ impl Bridge {
             status: "idle".into(),
             track: None,
             position: Position::default(),
-            volume: 40,
+            volume: super::supervisor::START_VOLUME,
             shuffle: false,
             repeat: "off".into(),
             speed: 1.0,
