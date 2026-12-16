@@ -821,9 +821,9 @@ fn panel_labels(
     let (title, meta) = (info.title * 480., info.meta * 480.);
     let games = system_count(name, data);
     let count = |key, n: usize| catalog.plural(key, n as f64, &[("count", &n.to_string())]);
-    // The Modules row is the launcher's own: "Arch R · Modules".
+    // The Modules row is the launcher's own: "ArcherOS · Modules".
     let maker = if name == crate::modules::SYSTEM {
-        vec!["Arch R".to_owned(), catalog.text("settings.modules")]
+        vec!["ArcherOS".to_owned(), catalog.text("settings.modules")]
     } else {
         maker(data, name)
     };

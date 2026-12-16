@@ -1954,7 +1954,7 @@ fn report(
         }
         let _ = writeln!(
             r,
-            "- **Fora das imagens do Arch R.** Lojas vendem consoles com o sistema já gravado, \
+            "- **Fora das imagens do ArcherOS.** Lojas vendem consoles com o sistema já gravado, \
              e um tema não comercial dentro da imagem iria junto numa venda."
         );
     }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 fn main() {
     let root = PathBuf::from(std::env::args().nth(1).expect("supervisor_host <root>"));
-    let mut sup = Supervisor::new(root, "Arch R (Test)".into()).with_net(|| Some(1));
+    let mut sup = Supervisor::new(root, "ArcherOS (Test)".into()).with_net(|| Some(1));
     loop {
         sup.tick(Instant::now(), true);
         std::thread::sleep(Duration::from_millis(20));

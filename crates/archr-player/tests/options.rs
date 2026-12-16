@@ -439,7 +439,7 @@ fn s10a_rows_follow_the_mockup() {
             "Termos de uso",
             // Not in s10a: the way to Sobre (S10i, Task 16), where
             // KPlayer's root had "Verificar atualizações".
-            "Sobre o Arch Player",
+            "Sobre o Archer Player",
             "Sair",
         ]
     );
@@ -525,7 +525,7 @@ fn general_rows_change_what_they_name() {
     assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
     assert_eq!(
         cx.toast.as_ref().map(|t| t.text.as_str()),
-        Some("Muda nas Configurações do Arch R")
+        Some("Muda nas Configurações do ArcherOS")
     );
     focus(&mut s, &mut cx, Opt::WeatherSettings);
     assert!(matches!(
@@ -701,7 +701,7 @@ fn s10i_rows_follow_the_mockup() {
     assert_eq!(
         labels,
         [
-            "Arch Player",
+            "Archer Player",
             "Baseado no KPlayer",
             "Licença",
             "Créditos e licenças"
@@ -746,7 +746,7 @@ fn about_reached_from_general() {
     // KPlayer's root had "Verificar atualizações" next to last: Sobre
     // takes its place, before Sair.
     assert_eq!(at, rows.len() - 2);
-    assert_eq!(cx.t(Options::label(Opt::About)), "Sobre o Arch Player");
+    assert_eq!(cx.t(Options::label(Opt::About)), "Sobre o Archer Player");
     for _ in 0..at {
         press(&mut stack, &mut cx, Button::Down);
     }
@@ -786,7 +786,7 @@ fn credits_page_scrolls_and_pages() {
     assert_eq!(
         p.blocks()[0],
         Block::Heading(format!(
-            "Arch Player {} · GPL-2.0",
+            "Archer Player {} · GPL-2.0",
             env!("CARGO_PKG_VERSION")
         ))
     );

@@ -615,7 +615,7 @@ impl Library {
                     .config
                     .as_ref()
                     .and_then(|config| config.get_setting("global.netplay.nickname", None, None))
-                    .unwrap_or_else(|| "ArchR Player".to_owned());
+                    .unwrap_or_else(|| "ArcherOS Player".to_owned());
                 let runemu = self.paths.at("/usr/bin/runemu.sh");
                 let game = (&*join.system, &*join.core, &*join.emulator, controllers);
                 let peer = (&*join.ip, join.port, &*nickname, &*join.session);

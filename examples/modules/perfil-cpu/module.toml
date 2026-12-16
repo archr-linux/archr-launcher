@@ -4,7 +4,7 @@ api_version = 2
 min_launcher = "0.1.0"
 name = { en = "CPU profile", pt_BR = "Perfil de CPU", es = "Perfil de CPU", ru = "Профиль CPU" }
 description = { en = "Suggests a CPU governor for each system and shows the current one.", pt_BR = "Sugere um governador de CPU para cada sistema e mostra o atual.", es = "Sugiere un gobernador de CPU para cada sistema y muestra el actual.", ru = "Подсказывает режим CPU для каждой системы и показывает текущий." }
-author = "ArchR <contato@archr.dev>"
+author = "ArcherOS <contato@archr.dev>"
 license = "MIT"
 homepage = "https://github.com/archr-linux/archr-module-perfil-cpu"
 icon = "cpu"

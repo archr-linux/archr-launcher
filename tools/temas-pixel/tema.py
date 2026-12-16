@@ -74,7 +74,7 @@ PRAIA_TOML = '''# Praia: pixel-art beach. Sand and wood over the sea, dark ink o
 # archr-launcher.
 name = { en = "Beach", pt_BR = "Praia", es = "Playa", ru = "Пляж" }
 description = { en = "Pixel-art beach: sand panels, wooden bars and a turquoise sea.", pt_BR = "Praia em pixel-art: painéis de areia, barras de madeira e mar turquesa.", es = "Playa en pixel art: paneles de arena, barras de madera y mar turquesa.", ru = "Пиксельный пляж: песчаные панели, деревянные полосы и бирюзовое море." }
-author = "ArchR"
+author = "ArcherOS"
 version = "1.0.0"
 license = "CC BY 4.0 (art, sounds); OFL 1.1 (fonts)"
 min_launcher = "0.1.0"
@@ -269,7 +269,7 @@ RETRO_TOML = '''# Retro: 8-bit windows. Sweetie 16 palette (CC0, GrafxKid), Pres
 # Keys: docs/temas.md of the archr-launcher.
 name = "Retro"
 description = { en = "8-bit windows in the Sweetie 16 palette, with a blinking cursor and chiptune sounds.", pt_BR = "Janelas 8 bits na paleta Sweetie 16, com cursor piscando e sons chiptune.", es = "Ventanas de 8 bits con la paleta Sweetie 16, cursor parpadeante y sonidos chiptune.", ru = "8-битные окна в палитре Sweetie 16, мигающий курсор и чиптюн-звуки." }
-author = "ArchR"
+author = "ArcherOS"
 version = "1.0.0"
 license = "CC BY 4.0 (art, sounds); OFL 1.1 (fonts)"
 min_launcher = "0.1.0"
@@ -385,7 +385,7 @@ README = '''# {title}
 
 {en}
 
-Theme for the [ArchR launcher](https://github.com/archr-linux). Install it
+Theme for the [ArcherOS launcher](https://github.com/archr-linux). Install it
 from Settings › Appearance › Theme store, or copy this folder to
 `/storage/.config/archr-launcher/themes/`.
 
@@ -393,20 +393,20 @@ from Settings › Appearance › Theme store, or copy this folder to
 
 {pt}
 
-Tema para o launcher do ArchR. Instale pela Loja de temas (Configurações ›
+Tema para o launcher do ArcherOS. Instale pela Loja de temas (Configurações ›
 Aparência) ou copie esta pasta para `/storage/.config/archr-launcher/themes/`.
 
 ## License / Licença
 
 - Art and sounds (`images/`, `frames/`, `decor/`, `systems/`, `sounds/`,
-  `preview.png`, `screenshots/`): original work by ArchR, CC BY 4.0
+  `preview.png`, `screenshots/`): original work by ArcherOS, CC BY 4.0
   (`LICENSE`). Drawn and synthesized in code; no third-party material.
 - Fonts (`fonts/`): {fonts}, SIL Open Font License 1.1 (`fonts/*-OFL.txt`),
   from the Google Fonts repository (github.com/google/fonts).{note}
 '''
 
-LICENSE_HEAD = '''{title} theme for the ArchR launcher
-Copyright 2026 ArchR
+LICENSE_HEAD = '''{title} theme for the ArcherOS launcher
+Copyright 2026 ArcherOS
 
 The art and sounds of this theme (images/, frames/, decor/, systems/,
 sounds/, preview.png, screenshots/) are licensed under the Creative Commons
@@ -425,7 +425,7 @@ def build(theme, out, fonts, cc, consoles):
         toml, title = PRAIA_TOML, "Praia"
         names = ["PixelifySans-SemiBold.ttf", "PixelifySans-OFL.txt"]
         font_note = ("Pixelify Sans SemiBold", "\n  The 5, the Cyrillic О and П, the non-breaking hyphen and ▶ were "
-                     "added or redrawn\n  by ArchR (allowed by the OFL; the font has no Reserved Font Name).")
+                     "added or redrawn\n  by ArcherOS (allowed by the OFL; the font has no Reserved Font Name).")
         en = "Pixel-art beach: sand panels, wooden bars, a turquoise sea and chiptune sounds."
         pt = "Praia em pixel-art: painéis de areia, barras de madeira, mar turquesa e sons chiptune."
     else:

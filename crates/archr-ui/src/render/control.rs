@@ -277,7 +277,7 @@ impl Ui<'_, '_> {
             Rect::new(px(left), px(top), px(wide / 2.) as u32, px(tall) as u32),
         )?;
         self.label(
-            "Arch R",
+            "ArcherOS",
             (Face::Semibold, 13., theme.text_secondary),
             Rect::new(
                 px(left),

@@ -1,7 +1,7 @@
 # Bateria detalhada
 
 Módulo do [archr-launcher](https://github.com/archr-linux/archr-launcher) para
-o ArchR: um bloco no menu Start com a carga e a potência da bateria, e uma
+o ArcherOS: um bloco no menu Start com a carga e a potência da bateria, e uma
 página em Configurações › Sistema › Módulos com o estado, a tensão e a saúde
 da bateria, a opção de mostrar a potência e o intervalo de atualização.
 

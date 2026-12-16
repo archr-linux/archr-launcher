@@ -253,7 +253,7 @@ fn welcome_has_no_language_or_theme_picker() {
         assert_eq!(stack.top_id(), ScreenId::S01, "no picker");
         assert_eq!(
             cx.toast.as_ref().map(|t| t.text.as_str()),
-            Some("Muda nas Configurações do Arch R")
+            Some("Muda nas Configurações do ArcherOS")
         );
     }
     assert_eq!(cx.i18n.language(), "pt_BR");

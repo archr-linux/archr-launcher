@@ -87,7 +87,7 @@ fn playback_state_fills_snapshot() {
     assert_eq!(s.speed, 1.0, "playback_speed is the integer 1");
     let sp = s.spotify.expect("spotify");
     assert_eq!(sp.state, SpotifyState::Active);
-    assert_eq!(sp.device, "Arch R (R36S)");
+    assert_eq!(sp.device, "ArcherOS (R36S)");
     assert_eq!(
         sp.cover.as_deref(),
         Some("https://i.scdn.co/image/cover-large")
@@ -143,7 +143,7 @@ fn logged_out_is_waiting() {
     assert_eq!(s.item, None);
     let sp = s.spotify.expect("spotify");
     assert_eq!(sp.state, SpotifyState::Waiting);
-    assert_eq!(sp.device, "Arch R (R36S)");
+    assert_eq!(sp.device, "ArcherOS (R36S)");
 }
 
 #[test]
@@ -652,12 +652,12 @@ fn secret_in(text: &str) -> Option<String> {
     None
 }
 
-/// Every device name is a neutral "Arch R ..." one.
+/// Every device name is a neutral "ArcherOS ..." one.
 fn check_names(file: &str, v: &Value) {
     match v {
         Value::Object(m) => {
             if let Some(Value::String(d)) = m.get("device_name") {
-                assert!(d.starts_with("Arch R"), "{file}: device_name {d:?}");
+                assert!(d.starts_with("ArcherOS"), "{file}: device_name {d:?}");
             }
             m.values().for_each(|v| check_names(file, v));
         }

@@ -1096,7 +1096,7 @@ pub fn run(options: Options) -> Result<(), String> {
         attr.set_context_profile(sdl2::video::GLProfile::GLES);
         attr.set_context_version(2, 0);
     }
-    let mut builder = video.window("Arch Player", size.0, size.1);
+    let mut builder = video.window("Archer Player", size.0, size.1);
     builder.position_centered();
     if gl {
         builder.opengl();

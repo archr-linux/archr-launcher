@@ -380,7 +380,7 @@ fn system_fallbacks(images: &mut Vec<String>, had_default: bool, mut note: impl 
         }
     }
     if had_default {
-        note("sistemas sem logo no tema mostram a arte do Arch R ou o nome, não a imagem padrão do tema (`defaultImage`)".into());
+        note("sistemas sem logo no tema mostram a arte do ArcherOS ou o nome, não a imagem padrão do tema (`defaultImage`)".into());
     }
 }
 

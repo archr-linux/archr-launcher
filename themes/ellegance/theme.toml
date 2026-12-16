@@ -7,7 +7,7 @@ name = "Ellegance"
 # The shelves (its "lista") open first; the classic list is "classica".
 default_view = "lista"
 description = { en = "Deep black and glass: shelves, large corners, a focus that lifts and spring motion.", pt_BR = "Preto profundo e vidro: prateleiras, cantos grandes, foco que levanta e movimento de mola.", es = "Negro profundo y vidrio: estantes, esquinas grandes, un foco que se eleva y movimiento de resorte.", ru = "Глубокий чёрный и стекло: полки, большие скругления, приподнятый фокус и пружинная анимация." }
-author = "Arch R"
+author = "ArcherOS"
 version = "1.0.0"
 license = "GPL-2.0; Inter: SIL OFL 1.1"
 

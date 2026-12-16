@@ -689,7 +689,11 @@ fn empty_filtered_nickname_falls_back_to_the_default() {
             .to_owned();
         assert_eq!(
             sent,
-            if nick == "Zé--" { "Z" } else { "ArchR Player" },
+            if nick == "Zé--" {
+                "Z"
+            } else {
+                "ArcherOS Player"
+            },
             "{nick:?}"
         );
     }

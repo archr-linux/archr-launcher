@@ -204,7 +204,7 @@ fn monitor() -> Result<libpulse_simple_binding::Simple, String> {
     };
     libpulse_simple_binding::Simple::new(
         None,
-        "Arch Player",
+        "Archer Player",
         Direction::Record,
         Some("@DEFAULT_MONITOR@"),
         "Visualizer",

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const NAME: &str = "Arch R (Test)";
+const NAME: &str = "ArcherOS (Test)";
 
 /// A Soloist root as Task 4 leaves it: `current/soloist` (here the fake)
 /// and the script the fake follows.

@@ -260,27 +260,58 @@ fn rss(pid: u32) -> u64 {
 }
 
 /// The device name Soloist gets: the user's (`<root>/name`), else
-/// "Arch R (<model>)" from the device tree.
+/// "ArcherOS (<model>)" from the device tree.
 pub fn device_name(root: &Path) -> String {
-    if let Ok(n) = std::fs::read_to_string(root.join("name")) {
-        let n = n.trim();
-        if !n.is_empty() {
-            return n.to_owned();
-        }
-    }
-    default_name()
+    device_name_for(root, &model())
 }
 
-/// "Arch R (<device-tree model>)" (S32c's Padrão), capped at
-/// [`archr_player_proto::MAX_SPOTIFY_NAME`] characters; "Arch R" without a
-/// model.
-pub fn default_name() -> String {
-    let model = std::fs::read_to_string("/proc/device-tree/model").unwrap_or_default();
-    let model = model.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+/// [`device_name`] for a given device-tree model.
+pub fn device_name_for(root: &Path, model: &str) -> String {
+    saved_name(root, model).unwrap_or_else(|| default_name_for(model))
+}
+
+/// The name in `<root>/name`, if the user chose one. The default of before
+/// the rename to ArcherOS ("Arch R (<model>)", written by Padrão) is no
+/// choice: it reads as none, so the console takes the new default.
+fn saved_name(root: &Path, model: &str) -> Option<String> {
+    let n = std::fs::read_to_string(root.join("name")).ok()?;
+    let n = n.trim();
+    (!n.is_empty() && n != old_default_name(model)).then(|| n.to_owned())
+}
+
+/// The default name up to 0.16: "Arch R (<model>)", cut alike.
+fn old_default_name(model: &str) -> String {
     if model.is_empty() {
         "Arch R".into()
     } else {
-        let name = format!("Arch R ({model})");
+        format!("Arch R ({model})")
+            .chars()
+            .take(archr_player_proto::MAX_SPOTIFY_NAME)
+            .collect()
+    }
+}
+
+/// The device tree's model ("Game Console R36S"), empty off a console.
+fn model() -> String {
+    let model = std::fs::read_to_string("/proc/device-tree/model").unwrap_or_default();
+    model
+        .trim_matches(|c: char| c == '\0' || c.is_whitespace())
+        .to_owned()
+}
+
+/// "ArcherOS (<device-tree model>)" (S32c's Padrão), capped at
+/// [`archr_player_proto::MAX_SPOTIFY_NAME`] characters; "ArcherOS" without
+/// a model.
+pub fn default_name() -> String {
+    default_name_for(&model())
+}
+
+/// [`default_name`] for a given device-tree model.
+pub fn default_name_for(model: &str) -> String {
+    if model.is_empty() {
+        "ArcherOS".into()
+    } else {
+        let name = format!("ArcherOS ({model})");
         name.chars()
             .take(archr_player_proto::MAX_SPOTIFY_NAME)
             .collect()
@@ -368,10 +399,7 @@ impl Supervisor {
     /// `dir`: the Spotify root; `device`: the name used until the user
     /// renames the console (`<root>/name` wins).
     pub fn new(dir: PathBuf, device: String) -> Self {
-        let device = match std::fs::read_to_string(dir.join("name")) {
-            Ok(n) if !n.trim().is_empty() => n.trim().to_owned(),
-            _ => device,
-        };
+        let device = saved_name(&dir, &model()).unwrap_or(device);
         let dir_for_build = dir.clone();
         Supervisor {
             enabled: !dir.join("off").exists(),
