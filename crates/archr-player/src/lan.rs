@@ -2,7 +2,7 @@
 //! `spotify::pair`, Wi-Fi Transfer): the address of the default route, the
 //! first free port, a random six-digit PIN, the form helpers. std only.
 use std::io::{self, ErrorKind};
-use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::ops::RangeInclusive;
 
 /// The address the default route leaves from: a UDP socket "connected"
@@ -93,4 +93,32 @@ pub fn decode(s: &str) -> Option<String> {
         i += 1;
     }
     String::from_utf8(out).ok()
+}
+
+/// Whether a request head is addressed to this page and not to a name an
+/// attacker's page made point here (DNS rebinding: a browser on the LAN
+/// that resolves `evil.example` to the console's address would otherwise
+/// reach the PIN-guarded server as if from the LAN). The one `Host` header
+/// must be exactly the page's own `ip:port` (a missing, empty, repeated or
+/// other one fails), and an `Origin`, when sent, exactly `http://ip:port`
+/// (`null` and every other fails). `head` is the request line and headers.
+pub fn addressed_to(head: &str, addr: SocketAddr) -> bool {
+    let me = addr.to_string();
+    let (mut hosts, mut origins) = (Vec::new(), Vec::new());
+    for line in head.split("\r\n").skip(1) {
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        if k.trim().eq_ignore_ascii_case("host") {
+            hosts.push(v.trim());
+        } else if k.trim().eq_ignore_ascii_case("origin") {
+            origins.push(v.trim());
+        }
+    }
+    hosts == [me.as_str()]
+        && match origins.as_slice() {
+            [] => true,
+            [o] => *o == format!("http://{me}"),
+            _ => false,
+        }
 }

@@ -108,8 +108,24 @@ fn connect(addr: SocketAddr) -> TcpStream {
     s
 }
 
+/// `raw` with the server's own `Host` (put in when it has none), as a
+/// browser on the LAN sends it.
+fn with_host(addr: SocketAddr, raw: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(raw).into_owned();
+    if text.contains("\r\nHost:") {
+        return raw.to_vec();
+    }
+    let (first, rest) = text.split_once("\r\n").unwrap_or((&text, ""));
+    format!("{first}\r\nHost: {addr}\r\n{rest}").into_bytes()
+}
+
 /// The status code and the whole answer of one request.
 fn request(addr: SocketAddr, raw: &[u8]) -> (u16, String) {
+    request_raw(addr, &with_host(addr, raw))
+}
+
+/// The request exactly as given (no `Host` added).
+fn request_raw(addr: SocketAddr, raw: &[u8]) -> (u16, String) {
     let mut s = connect(addr);
     s.write_all(raw).unwrap();
     read_answer(&mut s)
@@ -131,19 +147,19 @@ fn get(addr: SocketAddr, path: &str, pin: Option<&str>) -> (u16, String) {
     let pin = pin.map(|p| format!("X-Pin: {p}\r\n")).unwrap_or_default();
     request(
         addr,
-        format!("GET {path} HTTP/1.1\r\nHost: x\r\n{pin}\r\n").as_bytes(),
+        format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\n{pin}\r\n").as_bytes(),
     )
 }
 
-fn head_of(category: &str, name: &str, pin: Option<&str>, len: usize) -> String {
+fn head_of(addr: SocketAddr, category: &str, name: &str, pin: Option<&str>, len: usize) -> String {
     let pin = pin.map(|p| format!("X-Pin: {p}\r\n")).unwrap_or_default();
     format!(
-        "POST /upload?category={category}&name={name} HTTP/1.1\r\nHost: x\r\n{pin}Content-Length: {len}\r\n\r\n"
+        "POST /upload?category={category}&name={name} HTTP/1.1\r\nHost: {addr}\r\n{pin}Content-Length: {len}\r\n\r\n"
     )
 }
 
 fn upload(addr: SocketAddr, pin: &str, category: &str, name: &str, body: &[u8]) -> (u16, String) {
-    let mut raw = head_of(category, name, Some(pin), body.len()).into_bytes();
+    let mut raw = head_of(addr, category, name, Some(pin), body.len()).into_bytes();
     raw.extend_from_slice(body);
     request(addr, &raw)
 }
@@ -225,7 +241,11 @@ fn upload_needs_pin() {
     let mut w = world();
     let (code, _) = request(
         w.addr(),
-        &[head_of("music", "a.mp3", None, 3).as_bytes(), b"abc"].concat(),
+        &[
+            head_of(w.addr(), "music", "a.mp3", None, 3).as_bytes(),
+            b"abc",
+        ]
+        .concat(),
     );
     assert_eq!(code, 401);
     // The PIN in the query string is no PIN.
@@ -449,7 +469,7 @@ fn over_512_mib_refused_before_reading() {
     let mut s = connect(w.addr());
     // The head only: the server answers without waiting for a body.
     let len = (MAX_FILE + 1) as usize;
-    s.write_all(head_of("videos", "big.mp4", Some(&w.pin()), len).as_bytes())
+    s.write_all(head_of(w.addr(), "videos", "big.mp4", Some(&w.pin()), len).as_bytes())
         .unwrap();
     let (code, _) = read_answer(&mut s);
     assert_eq!(code, 413);
@@ -470,7 +490,7 @@ fn no_space_refused_before_reading() {
         },
     );
     let mut s = connect(w.addr());
-    s.write_all(head_of("music", "big.flac", Some(&w.pin()), 10 << 20).as_bytes())
+    s.write_all(head_of(w.addr(), "music", "big.flac", Some(&w.pin()), 10 << 20).as_bytes())
         .unwrap();
     let (code, _) = read_answer(&mut s);
     assert_eq!(code, 507);
@@ -507,7 +527,7 @@ fn reserve_is_kept_free() {
         },
     );
     let mut s = connect(w.addr());
-    s.write_all(head_of("music", "a.flac", Some(&w.pin()), 37 << 20).as_bytes())
+    s.write_all(head_of(w.addr(), "music", "a.flac", Some(&w.pin()), 37 << 20).as_bytes())
         .unwrap();
     assert_eq!(read_answer(&mut s).0, 507);
 }
@@ -522,7 +542,7 @@ fn slow_client_dropped_and_part_removed() {
         },
     );
     let mut s = connect(w.addr());
-    s.write_all(head_of("music", "slow.mp3", Some(&w.pin()), 1000).as_bytes())
+    s.write_all(head_of(w.addr(), "music", "slow.mp3", Some(&w.pin()), 1000).as_bytes())
         .unwrap();
     s.write_all(&[7u8; 100]).unwrap();
     // The part file exists while the body trickles...
@@ -554,7 +574,7 @@ fn client_that_leaves_midway_leaves_no_file() {
     let w = world();
     {
         let mut s = connect(w.addr());
-        s.write_all(head_of("music", "gone.mp3", Some(&w.pin()), 1000).as_bytes())
+        s.write_all(head_of(w.addr(), "music", "gone.mp3", Some(&w.pin()), 1000).as_bytes())
             .unwrap();
         s.write_all(&[1u8; 10]).unwrap();
     }
@@ -569,7 +589,7 @@ fn part_file_then_rename() {
     let w = world();
     let mut s = connect(w.addr());
     let body = vec![9u8; 100_000];
-    s.write_all(head_of("music", "song.mp3", Some(&w.pin()), body.len()).as_bytes())
+    s.write_all(head_of(w.addr(), "music", "song.mp3", Some(&w.pin()), body.len()).as_bytes())
         .unwrap();
     s.write_all(&body[..50_000]).unwrap();
     let until = Instant::now() + Duration::from_secs(3);
@@ -590,7 +610,7 @@ fn short_body_then_close_is_not_a_file() {
     let w = world();
     {
         let mut s = connect(w.addr());
-        s.write_all(head_of("music", "short.mp3", Some(&w.pin()), 500).as_bytes())
+        s.write_all(head_of(w.addr(), "music", "short.mp3", Some(&w.pin()), 500).as_bytes())
             .unwrap();
         s.write_all(&[1u8; 100]).unwrap();
         s.shutdown(std::net::Shutdown::Write).unwrap();
@@ -705,10 +725,8 @@ fn only_upload_nothing_to_list_read_or_delete() {
     ] {
         let (code, _) = request(
             w.addr(),
-            format!(
-                "{method} {path} HTTP/1.1\r\nHost: x\r\nX-Pin: {pin}\r\nContent-Length: 0\r\n\r\n"
-            )
-            .as_bytes(),
+            format!("{method} {path} HTTP/1.1\r\nX-Pin: {pin}\r\nContent-Length: 0\r\n\r\n")
+                .as_bytes(),
         );
         assert_eq!(code, 404, "{method} {path}");
     }
@@ -788,7 +806,7 @@ fn a_head_that_never_ends_is_dropped() {
 fn expect_continue_is_answered_after_the_checks() {
     let w = world();
     let mut s = connect(w.addr());
-    let head = head_of("music", "e.mp3", Some(&w.pin()), 4)
+    let head = head_of(w.addr(), "music", "e.mp3", Some(&w.pin()), 4)
         .replace("Content-Length", "Expect: 100-continue\r\nContent-Length");
     s.write_all(head.as_bytes()).unwrap();
     let mut first = [0u8; 25];
@@ -799,7 +817,7 @@ fn expect_continue_is_answered_after_the_checks() {
     assert_eq!(code, 200);
     // A refused one gets no 100.
     let mut s = connect(w.addr());
-    let head = head_of("music", "e.exe", Some(&w.pin()), 4)
+    let head = head_of(w.addr(), "music", "e.exe", Some(&w.pin()), 4)
         .replace("Content-Length", "Expect: 100-continue\r\nContent-Length");
     s.write_all(head.as_bytes()).unwrap();
     let (code, text) = read_answer(&mut s);
@@ -828,7 +846,7 @@ fn drop_during_an_upload_removes_the_part() {
     let w = world();
     let addr = w.addr();
     let mut s = connect(addr);
-    s.write_all(head_of("music", "cut.mp3", Some(&w.pin()), 1 << 20).as_bytes())
+    s.write_all(head_of(w.addr(), "music", "cut.mp3", Some(&w.pin()), 1 << 20).as_bytes())
         .unwrap();
     s.write_all(&[1u8; 1000]).unwrap();
     let until = Instant::now() + Duration::from_secs(3);
@@ -980,4 +998,129 @@ fn status_counts_what_came() {
     let _ = upload(w.addr(), &pin, "music", "s.exe", b"x");
     let (_, body) = get(w.addr(), "/status", Some(&pin));
     assert!(body.contains(r#""count":3"#), "{body}");
+}
+
+/// A browser fooled by DNS rebinding sends the attacker's name as `Host`
+/// (and its page's origin as `Origin`) to the console's own address.
+#[test]
+fn rebinding_host_refused_and_no_pin_attempt_counted() {
+    let mut w = world();
+    let a = w.addr();
+    let pin = w.pin();
+    let evil = |extra: &str, path: &str, pin: &str| {
+        format!(
+            "GET {path} HTTP/1.1\r\nHost: evil.example:{}\r\nX-Pin: {pin}\r\n{extra}\r\n",
+            a.port()
+        )
+    };
+    // The page, the status and an upload, with the right PIN and a wrong one.
+    for p in [pin.as_str(), "000000"] {
+        for path in ["/", "/status"] {
+            let (code, body) = request_raw(a, evil("", path, p).as_bytes());
+            assert_eq!(code, 421, "{path} {p}");
+            assert!(
+                !body.contains("evil.example") && !body.contains(&pin),
+                "no echo"
+            );
+        }
+    }
+    let up = format!(
+        "POST /upload?category=music&name=a.mp3 HTTP/1.1\r\nHost: evil.example:{}\r\nX-Pin: {pin}\r\nContent-Length: 3\r\n\r\nabc",
+        a.port()
+    );
+    assert_eq!(request_raw(a, up.as_bytes()).0, 421);
+    assert!(w.names(&w.music()).is_empty(), "nothing written");
+    // Ten wrong PINs through the rebound name: none counted, no PIN drawn.
+    for _ in 0..10 {
+        assert_eq!(
+            request_raw(a, evil("", "/status", "000000").as_bytes()).0,
+            421
+        );
+    }
+    let ev = events(&mut w);
+    assert!(ev.is_empty(), "{ev:?}");
+    assert_eq!(w.pin(), pin, "the PIN did not move");
+    // Our own address works, and a wrong PIN there is still counted.
+    assert_eq!(get(a, "/status", Some(&pin)).0, 200);
+    assert_eq!(upload(a, &pin, "music", "a.mp3", b"abc").0, 200);
+    assert_eq!(get(a, "/status", Some("000000")).0, 403);
+    assert!(events(&mut w).contains(&TransferEvent::WrongPin));
+}
+
+#[test]
+fn host_must_be_exactly_ip_and_port() {
+    let w = world();
+    let a = w.addr();
+    let pin = w.pin();
+    let send = |lines: &str| {
+        request_raw(
+            a,
+            format!("GET /status HTTP/1.1\r\n{lines}X-Pin: {pin}\r\n\r\n").as_bytes(),
+        )
+        .0
+    };
+    assert_eq!(send(&format!("Host: {a}\r\n")), 200);
+    assert_eq!(send(""), 421, "no Host");
+    assert_eq!(send("Host: \r\n"), 421);
+    assert_eq!(send(&format!("Host: {}\r\n", a.ip())), 421, "no port");
+    assert_eq!(send(&format!("Host: localhost:{}\r\n", a.port())), 421);
+    assert_eq!(send(&format!("Host: {}:{}\r\n", a.ip(), a.port() + 1)), 421);
+    assert_eq!(send(&format!("Host: {a}.evil.example\r\n")), 421);
+    assert_eq!(
+        send(&format!("Host: {a}\r\nHost: evil.example\r\n")),
+        421,
+        "two Hosts"
+    );
+    // Origin, when sent, must be the page's own.
+    assert_eq!(send(&format!("Host: {a}\r\nOrigin: http://{a}\r\n")), 200);
+    assert_eq!(
+        send(&format!(
+            "Host: {a}\r\nOrigin: http://evil.example:{}\r\n",
+            a.port()
+        )),
+        421
+    );
+    assert_eq!(send(&format!("Host: {a}\r\nOrigin: null\r\n")), 421);
+    assert_eq!(send(&format!("Host: {a}\r\nOrigin: https://{a}\r\n")), 421);
+}
+
+#[test]
+fn wrong_pins_cost_more_after_each_new_pin() {
+    use archr_player::transfer::{pin_delay, MAX_PIN_DELAY};
+    let base = Duration::from_millis(100);
+    let bind = Bind {
+        wrong_pin_delay: base,
+        ..local()
+    };
+    let mut w = world_with(bind, limits());
+    let a = w.addr();
+    let wrong = |w: &World| {
+        let pin = w.pin();
+        let bad = if pin == "000000" { "000001" } else { "000000" };
+        let t = Instant::now();
+        assert_eq!(get(a, "/status", Some(bad)).0, 403);
+        t.elapsed()
+    };
+    // First round: the base delay.
+    for _ in 0..5 {
+        assert!(wrong(&w) >= base);
+    }
+    // The PIN rotated: the next wrong ones wait twice as long, then four times.
+    let d = wrong(&w);
+    assert!(d >= base * 2, "{d:?}");
+    for _ in 0..4 {
+        wrong(&w);
+    }
+    let d = wrong(&w);
+    assert!(d >= base * 4, "{d:?}");
+    // A right PIN (the screen reads the newest from the events) starts over.
+    let _ = events(&mut w);
+    assert_eq!(get(a, "/status", Some(&w.pin())).0, 200);
+    assert!(wrong(&w) < base * 2 + Duration::from_millis(80));
+    // The curve: doubling, capped at 30 s.
+    assert_eq!(pin_delay(Duration::from_secs(1), 0), Duration::from_secs(1));
+    assert_eq!(pin_delay(Duration::from_secs(1), 3), Duration::from_secs(8));
+    assert_eq!(pin_delay(Duration::from_secs(1), 5), MAX_PIN_DELAY);
+    assert_eq!(pin_delay(Duration::from_secs(1), 200), MAX_PIN_DELAY);
+    assert_eq!(MAX_PIN_DELAY, Duration::from_secs(30));
 }

@@ -10,7 +10,7 @@
 //! in an answer, never in an error text; the request buffer is zeroed.
 use crate::keys::{looks_valid, Secret, Service};
 pub use crate::lan::lan_ip;
-use crate::lan::{draw_pin, escape, form_value, listen, same, spaced};
+use crate::lan::{addressed_to, draw_pin, escape, form_value, listen, same, spaced};
 use archr_ui::i18n::I18n;
 use std::fmt;
 use std::io::{self, ErrorKind, Read, Write};
@@ -360,6 +360,7 @@ impl Server {
             411 => "Length Required",
             413 => "Content Too Large",
             415 => "Unsupported Media Type",
+            421 => "Misdirected Request",
             431 => "Request Header Fields Too Large",
             _ => "Error",
         };
@@ -441,6 +442,14 @@ impl Server {
             }
         };
         let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
+        // Only to this page's own address: before the path, the PIN, anything.
+        if !self
+            .listener
+            .local_addr()
+            .is_ok_and(|a| addressed_to(&head, a))
+        {
+            return Some(self.plain(421));
+        }
         let mut lines = head.split("\r\n");
         let mut first = lines.next().unwrap_or("").split(' ');
         let method = first.next().unwrap_or("");

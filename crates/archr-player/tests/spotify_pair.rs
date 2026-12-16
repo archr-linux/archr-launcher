@@ -52,6 +52,12 @@ fn digits(pin: &str) -> String {
 
 /// The status code and the whole answer of one request.
 fn request(addr: SocketAddr, raw: &[u8]) -> (u16, String) {
+    let text = String::from_utf8_lossy(raw).replace("Host: x\r\n", &format!("Host: {addr}\r\n"));
+    request_raw(addr, text.as_bytes())
+}
+
+/// The request exactly as given.
+fn request_raw(addr: SocketAddr, raw: &[u8]) -> (u16, String) {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     s.write_all(raw).unwrap();
@@ -563,4 +569,73 @@ fn service_page_hands_the_key_once() {
             Secret::new(scores.into())
         ))
     );
+}
+
+/// DNS rebinding: a page in a LAN browser reaches the console under the
+/// attacker's name. The key page answers only to its own `ip:port` (and an
+/// `Origin` that is its own), before any PIN is looked at; the same server
+/// serves the Soloist key, the Client ID and the service keys.
+#[test]
+fn rebinding_host_refused_for_every_form_and_no_pin_counted() {
+    use archr_player::keys::Service;
+    for form in [
+        Form::SoloistKey,
+        Form::ClientId,
+        Form::Service(Service::NewsData),
+    ] {
+        let mut s = server(form);
+        let a = s.addr;
+        let pin = digits(&s.pin);
+        let body = format!("pin={pin}&value=x");
+        let post = |host: &str, extra: &str, body: &str| {
+            request_raw(
+                a,
+                format!(
+                    "POST / HTTP/1.1\r\n{host}Content-Type: application/x-www-form-urlencoded\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            )
+        };
+        let evil = format!("Host: evil.example:{}\r\n", a.port());
+        let ok = format!("Host: {a}\r\n");
+        assert_eq!(
+            request_raw(a, format!("GET / HTTP/1.1\r\n{evil}\r\n").as_bytes()).0,
+            421,
+            "{form:?}"
+        );
+        assert_eq!(post(&evil, "", &body).0, 421);
+        assert_eq!(post("", "", &body).0, 421, "no Host");
+        assert_eq!(
+            post(&format!("{ok}Host: evil.example\r\n"), "", &body).0,
+            421,
+            "two Hosts"
+        );
+        assert_eq!(
+            post(&ok, "Origin: http://evil.example\r\n", &body).0,
+            421,
+            "foreign Origin"
+        );
+        // Wrong PINs through the rebound name are not counted (more than
+        // MAX_WRONG_PINS of them draw no new PIN).
+        for _ in 0..(MAX_WRONG_PINS as usize + 3) {
+            assert_eq!(post(&evil, "", "pin=000000&value=x").0, 421);
+        }
+        assert!(s.poll().is_none(), "{form:?}: nothing reached the screen");
+        assert_eq!(digits(&s.pin), pin);
+        // Its own address works: the page, and a wrong PIN counts.
+        assert_eq!(
+            request_raw(a, format!("GET / HTTP/1.1\r\n{ok}\r\n").as_bytes()).0,
+            200
+        );
+        let (code, _) = post(&ok, "Origin: http://127.0.0.1:0\r\n", "pin=000000&value=x");
+        assert_eq!(code, 421, "an Origin that is not this port");
+        let (code, _) = post(
+            &ok,
+            &format!("Origin: http://{a}\r\n"),
+            "pin=000000&value=x",
+        );
+        assert_eq!(code, 403);
+        assert_eq!(s.poll(), Some(Received::WrongPin));
+    }
 }

@@ -23,7 +23,7 @@
 //!   [`MAX_FILE`] and the free space before one body byte is read.
 use crate::files::{free_name, writable};
 pub use crate::lan::lan_ip;
-use crate::lan::{draw_pin, form_value, listen, same, spaced};
+use crate::lan::{addressed_to, draw_pin, form_value, listen, same, spaced};
 pub use crate::spotify::pair::Bind;
 use archr_ui::i18n::I18n;
 use std::ffi::CString;
@@ -55,6 +55,8 @@ pub const RECEIVED_SHOWN: usize = 5;
 pub const PORTS: std::ops::RangeInclusive<u16> = 8080..=8089;
 /// Wrong PINs before a new PIN is drawn.
 pub const MAX_WRONG_PINS: u8 = 5;
+/// The longest wait a wrong PIN costs.
+pub const MAX_PIN_DELAY: Duration = Duration::from_secs(30);
 /// The request line and headers, at most.
 const MAX_HEAD: usize = 4096;
 /// How often the thread looks at the stop flag while it waits.
@@ -272,10 +274,19 @@ impl Default for Limits {
     }
 }
 
+/// What a wrong PIN costs after `rotations` new PINs drawn for wrong tries
+/// since the last right one: `base`, doubled for each, at most 30 s.
+pub fn pin_delay(base: Duration, rotations: u32) -> Duration {
+    let factor = 1u32.checked_shl(rotations).unwrap_or(u32::MAX);
+    base.saturating_mul(factor).min(MAX_PIN_DELAY)
+}
+
 struct Shared {
     /// The six digits.
     pin: String,
     wrong: u8,
+    /// New PINs drawn for wrong tries since the last right one.
+    rotations: u32,
 }
 
 pub struct TransferServer {
@@ -340,6 +351,7 @@ impl TransferServer {
         let shared = Arc::new(Mutex::new(Shared {
             pin: pin.clone(),
             wrong: 0,
+            rotations: 0,
         }));
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -557,6 +569,7 @@ impl Server {
             404 => "Not Found",
             411 => "Length Required",
             413 => "Content Too Large",
+            421 => "Misdirected Request",
             431 => "Request Header Fields Too Large",
             507 => "Insufficient Storage",
             _ => "Error",
@@ -654,6 +667,14 @@ impl Server {
         }
         let text = String::from_utf8_lossy(&buf[..head_end]).into_owned();
         buf.drain(..head_end + 4);
+        // Only to this page's own address (DNS rebinding), before anything.
+        if !self
+            .listener
+            .local_addr()
+            .is_ok_and(|a| addressed_to(&text, a))
+        {
+            return Err(Some(Self::refuse(421, "host")));
+        }
         let mut lines = text.split("\r\n");
         let mut first = lines.next().unwrap_or("").split(' ');
         let method = first.next().unwrap_or("").to_owned();
@@ -735,25 +756,29 @@ impl Server {
             return Some(Self::refuse(401, "pin"));
         };
         let digits: String = sent.chars().filter(char::is_ascii_digit).collect();
-        let right = {
+        let (right, rotations) = {
             let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             if same(digits.as_bytes(), sh.pin.as_bytes()) {
                 sh.wrong = 0;
-                true
+                sh.rotations = 0;
+                (true, 0)
             } else {
-                sh.wrong += 1;
-                false
+                sh.wrong = sh.wrong.saturating_add(1);
+                (false, sh.rotations)
             }
         };
         if right {
             return None;
         }
-        self.slow_down();
+        // Each new PIN drawn for wrong tries doubles what the next wrong
+        // try costs (30 s at most), so guessing slows down for good.
+        self.slow_down(pin_delay(self.bind.wrong_pin_delay, rotations));
         let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         if sh.wrong >= MAX_WRONG_PINS {
             if let Ok(p) = draw_pin() {
                 sh.pin = p.clone();
                 sh.wrong = 0;
+                sh.rotations = sh.rotations.saturating_add(1);
                 log::info!("wifi transfer: too many wrong PINs, new PIN drawn");
                 let _ = self.tx.send(TransferEvent::NewPin(spaced(&p)));
                 return Some(Self::refuse(403, "new_pin"));
@@ -765,8 +790,8 @@ impl Server {
     }
 
     /// The wrong-PIN wait, cut short when the page closes.
-    fn slow_down(&self) {
-        let until = Instant::now() + self.bind.wrong_pin_delay;
+    fn slow_down(&self, wait: Duration) {
+        let until = Instant::now() + wait;
         while Instant::now() < until && !self.stop.load(Ordering::SeqCst) {
             std::thread::sleep(TICK.min(until.saturating_duration_since(Instant::now())));
         }
