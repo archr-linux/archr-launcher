@@ -2100,10 +2100,40 @@ pub(crate) fn key_keyboard(
     title: &str,
     text: &str,
 ) -> Result<(), String> {
+    key_keyboard_with(
+        f,
+        cx,
+        kb,
+        title,
+        text,
+        &KeyLook {
+            tile: rgb(0xFF, 0x9F, 0x0A),
+            counter: true,
+            submit: cx.t("player.hint.save"),
+        },
+    )
+}
+
+/// What differs between the key screens' keyboards: the tile's colour,
+/// the field's counter (S18c has none) and the submit key's words.
+pub(crate) struct KeyLook {
+    pub tile: Rgba,
+    pub counter: bool,
+    pub submit: String,
+}
+
+/// [`key_keyboard`] as `look` says.
+pub(crate) fn key_keyboard_with(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    title: &str,
+    text: &str,
+    look: &KeyLook,
+) -> Result<(), String> {
     let m = &cx.m;
     let bottom = bottom(cx) - m.px(4.);
-    let kb_top =
-        screens::search::keyboard_sized(f, cx, kb, bottom, &cx.t("player.hint.save"), m.px(34.))?;
+    let kb_top = screens::search::keyboard_sized(f, cx, kb, bottom, &look.submit, m.px(34.))?;
     // The field (`.field`, 40), 10 above the keys.
     let field_h = m.px(40.);
     let fy = kb_top - m.px(10.) - field_h;
@@ -2118,16 +2148,19 @@ pub(crate) fn key_keyboard(
         cx.theme.highlight_bg,
     )?;
     let mid = fy + field_h / 2;
-    let count = kb.text().chars().count();
-    let counter = cx.i18n.plural(
-        "player.spotify.kb_count",
-        count as f64,
-        &[("count", &count.to_string())],
-    );
-    let cst = style(Face::Regular, m.small_px, cx.theme.text_secondary);
-    let cw = f.measure(&counter, cst) as i32;
     let right = field.right() - m.px(14.);
-    text_at(f, &counter, cst, right - cw, mid, cw + 1, Align::Left)?;
+    let mut cw = 0;
+    if look.counter {
+        let count = kb.text().chars().count();
+        let counter = cx.i18n.plural(
+            "player.spotify.kb_count",
+            count as f64,
+            &[("count", &count.to_string())],
+        );
+        let cst = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+        cw = f.measure(&counter, cst) as i32;
+        text_at(f, &counter, cst, right - cw, mid, cw + 1, Align::Left)?;
+    }
     let st = style(Face::Mono, tpx(m, 17.), cx.theme.text);
     let x = m.pad + m.px(14.);
     let room = right - cw - m.px(10.) - x - m.px(10.);
@@ -2152,7 +2185,7 @@ pub(crate) fn key_keyboard(
     let tile = m.px(40.);
     let hy = fy - m.px(10.) - tile;
     let t = Rect::new(m.pad, hy, tile as u32, tile as u32);
-    f.fill(t, 11. * m.scale, rgb(0xFF, 0x9F, 0x0A))?;
+    f.fill(t, 11. * m.scale, look.tile)?;
     let i = m.px(17.);
     f.svg(
         icons::KEY_ROUND,

@@ -380,7 +380,7 @@ pub fn key_rects_in(
     let top = bottom - n * key_h - (n - 1) * gap;
     let fill = matches!(
         kb.mode,
-        Mode::Search | Mode::Url | Mode::Key | Mode::FileName
+        Mode::Search | Mode::Url | Mode::Key | Mode::FileName | Mode::UserCode
     );
     rows.iter()
         .enumerate()
@@ -488,6 +488,8 @@ pub(crate) fn keyboard_in(
             let mid = rect.center();
             let icon = m.px(17.);
             let label = match key {
+                // S18c's keys are capitals; aA lowers them.
+                Key::Char(t) if kb.shifted && kb.mode == Mode::UserCode => t.to_lowercase(),
                 Key::Char(t) if kb.shifted => t.to_uppercase(),
                 Key::Char(t) => (*t).to_owned(),
                 Key::Space => cx.t("player.kb.space"),
@@ -500,7 +502,7 @@ pub(crate) fn keyboard_in(
                 // S12g's Apagar is a word, the search's a glyph.
                 Key::Back if kb.mode == Mode::Url => cx.t("player.hint.erase"),
                 // S31c's capitals key is a word (`aA`).
-                Key::Shift if kb.mode == Mode::Key => "aA".to_owned(),
+                Key::Shift if matches!(kb.mode, Mode::Key | Mode::UserCode) => "aA".to_owned(),
                 Key::Shift => {
                     f.icon(Glyph::Shift, ui::square(mid.x(), mid.y(), icon), ink)?;
                     String::new()

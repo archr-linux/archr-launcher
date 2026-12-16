@@ -136,24 +136,6 @@ fn a_on_radio_and_iptv_opens_their_screens() {
 }
 
 #[test]
-fn phase6_cards_toast_soon() {
-    // Notícias e Placar opens S13a since 0.17.3 (tests/news_screens.rs) and
-    // Arquivos S16a since 0.17.9 (tests/files_screens.rs): only Casa Smart
-    // is still to come.
-    for card in [Card::SmartHome] {
-        assert_eq!(card_target(card), None, "{card:?}");
-        let mut cx = Cx::fixture(640, 480);
-        let mut home = Home::new(&mut cx);
-        focus_on(&mut home, &mut cx, card);
-        assert!(matches!(
-            home_input(&mut home, &mut cx, Button::A),
-            Nav::Stay
-        ));
-        assert_eq!(cx.toast.as_ref().unwrap().text, "Em breve", "{card:?}");
-    }
-}
-
-#[test]
 fn l1r1_returns_to_active_player() {
     for (kind, want) in [
         (Kind::Music, ScreenId::S08a),

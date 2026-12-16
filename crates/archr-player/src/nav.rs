@@ -130,6 +130,13 @@ pub enum ScreenId {
     S16i,
     S16j,
     S16k,
+    /// Casa Smart (plan 5, Task 16; F025, F118, F119, F122): the devices
+    /// (S18a), one device's settings (S18b), the Smart Life user code
+    /// (S18c) and the QR to scan (S18d).
+    S18a,
+    S18b,
+    S18c,
+    S18d,
     /// The screensaver (F024).
     S17,
     /// Wi-Fi Transfer (plan 5, Task 13; F026, F143): the page on the LAN
@@ -231,7 +238,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 138] = {
+    pub const ALL: [ScreenId; 142] = {
         use ScreenId::*;
         [
             S00,
@@ -334,6 +341,10 @@ impl ScreenId {
             S16i,
             S16j,
             S16k,
+            S18a,
+            S18b,
+            S18c,
+            S18d,
             S17,
             S19,
             S20,
@@ -462,6 +473,10 @@ impl ScreenId {
             S16i => "s16i",
             S16j => "s16j",
             S16k => "s16k",
+            S18a => "s18a",
+            S18b => "s18b",
+            S18c => "s18c",
+            S18d => "s18d",
             S17 => "s17",
             S19 => "s19",
             S20 => "s20",
@@ -590,6 +605,10 @@ impl ScreenId {
             S16i => "s16i-progresso",
             S16j => "s16j-atalhos",
             S16k => "s16k-executar",
+            S18a => "s18a-casa",
+            S18b => "s18b-dispositivo",
+            S18c => "s18c-codigo",
+            S18d => "s18d-qr",
             S17 => "s17-protetor",
             S19 => "s19-wifi-transfer",
             S20 => "s20-diagnostico",

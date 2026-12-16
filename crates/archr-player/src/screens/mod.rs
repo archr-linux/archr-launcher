@@ -33,6 +33,7 @@ pub mod radio;
 pub mod scores;
 pub mod screensaver;
 pub(crate) mod search;
+pub mod smart;
 pub mod spotify;
 pub mod spotify_lib;
 pub mod spotify_play;
@@ -152,6 +153,10 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S16i,
     ScreenId::S16j,
     ScreenId::S16k,
+    ScreenId::S18a,
+    ScreenId::S18b,
+    ScreenId::S18c,
+    ScreenId::S18d,
     ScreenId::S17,
     ScreenId::S19,
     ScreenId::S20,
@@ -242,6 +247,10 @@ pub enum Open {
     FileProgress(crate::files::ops::Progress),
     /// S16b or S16d on this compressed file or media list.
     File(PathBuf),
+    /// S18b for this device (its id).
+    SmartDevice(String),
+    /// S18c or S18d with this user code (typed, or being linked).
+    SmartCode(String),
     /// S16b standing at this listing of `path` (the mock-up's capture: 7-Zip
     /// is not run).
     ArchiveListed {
@@ -366,7 +375,11 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S15a | S15b | S15c => Box::new(weather::WeatherScreen::open(cx, id)),
         S16b => Box::new(archive::ArchiveScreen::open(cx)),
         S16d => Box::new(medialist::MediaListScreen::open(cx)),
-        S16a | S16f | S16g | S16h | S16i | S16j | S16k => Box::new(files::FilesScreen::open(cx, id)),
+        S16a | S16f | S16g | S16h | S16i | S16j | S16k => {
+            Box::new(files::FilesScreen::open(cx, id))
+        }
+        S18a | S18b => Box::new(smart::SmartScreen::open(cx, id)),
+        S18c | S18d => Box::new(smart::SmartLink::open(cx, id)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

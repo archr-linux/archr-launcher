@@ -4,10 +4,10 @@
 //! the bottom when `preferences.json` says so (F154).
 //!
 //! The cards' subtitles come from real data: the library's counts, the
-//! first favourite station. Cards whose screens are phase 6 (Arquivos,
-//! Notícias e Placar, Casa Smart) draw as the others and say "Em breve";
-//! so do Rádio Online and IPTV until their screens are registered (after
-//! their transparency notice, S03a/S03b, asked once per its text). The
+//! first favourite station, the number of smart devices the daemon last
+//! listed. A card whose screen is not registered says "Em breve" (Rádio
+//! Online and IPTV open after their transparency notice, S03a/S03b, asked
+//! once per its text). The
 //! forecast of the saved place is fetched on a worker ([`Jobs`]) and kept
 //! in [`Cx::forecast`] for the other screens.
 use crate::app::{Cx, Frame};
@@ -99,8 +99,9 @@ impl Card {
     }
 }
 
-/// The screen a card opens; None for the one still to come (Casa Smart
-/// says "Em breve").
+/// The screen a card opens. Casa Smart's is the devices (S18a); the home
+/// goes to the Smart Life user code (S18c) instead when the daemon has
+/// said there is no account ([`screens::smart::entry`]).
 pub fn card_target(card: Card) -> Option<ScreenId> {
     match card {
         Card::Library => Some(ScreenId::S07a),
@@ -108,7 +109,7 @@ pub fn card_target(card: Card) -> Option<ScreenId> {
         Card::Iptv => Some(ScreenId::S12a),
         Card::NewsScores => Some(ScreenId::S13a),
         Card::Files => Some(ScreenId::S16a),
-        Card::SmartHome => None,
+        Card::SmartHome => Some(ScreenId::S18a),
     }
 }
 
@@ -527,6 +528,7 @@ impl Home {
             // F004: the transparency notice first, once per its text.
             (Card::Radio, Some(id)) => notices::gate(cx, Notice::Radio, id),
             (Card::Iptv, Some(id)) => notices::gate(cx, Notice::Iptv, id),
+            (Card::SmartHome, _) => Nav::Push(screens::smart::entry(cx)),
             (_, Some(id)) if screens::REGISTERED.contains(&id) => Nav::Push(id),
             _ => Self::soon(cx),
         }
@@ -632,7 +634,7 @@ impl Home {
             Card::NewsScores => cx.t("player.home.news_sub"),
             // `onboarding.js`: the folder the manager opens on.
             Card::Files => crate::screens::files::ROOT.to_owned(),
-            Card::SmartHome => cx.t("player.soon"),
+            Card::SmartHome => screens::smart::home_sub(cx),
         }
     }
 

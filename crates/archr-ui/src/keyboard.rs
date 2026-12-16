@@ -25,6 +25,10 @@ pub enum Mode {
     /// Arch Player's file name (S16h): s21c's letters over a bottom row
     /// ABC, #+=, espaço, OK; the symbols a file name takes on #+=.
     FileName,
+    /// Arch Player's Smart Life user code (S18c): the Key layout with
+    /// capitals on the keys; aA lasts (lowercase) instead of one letter;
+    /// 32 bytes.
+    UserCode,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -166,6 +170,25 @@ const KEY: Layer = &[
     ],
     &[Key::Clear, Key::Submit],
 ];
+/// Arch Player's Smart Life user code (S18c, `s18c-codigo`): [`KEY`]'s
+/// shape with the capitals the mock-up draws.
+const USER_CODE: Layer = &[
+    KEY[0],
+    chars!("Q" "W" "E" "R" "T" "Y" "U" "I" "O" "P"),
+    chars!("A" "S" "D" "F" "G" "H" "J" "K" "L" "-"),
+    &[
+        Key::Shift,
+        Key::Char("Z"),
+        Key::Char("X"),
+        Key::Char("C"),
+        Key::Char("V"),
+        Key::Char("B"),
+        Key::Char("N"),
+        Key::Char("M"),
+        Key::Back,
+    ],
+    KEY[4],
+];
 /// Arch Player's console name (S32c, `s32c-spotify-renomear`).
 const NAME: Layer = &[
     LETTERS[0],
@@ -290,6 +313,8 @@ impl Keyboard {
                 Mode::Name => 32,
                 // A name's limit on the file systems (255 bytes).
                 Mode::FileName => 255,
+                // Tuya's user codes are 4 to 32 characters.
+                Mode::UserCode => 32,
                 _ => 128,
             },
             optional: false,
@@ -317,8 +342,8 @@ impl Keyboard {
             },
             (Mode::Url, Key::Submit) => 96.,
             (Mode::Url, _) => 80.,
-            (Mode::Key, Key::Clear) => 80.,
-            (Mode::Key, Key::Submit) => 96.,
+            (Mode::Key | Mode::UserCode, Key::Clear) => 80.,
+            (Mode::Key | Mode::UserCode, Key::Submit) => 96.,
             (Mode::Name, Key::Layer(..)) => 56.,
             (Mode::Name, Key::Space) => 240.,
             (Mode::Name, Key::Reset) => 76.,
@@ -340,6 +365,7 @@ impl Keyboard {
             (Mode::Search, _) => SEARCH,
             (Mode::Url, _) => URL,
             (Mode::Key, _) => KEY,
+            (Mode::UserCode, _) => USER_CODE,
             (Mode::Name, 1) => NAME_SYMBOLS,
             (Mode::Name, _) => NAME,
             (Mode::FileName, 1) => FILE_NAME_SYMBOLS,
@@ -371,7 +397,14 @@ impl Keyboard {
         }
     }
     fn push(&mut self, text: &str) {
-        let text = if self.shifted {
+        let text = if self.mode == Mode::UserCode {
+            // The keys are capitals; aA stays on for lowercase.
+            if self.shifted {
+                text.to_lowercase()
+            } else {
+                text.to_owned()
+            }
+        } else if self.shifted {
             self.shifted = false;
             text.to_uppercase()
         } else {
@@ -386,7 +419,7 @@ impl Keyboard {
         // The search keyboard's rows fill the width of ten letters.
         let gaps = 6. * (keys.len() as f32 - 1.);
         let fill = match self.mode {
-            Mode::Search | Mode::Url | Mode::Key | Mode::FileName => {
+            Mode::Search | Mode::Url | Mode::Key | Mode::FileName | Mode::UserCode => {
                 (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>()
             }
             _ => 1.,
@@ -688,6 +721,52 @@ mod tests {
         keyboard.column = 8;
         keyboard.handle(Button::Down);
         assert_eq!(keyboard.selected(), (4, 1));
+    }
+    /// Arch Player's Smart Life user code (S18c, `s18c-codigo`): the Key
+    /// layout with capital letters on the keys (the mock-up draws them),
+    /// aA a lasting switch to lowercase (a code is typed in one case),
+    /// Limpar and Gerar QR (the screen names START's key); 32 at most.
+    #[test]
+    fn user_code_layout_follows_s18c() {
+        let mut keyboard = Keyboard::new(Mode::UserCode, String::new());
+        let rows = keyboard.rows();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0], chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"));
+        assert_eq!(rows[1], chars!("Q" "W" "E" "R" "T" "Y" "U" "I" "O" "P"));
+        assert_eq!(rows[2], chars!("A" "S" "D" "F" "G" "H" "J" "K" "L" "-"));
+        assert_eq!(rows[3].first(), Some(&Key::Shift));
+        assert_eq!(rows[3].last(), Some(&Key::Back));
+        assert_eq!(rows[3].len(), 9);
+        assert_eq!(rows[4], &[Key::Clear, Key::Submit]);
+        let weights =
+            |r: &[Key]| -> Vec<f32> { r.iter().map(|&k| keyboard.width(k) / 40.).collect() };
+        assert_eq!(weights(rows[3])[0], 1.4);
+        assert_eq!(weights(rows[4]), vec![2., 2.4]);
+        assert_eq!(keyboard.max, 32);
+        press(&mut keyboard, Key::Char("S"));
+        press(&mut keyboard, Key::Char("L"));
+        press(&mut keyboard, Key::Char("7"));
+        assert_eq!(keyboard.text(), "SL7");
+        // aA stays on: every letter after it is lowercase until it is
+        // pressed again.
+        press(&mut keyboard, Key::Shift);
+        assert!(keyboard.shifted);
+        press(&mut keyboard, Key::Char("Q"));
+        press(&mut keyboard, Key::Char("2"));
+        press(&mut keyboard, Key::Char("K"));
+        assert_eq!(keyboard.text(), "SL7q2k");
+        assert!(keyboard.shifted, "the switch is not one-shot");
+        press(&mut keyboard, Key::Shift);
+        press(&mut keyboard, Key::Char("-"));
+        press(&mut keyboard, Key::Char("A"));
+        assert_eq!(keyboard.text(), "SL7q2k-A");
+        assert_eq!(press(&mut keyboard, Key::Submit), Some("SL7q2k-A".into()));
+        assert_eq!(press(&mut keyboard, Key::Clear), None);
+        assert_eq!(keyboard.handle(Button::Start), None, "empty is not sent");
+        for _ in 0..40 {
+            press(&mut keyboard, Key::Char("9"));
+        }
+        assert_eq!(keyboard.text().len(), 32);
     }
     /// Arch Player's console name (S32c, `s32c-spotify-renomear`): the
     /// letters as s21c's, the bottom row 123, espaço, Padrão and Salvar

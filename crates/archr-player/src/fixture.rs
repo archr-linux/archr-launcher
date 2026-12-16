@@ -1797,6 +1797,7 @@ impl Mockups {
                 image: Some(format!("{SPOTIFY_COVERS}{}", SP_ALBUMS[0].0)),
                 ..Default::default()
             })),
+            ScreenId::S18b => Some(Open::SmartDevice("luz-sala".into())),
             ScreenId::S33k => Some(Open::SpotifyPlaylist(crate::spotify::webapi::Playlist {
                 id: "fixturefollowed".into(),
                 uri: "spotify:playlist:fixturefollowed".into(),
@@ -1826,6 +1827,7 @@ impl Mockups {
                 Ok(Box::new(MockTransfer { sent: false }) as Box<dyn crate::transfer::Transfer>)
             });
         }
+        Self::smart(cx, id);
         if id == ScreenId::S20 {
             // The mock-up's console (`tools.js`, s20).
             cx.diag.source = std::sync::Arc::new(|_, _| crate::diag::Status {
@@ -1838,6 +1840,88 @@ impl Mockups {
                 free: Some(((21.4 * f64::from(1u32 << 30)) as u64, 58 << 30)),
             });
         }
+    }
+
+    /// Casa Smart (S18a-S18d, and the home's card): the mock-up's six
+    /// devices (`tools.js`, `DEV`) as the daemon would list them, or its
+    /// QR for S18d and the saved code for S18c. A recording link stands
+    /// for the daemon (the screens ask it for the list).
+    fn smart(cx: &mut Cx, id: ScreenId) {
+        use archr_player_proto::{TuyaCategory as C, TuyaInfo, TuyaRow, TuyaState};
+        use ScreenId::{S06a, S06b, S18a, S18b, S18c, S18d};
+        let home = matches!(id, S06a | S06b);
+        if !home && !matches!(id, S18a | S18b | S18c | S18d) {
+            return;
+        }
+        let dev =
+            |id: &str, name: &str, room: &str, category, on: Option<bool>, state: &str| TuyaRow {
+                id: id.into(),
+                name: name.into(),
+                room: room.into(),
+                category,
+                online: true,
+                on,
+                state: state.into(),
+                ..TuyaRow::default()
+            };
+        let mut rows = vec![
+            TuyaRow {
+                bright: Some(800),
+                color_temp: Some(380),
+                countdown: Some(1800),
+                ..dev(
+                    "luz-sala",
+                    "Luz da sala",
+                    "Sala",
+                    C::Light,
+                    Some(true),
+                    "80%",
+                )
+            },
+            dev("abajur", "Abajur", "Quarto", C::Light, Some(false), ""),
+            dev("tomada-tv", "Tomada da TV", "Sala", C::Plug, Some(true), ""),
+            TuyaRow {
+                ac_set: Some(23),
+                ..dev(
+                    "ar",
+                    "Ar-condicionado",
+                    "Quarto",
+                    C::Climate,
+                    Some(true),
+                    "23 °C",
+                )
+            },
+            dev(
+                "porta",
+                "Porta da frente",
+                "Entrada",
+                C::Other,
+                None,
+                "fechada",
+            ),
+            dev("varanda", "Varanda", "Varanda", C::Light, Some(false), ""),
+        ];
+        let (state, list) = match id {
+            S18c => (TuyaState::NotLinked, Vec::new()),
+            S18d => (
+                TuyaState::Linking {
+                    qr: "tuyaSmart--qrLogin?token=Fx3k9QwA7dLm2PzR8cVn4TyB".into(),
+                },
+                Vec::new(),
+            ),
+            _ => (TuyaState::Ready, std::mem::take(&mut rows)),
+        };
+        cx.daemon = crate::daemon::DaemonLink::recording();
+        // The home keeps what plays (its player panel).
+        let playing = cx.now_playing.take().unwrap_or_default();
+        cx.now_playing = Some(Snapshot {
+            tuya: Some(TuyaInfo {
+                state,
+                user_code: "SL7Q2".into(),
+                rows: list,
+            }),
+            ..playing
+        });
     }
 
     /// The Spotify screens (S30a-S34b): the mock-ups' key page (address,
