@@ -160,7 +160,7 @@ impl TextPage {
         let mut pages = Vec::with_capacity(CREDITS.len());
         for (n, items) in CREDITS.iter().enumerate() {
             let heading = if n == 0 {
-                format!("Arch Player {VERSION} · {LICENCE}")
+                format!("Archer Player {VERSION} · {LICENCE}")
             } else {
                 cx.t("player.credits.more")
             };

@@ -283,7 +283,7 @@ hoje na imagem:
 `SystemCallArchitectures=native` e `RestrictAddressFamilies` (só `AF_UNIX`, ou
 `AF_UNIX`/`AF_INET`/`AF_INET6` com `net`) dependem de seccomp. O launcher
 pergunta uma vez ao `systemctl --version` e só os passa quando o systemd tem
-`+SECCOMP`. **O systemd da imagem do ArchR hoje é compilado sem seccomp**:
+`+SECCOMP`. **O systemd da imagem do ArcherOS hoje é compilado sem seccomp**:
 esses três ficam de fora, e `LockPersonality`, `RestrictNamespaces` e
 `RestrictSUIDSGID` são aceitos mas não têm efeito. O isolamento real é o da
 lista acima.
@@ -565,7 +565,7 @@ necessário.
 
 A Loja lista todo repositório público, não arquivado, com o tópico
 **`archr-launcher-module`**. Os revisados pelo projeto ganham o selo
-**Revisado pelo ArchR** e vêm primeiro: a lista é o `reviewed.json` da última
+**Revisado pelo ArcherOS** e vêm primeiro: a lista é o `reviewed.json` da última
 release de `archr-linux/archr-modules`, com repositório e digest do pacote
 revisado; publicar outro pacote tira o selo até nova revisão.
 
@@ -686,7 +686,7 @@ esquece a release e o `module.toml` guardados de cada módulo listado: uma
 release que ganhou o asset que faltava (ou uma versão nova) aparece na hora.
 Sem rede, as respostas guardadas continuam valendo.
 
-**Pedir o selo Revisado pelo ArchR.** Abra uma issue em
+**Pedir o selo Revisado pelo ArcherOS.** Abra uma issue em
 [`archr-linux/archr-modules`](https://github.com/archr-linux/archr-modules)
 com o link da release. O mantenedor lê o pacote, confere o digest e publica
 uma lista nova (passos acima). O selo vale por pacote: cada versão nova

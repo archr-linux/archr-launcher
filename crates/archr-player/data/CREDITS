@@ -1,13 +1,13 @@
-Arch Player: credits and licences
-==================================
+Archer Player: credits and licences
+====================================
 
-Arch Player (archr-player, archr-playerd, the Mini-Player of archr-osd)
-is part of Arch R and is licensed under GPL-2.0-or-later.
+Archer Player (archr-player, archr-playerd, the Mini-Player of archr-osd)
+is part of ArcherOS and is licensed under GPL-2.0-or-later.
 Options > About > Credits and licences shows a summary of this file.
 
 KPlayer
 -------
-Arch Player recreates KPlayer for Arch R: its features, screens and
+Archer Player recreates KPlayer for ArcherOS: its features, screens and
 behaviour follow KPlayer's source, under the same licence.
 Author: kaiaum01
 Source: https://github.com/kaiaum01/KPlayer
@@ -16,8 +16,8 @@ licensed under GPL-2.0-or-later")
 
 mpv (libmpv) and FFmpeg
 -----------------------
-Arch Player plays music, videos, radio and channels through libmpv, which
-decodes with FFmpeg. Both come with Arch R as system packages.
+Archer Player plays music, videos, radio and channels through libmpv, which
+decodes with FFmpeg. Both come with ArcherOS as system packages.
 mpv: https://mpv.io, built with its GPL parts (meson option gpl=true),
   so libmpv is under GPL-2.0-or-later.
 FFmpeg: https://ffmpeg.org, built with --enable-version3 and without
@@ -37,7 +37,7 @@ Data licence: public domain. The streams belong to their stations.
 
 Internet Archive
 ----------------
-Movies and series from https://archive.org. Arch Player lists only items
+Movies and series from https://archive.org. Archer Player lists only items
 whose licence field is a public domain mark or dedication
 (creativecommons.org/publicdomain/...); each item keeps its own record on
 archive.org.
@@ -46,7 +46,7 @@ Open-Meteo
 ----------
 Weather data by Open-Meteo.com (https://open-meteo.com/), licensed under
 CC-BY-4.0 (Creative Commons Attribution 4.0 International,
-https://creativecommons.org/licenses/by/4.0/). Changes: Arch Player shows
+https://creativecommons.org/licenses/by/4.0/). Changes: Archer Player shows
 part of the forecast, temperatures rounded to whole degrees and weather
 codes drawn as icons.
 

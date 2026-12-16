@@ -534,7 +534,7 @@ A visualização com que o tema abre é a dele: `default_view = "<id>"` no `them
 
 `no_media = { media = ["cover", "screenshot"], view = "<outra>" }` numa visualização (desde o 0.6.2): num sistema em que nenhum jogo tem nenhuma dessas imagens (`cover`, `screenshot`, `logo`, `video`), a tela de jogos daquele sistema usa a visualização `<outra>` (o `noMedia`/`noVideos` do ES-DE).
 
-`collections = "last"` no `theme.toml` (desde o 0.6.2) põe na tela de sistemas os sistemas primeiro e as coleções depois, como no EmulationStation, e os apps do Arch R no fim; o padrão (`"first"`) põe coleções e apps no topo. Uma ordem que o usuário salvou continua valendo.
+`collections = "last"` no `theme.toml` (desde o 0.6.2) põe na tela de sistemas os sistemas primeiro e as coleções depois, como no EmulationStation, e os apps do ArcherOS no fim; o padrão (`"first"`) põe coleções e apps no topo. Uma ordem que o usuário salvou continua valendo.
 
 ```toml
 [view.lado]
@@ -550,7 +550,7 @@ Elementos de cada tela (`[view.<id>.systems]` ou `[view.<id>.games]`):
 | chave | o que é | campos |
 |---|---|---|
 | `header` | cabeçalho | `"full"` (nome e contador) ou `"compact"` (uma linha discreta: "SNES · 4 de 213") |
-| `title` | título do cabeçalho de sistemas e do Menu Start | `"brand"` (ARCHR espaçado, o padrão) ou `"screen"` ("Sistemas"/"Menu Start", no idioma; o Menu Start então não repete o título no meio) |
+| `title` | título do cabeçalho de sistemas e do Menu Start | `"brand"` (ARCHEROS espaçado, o padrão) ou `"screen"` ("Sistemas"/"Menu Start", no idioma; o Menu Start então não repete o título no meio) |
 | `status` | pílula de relógio/bateria | `true`/`false` |
 | `divider` | linha acima do rodapé | `true`/`false` |
 | `summary` | resumo da biblioteca no rodapé (sistemas) | `true`/`false` |
@@ -1850,14 +1850,14 @@ imagem, um jogo de nome e texto longos);
 e os logos do tema original para a pasta de saída e guarda a licença e os
 créditos em `original/`; a `license` do `theme.toml` diz a do original. Um
 tema com licença não comercial (CC BY-NC, CC BY-NC-SA) não pode ir nas
-imagens do Arch R nem na Loja sem autorização por escrito do autor; o
+imagens do ArcherOS nem na Loja sem autorização por escrito do autor; o
 relatório avisa. Logos de sistemas são marcas dos fabricantes.
 
 ### Saída para a Loja: `--store`
 
 ```sh
 archr-es2theme tema-es-de saida --lang pt --store --systems es_systems.cfg \
-  --name "Nome" --author "Autor (original); Arch R (conversion)" \
+  --name "Nome" --author "Autor (original); ArcherOS (conversion)" \
   --license "CC BY-NC-SA 4.0" --description "In English." "Em português."
 ```
 
@@ -1873,7 +1873,7 @@ archr-es2theme tema-es-de saida --lang pt --store --systems es_systems.cfg \
   passam de 10 MB, ou um passa de 8 MB, ficam de fora e as telas mostram a
   imagem parada de cada um; um tema que fica com vídeo pede
   `min_launcher = "0.6.1"`.
-- Com `--systems`, toda linha que o Arch R mostra ganha arte em cada pasta
+- Com `--systems`, toda linha que o ArcherOS mostra ganha arte em cada pasta
   de arte por sistema do tema (logos, cartões, fundos, controles), nesta
   ordem: a do próprio tema pelo id ou por um nome que divide (os do ES-DE
   também: `auto-lastplayed` serve a Recentes, `auto-favorites` a
@@ -2214,7 +2214,7 @@ bateria se alinham à direita da caixa da hora; o nome do item em foco fica
 logo abaixo dos atalhos).
 
 Com `"control"` o Menu Start abre sobre a tela de onde foi chamado, desfocada
-uma vez e escurecida: a hora grande no alto à esquerda com "Arch R" embaixo, a
+uma vez e escurecida: a hora grande no alto à esquerda com "ArcherOS" embaixo, a
 rede e a bateria em texto à direita (seguem `battery` e `radios` de
 `[status]`), os blocos Recentes, Jogos e Ferramentas (e os dos módulos) em
 vidro com o ícone no canto e o nome embaixo, os atalhos em círculos e, abaixo

@@ -169,7 +169,7 @@ pub struct Decor {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
     pub header: Header,
-    /// Systems screen title: the spaced brand ("ARCHR") or the screen's
+    /// Systems screen title: the spaced brand ("ARCHEROS") or the screen's
     /// name ("Systems", per language).
     pub brand: bool,
     pub status: bool,

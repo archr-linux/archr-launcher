@@ -648,7 +648,7 @@ impl View<'_, '_, '_> {
             (10., theme.success, Align::Left),
         )
     }
-    /// "Revisado pelo ArchR" under a module's name: the package itself
+    /// "Revisado pelo ArcherOS" under a module's name: the package itself
     /// matches the reviewed list.
     fn badge_long(&mut self, x: f32, y: f32) -> Result<(), String> {
         let theme = self.theme;

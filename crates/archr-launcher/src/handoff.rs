@@ -108,7 +108,7 @@ pub fn netplay_command(
         .take(NICK_MAX)
         .collect();
     let nick = if nick.trim().is_empty() {
-        "ArchR Player".to_owned()
+        "ArcherOS Player".to_owned()
     } else {
         nick
     };
