@@ -744,3 +744,17 @@ fn a_null_in_the_catalogue_is_github_saying_404() {
     assert_eq!(fake.asked(&release), 0, "no release: the branch is used");
     assert_eq!(fake.asked(&format!("{REPO}/git/trees/main?recursive=1")), 1);
 }
+
+#[test]
+#[ignore = "reaches GitHub: the real catalogue answers the list and a detail"]
+fn the_real_catalogue_answers_the_store() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Shop::production(root.path().join("cache"), root.path().join("themes"));
+    let Reply::Listed { cards, problem, .. } = store.list(Tab::Popular, false) else {
+        panic!("not a list");
+    };
+    assert!(problem.is_none(), "{problem:?}");
+    assert!(!cards.is_empty());
+    let detail = store.detail(&cards[0]).unwrap();
+    assert!(!detail.tree.is_empty());
+}
