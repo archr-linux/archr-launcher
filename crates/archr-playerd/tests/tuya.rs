@@ -198,6 +198,11 @@ impl KeyedHttp for Web {
         let mut secret = String::new();
         if let Some(rid) = &rid {
             assert_eq!(header(req, "X-appKey"), Some(CLIENT_ID));
+            assert_eq!(
+                header(req, "X-sid"),
+                Some(""),
+                "sent, empty, as the SDK does"
+            );
             let hash_key = crypto::hash_key(rid, &self.refresh.lock().unwrap());
             secret = crypto::secret(rid, "", &hash_key);
             let query_enc = url
@@ -2209,3 +2214,132 @@ fn qr_poll_constants() {
 
 #[allow(dead_code)]
 fn _unused(_: PathBuf) {}
+
+/// A clock whose sleep ignores the cancel for a while, as a poll in
+/// flight does: the race of a cancel followed by a new link.
+struct SlowClock;
+impl Clock for SlowClock {
+    fn now(&self) -> Duration {
+        FastClock.now()
+    }
+    fn sleep(&self, d: Duration, _cancel: &AtomicBool) {
+        std::thread::sleep(d.min(Duration::from_millis(300)));
+    }
+}
+
+#[test]
+fn cancel_then_a_new_link_polls_at_once_and_the_old_one_stays_silent() {
+    let d = dir();
+    let (svc, web) = service_with_account(d.path());
+    let svc = svc.with_clock(Arc::new(SlowClock));
+    web.route(
+        Method::Get,
+        "/v1.0/m/life/home-assistant/qrcode/tokens/",
+        vec![Ans::Plain(fixture("login_pending.json"))],
+    );
+    svc.link_start("ab12cd").unwrap();
+    wait_for(&svc, "qr", |i| matches!(i.state, TuyaState::Linking { .. }));
+    assert_eq!(web.count("qrcode/tokens?"), 1);
+    // The states after the cancel, watched until the new QR is up.
+    let mut seen = Vec::new();
+    svc.link_cancel().unwrap();
+    svc.link_start("ab12cd").unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while web.count("qrcode/tokens?") < 2 && Instant::now() < end {
+        if let Some(i) = svc.info() {
+            seen.push(i.state);
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    assert_eq!(web.count("qrcode/tokens?"), 2, "the second link started");
+    assert!(
+        !seen.contains(&TuyaState::NotLinked),
+        "the superseded link wrote a state: {seen:?}"
+    );
+    assert!(matches!(
+        svc.info().unwrap().state,
+        TuyaState::Linking { .. }
+    ));
+}
+
+#[test]
+fn a_second_start_supersedes_a_running_link() {
+    let d = dir();
+    let (svc, web) = service_with_account(d.path());
+    web.route(
+        Method::Get,
+        "/v1.0/m/life/home-assistant/qrcode/tokens/",
+        vec![Ans::Plain(fixture("login_pending.json"))],
+    );
+    svc.link_start("ab12cd").unwrap();
+    wait_for(&svc, "qr", |i| matches!(i.state, TuyaState::Linking { .. }));
+    svc.link_start("cd34ef").unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while web.count("qrcode/tokens?") < 2 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(web.count("qrcode/tokens?"), 2);
+    assert_eq!(svc.info().unwrap().user_code, "cd34ef");
+}
+
+fn account_with_renewal(answer: Ans) -> (Arc<Web>, tempfile::TempDir, Client) {
+    let web = web_with_account();
+    web.route(Method::Get, "/v1.0/m/token/", vec![answer]);
+    let d = dir();
+    let path = d.path().join("tuya.json");
+    session("https://apigw.tuyaeu.com", 30_000)
+        .save(&path)
+        .unwrap();
+    let c = Client::new(Session::load(&path).unwrap(), web.clone(), path);
+    (web, d, c)
+}
+
+#[test]
+fn only_a_token_invalid_code_on_renewal_revokes() {
+    for code in ["1010", "28841001", "1004"] {
+        let (_w, d, mut c) = account_with_renewal(Ans::Enc(
+            json!({"success":false,"code":code,"msg":"token invalid","t":1}),
+        ));
+        assert_eq!(c.devices(&NEVER).err(), Some(TuyaError::Revoked), "{code}");
+        assert!(
+            Session::load(&d.path().join("tuya.json")).is_none(),
+            "{code}"
+        );
+    }
+}
+
+#[test]
+fn another_renewal_failure_keeps_the_session_and_retries_later() {
+    capture_logs();
+    let cases = [
+        Ans::Enc(json!({"success":false,"code":"2406","msg":"system busy","t":1})),
+        Ans::Http(500),
+        Ans::Net,
+        Ans::Enc(json!({"success":true,"result":{"uid":"x"},"t":1})),
+    ];
+    for answer in cases {
+        let (web, d, mut c) = account_with_renewal(answer);
+        let c2 = &mut c;
+        // The old token has its last seconds: the list still works.
+        assert!(c2.devices(&NEVER).is_ok());
+        let path = d.path().join("tuya.json");
+        let kept = Session::load(&path).expect("session kept");
+        assert_eq!(kept.refresh.expose(), RT);
+        assert_eq!(web.count("/v1.0/m/token/"), 1);
+        // Inside the backoff nothing asks again.
+        assert!(c2.devices(&NEVER).is_ok());
+        assert_eq!(web.count("/v1.0/m/token/"), 1, "backoff");
+    }
+    // After the wait it asks again (and succeeds).
+    let (web, _d, c) = account_with_renewal(Ans::Http(500));
+    let mut c = c.with_renew_retry(Duration::ZERO);
+    c.devices(&NEVER).unwrap();
+    web.route(
+        Method::Get,
+        "/v1.0/m/token/",
+        vec![Ans::Enc(fixture("token_ok.json"))],
+    );
+    c.devices(&NEVER).unwrap();
+    assert!(web.count("/v1.0/m/token/") >= 2);
+    assert!(logged().contains("token renewal"));
+}

@@ -287,7 +287,13 @@ impl KeyedHttp for CurlKeyed {
                 quoted(&head_file.0.to_string_lossy())?,
             );
             for (name, value) in req.plain_headers {
-                config += &format!("header = {}\n", quoted(&format!("{name}: {value}"))?);
+                // curl drops `Name:` with no value; `Name;` sends it empty.
+                let line = if value.is_empty() {
+                    format!("{name};")
+                } else {
+                    format!("{name}: {value}")
+                };
+                config += &format!("header = {}\n", quoted(&line)?);
             }
             for (name, secret) in req.headers {
                 config += &format!(

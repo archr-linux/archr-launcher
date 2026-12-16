@@ -276,3 +276,28 @@ fn host_filter_decides_instead_of_the_list() {
     assert_eq!(r.status, 200);
     assert!(rec.join("argv").exists());
 }
+
+#[test]
+fn an_empty_plain_header_is_sent_empty_not_dropped() {
+    // curl drops `Name:` with nothing after it; `Name;` sends it empty
+    // (what Home Assistant's SDK and urllib do with `X-sid`).
+    let dir = tempfile::tempdir().unwrap();
+    let (script, rec) = recorder(dir.path());
+    let c = CurlKeyed::new(HOSTS, dir.path().join("tmp"), T).with_program(script);
+    let req = Req {
+        method: Method::Get,
+        url: "https://api.example.test/",
+        headers: &[],
+        plain_headers: &[("X-sid", ""), ("X-time", "17")],
+        body: None,
+        limit: 64,
+    };
+    c.send(&req, &AtomicBool::new(false)).unwrap();
+    let stdin = std::fs::read_to_string(rec.join("stdin")).unwrap();
+    assert!(stdin.contains("header = \"X-sid;\"\n"), "{stdin}");
+    assert!(stdin.contains("header = \"X-time: 17\"\n"), "{stdin}");
+    assert!(!stdin.contains("X-sid: "), "{stdin}");
+    // Nor does it reach argv.
+    let argv = std::fs::read_to_string(rec.join("argv")).unwrap();
+    assert!(!argv.contains("X-sid"), "{argv}");
+}

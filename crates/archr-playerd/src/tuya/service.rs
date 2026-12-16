@@ -19,7 +19,8 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 enum Job {
-    Link(String),
+    /// The user code, the link's generation and its own cancel flag.
+    Link(String, u64, Arc<AtomicBool>),
     List(bool),
     Set(String, TuyaSet),
     Forget,
@@ -54,7 +55,11 @@ pub struct Service {
     tx: Sender<Job>,
     shared: Arc<Shared>,
     wake_rx: UnixStream,
-    link_cancel: Arc<AtomicBool>,
+    /// The running (or last) link: its generation and its own cancel flag.
+    /// A new link, a forget, cancels it and moves `generation` on; the
+    /// old one leaves without touching the state.
+    link: Mutex<(u64, Arc<AtomicBool>)>,
+    generation: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
     clock: Arc<Mutex<Arc<dyn Clock>>>,
     thread: Option<JoinHandle<()>>,
@@ -73,7 +78,7 @@ impl Service {
             wake_tx,
         });
         let (tx, rx) = mpsc::channel();
-        let link_cancel = Arc::new(AtomicBool::new(false));
+        let generation = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let clock: Arc<Mutex<Arc<dyn Clock>>> = Arc::new(Mutex::new(Arc::new(SystemClock)));
         let worker = Worker {
@@ -81,7 +86,7 @@ impl Service {
             tuya_path,
             panel_path,
             shared: shared.clone(),
-            link_cancel: link_cancel.clone(),
+            generation: generation.clone(),
             stop: stop.clone(),
             clock: clock.clone(),
             client: None,
@@ -95,7 +100,8 @@ impl Service {
             tx,
             shared,
             wake_rx,
-            link_cancel,
+            link: Mutex::new((0, Arc::new(AtomicBool::new(false)))),
+            generation,
             stop,
             clock,
             thread,
@@ -141,16 +147,32 @@ impl Service {
         matches!(self.shared.state(), Some(TuyaState::Linking { .. }))
     }
 
+    /// Ends the running link (if any) and returns the generation and the
+    /// fresh cancel flag of the next one.
+    fn supersede(&self) -> (u64, Arc<AtomicBool>) {
+        let mut link = self.link.lock().unwrap_or_else(|e| e.into_inner());
+        link.1.store(true, Ordering::SeqCst);
+        let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        *link = (gen, Arc::new(AtomicBool::new(false)));
+        (gen, link.1.clone())
+    }
+
     pub fn link_start(&self, user_code: &str) -> Result<(), String> {
         if !valid_user_code(user_code) {
             return Err("user code: 4 to 32 of letters, digits, _ and -".into());
         }
-        self.link_cancel.store(false, Ordering::SeqCst);
-        self.send(Job::Link(user_code.to_owned()))
+        let (gen, cancel) = self.supersede();
+        self.send(Job::Link(user_code.to_owned(), gen, cancel))
     }
 
+    /// The user's cancel: the running link ends and shows the state it
+    /// came from.
     pub fn link_cancel(&self) -> Result<(), String> {
-        self.link_cancel.store(true, Ordering::SeqCst);
+        self.link
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .1
+            .store(true, Ordering::SeqCst);
         Ok(())
     }
 
@@ -172,7 +194,7 @@ impl Service {
     }
 
     pub fn forget(&self) -> Result<(), String> {
-        self.link_cancel.store(true, Ordering::SeqCst);
+        self.supersede();
         self.send(Job::Forget)
     }
 }
@@ -180,7 +202,7 @@ impl Service {
 impl Drop for Service {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        self.link_cancel.store(true, Ordering::SeqCst);
+        self.supersede();
         let _ = self.tx.send(Job::Stop);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -272,7 +294,7 @@ struct Worker {
     tuya_path: PathBuf,
     panel_path: PathBuf,
     shared: Arc<Shared>,
-    link_cancel: Arc<AtomicBool>,
+    generation: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
     clock: Arc<Mutex<Arc<dyn Clock>>>,
     client: Option<Client>,
@@ -289,7 +311,7 @@ impl Worker {
             }
             match job {
                 Job::Stop => break,
-                Job::Link(code) => self.link(&code),
+                Job::Link(code, gen, cancel) => self.link(&code, gen, &cancel),
                 Job::List(refresh) => self.list(refresh),
                 Job::Set(id, s) => self.set(&id, s),
                 Job::Forget => self.forget(),
@@ -400,7 +422,12 @@ impl Worker {
         });
     }
 
-    fn link(&mut self, code: &str) {
+    fn link(&mut self, code: &str, gen: u64, cancel: &AtomicBool) {
+        let current = |w: &Worker| w.generation.load(Ordering::SeqCst) == gen;
+        if !current(self) {
+            // Superseded while it waited its turn.
+            return;
+        }
         // The previous session, if any, stays on disk and in memory until
         // a new one replaces it; only the code changes.
         if let Err(e) = login::remember_user_code(&self.tuya_path, code) {
@@ -409,23 +436,25 @@ impl Worker {
         self.publish_with_code(TuyaState::Loading, code);
         let clock = self.clock.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let shared = self.shared.clone();
+        let generation = self.generation.clone();
         let rows = self.rows();
         let code_owned = code.to_owned();
-        let result = login::link(
-            &*self.http,
-            code,
-            &self.link_cancel,
-            &*clock,
-            &mut |qr: &login::Qr| {
-                shared.publish(TuyaInfo {
-                    state: TuyaState::Linking {
-                        qr: qr.content.clone(),
-                    },
-                    user_code: code_owned.clone(),
-                    rows: rows.clone(),
-                });
-            },
-        );
+        let result = login::link(&*self.http, code, cancel, &*clock, &mut |qr: &login::Qr| {
+            if generation.load(Ordering::SeqCst) != gen {
+                return;
+            }
+            shared.publish(TuyaInfo {
+                state: TuyaState::Linking {
+                    qr: qr.content.clone(),
+                },
+                user_code: code_owned.clone(),
+                rows: rows.clone(),
+            });
+        });
+        if !current(self) {
+            // A newer link or a forget took over: this one says nothing.
+            return;
+        }
         match result {
             Ok(session) => self.linked(session),
             Err(TuyaError::Cancelled) => {

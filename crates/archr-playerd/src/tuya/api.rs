@@ -228,7 +228,17 @@ pub struct Client {
     http: Arc<dyn KeyedHttp>,
     path: PathBuf,
     devices: Vec<Device>,
+    /// No pre-emptive renewal before this (after a renewal that failed
+    /// without ending the session).
+    renew_after: Option<std::time::Instant>,
+    /// The wait after the next such failure; doubles up to `RENEW_RETRY_MAX`.
+    renew_wait: Duration,
+    renew_base: Duration,
 }
+
+/// The first wait after a failed renewal, and the longest.
+const RENEW_RETRY: Duration = Duration::from_secs(30);
+const RENEW_RETRY_MAX: Duration = Duration::from_secs(600);
 
 impl std::fmt::Debug for Client {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -260,7 +270,17 @@ impl Client {
             http,
             path,
             devices: Vec::new(),
+            renew_after: None,
+            renew_wait: RENEW_RETRY,
+            renew_base: RENEW_RETRY,
         }
+    }
+
+    /// Tests': the first wait after a failed renewal.
+    pub fn with_renew_retry(mut self, wait: Duration) -> Client {
+        self.renew_wait = wait;
+        self.renew_base = wait;
+        self
     }
 
     /// The saved session, if there is one.
@@ -421,7 +441,10 @@ impl Client {
         cancel: &AtomicBool,
     ) -> Result<Value, TuyaError> {
         let left = self.session.expires_ms as i128 - now_ms() as i128;
-        if left <= RENEW_BEFORE.as_millis() as i128 {
+        let waiting = self
+            .renew_after
+            .is_some_and(|t| std::time::Instant::now() < t);
+        if left <= RENEW_BEFORE.as_millis() as i128 && !waiting {
             // A renewal that only failed on the network leaves the old
             // token its last seconds; a refusal ends the session.
             if let Err(TuyaError::Revoked) = self.renew(cancel) {
@@ -470,8 +493,10 @@ impl Client {
                         Some("tokens missing in the answer"),
                         &self.session.secrets(),
                     );
-                    return self.revoke();
+                    return self.renew_failed(TuyaError::Format);
                 }
+                self.renew_after = None;
+                self.renew_wait = self.renew_base;
                 self.session.access = Secret::new(access.to_owned());
                 self.session.refresh = Secret::new(refresh.to_owned());
                 if let Some(uid) = v["uid"].as_str().filter(|u| !u.is_empty()) {
@@ -485,10 +510,29 @@ impl Client {
                 }
                 Ok(())
             }
-            Err(CallErr::Tuya { .. }) => self.revoke(),
-            Err(CallErr::Http { .. }) => Err(TuyaError::Network),
-            Err(CallErr::Err(e)) => Err(e),
+            // Tuya says the refresh token itself is no good: the session
+            // is over. Any other refusal (busy, rate limit, a 500) keeps
+            // the tokens, as the SDK does, and is tried again later.
+            Err(CallErr::Tuya { code, .. }) if TOKEN_CODES.contains(&code.as_str()) => {
+                self.revoke()
+            }
+            Err(CallErr::Tuya { code, msg }) => {
+                let text = scrub(&format!("({code}) {msg}"), &self.session.secrets());
+                self.renew_failed(TuyaError::Api(text))
+            }
+            Err(CallErr::Http { .. }) => self.renew_failed(TuyaError::Network),
+            Err(CallErr::Err(e)) => self.renew_failed(e),
         }
+    }
+
+    /// A renewal that did not end the session: no new try before a wait
+    /// that doubles (30 s up to 10 min); the old token goes on meanwhile.
+    fn renew_failed(&mut self, e: TuyaError) -> Result<(), TuyaError> {
+        if e != TuyaError::Cancelled {
+            self.renew_after = Some(std::time::Instant::now() + self.renew_wait);
+            self.renew_wait = (self.renew_wait * 2).min(RENEW_RETRY_MAX);
+        }
+        Err(e)
     }
 
     fn revoke(&mut self) -> Result<(), TuyaError> {
