@@ -1030,10 +1030,8 @@ fn a_command_with_no_answer_reverts_after_the_timeout() {
     s.poll(&mut cx);
     assert_eq!(s.rows()[0].on, Some(true), "back as the daemon had it");
     let t = toast(&cx);
-    assert!(
-        t.contains("Enviar relatório") && t.contains("comando"),
-        "{t}"
-    );
+    assert!(t.contains("relatório") && t.contains("comando"), "{t}");
+    assert!(s.fail_message(&cx).unwrap().contains("FN + L1 + R1"));
     assert!(s.wake_at().is_none());
     // An answer in time cancels the wait.
     cx.toast = None;
