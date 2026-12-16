@@ -2964,6 +2964,7 @@
 "player.spotify.done_title" = "全部完成"
 "player.spotify.done_text" = "掌机现在会出现在 Spotify 应用中。"
 "player.spotify.name" = "Spotify 中的名称"
+"player.spotify.repeat_playlist" = "播放列表"
 "player.spotify.version" = "Soloist 版本"
 "player.spotify.valid_until" = "有效期至 {date}"
 "player.spotify.date" = "{year}年{month}{day}日"

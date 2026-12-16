@@ -108,9 +108,83 @@ pub fn load_cover(src: &CoverSource, audio: &Path, max_side: u32) -> Option<imag
 /// archr-osd). False, and nothing written, when the song has no usable
 /// cover.
 pub fn write_thumbnail(audio: &Path, side: u32, out: &Path) -> io::Result<bool> {
-    let Some(img) = cover_image(audio, side.clamp(1, 512)) else {
+    match cover_image(audio, side.clamp(1, 512)) {
+        Some(img) => save_thumbnail(&img, out).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+/// A picture held in memory (a remote cover), decoded through the capped
+/// decoder at most `side` px a side and written as [`write_thumbnail`]
+/// does. False, and nothing written, when it is not a usable picture.
+pub fn write_thumbnail_from_bytes(bytes: &[u8], side: u32, out: &Path) -> io::Result<bool> {
+    match decode_bytes(bytes, side.clamp(1, 512)) {
+        Some(img) => save_thumbnail(&img, out).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+/// The largest cover `--thumb-url` downloads (Spotify's "large" covers
+/// are about 100 KB).
+pub const MAX_THUMB_URL_BYTES: u64 = 2 * 1024 * 1024;
+
+/// How long `--thumb-url` waits for Spotify's server (archr-osd kills the
+/// helper at 5 s).
+pub const THUMB_URL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// Where Spotify's covers live (Soloist reports `i.scdn.co`; playlists'
+/// mosaics and some artwork come from the others): the only hosts
+/// `--thumb-url` fetches from, over https.
+pub const SPOTIFY_COVER_HOSTS: &[&str] = &[
+    "i.scdn.co",
+    "mosaic.scdn.co",
+    "image-cdn-ak.spotifycdn.com",
+    "image-cdn-fa.spotifycdn.com",
+];
+
+/// Whether `--thumb-url` may fetch `url`: https on a Spotify cover host,
+/// a plain host (no userinfo, port or odd characters).
+pub fn thumb_url_ok(url: &str) -> bool {
+    archr_scraper::trusted_on(url, SPOTIFY_COVER_HOSTS)
+}
+
+/// The mini-player card's Spotify cover (s35, `archr-player --thumb-url`):
+/// fetched from Spotify's server (at most [`MAX_THUMB_URL_BYTES`]) and
+/// written as [`write_thumbnail_from_bytes`] does. A URL off
+/// [`thumb_url_ok`] is refused (`InvalidInput`) before any request; a
+/// failed download or a body that is not a picture is false, nothing
+/// written.
+pub fn write_thumbnail_from_url(
+    http: &dyn archr_scraper::Http,
+    url: &str,
+    side: u32,
+    out: &Path,
+) -> io::Result<bool> {
+    if !thumb_url_ok(url) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a Spotify cover URL",
+        ));
+    }
+    // Given up before archr-osd kills the helper (5 s), so curl is
+    // stopped and its scratch file removed rather than left behind.
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let late = std::sync::Arc::clone(&cancel);
+    std::thread::spawn(move || {
+        std::thread::sleep(THUMB_URL_TIMEOUT);
+        late.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let Ok(answer) = http.get(url, MAX_THUMB_URL_BYTES, &cancel) else {
         return Ok(false);
     };
+    if answer.status != 200 || answer.body.len() as u64 > MAX_THUMB_URL_BYTES {
+        return Ok(false);
+    }
+    write_thumbnail_from_bytes(&answer.body, side, out)
+}
+
+/// Writes `img` as a PNG at `out` through a temporary file renamed over it.
+fn save_thumbnail(img: &image::RgbaImage, out: &Path) -> io::Result<()> {
     let mut tmp = out.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));
     let tmp = PathBuf::from(tmp);
@@ -121,7 +195,7 @@ pub fn write_thumbnail(audio: &Path, side: u32, out: &Path) -> io::Result<bool> 
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
-    written.map(|()| true)
+    written
 }
 
 /// The cover thread's job: the cover of `audio` fitted in `max_side` and

@@ -2957,6 +2957,7 @@
 "player.spotify.done_title" = "Alles bereit"
 "player.spotify.done_text" = "Die Konsole erscheint jetzt in der Spotify-App."
 "player.spotify.name" = "Name in Spotify"
+"player.spotify.repeat_playlist" = "Playlist"
 "player.spotify.version" = "Soloist-Version"
 "player.spotify.valid_until" = "gültig bis {date}"
 "player.spotify.date" = "{day}. {month} {year}"

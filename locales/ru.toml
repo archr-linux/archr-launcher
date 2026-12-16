@@ -2957,6 +2957,7 @@
 "player.spotify.done_title" = "Всё готово"
 "player.spotify.done_text" = "Консоль уже видна в приложении Spotify."
 "player.spotify.name" = "Имя в Spotify"
+"player.spotify.repeat_playlist" = "Плейлист"
 "player.spotify.version" = "Версия Soloist"
 "player.spotify.valid_until" = "до {date}"
 "player.spotify.date" = "{day} {month} {year}"
