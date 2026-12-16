@@ -26,6 +26,7 @@ pub mod pin;
 pub mod playlists;
 mod queue;
 pub mod radio;
+pub mod scores;
 pub mod screensaver;
 pub(crate) mod search;
 pub mod spotify;
@@ -130,6 +131,9 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S12l,
     ScreenId::S13a,
     ScreenId::S13b,
+    ScreenId::S14a,
+    ScreenId::S14b,
+    ScreenId::S14c,
     ScreenId::S17,
     ScreenId::S21,
     ScreenId::S21c,
@@ -316,8 +320,12 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10m => Box::new(keys::KeyPage::open(cx)),
         S10n => Box::new(options::Options::for_news(cx)),
         S13a | S13b => Box::new(news::NewsScreen::open(cx, id)),
-        // Placar is Task 5's: until it is built, the news list.
-        S14a => Box::new(news::NewsScreen::open(cx, S13a)),
+        S14a => Box::new(scores::ScoresScreen::open(cx, S14a)),
+        // A match needs the row A picked: without one (a direct open), the list.
+        S14b | S14c if cx.scores_link.pick.is_none() => {
+            Box::new(scores::ScoresScreen::open(cx, S14a))
+        }
+        S14b | S14c => Box::new(scores::MatchScreen::open(cx, id)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

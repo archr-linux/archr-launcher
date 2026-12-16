@@ -106,8 +106,11 @@ pub enum ScreenId {
     /// and the reader of one article (S13b).
     S13a,
     S13b,
-    /// Placar (plan 5, Task 5); the id is here for the news tab's L1/R1.
+    /// Placar (plan 5, Task 6): the day's list (S14a) and a match's
+    /// tabs, Estatísticas and Eventos (S14b) and Escalações (S14c).
     S14a,
+    S14b,
+    S14c,
     /// The screensaver (F024).
     S17,
     S21,
@@ -203,7 +206,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 122] = {
+    pub const ALL: [ScreenId; 124] = {
         use ScreenId::*;
         [
             S00,
@@ -292,6 +295,8 @@ impl ScreenId {
             S13a,
             S13b,
             S14a,
+            S14b,
+            S14c,
             S17,
             S21,
             S21c,
@@ -404,6 +409,8 @@ impl ScreenId {
             S13a => "s13a",
             S13b => "s13b",
             S14a => "s14a",
+            S14b => "s14b",
+            S14c => "s14c",
             S17 => "s17",
             S21 => "s21",
             S21c => "s21c",
@@ -516,6 +523,8 @@ impl ScreenId {
             S13a => "s13a-noticias",
             S13b => "s13b-materia",
             S14a => "s14a-placar",
+            S14b => "s14b-partida",
+            S14c => "s14c-partida-escalacoes",
             S17 => "s17-protetor",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",

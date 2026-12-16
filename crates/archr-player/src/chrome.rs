@@ -243,7 +243,36 @@ pub fn tabs_padded(
     active: usize,
     pad: f32,
 ) -> Result<i32, String> {
+    tabs_keyed(f, cx, tabs, active, pad, Ok(cx.m.top_h))
+}
+
+/// The tab capsule of a screen's own views (`L.tabs(.., false)`: no L1 and
+/// R1 beside it, the keys do other things there), its top at `top`; the y
+/// where the content under it starts.
+pub fn tabs_plain(
+    f: &mut Frame,
+    cx: &Cx,
+    tabs: &[Tab],
+    active: usize,
+    top: i32,
+) -> Result<i32, String> {
+    tabs_keyed(f, cx, tabs, active, 12., Err(top))
+}
+
+fn tabs_keyed(
+    f: &mut Frame,
+    cx: &Cx,
+    tabs: &[Tab],
+    active: usize,
+    pad: f32,
+    place: Result<i32, i32>,
+) -> Result<i32, String> {
     let m = &cx.m;
+    // Ok(top): with L1 and R1; Err(top): the capsule alone.
+    let (keys, top) = match place {
+        Ok(top) => (true, top),
+        Err(top) => (false, top),
+    };
     let pane = glass(cx);
     let st = style(Face::Semibold, m.hint_px, cx.theme.text_secondary);
     let on = style(Face::Semibold, m.hint_px, cx.theme.text);
@@ -261,14 +290,15 @@ pub fn tabs_padded(
         .collect();
     let inner: i32 = widths.iter().sum::<i32>() + gap_in * (tabs.len() as i32 - 1).max(0);
     let cap_w = inner + 2 * pad_in;
-    let key_gap = m.px(8.);
-    let total = m.key_w + key_gap + cap_w + key_gap + m.key_w;
-    let top = m.top_h;
+    let (key_gap, key_w) = if keys { (m.px(8.), m.key_w) } else { (0, 0) };
+    let total = key_w + key_gap + cap_w + key_gap + key_w;
     let h = m.tabs_h;
     let mid = top + h / 2;
     let mut x = (m.w as i32 - total) / 2;
-    key(f, cx, "L1", x, mid, false)?;
-    x += m.key_w + key_gap;
+    if keys {
+        key(f, cx, "L1", x, mid, false)?;
+    }
+    x += key_w + key_gap;
     f.panel(
         Rect::new(x, top, cap_w as u32, h as u32),
         h as f32 / 2.,
@@ -318,7 +348,9 @@ pub fn tabs_padded(
         }
         tx += w + gap_in;
     }
-    key(f, cx, "R1", x + cap_w + key_gap, mid, false)?;
+    if keys {
+        key(f, cx, "R1", x + cap_w + key_gap, mid, false)?;
+    }
     Ok(top + h + m.px(10.))
 }
 

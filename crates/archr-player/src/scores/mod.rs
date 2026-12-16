@@ -518,6 +518,21 @@ fn trim_details(dir: &Path) {
     }
 }
 
+/// Puts a day in the cache as a fresh answer of `provider` (captures: the
+/// mock-up's matches without a network).
+pub fn seed_day(cache: &Path, provider: Provider, tz: &str, matches: &[Match]) {
+    let rec = DayRec {
+        matches: matches.to_vec(),
+        remaining: None,
+    };
+    write_rec(cache, &day_file(provider, tz), &rec);
+}
+
+/// Puts one match's detail in the cache (captures).
+pub fn seed_detail(cache: &Path, id: &MatchId, detail: &Detail) {
+    write_rec(cache, &detail_file(id), detail);
+}
+
 fn day_ttl(matches: &[Match]) -> Duration {
     if matches
         .iter()

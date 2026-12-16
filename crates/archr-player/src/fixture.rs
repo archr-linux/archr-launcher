@@ -872,6 +872,236 @@ fn news_articles(reader: bool) -> Vec<crate::news::Article> {
     list
 }
 
+/// The mock-up's team colours (`online.js`, TEAMS): the crest is the first
+/// colour cut diagonally by the second at 55%.
+const TEAM_COLOURS: [(&str, [u8; 3], [u8; 3]); 14] = [
+    ("FLA", [0xC8, 0x10, 0x2E], [0, 0, 0]),
+    ("PAL", [0x00, 0x64, 0x37], [255, 255, 255]),
+    ("COR", [0x11, 0x11, 0x11], [255, 255, 255]),
+    ("SAO", [0xE3, 0x06, 0x13], [255, 255, 255]),
+    ("GRE", [0x0D, 0x80, 0xBF], [0, 0, 0]),
+    ("INT", [0xE3, 0x06, 0x13], [255, 255, 255]),
+    ("CAM", [0x11, 0x11, 0x11], [255, 255, 255]),
+    ("CRU", [0x00, 0x3D, 0xA5], [255, 255, 255]),
+    ("RMA", [0xFE, 0xBE, 0x10], [0x00, 0x52, 0x9F]),
+    ("BAR", [0xA5, 0x00, 0x44], [0x00, 0x4D, 0x98]),
+    ("ARS", [0xEF, 0x01, 0x07], [255, 255, 255]),
+    ("LIV", [0xC8, 0x10, 0x2E], [0x00, 0xB2, 0xA9]),
+    ("BAY", [0xDC, 0x05, 0x2D], [255, 255, 255]),
+    ("BVB", [0xFD, 0xE1, 0x00], [0, 0, 0]),
+];
+
+/// The crests of S14's teams: `https://example.com/crest/<KEY>.png`,
+/// square; nothing else answers.
+struct CrestArt;
+
+impl archr_scraper::Http for CrestArt {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        use image::ImageEncoder;
+        let key = url
+            .strip_prefix("https://example.com/crest/")
+            .and_then(|k| k.strip_suffix(".png"))
+            .ok_or(archr_scraper::NetError::Failed)?;
+        let (_, a, b) = TEAM_COLOURS
+            .iter()
+            .find(|t| t.0 == key)
+            .ok_or(archr_scraper::NetError::Failed)?;
+        let n = 96u32;
+        let mut raw = Vec::with_capacity((n * n * 4) as usize);
+        for y in 0..n {
+            for x in 0..n {
+                let c = if (x + y) as f32 / (2. * n as f32) < 0.55 {
+                    a
+                } else {
+                    b
+                };
+                raw.extend_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        let mut body = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut body)
+            .write_image(&raw, n, n, image::ExtendedColorType::Rgba8)
+            .map_err(|_| archr_scraper::NetError::Failed)?;
+        Ok(archr_scraper::Response { status: 200, body })
+    }
+}
+
+fn crest_team(key: &str, name: &str) -> crate::scores::Team {
+    crate::scores::Team {
+        id: key.into(),
+        name: name.into(),
+        logo: Some(format!("https://example.com/crest/{key}.png")),
+    }
+}
+
+/// S14a's matches (`online.js`, s14a-placar): the league's index in
+/// [`crate::scores::LEAGUES`], its round, the two teams, the goals and the
+/// status. Bayern's and Arsenal's leagues follow the mock-up's headers
+/// (Bundesliga, Premier League, La Liga).
+fn scores_day() -> Vec<crate::scores::Match> {
+    use crate::scores::{Match, MatchId, Provider, Status};
+    let live = |m: &str| Status::Live { minute: m.into() };
+    let rows: Vec<(usize, &str, [(&str, &str); 2], Option<(u8, u8)>, Status)> = vec![
+        (
+            0,
+            "38ª rodada",
+            [("FLA", "Flamengo"), ("PAL", "Palmeiras")],
+            Some((2, 1)),
+            Status::Finished,
+        ),
+        (
+            0,
+            "38ª rodada",
+            [("COR", "Corinthians"), ("SAO", "São Paulo")],
+            Some((0, 0)),
+            Status::Finished,
+        ),
+        (
+            0,
+            "38ª rodada",
+            [("CAM", "Atlético-MG"), ("CRU", "Cruzeiro")],
+            Some((1, 1)),
+            live("67'"),
+        ),
+        (
+            0,
+            "38ª rodada",
+            [("GRE", "Grêmio"), ("INT", "Internacional")],
+            Some((3, 1)),
+            Status::Finished,
+        ),
+        (
+            8,
+            "",
+            [("BAY", "Bayern"), ("BVB", "Dortmund")],
+            Some((1, 0)),
+            live("54'"),
+        ),
+        (
+            5,
+            "",
+            [("ARS", "Arsenal"), ("LIV", "Liverpool")],
+            Some((1, 0)),
+            Status::Finished,
+        ),
+        (
+            6,
+            "",
+            [("RMA", "Real Madrid"), ("BAR", "Barcelona")],
+            None,
+            Status::Scheduled {
+                kickoff: local_moment(17, 0).0,
+            },
+        ),
+    ];
+    rows.into_iter()
+        .enumerate()
+        .map(|(i, (league, round, [h, a], goals, status))| Match {
+            id: MatchId {
+                provider: Provider::Espn,
+                league,
+                id: 700_000 + i as u64,
+            },
+            round: round.into(),
+            home: crest_team(h.0, h.1),
+            away: crest_team(a.0, a.1),
+            goals,
+            status,
+        })
+        .collect()
+}
+
+/// S14b and S14c's match (Flamengo 2 - 1 Palmeiras at the Maracana): the
+/// six stats, a few events and the two line-ups of the mock-ups (the
+/// starters only, as drawn).
+fn scores_detail() -> crate::scores::Detail {
+    use crate::scores::{build_stat, Detail, Event, EventKind, Lineup};
+    let stat = |k: &'static str, a: &str, b: &str| {
+        build_stat(k, Some(a.into()), Some(b.into())).into_iter()
+    };
+    let stats = [
+        ("possessionPct", "58", "42"),
+        ("totalShots", "14", "9"),
+        ("shotsOnTarget", "6", "3"),
+        ("wonCorners", "7", "4"),
+        ("foulsCommitted", "11", "15"),
+        ("yellowCards", "2", "3"),
+    ]
+    .into_iter()
+    .flat_map(|(k, a, b)| stat(k, a, b))
+    .collect();
+    let ev = |minute: &str, kind, home, player: &str, assist: &str| Event {
+        minute: minute.into(),
+        kind,
+        home,
+        player: player.into(),
+        assist: assist.into(),
+    };
+    let side = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        list.iter()
+            .map(|(n, p)| ((*n).to_owned(), (*p).to_owned()))
+            .collect()
+    };
+    Detail {
+        venue: "Maracanã".into(),
+        city: "Rio de Janeiro".into(),
+        attendance: Some(62_418),
+        referee: String::new(),
+        stats,
+        events: vec![
+            ev("12'", EventKind::Goal, true, "Pedro", "Arrascaeta"),
+            ev("34'", EventKind::Yellow, false, "Aníbal Moreno", ""),
+            ev("58'", EventKind::Goal, false, "Vitor Roque", ""),
+            ev("63'", EventKind::Sub, true, "Luiz Araújo", "Bruno Henrique"),
+            ev("81'", EventKind::Goal, true, "Arrascaeta", "Jorginho"),
+        ],
+        lineups: Some([
+            Lineup {
+                formation: "4-3-3".into(),
+                start: side(&[
+                    ("1", "Rossi"),
+                    ("2", "Varela"),
+                    ("3", "Léo Ortiz"),
+                    ("4", "Léo Pereira"),
+                    ("6", "Alex Sandro"),
+                    ("21", "Jorginho"),
+                    ("5", "Pulgar"),
+                    ("10", "Arrascaeta"),
+                    ("7", "Luiz Araújo"),
+                    ("9", "Pedro"),
+                    ("27", "Bruno Henrique"),
+                ]),
+                subs: Vec::new(),
+                coach: String::new(),
+            },
+            Lineup {
+                formation: "4-2-3-1".into(),
+                start: side(&[
+                    ("21", "Weverton"),
+                    ("4", "Giay"),
+                    ("15", "Gustavo Gómez"),
+                    ("26", "Murilo"),
+                    ("22", "Piquerez"),
+                    ("5", "Aníbal Moreno"),
+                    ("8", "Ríos"),
+                    ("23", "Raphael Veiga"),
+                    ("17", "Facundo Torres"),
+                    ("9", "Vitor Roque"),
+                    ("42", "Flaco López"),
+                ]),
+                subs: Vec::new(),
+                coach: String::new(),
+            },
+        ]),
+        form: [String::new(), String::new()],
+    }
+}
+
 /// S12j's videos (`online.js`, s12j-iptv-18-itens): neutral names, the
 /// mock-up's lengths, no pictures (the grey placeholders it draws).
 pub const ADULT_LENGTHS: [&str; 9] = [
@@ -2051,7 +2281,27 @@ impl Mockups {
                 adult: false,
             }];
         }
-        if matches!(id, ScreenId::S13a | ScreenId::S13b | ScreenId::S14a) {
+        if matches!(id, ScreenId::S14a | ScreenId::S14b | ScreenId::S14c) {
+            cx.net = std::sync::Arc::new(crate::net::Net::new(
+                std::sync::Arc::new(CrestArt),
+                self.root.join(format!("cache-{}", id.code())),
+                1 << 22,
+            ));
+            // The day and the match as the cache would hold them: the
+            // screens read them like any answer, with no network.
+            let cache = crate::screens::scores::cache_dir(cx);
+            let day = scores_day();
+            crate::scores::seed_day(
+                &cache,
+                crate::scores::Provider::Espn,
+                &crate::screens::scores::zone(cx),
+                &day,
+            );
+            cx.scores_link.pick = Some(day[0].clone());
+            crate::scores::seed_detail(&cache, &day[0].id, &scores_detail());
+            return;
+        }
+        if matches!(id, ScreenId::S13a | ScreenId::S13b) {
             cx.net = std::sync::Arc::new(crate::net::Net::new(
                 std::sync::Arc::new(NewsArt),
                 self.root.join(format!("cache-{}", id.code())),

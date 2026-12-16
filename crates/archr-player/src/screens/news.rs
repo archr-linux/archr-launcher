@@ -253,16 +253,6 @@ impl NewsScreen {
         }
     }
 
-    /// L1/R1 on the list: Placar. Until it is built: "Em breve".
-    fn scores(cx: &mut Cx) -> Nav {
-        if crate::screens::REGISTERED.contains(&ScreenId::S14a) {
-            Nav::Replace(ScreenId::S14a)
-        } else {
-            cx.say(cx.t("player.soon"));
-            Nav::Stay
-        }
-    }
-
     fn input_list(&mut self, b: Button, cx: &mut Cx) -> Nav {
         match b {
             Button::Up => {
@@ -279,7 +269,7 @@ impl NewsScreen {
             }
             Button::Start => return self.play(cx, self.scroll.focus),
             Button::Y => self.start(cx, true),
-            Button::L | Button::R => return Self::scores(cx),
+            Button::L | Button::R => return Nav::Replace(ScreenId::S14a),
             Button::Select => return Nav::Push(ScreenId::S10n),
             Button::B => return Nav::Pop,
             _ => {}
@@ -322,51 +312,9 @@ impl NewsScreen {
 
     // ---- drawing ----
 
-    /// `.chips .pill`: 28 high, 12 in, 6 apart, 14 semibold; the filter
-    /// shown white with black words. The y under them (10 below).
     fn draw_chips(&self, f: &mut Frame, cx: &Cx, top: i32) -> Result<i32, String> {
-        let m = cx.m;
-        let h = m.px(28.);
-        let (pad_in, gap) = (m.px(12.), m.px(6.));
-        let st = style(Face::Semibold, m.small_px, cx.theme.text_secondary);
-        let on = style(Face::Semibold, m.small_px, rgb(0x000000));
         let labels: Vec<String> = FILTERS.iter().map(|f| cx.t(filter_key(*f))).collect();
-        let widths: Vec<i32> = labels
-            .iter()
-            .map(|l| f.measure(l, st).max(f.measure(l, on)) as i32 + 2 * pad_in)
-            .collect();
-        let room = m.w as i32 - 2 * m.pad;
-        // Longer words (other languages): start where the lit one fits.
-        let mut first = 0;
-        while first < self.filter
-            && widths[first..=self.filter].iter().sum::<i32>() + gap * (self.filter - first) as i32
-                > room
-        {
-            first += 1;
-        }
-        let mut x = m.pad;
-        for (i, (l, w)) in labels.iter().zip(&widths).enumerate().skip(first) {
-            if x + w > m.w as i32 - m.pad {
-                break;
-            }
-            let r = Rect::new(x, top, *w as u32, h as u32);
-            let lit = i == self.filter;
-            f.fill(
-                r,
-                h as f32 / 2.,
-                if lit { cx.theme.text } else { white(0x14) },
-            )?;
-            let s = if lit { on } else { st };
-            let lh = line_h(s.size);
-            f.text(
-                l,
-                s,
-                Rect::new(r.x(), r.center().y() - lh as i32 / 2, r.width(), lh),
-                Align::Center,
-            )?;
-            x += w + gap;
-        }
-        Ok(top + h + m.px(10.))
+        chips(f, cx, &labels, self.filter, top)
     }
 
     fn draw_list(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
@@ -698,6 +646,57 @@ impl NewsScreen {
         }
         Ok(())
     }
+}
+
+/// `.chips .pill`: 28 high, 12 in, 6 apart, 14 semibold; the one at `lit`
+/// shown white with black words. The y under them (10 below). Shared with
+/// Placar's four.
+pub fn chips(
+    f: &mut Frame,
+    cx: &Cx,
+    labels: &[String],
+    lit: usize,
+    top: i32,
+) -> Result<i32, String> {
+    let m = cx.m;
+    let h = m.px(28.);
+    let (pad_in, gap) = (m.px(12.), m.px(6.));
+    let st = style(Face::Semibold, m.small_px, cx.theme.text_secondary);
+    let on = style(Face::Semibold, m.small_px, rgb(0x000000));
+    let widths: Vec<i32> = labels
+        .iter()
+        .map(|l| f.measure(l, st).max(f.measure(l, on)) as i32 + 2 * pad_in)
+        .collect();
+    let room = m.w as i32 - 2 * m.pad;
+    // Longer words (other languages): start where the lit one fits.
+    let mut first = 0;
+    while first < lit && widths[first..=lit].iter().sum::<i32>() + gap * (lit - first) as i32 > room
+    {
+        first += 1;
+    }
+    let mut x = m.pad;
+    for (i, (l, w)) in labels.iter().zip(&widths).enumerate().skip(first) {
+        if x + w > m.w as i32 - m.pad {
+            break;
+        }
+        let r = Rect::new(x, top, *w as u32, h as u32);
+        let is_on = i == lit;
+        f.fill(
+            r,
+            h as f32 / 2.,
+            if is_on { cx.theme.text } else { white(0x14) },
+        )?;
+        let s = if is_on { on } else { st };
+        let lh = line_h(s.size);
+        f.text(
+            l,
+            s,
+            Rect::new(r.x(), r.center().y() - lh as i32 / 2, r.width(), lh),
+            Align::Center,
+        )?;
+        x += w + gap;
+    }
+    Ok(top + h + m.px(10.))
 }
 
 /// `.nws .t`: the body size, semibold.

@@ -314,15 +314,10 @@ fn l1r1_switches_to_scores() {
     let web = Web::new(true);
     let mut cx = cx_in(dir.path(), &web);
     let mut s = open(&mut cx);
+    assert!(REGISTERED.contains(&ScreenId::S14a));
     for b in [Button::L, Button::R] {
         let nav = press(&mut s, &mut cx, b);
-        if REGISTERED.contains(&ScreenId::S14a) {
-            assert!(matches!(nav, Nav::Replace(ScreenId::S14a)));
-        } else {
-            // Placar is Task 5's: "Em breve", never another screen.
-            assert!(matches!(nav, Nav::Stay));
-            assert_eq!(cx.toast.as_ref().unwrap().text, "Em breve");
-        }
+        assert!(matches!(nav, Nav::Replace(ScreenId::S14a)));
     }
 }
 

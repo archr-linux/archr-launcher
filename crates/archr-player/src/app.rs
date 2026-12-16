@@ -377,6 +377,12 @@ pub struct Cx {
     pub news_http: Arc<dyn archr_scraper::keyed::KeyedHttp>,
     /// The last news per language and filter (Notícias, F109).
     pub news_cache: crate::news::NewsCache,
+    /// The client Placar is asked through: ESPN's and API-Football's hosts
+    /// only, the key in a header ([`crate::scores::keyed_client`]); fails
+    /// in captures and tests that bring no network.
+    pub scores_http: Arc<dyn archr_scraper::keyed::KeyedHttp>,
+    /// What the list and a match hand each other (S14a, S14b).
+    pub scores_link: crate::screens::scores::Link,
 }
 
 impl Cx {
@@ -419,6 +425,8 @@ impl Cx {
             keys: crate::keys::Keys::default(),
             news_http: Arc::new(crate::news::NoKeyed),
             news_cache: Default::default(),
+            scores_http: Arc::new(crate::news::NoKeyed),
+            scores_link: Default::default(),
         }
     }
 
@@ -894,6 +902,8 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             keys: crate::keys::Keys::default(),
             news_http: Arc::new(crate::news::NoKeyed),
             news_cache: Default::default(),
+            scores_http: Arc::new(crate::news::NoKeyed),
+            scores_link: Default::default(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -1250,6 +1260,10 @@ pub fn run(options: Options) -> Result<(), String> {
             at(root.as_deref(), CACHE_PATH).join(".curl"),
         )),
         news_cache: Default::default(),
+        scores_http: Arc::new(crate::scores::keyed_client(
+            at(root.as_deref(), CACHE_PATH).join(".curl"),
+        )),
+        scores_link: Default::default(),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));
