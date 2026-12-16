@@ -199,6 +199,12 @@ impl Vod {
         self.loaded
     }
 
+    /// Every title of this kind (the catalogue's, then the user's), for
+    /// the IPTV search (F099).
+    pub fn titles(&self) -> &[Title] {
+        &self.all
+    }
+
     pub fn series(&self) -> Option<&Series> {
         self.series.as_ref()
     }

@@ -1432,6 +1432,7 @@ pub fn run(options: Options) -> Result<(), String> {
             let top = stack.top();
             let shown = top.layer(&cx, began);
             let visible = shown.unwrap_or(true);
+            lift_subtitles(&mut cx, &mut video.sub_lift, visible);
             let dirty = top.dirty();
             let target = &mut video.target;
             let drawn = layer.update(visible, dirty, |pixels| {
@@ -1482,6 +1483,7 @@ pub fn run(options: Options) -> Result<(), String> {
         if let Some(layer) = video.layer.as_mut() {
             layer.hide();
         }
+        lift_subtitles(&mut cx, &mut video.sub_lift, false);
         video.blanked = false;
         if stack.top().dirty() {
             let began = Instant::now();
@@ -1514,6 +1516,28 @@ struct VideoLayer<'t> {
     failed: bool,
     /// The window was cleared to black under mpv's.
     blanked: bool,
+    /// The subtitles were lifted above the controls (SubLift sent).
+    sub_lift: bool,
+}
+
+/// Lifts the video's subtitles above the controls while they show, puts
+/// them back when they go (the daemon's SubLift; an older one refuses it).
+fn lift_subtitles(cx: &mut Cx, lifted: &mut bool, shown: bool) {
+    if *lifted == shown {
+        return;
+    }
+    *lifted = shown;
+    let permille = if shown {
+        crate::screens::video::controls_lift(cx)
+    } else {
+        0
+    };
+    if let Err(e) = cx
+        .daemon
+        .send(archr_player_proto::Command::SubLift { permille })
+    {
+        log::debug!("Archer Player: subtitles: {e}");
+    }
 }
 
 /// L2 and R2 (no launcher action, so not a `Button`): a fresh press of

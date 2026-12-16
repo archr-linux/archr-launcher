@@ -906,7 +906,7 @@ impl VideoScreen {
     }
 
     /// The bottom of `.main` (above the footer) and the dock's rect.
-    fn dock_rect(cx: &Cx) -> Rect {
+    pub(crate) fn dock_rect(cx: &Cx) -> Rect {
         let m = &cx.m;
         let (item, gap, pad) = (m.px(44.), m.px(6.), m.px(6.));
         let n = DOCK.len() as i32;
@@ -1588,4 +1588,14 @@ impl Screen for VideoScreen {
         }
         Some(visible)
     }
+}
+
+/// The share of the screen's height (per mille) the controls take at the
+/// bottom: the dock, the progress line and its times above it. The
+/// subtitles go above it while they show.
+pub fn controls_lift(cx: &Cx) -> u16 {
+    let m = &cx.m;
+    let top = VideoScreen::dock_rect(cx).y() - m.px(44.);
+    let h = m.h.max(1) as i32;
+    (((h - top).clamp(0, h) * 1000) / h) as u16
 }

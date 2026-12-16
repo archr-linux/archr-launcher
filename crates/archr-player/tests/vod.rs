@@ -792,3 +792,45 @@ fn shipped_series_open_from_the_shelf() {
         }
     }
 }
+
+/// F099: the IPTV search finds movies and series by title too, after the
+/// channels; A on a series opens its chapters on Séries.
+#[test]
+fn the_search_finds_series_by_title_and_opens_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path(), IptvTab::Channels);
+    std::fs::write(
+        cx.at(CATALOG_PATH),
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/vod/dominio-publico.toml"))
+            .unwrap(),
+    )
+    .unwrap();
+    cx.net = Arc::new(Net::new(
+        Arc::new(ShippedSeries),
+        dir.path().join("cache"),
+        1 << 22,
+    ));
+    cx.pending = Some(archr_player::screens::Open::Search {
+        from: ScreenId::S12a,
+        query: "superman".into(),
+    });
+    let mut s = IptvScreen::new(&mut cx);
+    settle(&mut s, &mut cx);
+    assert_eq!(s.id(), ScreenId::S12k);
+    let found: Vec<(VodKind, String)> = s
+        .title_results()
+        .iter()
+        .map(|(k, t)| (*k, t.title.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        [(VodKind::Series, "Superman (Fleischer)".to_owned())]
+    );
+    // Up into the results (no channel matched: the series is first); A.
+    s.input(Button::Up, &mut cx);
+    s.input(Button::A, &mut cx);
+    settle(&mut s, &mut cx);
+    assert_eq!(s.tab(), Tab::Source(IptvTab::Series));
+    assert_eq!(s.view(), View::Episodes);
+    assert!(!s.vod().unwrap().episodes().is_empty());
+}

@@ -488,9 +488,11 @@ pub struct IptvScreen {
     guide_prog: usize,
     guide_from: SystemTime,
     guide_top: usize,
-    /// The search (S12k) and its results.
+    /// The search (S12k) and its results: the channels, then the movies
+    /// and series whose title holds the text (F099).
     kb: Keyboard,
     results: Vec<Channel>,
+    titles_found: Vec<(VodKind, Title)>,
     results_scroll: Scroll,
     in_results: bool,
     cols: usize,
@@ -559,6 +561,7 @@ impl IptvScreen {
             guide_top: 0,
             kb: search_keyboard(String::new()),
             results: Vec::new(),
+            titles_found: Vec::new(),
             results_scroll: Scroll::default(),
             in_results: false,
             cols: if cx.m.class == Class::Square { 1 } else { 2 },
@@ -669,9 +672,19 @@ impl IptvScreen {
         self.items_scroll.focus
     }
 
-    /// The search's results (S12k).
+    /// The search's results (S12k): the channels.
     pub fn results(&self) -> &[Channel] {
         &self.results
+    }
+
+    /// The search's movies and series, after the channels (F099).
+    pub fn title_results(&self) -> &[(VodKind, Title)] {
+        &self.titles_found
+    }
+
+    /// Every result of the search: channels, then titles.
+    fn hits(&self) -> usize {
+        self.results.len() + self.titles_found.len()
     }
 
     pub fn query(&self) -> &str {
@@ -946,6 +959,10 @@ impl IptvScreen {
         match tab {
             Tab::Search => {
                 self.kb = search_keyboard(String::new());
+                // Movies and series are searched too: their catalogues
+                // are read if no tab has read them yet.
+                self.ensure_vod(cx, IptvTab::Movies);
+                self.ensure_vod(cx, IptvTab::Series);
                 self.filter();
             }
             Tab::Source(t) => {
@@ -1104,8 +1121,24 @@ impl IptvScreen {
                 .cloned()
                 .collect()
         };
-        self.results_scroll.clamp(self.results.len());
-        if self.results.is_empty() {
+        let room = MAX_RESULTS - self.results.len();
+        let needle = crate::radio::fold(query);
+        self.titles_found = if needle.is_empty() {
+            Vec::new()
+        } else {
+            [
+                (VodKind::Movies, &self.movies),
+                (VodKind::Series, &self.series),
+            ]
+            .into_iter()
+            .flat_map(|(kind, vod)| vod.titles().iter().map(move |t| (kind, t)))
+            .filter(|(_, t)| crate::radio::fold(&t.title).contains(&needle))
+            .take(room)
+            .map(|(kind, t)| (kind, t.clone()))
+            .collect()
+        };
+        self.results_scroll.clamp(self.hits());
+        if self.hits() == 0 {
             self.in_results = false;
         }
         self.dirty = true;
@@ -1293,6 +1326,9 @@ impl IptvScreen {
                         VodKind::Movies => self.movies.set_catalog(titles, favs),
                         VodKind::Series => self.series.set_catalog(titles, favs),
                     }
+                    if self.view == View::Search {
+                        self.filter();
+                    }
                     if kind == VodKind::Series && self.want_series {
                         self.want_series = false;
                         if let Some(t) = self.series.shelf_titles().first().cloned() {
@@ -1466,7 +1502,7 @@ impl IptvScreen {
             _ => {}
         }
         if self.in_results {
-            let (len, cols) = (self.results.len(), self.cols.max(1));
+            let (len, cols) = (self.hits(), self.cols.max(1));
             let focus = &mut self.results_scroll.focus;
             match b {
                 Button::Up if *focus >= cols => *focus -= cols,
@@ -1482,17 +1518,35 @@ impl IptvScreen {
                 Button::Left if !focus.is_multiple_of(cols) => *focus -= 1,
                 Button::Right if *focus % cols + 1 < cols && *focus + 1 < len => *focus += 1,
                 Button::A => {
-                    let list = self.results.clone();
                     let at = self.results_scroll.focus;
-                    return self.watch_items(cx, &list, at);
+                    if at < self.results.len() {
+                        let list = self.results.clone();
+                        return self.watch_items(cx, &list, at);
+                    }
+                    let Some((kind, t)) = self.titles_found.get(at - self.results.len()).cloned()
+                    else {
+                        return Nav::Stay;
+                    };
+                    if let Some(url) = t.url.clone() {
+                        // A user's item: its own address, as it is.
+                        if self.play_title(cx, &t, url, Vec::new()) {
+                            return screens::open(ScreenId::S09a);
+                        }
+                        return Nav::Stay;
+                    }
+                    // A series' chapters show on Séries; a movie plays.
+                    if kind == VodKind::Series {
+                        self.set_tab(cx, Tab::Source(IptvTab::Series));
+                    }
+                    self.load_meta(cx, kind, t, false);
                 }
                 _ => {}
             }
             return Nav::Stay;
         }
-        if b == Button::Up && self.kb.selected().0 == 0 && !self.results.is_empty() {
+        if b == Button::Up && self.kb.selected().0 == 0 && self.hits() > 0 {
             self.in_results = true;
-            self.results_scroll.clamp(self.results.len());
+            self.results_scroll.clamp(self.hits());
             return Nav::Stay;
         }
         self.key(b);
@@ -1507,7 +1561,7 @@ impl IptvScreen {
             self.results_scroll = Scroll::default();
             self.filter();
         }
-        if submitted && !self.results.is_empty() {
+        if submitted && self.hits() > 0 {
             self.in_results = true;
         }
     }
@@ -2334,7 +2388,7 @@ impl IptvScreen {
         )?;
         let res_top = field_bottom + m.px(8.);
         let res_bottom = kb_top - m.px(8.);
-        if self.results.is_empty() {
+        if self.hits() == 0 {
             let key = if self.kb.text().trim().is_empty() {
                 "player.iptv.search_hint"
             } else {
@@ -2351,12 +2405,48 @@ impl IptvScreen {
         let cell_w = (width - gap_x * (cols as i32 - 1)) / cols as i32;
         let pitch = m.row2_h + gap_y;
         let lines = (((res_bottom - res_top + gap_y) / pitch).max(1)) as usize;
-        let first = self.results_scroll.view(self.results.len(), cols, lines) * cols;
-        let first = first.min(self.results.len());
-        let last = self.results.len().min(first + lines * cols);
-        for (n, ch) in self.results[first..last].iter().enumerate() {
+        let hits = self.hits();
+        let first = self.results_scroll.view(hits, cols, lines) * cols;
+        let first = first.min(hits);
+        let last = hits.min(first + lines * cols);
+        for at in first..last {
+            let n = at - first;
             let col = (n % cols) as i32;
             let line = (n / cols) as i32;
+            let rect = Rect::new(
+                m.pad + col * (cell_w + gap_x),
+                res_top + line * pitch,
+                cell_w as u32,
+                m.row2_h as u32,
+            );
+            let focus = self.in_results && at == self.results_scroll.focus;
+            let Some(ch) = self.results.get(at) else {
+                // A movie or series (F099): its title, its tab's name.
+                let (kind, t) = &self.titles_found[at - self.results.len()];
+                let tab = match kind {
+                    VodKind::Movies => IptvTab::Movies,
+                    VodKind::Series => IptvTab::Series,
+                };
+                let sub = match t.year {
+                    Some(y) => format!("{} · {y}", tab_label(cx, Tab::Source(tab))),
+                    None => tab_label(cx, Tab::Source(tab)),
+                };
+                let mark = channel_mark(&t.title);
+                let mut row = Row::new(&t.title);
+                row.sub = Some(sub.as_str());
+                row.lead = Lead::Wide(
+                    Logo {
+                        mark: &mark,
+                        color: tint(&t.title),
+                        url: (!t.poster.is_empty()).then_some(t.poster.as_str()),
+                    },
+                    32.,
+                );
+                row.fill = Some(white(0x0D));
+                row.focus = focus;
+                ui::row(f, cx, rect, &row)?;
+                continue;
+            };
             let now = self.now_next(cx, ch).0.map(|p| p.title.clone());
             let sub = match (ch.group.is_empty(), now) {
                 (false, Some(t)) => format!("{} · {t}", ch.group),
@@ -2375,13 +2465,7 @@ impl IptvScreen {
                 32.,
             );
             row.fill = Some(white(0x0D));
-            row.focus = self.in_results && first + n == self.results_scroll.focus;
-            let rect = Rect::new(
-                m.pad + col * (cell_w + gap_x),
-                res_top + line * pitch,
-                cell_w as u32,
-                m.row2_h as u32,
-            );
+            row.focus = focus;
             ui::row(f, cx, rect, &row)?;
         }
         Ok(())

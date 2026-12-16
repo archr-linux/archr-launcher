@@ -61,6 +61,7 @@ fn every_command() -> Vec<Command> {
             track_id: None,
         },
         Command::AbLoop,
+        Command::SubLift { permille: 250 },
         Command::Overlay {
             path: "/dev/shm/archr-player-osd".into(),
             x: 0,

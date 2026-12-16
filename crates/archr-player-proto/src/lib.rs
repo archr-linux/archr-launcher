@@ -367,6 +367,12 @@ pub enum Command {
     SetVariant {
         variant: Option<usize>,
     },
+    /// The video controls show over the bottom of the screen: lift the
+    /// subtitles by that share of its height, in per mille (0 puts them
+    /// back). Older daemons refuse it as unknown.
+    SubLift {
+        permille: u16,
+    },
     Overlay {
         path: String,
         x: i32,

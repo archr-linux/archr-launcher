@@ -709,6 +709,12 @@ impl<E: Engine, P: Power> Player<E, P> {
                 stride,
             })),
             Command::OverlayClear => self.engine.overlay(None),
+            Command::SubLift { permille } => {
+                if permille > 1000 {
+                    return Err("lift must be 0 to 1000 per mille".into());
+                }
+                self.engine.set_sub_margin(permille);
+            }
             // Answered in handle(): nothing a client sees changes.
             Command::Pocket { .. } | Command::GetState | Command::Subscribe => {}
             // Taken by spotify_apply (refused there without Spotify).

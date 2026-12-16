@@ -1235,3 +1235,17 @@ fn a_dropped_stream_comes_back_at_the_size_chosen() {
     );
     assert_eq!(opens(&e, "https://adult.example/v_480.mp4"), 1);
 }
+
+/// The video controls cover the bottom band where mpv draws subtitles:
+/// while they show, the app asks the daemon to lift them by the part of
+/// the screen the controls take (per mille); 0 puts them back.
+#[test]
+fn subtitles_are_lifted_while_the_controls_show() {
+    let (e, _, mut pl, now) = player("sublift");
+    ok(pl.handle(C1, Command::SubLift { permille: 250 }, now));
+    assert!(e.calls().contains(&"sub_margin 250".to_string()));
+    ok(pl.handle(C1, Command::SubLift { permille: 0 }, now));
+    assert!(e.calls().contains(&"sub_margin 0".to_string()));
+    let r = pl.handle(C1, Command::SubLift { permille: 1001 }, now);
+    assert!(matches!(r, Reply::Err { .. }), "{r:?}");
+}

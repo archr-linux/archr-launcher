@@ -64,6 +64,9 @@ pub trait Engine {
     /// Subtitle languages to pick from on the next open (mpv `slang`).
     fn set_sub_langs(&mut self, langs: &str);
     fn overlay(&mut self, o: Option<&OverlaySpec>);
+    /// Subtitles lifted by this share of the screen's height (per mille,
+    /// 0 = mpv's own margin): the video controls cover the bottom band.
+    fn set_sub_margin(&mut self, permille: u16);
     fn poll(&mut self, timeout: Duration) -> Vec<EngineEvent>;
     /// Frees the backend (idle release); the next open brings it back.
     fn shutdown(&mut self);
@@ -158,6 +161,9 @@ pub mod fake {
         }
         fn set_aspect(&mut self, aspect: Aspect) {
             self.call(format!("aspect {aspect:?}"));
+        }
+        fn set_sub_margin(&mut self, permille: u16) {
+            self.call(format!("sub_margin {permille}"));
         }
         fn cycle(&mut self, track: Track) {
             self.call(format!("cycle {track:?}"));

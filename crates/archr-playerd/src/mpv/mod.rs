@@ -422,6 +422,13 @@ impl Engine for Mpv {
         self.set_prop("panscan", panscan);
     }
 
+    fn set_sub_margin(&mut self, permille: u16) {
+        // sub-margin-y counts in a 720-line frame (sub-scale-by-window);
+        // 22 is mpv's own.
+        let margin = 22 + u32::from(permille) * 720 / 1000;
+        self.set_prop("sub-margin-y", &margin.to_string());
+    }
+
     fn cycle(&mut self, track: Track) {
         let prop = match track {
             Track::Audio => "aid",
