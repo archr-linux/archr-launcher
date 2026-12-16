@@ -453,6 +453,15 @@ sources stay, the legitimate sources are added beside them.
   2 MB, 64 textures) only for rows on screen: F109's "30 per round, 80
   cached" becomes RemoteArt's bounds (ruling in the ledger).
 
+  **Source choice (owner, 2026-12-16 09:57, Telegram 1246: "Sim pode ter
+  opção"):** `pub struct NewsPrefs { pub off: Vec<String> }` (source names
+  turned off; empty = all on) kept in `preferences.json` under `news`;
+  `pub fn sources_for(lang: &str, prefs: &NewsPrefs) -> Vec<&'static FeedSource>`
+  drops the turned-off names; `fetch` takes `&NewsPrefs`; when every source
+  of the language is off, `fetch` uses all of them (never an empty news
+  screen by a setting). NewsData follows its own row (on only with a key).
+  Tests: `turned_off_source_is_not_fetched` (fake Net sees no g1 URL with
+  `off = ["g1"]`), `all_off_means_all_on`, `prefs_roundtrip`.
 - [ ] **Step 1: Record fixtures** from each source (curl on the PC,
   trimmed); try every DW section feed for the five languages and write
   the working list into `feeds.rs`'s table and the ledger.
@@ -501,6 +510,14 @@ sources stay, the legitimate sources are added beside them.
   "<source> · 8 dez 2026, 14:05" and a play pill "Vídeo" when a video
   exists. Empty and offline states as plan 3's (`empty_state.rs`).
 
+  **Fontes (owner, 2026-12-16):** Options gets a "Notícias" section after
+  Clima with one toggle row per source of the current language ("g1",
+  "ge", "Agência Brasil" in pt_BR; "DW" elsewhere; "NewsData" greyed with
+  "Configure a chave em Contas e chaves" when no key), drawn with plan 3's
+  options rows (`options(L, …)` look of s10e/s10f, no new mock-up: the
+  rows follow S10's contract); turning one off refreshes S13a on return.
+  Test: `options_news_rows_toggle_sources` (row off → `NewsPrefs.off`
+  holds the name; S13a re-fetches).
 - [ ] **Step 1: Write the failing tests:** `home_news_card_opens_s13a`,
   `filters_cycle_with_x_and_left_right`, `a_opens_reader_b_returns`,
   `reader_l1r1_moves_between_articles`, `start_plays_video_as_owned_stream`,
