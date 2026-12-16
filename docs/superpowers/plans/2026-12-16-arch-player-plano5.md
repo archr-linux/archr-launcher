@@ -107,12 +107,18 @@ sources stay, the legitimate sources are added beside them.
   API-Football answers Quota, BadKey or Season, that refresh falls back to
   ESPN and S14a toasts the reason (the scores never go blank because of
   the option). Match ids carry their provider.
-- **Tuya region:** KPlayer pins every authenticated call to
-  `apigw.tuyaus.com` (Americas). The plan does the same (Brazilian Smart
-  Life accounts are on the Americas data centre); a login answer that
-  names another endpoint is recorded and shown as "Região não suportada"
-  rather than followed (no host outside the list). Open question in the
-  ledger for users of other regions.
+- **Tuya region — multi-region (owner, 2026-12-16 09:57, Telegram 1246:
+  "Não pode ser multi região? O sistema é internacional"):** KPlayer pins
+  every authenticated call to `apigw.tuyaus.com` and throws away the
+  `endpoint` the QR login answers with (`tuya_ctl.py` overwrites it). We
+  keep it: the session's endpoint is the one the login answer names,
+  accepted only when it is `https://` and its host is one of Tuya's
+  official API gateways — `apigw.tuyaus.com`, `apigw.tuyaeu.com`,
+  `apigw.tuyacn.com`, `apigw.tuyain.com`, or `apigw-<region>.tuya<us|eu|cn|in>.com`
+  (`<region>` = lowercase letters only) — with no port, path or userinfo;
+  any other answer is refused ("Região não suportada" with the host
+  logged, never followed). The endpoint is saved in `tuya.json` with the
+  session and used for every authenticated call and token renewal.
 - Wi-Fi Transfer binds the LAN address only (plan 4's `lan_ip`), never
   `0.0.0.0`, and receives files only.
 
@@ -126,8 +132,10 @@ sources stay, the legitimate sources are added beside them.
   `a.espncdn.com` (crests), `v3.football.api-sports.io`,
   `media.api-sports.io` (crests, option); weather `api.open-meteo.com`,
   `geocoding-api.open-meteo.com`, `ipwho.is`, `ip-api.com` (plan 3);
-  smart home `apigw.iotbing.com` (QR login), `apigw.tuyaus.com`
-  (authenticated calls). Article/thumbnail/video/crest URLs come from the
+  smart home `apigw.iotbing.com` (QR login) and the session's Tuya API
+  gateway (authenticated calls), one of `apigw.tuyaus.com`,
+  `apigw.tuyaeu.com`, `apigw.tuyacn.com`, `apigw.tuyain.com`,
+  `apigw-<region>.tuya<us|eu|cn|in>.com` (see "Tuya region"). Article/thumbnail/video/crest URLs come from the
   answers and pass `net::public_url` (Task 3).
 - Secrets (NewsData key, API-Football key, Tuya access and refresh
   tokens, archive passwords, the Wi-Fi Transfer PIN): only in
@@ -1106,7 +1114,13 @@ sources stay, the legitimate sources are added beside them.
   ```rust
   // archr_playerd::tuya — the protocol KPlayer's tuya_ctl.py speaks (Tuya device sharing, as Home Assistant's)
   pub const LOGIN_HOST: &str = "https://apigw.iotbing.com";
-  pub const API_HOST: &str = "https://apigw.tuyaus.com";        // every authenticated call (KPlayer pins the US region)
+  pub const DEFAULT_API_HOST: &str = "https://apigw.tuyaus.com"; // only when a saved session predates multi-region
+  pub fn api_host_ok(url: &str) -> bool;  // https, exact host rule of "Tuya region", no port/path/userinfo
+  // the login answer's endpoint is kept in the session (multi-region, owner 2026-12-16);
+  // tests: api_host_ok accepts the four apigw hosts and apigw-ueaz.tuyaus.com, refuses
+  // http://, :8443, /x, user@, apigw.tuyaus.com.evil.example, tuyaus.com.evil, apigw.iotbing.com;
+  // login_keeps_the_answers_endpoint (EU fixture → every later call goes to apigw.tuyaeu.com);
+  // foreign_endpoint_refused_as_unsupported_region (no request sent to it).
   pub const CLIENT_ID: &str = "HA_3y9q4ak7g4ephrvke";           // the client id KPlayer uses (owner's decision 5)
   pub const SCHEMA: &str = "haauthorize";
   pub const TUYA_PATH: &str = "/storage/.config/arch-player/tuya.json";       // user code + session, 0600
