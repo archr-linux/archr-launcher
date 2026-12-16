@@ -1,0 +1,69 @@
+{
+ "artists": {
+  "href": "https://api.spotify.com/v1/me/following?type=artist&limit=50&after=R000000000000000000450",
+  "limit": 50,
+  "next": null,
+  "cursors": {
+   "after": null
+  },
+  "total": 52,
+  "items": [
+   {
+    "external_urls": {
+     "spotify": "https://open.spotify.com/artist/R000000000000000000451"
+    },
+    "href": "https://api.spotify.com/v1/artists/R000000000000000000451",
+    "id": "R000000000000000000451",
+    "name": "Artist 451",
+    "type": "artist",
+    "uri": "spotify:artist:R000000000000000000451",
+    "images": [
+     {
+      "url": "https://i.scdn.co/image/artist-451-640",
+      "height": 640,
+      "width": 640
+     },
+     {
+      "url": "https://i.scdn.co/image/artist-451-300",
+      "height": 300,
+      "width": 300
+     },
+     {
+      "url": "https://i.scdn.co/image/artist-451-64",
+      "height": 64,
+      "width": 64
+     }
+    ],
+    "genres": []
+   },
+   {
+    "external_urls": {
+     "spotify": "https://open.spotify.com/artist/R000000000000000000452"
+    },
+    "href": "https://api.spotify.com/v1/artists/R000000000000000000452",
+    "id": "R000000000000000000452",
+    "name": "Artist 452",
+    "type": "artist",
+    "uri": "spotify:artist:R000000000000000000452",
+    "images": [
+     {
+      "url": "https://i.scdn.co/image/artist-452-640",
+      "height": 640,
+      "width": 640
+     },
+     {
+      "url": "https://i.scdn.co/image/artist-452-300",
+      "height": 300,
+      "width": 300
+     },
+     {
+      "url": "https://i.scdn.co/image/artist-452-64",
+      "height": 64,
+      "width": 64
+     }
+    ],
+    "genres": []
+   }
+  ]
+ }
+}

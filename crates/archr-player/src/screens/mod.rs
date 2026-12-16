@@ -69,6 +69,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S04(14),
     ScreenId::S04(15),
     ScreenId::S04(16),
+    ScreenId::S04(17),
     ScreenId::S05,
     ScreenId::S06a,
     ScreenId::S06b,
@@ -148,6 +149,16 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S33b,
     ScreenId::S33c,
     ScreenId::S33d,
+    ScreenId::S33e,
+    ScreenId::S33f,
+    ScreenId::S33g,
+    ScreenId::S33h,
+    ScreenId::S33i,
+    ScreenId::S33j,
+    ScreenId::S33k,
+    ScreenId::S33l,
+    ScreenId::S33m,
+    ScreenId::S33n,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -186,6 +197,10 @@ pub enum Open {
     SpotifyPlaylist(crate::spotify::webapi::Playlist),
     /// S33c with these words searched (empty: nothing yet).
     SpotifySearch(String),
+    /// S33f with an album's tracks.
+    SpotifyAlbum(crate::spotify::webapi::Album),
+    /// S33e with an artist's page.
+    SpotifyArtist(crate::spotify::webapi::Artist),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -288,7 +303,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
             Box::new(spotify_play::SpotifyPlayer::open(cx, id))
         }
         S10k => options::Options::open(cx, options::Section::Spotify),
-        S33a | S33b | S33c | S33d => spotify_lib::build(id, cx),
+        S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
+        | S33m | S33n => spotify_lib::build(id, cx),
     }
 }
 
@@ -319,7 +335,13 @@ pub fn tab_of(id: ScreenId) -> usize {
         | ScreenId::S34d
         | ScreenId::S34e
         | ScreenId::S33a
-        | ScreenId::S33d => ScreenId::S30a,
+        | ScreenId::S33d
+        | ScreenId::S33g
+        | ScreenId::S33h
+        | ScreenId::S33i
+        | ScreenId::S33j
+        | ScreenId::S33m
+        | ScreenId::S33n => ScreenId::S30a,
         id => id,
     };
     TABS.iter().position(|t| *t == id).unwrap_or(0)

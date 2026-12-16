@@ -327,6 +327,19 @@ fn key(f: &mut Frame, cx: &Cx, name: &str, x: i32, mid: i32, lit: bool) -> Resul
     key_h(f, cx, name, x, mid, lit, cx.m.key_h)
 }
 
+/// A key cap `h` px high beside content (s33g's L2/R2 around the
+/// sections); its width.
+pub fn key_cap(
+    f: &mut Frame,
+    cx: &Cx,
+    name: &str,
+    x: i32,
+    mid: i32,
+    h: i32,
+) -> Result<i32, String> {
+    key_h(f, cx, name, x, mid, false, h)
+}
+
 /// [`key`] `h` px high (S04's are 22).
 fn key_h(
     f: &mut Frame,

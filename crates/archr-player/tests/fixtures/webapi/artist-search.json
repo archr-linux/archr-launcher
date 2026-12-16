@@ -1,0 +1,232 @@
+{
+ "tracks": {
+  "href": "https://api.spotify.com/v1/search?query=placeholder&type=track&offset=0&limit=10",
+  "limit": 10,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 3,
+  "items": [
+   {
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000701"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000701",
+      "id": "R000000000000000000701",
+      "name": "Artist 701",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000701"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 228000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000721"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000721",
+    "id": "T000000000000000000721",
+    "is_local": false,
+    "name": "Track 721",
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000721",
+    "album": {
+     "album_type": "album",
+     "total_tracks": 11,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000711"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000711",
+     "id": "A000000000000000000711",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-711-640",
+       "height": 640,
+       "width": 640
+      },
+      {
+       "url": "https://i.scdn.co/image/album-711-300",
+       "height": 300,
+       "width": 300
+      },
+      {
+       "url": "https://i.scdn.co/image/album-711-64",
+       "height": 64,
+       "width": 64
+      }
+     ],
+     "name": "Album 711",
+     "release_date": "2023-03-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000711",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000701"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000701",
+       "id": "R000000000000000000701",
+       "name": "Artist 701",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000701"
+      }
+     ]
+    }
+   },
+   {
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000799"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000799",
+      "id": "R000000000000000000799",
+      "name": "Artist 799",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000799"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 200000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000722"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000722",
+    "id": "T000000000000000000722",
+    "is_local": false,
+    "name": "Track 722",
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000722",
+    "album": {
+     "album_type": "album",
+     "total_tracks": 11,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000799"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000799",
+     "id": "A000000000000000000799",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-799-640",
+       "height": 640,
+       "width": 640
+      },
+      {
+       "url": "https://i.scdn.co/image/album-799-300",
+       "height": 300,
+       "width": 300
+      },
+      {
+       "url": "https://i.scdn.co/image/album-799-64",
+       "height": 64,
+       "width": 64
+      }
+     ],
+     "name": "Album 799",
+     "release_date": "2023-03-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000799",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000799"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000799",
+       "id": "R000000000000000000799",
+       "name": "Artist 799",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000799"
+      }
+     ]
+    }
+   },
+   {
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000702"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000702",
+      "id": "R000000000000000000702",
+      "name": "Artist 702",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000702"
+     },
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000701"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000701",
+      "id": "R000000000000000000701",
+      "name": "Artist 701",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000701"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 207000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000723"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000723",
+    "id": "T000000000000000000723",
+    "is_local": false,
+    "name": "Track 723",
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000723",
+    "album": {
+     "album_type": "album",
+     "total_tracks": 11,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000712"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000712",
+     "id": "A000000000000000000712",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-712-640",
+       "height": 640,
+       "width": 640
+      },
+      {
+       "url": "https://i.scdn.co/image/album-712-300",
+       "height": 300,
+       "width": 300
+      },
+      {
+       "url": "https://i.scdn.co/image/album-712-64",
+       "height": 64,
+       "width": 64
+      }
+     ],
+     "name": "Album 712",
+     "release_date": "2023-03-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000712",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000701"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000701",
+       "id": "R000000000000000000701",
+       "name": "Artist 701",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000701"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

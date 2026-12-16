@@ -28,8 +28,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// (it leaves the code for the console under the login's state). The user
 /// adds it to their app's redirect URIs.
 pub const REDIRECT: &str = "https://arch-r.io/spotify/callback/";
-/// Read-only: the user's playlists (also collaborative) and liked songs.
-pub const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read";
+/// Read-only: the user's playlists (also collaborative), liked songs and
+/// saved albums, the artists they follow and what they played lately.
+pub const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read user-follow-read user-read-recently-played";
 /// Search answers at most 10 of each type (February 2026).
 pub const SEARCH_LIMIT: u32 = 10;
 /// Playlists, liked songs and a playlist's tracks are read 50 at a time.
@@ -692,7 +693,7 @@ pub fn relay(api: &dyn Api, ep: &Endpoints, state: &str) -> Result<Relay, ApiErr
 // ------------------------------------------------------------ library
 
 /// One of the user's playlists (S33a).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Playlist {
     pub id: String,
     pub uri: String,
@@ -701,6 +702,74 @@ pub struct Playlist {
     pub total: u32,
     /// Spotify's picture of it (its own 2x2 mosaic for most).
     pub image: Option<String>,
+    /// Its owner's name (S33k's "Playlist de ...").
+    pub owner: String,
+    /// Its description as plain text (Spotify's may hold links and
+    /// entities).
+    pub description: String,
+}
+
+/// What kind of release an album is (S33f's "Álbum · 2023").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AlbumKind {
+    #[default]
+    Album,
+    Single,
+    Compilation,
+}
+
+/// An album or a single (S33h's rows, S33e's shelf, S33f).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Album {
+    pub id: String,
+    pub uri: String,
+    pub name: String,
+    /// The artists, joined by ", ".
+    pub artists: String,
+    /// The release's year ("" when Spotify gives none).
+    pub year: String,
+    pub kind: AlbumKind,
+    /// Its tracks.
+    pub total: u32,
+    pub image: Option<String>,
+}
+
+/// An artist (S33i's rows, S33e).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Artist {
+    pub id: String,
+    pub uri: String,
+    pub name: String,
+    pub image: Option<String>,
+}
+
+/// A track played lately (S33j).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Played {
+    pub track: Track,
+    /// Unix seconds.
+    pub at: u64,
+    /// What it played from (a playlist's or an album's URI).
+    pub context: Option<String>,
+}
+
+/// An album opened (S33f): the album and every track of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlbumPage {
+    pub album: Album,
+    pub tracks: Vec<Track>,
+}
+
+/// An artist opened (S33e). Since February 2026 the Web API gives no
+/// followers and no top tracks: the songs are a search for the artist
+/// (its own only), the shelf its albums and singles.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtistPage {
+    pub artist: Artist,
+    pub releases: Vec<Album>,
+    /// How many releases Spotify counts (the subtitle).
+    pub total: u32,
+    pub songs: Vec<Track>,
 }
 
 /// A track (S33b's rows).
@@ -776,6 +845,126 @@ fn track_of(v: &Value) -> Option<Track> {
     })
 }
 
+/// Spotify's description as plain text: tags out, the usual entities in.
+pub fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_tag = false;
+    for c in text.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let mut done = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(at) = rest.find('&') {
+        done.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let named = rest.find(';').filter(|e| *e <= 10).and_then(|e| {
+            let name = &rest[1..e];
+            let c = match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => name
+                    .strip_prefix("#x")
+                    .or_else(|| name.strip_prefix("#X"))
+                    .and_then(|h| u32::from_str_radix(h, 16).ok())
+                    .or_else(|| name.strip_prefix('#').and_then(|d| d.parse().ok()))
+                    .and_then(char::from_u32),
+            };
+            c.map(|c| (c, e))
+        });
+        match named {
+            Some((c, e)) => {
+                done.push(c);
+                rest = &rest[e + 1..];
+            }
+            None => {
+                done.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    done.push_str(rest);
+    done.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `2026-12-15T11:56:00.000Z` in Unix seconds (UTC only: the Web API's).
+pub fn parse_time(text: &str) -> Option<u64> {
+    let b = text.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || !text.ends_with('Z') {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| -> Option<i64> {
+        let s = text.get(r)?;
+        s.bytes()
+            .all(|c| c.is_ascii_digit())
+            .then(|| s.parse().ok())
+            .flatten()
+    };
+    let (y, mo, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (h, mi, sec) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || sec > 60 {
+        return None;
+    }
+    // Days from the civil date (Howard Hinnant's algorithm).
+    let y = if mo <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days * 86_400 + h * 3600 + mi * 60 + sec).ok()
+}
+
+fn album_of(v: &Value) -> Option<Album> {
+    let uri = v["uri"].as_str()?;
+    if !uri.starts_with("spotify:album:") {
+        return None;
+    }
+    let year = v["release_date"]
+        .as_str()
+        .and_then(|d| d.get(..4))
+        .filter(|y| y.bytes().all(|c| c.is_ascii_digit()))
+        .unwrap_or_default();
+    Some(Album {
+        id: v["id"].as_str()?.to_owned(),
+        uri: uri.to_owned(),
+        name: v["name"].as_str()?.to_owned(),
+        artists: artists(&v["artists"]),
+        year: year.to_owned(),
+        kind: match v["album_type"].as_str() {
+            Some("single") => AlbumKind::Single,
+            Some("compilation") => AlbumKind::Compilation,
+            _ => AlbumKind::Album,
+        },
+        total: v["total_tracks"]
+            .as_u64()
+            .unwrap_or(0)
+            .min(u64::from(u32::MAX)) as u32,
+        image: image(&v["images"]),
+    })
+}
+
+fn artist_of(v: &Value) -> Option<Artist> {
+    let uri = v["uri"].as_str()?;
+    if !uri.starts_with("spotify:artist:") {
+        return None;
+    }
+    Some(Artist {
+        id: v["id"].as_str()?.to_owned(),
+        uri: uri.to_owned(),
+        name: v["name"].as_str()?.to_owned(),
+        image: image(&v["images"]),
+    })
+}
+
 fn playlist_of(v: &Value) -> Option<Playlist> {
     let id = v["id"].as_str()?;
     let count = if v["items"].is_object() {
@@ -789,6 +978,11 @@ fn playlist_of(v: &Value) -> Option<Playlist> {
         name: v["name"].as_str()?.to_owned(),
         total: count.as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32,
         image: image(&v["images"]),
+        owner: v["owner"]["display_name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        description: plain(v["description"].as_str().unwrap_or_default()),
     })
 }
 
@@ -939,7 +1133,8 @@ impl Session {
         let mut out = Vec::new();
         let mut offset = 0u32;
         let total = loop {
-            let v = self.get(&format!("{path}?limit={PAGE}&offset={offset}"))?;
+            let sep = if path.contains('?') { '&' } else { '?' };
+            let v = self.get(&format!("{path}{sep}limit={PAGE}&offset={offset}"))?;
             let items = v["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
             let total = v["total"].as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32;
             out.extend(items.iter().filter_map(&parse));
@@ -1031,5 +1226,158 @@ impl Session {
             }
         }
         Ok(out)
+    }
+
+    /// The albums the user saved, newest first.
+    pub fn saved_albums(&mut self) -> Result<Vec<Album>, ApiError> {
+        self.paged("/me/albums", |v| album_of(&v["album"]))
+            .map(|(l, _)| l)
+            .inspect_err(|e| log::info!("spotify webapi: saved albums: {e}"))
+    }
+
+    /// The artists the user follows (cursor-paged: `after` is the last
+    /// artist's id, never the answer's `next` address).
+    pub fn followed_artists(&mut self) -> Result<Vec<Artist>, ApiError> {
+        let mut out = Vec::new();
+        let mut after: Option<String> = None;
+        loop {
+            let mut path = format!("/me/following?type=artist&limit={PAGE}");
+            if let Some(a) = &after {
+                path += &format!("&after={}", encode(a));
+            }
+            let v = self
+                .get(&path)
+                .inspect_err(|e| log::info!("spotify webapi: followed artists: {e}"))?;
+            let page = &v["artists"];
+            let items = page["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            out.extend(items.iter().filter_map(artist_of));
+            let next = page["cursors"]["after"]
+                .as_str()
+                .filter(|a| id_ok(a))
+                .map(str::to_owned);
+            if items.is_empty() || next.is_none() || next == after || out.len() >= MAX_ITEMS {
+                break;
+            }
+            after = next;
+        }
+        out.truncate(MAX_ITEMS);
+        Ok(out)
+    }
+
+    /// The last 50 tracks played on the account (the most the endpoint
+    /// gives), newest first.
+    pub fn recently_played(&mut self) -> Result<Vec<Played>, ApiError> {
+        let v = self
+            .get(&format!("/me/player/recently-played?limit={PAGE}"))
+            .inspect_err(|e| log::info!("spotify webapi: recently played: {e}"))?;
+        Ok(v["items"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|i| {
+                Some(Played {
+                    track: track_of(&i["track"])?,
+                    at: i["played_at"].as_str().and_then(parse_time).unwrap_or(0),
+                    context: i["context"]["uri"]
+                        .as_str()
+                        .filter(|u| u.starts_with("spotify:"))
+                        .map(str::to_owned),
+                })
+            })
+            .collect())
+    }
+
+    /// An album and every track of it (the album's first 50, then
+    /// `/albums/{id}/tracks` 50 at a time).
+    pub fn album(&mut self, id: &str) -> Result<AlbumPage, ApiError> {
+        if !id_ok(id) {
+            return Err(ApiError::Other(0));
+        }
+        let v = self
+            .get(&format!("/albums/{id}"))
+            .inspect_err(|e| log::info!("spotify webapi: album: {e}"))?;
+        let mut album = album_of(&v).ok_or(ApiError::Other(0))?;
+        let parse = |list: &Value| -> Vec<Track> {
+            list.as_array()
+                .map(|a| a.iter().filter_map(track_of).collect())
+                .unwrap_or_default()
+        };
+        let total = v["tracks"]["total"]
+            .as_u64()
+            .unwrap_or(0)
+            .min(u64::from(u32::MAX)) as u32;
+        let mut tracks = parse(&v["tracks"]["items"]);
+        let mut offset = v["tracks"]["items"].as_array().map_or(0, Vec::len) as u32;
+        while offset > 0 && offset < total && tracks.len() < MAX_ITEMS {
+            let page = self.get(&format!("/albums/{id}/tracks?limit={PAGE}&offset={offset}"))?;
+            let items = page["items"].as_array().map_or(0, Vec::len) as u32;
+            if items == 0 {
+                break;
+            }
+            tracks.extend(parse(&page["items"]));
+            offset += items;
+        }
+        tracks.truncate(MAX_ITEMS);
+        for t in &mut tracks {
+            t.album.clone_from(&album.name);
+            if t.image.is_none() {
+                t.image.clone_from(&album.image);
+            }
+        }
+        album.total = album.total.max(total);
+        Ok(AlbumPage { album, tracks })
+    }
+
+    /// An artist's page: the artist, its albums and singles, and its
+    /// songs from a search for its name (10, its own only).
+    pub fn artist(&mut self, id: &str) -> Result<ArtistPage, ApiError> {
+        if !id_ok(id) {
+            return Err(ApiError::Other(0));
+        }
+        let v = self
+            .get(&format!("/artists/{id}"))
+            .inspect_err(|e| log::info!("spotify webapi: artist: {e}"))?;
+        let artist = artist_of(&v).ok_or(ApiError::Other(0))?;
+        let (releases, total) = self.paged(
+            &format!("/artists/{id}/albums?include_groups=album,single"),
+            album_of,
+        )?;
+        let q = format!("artist:\"{}\"", artist.name.replace('"', ""));
+        let found = self.get(&format!(
+            "/search?q={}&type=track&limit={SEARCH_LIMIT}",
+            encode(&q)
+        ))?;
+        let songs = found["tracks"]["items"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter(|t| {
+                        t["artists"]
+                            .as_array()
+                            .is_some_and(|l| l.iter().any(|x| x["id"].as_str() == Some(id)))
+                    })
+                    .filter_map(track_of)
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(ArtistPage {
+            artist,
+            releases,
+            total,
+            songs,
+        })
+    }
+
+    /// How many albums and singles an artist has (S33i's rows: one entry
+    /// asked).
+    pub fn release_count(&mut self, id: &str) -> Result<u32, ApiError> {
+        if !id_ok(id) {
+            return Err(ApiError::Other(0));
+        }
+        let v = self.get(&format!(
+            "/artists/{id}/albums?include_groups=album,single&limit=1&offset=0"
+        ))?;
+        Ok(v["total"].as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32)
     }
 }

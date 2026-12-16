@@ -383,7 +383,7 @@ fn tutorial_from_options_returns_to_options() {
     assert!(cx.toast.is_none());
     // L/R pages, cyclic.
     press(&mut stack, &mut cx, Button::Left);
-    assert_eq!(stack.top_id(), ScreenId::S04(16));
+    assert_eq!(stack.top_id(), ScreenId::S04(17));
     press(&mut stack, &mut cx, Button::Right);
     press(&mut stack, &mut cx, Button::Right);
     assert_eq!(stack.top_id(), ScreenId::S04(1));
@@ -605,8 +605,8 @@ fn js_hint(button: &str) -> Hint {
 #[test]
 fn s04_follows_controls_js() {
     let js = controls_js();
-    assert_eq!(js.len(), 379, "controls.js read whole");
-    assert_eq!(PAGES.len(), 17);
+    assert_eq!(js.len(), 395, "controls.js read whole");
+    assert_eq!(PAGES.len(), 18);
     let i18n = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
     let all = commands::entries(&i18n);
     for (table, button, label) in &js {
@@ -626,6 +626,13 @@ fn s04_follows_controls_js() {
     assert_eq!(titles[0], "Início e menus");
     assert_eq!(titles[15], "Spotify: avisos");
     assert_eq!(titles[16], "Spotify: textos e nome");
+    assert_eq!(titles[17], "Spotify: artistas e recentes");
+    // The artist page's A said in full (S04_MORE).
+    let a = all
+        .iter()
+        .find(|e| e.table == "spArtist" && e.hint == Hint::A)
+        .unwrap();
+    assert_eq!(a.label, "Tocar (num álbum: abrir)");
 }
 
 #[test]

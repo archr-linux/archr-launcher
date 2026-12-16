@@ -1,6 +1,6 @@
 //! The commands (S04, F007): every button of every screen, one card per
-//! screen on sixteen pages (owner's decision 8; the approved mock-ups
-//! `s04b-comandos-01` to `-16`, built from `maquetes/controls.js`). Shown
+//! screen on eighteen pages (owner's decision 8; the approved mock-ups
+//! `s04b-comandos-01` to `-18`, built from `maquetes/controls.js`). Shown
 //! once on the first run and again from Options › Geral › Rever comandos;
 //! Left/Right turn the pages (round), A, B, X or Y continue.
 //!
@@ -1140,6 +1140,7 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                     (Hint::X, "player.hint.player"),
                     (Hint::Y, "player.hint.search"),
                     (Hint::L1R1, "player.hint.tabs"),
+                    (Hint::L2R2, "player.hint.section"),
                     (Hint::Start, "player.hint.pause"),
                     (Hint::Select, "player.hint.options"),
                 ],
@@ -1246,6 +1247,38 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                     (Hint::B, "player.hint.back"),
                     (Hint::X, "player.hint.delete"),
                     (Hint::Start, "player.hint.save"),
+                ],
+            },
+        ],
+    },
+    Page {
+        title: "player.cmd.page_spotify_artists",
+        cards: &[
+            Card {
+                table: "spArtist",
+                name: "player.cmd.sp_artist",
+                binds: &[
+                    (Hint::DPad, "player.hint.navigate"),
+                    (Hint::A, "player.hint.play_or_open"),
+                    (Hint::B, "player.hint.back"),
+                    (Hint::X, "player.hint.player"),
+                    (Hint::Y, "player.hint.shuffle"),
+                    (Hint::Start, "player.hint.pause"),
+                    (Hint::Select, "player.hint.options"),
+                ],
+            },
+            Card {
+                table: "spRecent",
+                name: "player.cmd.sp_recent",
+                binds: &[
+                    (Hint::A, "player.hint.play"),
+                    (Hint::B, "player.hint.back"),
+                    (Hint::X, "player.hint.player"),
+                    (Hint::Y, "player.hint.search"),
+                    (Hint::L1R1, "player.hint.tabs"),
+                    (Hint::L2R2, "player.hint.section"),
+                    (Hint::Start, "player.hint.pause"),
+                    (Hint::Select, "player.hint.options"),
                 ],
             },
         ],

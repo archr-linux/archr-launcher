@@ -1,11 +1,16 @@
-//! What the library screens (S33a-S33c) read: the user's playlists, liked
-//! songs, a playlist's tracks and the last search, fetched from the Web
+//! What the library screens (S33a-S33n) read: the user's playlists, liked
+//! songs, saved albums, followed artists, recently played, a playlist's
+//! tracks, an album, an artist and the last search, fetched from the Web
 //! API by one worker thread ([`webapi::Session`], so token refreshes never
 //! race and a 429's wait holds for every call) and kept in memory for the
-//! app's session, bounded: [`MAX_LISTS`] playlists' tracks, one search.
+//! app's session, bounded: [`MAX_LISTS`] playlists' tracks, albums and
+//! artists each, [`MAX_COUNTS`] artists' release counts, one search.
 //! The screens ask (`playlists()` ...), draw what is there and poll
 //! [`Web::generation`] for news; nothing here blocks the render thread.
-use super::webapi::{self, Api, ApiError, Endpoints, Hit, Playlist, Session, Track};
+use super::webapi::{
+    self, Album, AlbumPage, Api, ApiError, Artist, ArtistPage, Endpoints, Hit, Played, Playlist,
+    Session, Track,
+};
 use archr_scraper::NetError;
 use std::collections::VecDeque;
 use std::fmt;
@@ -14,8 +19,35 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-/// Playlists whose tracks stay in memory (the oldest asked goes first).
+/// Playlists whose tracks stay in memory (the oldest asked goes first);
+/// as many albums and artists opened.
 pub const MAX_LISTS: usize = 8;
+/// Artists whose release count stays in memory (S33i's rows).
+pub const MAX_COUNTS: usize = 512;
+
+/// A few entries by id, the newest asked last, at most `max`.
+type Keyed<T> = VecDeque<(String, Load<T>)>;
+
+/// `id`'s entry (moved to the newest), or a new one loading: then true.
+fn keyed<T: Clone>(list: &mut Keyed<T>, id: &str, max: usize) -> (Load<T>, bool) {
+    if let Some(at) = list.iter().position(|(i, _)| i == id) {
+        let entry = list.remove(at).expect("found");
+        let load = entry.1.clone();
+        list.push_back(entry);
+        return (load, false);
+    }
+    while list.len() >= max {
+        list.pop_front();
+    }
+    list.push_back((id.to_owned(), Load::Loading));
+    (Load::Loading, true)
+}
+
+fn keep<T>(list: &mut Keyed<T>, id: &str, load: Load<T>) {
+    if let Some(e) = list.iter_mut().find(|(i, _)| i == id) {
+        e.1 = load;
+    }
+}
 
 /// One list's state.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +83,13 @@ struct State {
     /// A playlist's id and its tracks, newest asked last.
     lists: VecDeque<(String, Load<Vec<Track>>)>,
     search: Option<(String, Load<Vec<Hit>>)>,
+    albums: Option<Load<Vec<Album>>>,
+    artists: Option<Load<Vec<Artist>>>,
+    recent: Option<Load<Vec<Played>>>,
+    album_pages: Keyed<AlbumPage>,
+    artist_pages: Keyed<ArtistPage>,
+    /// Artists' release counts (None while asked).
+    counts: VecDeque<(String, Option<u32>)>,
     /// Bumped on every change the screens draw.
     generation: u64,
     /// Bumped by [`Web::reload`]: the worker opens the link again.
@@ -65,6 +104,12 @@ enum Job {
     Liked,
     Tracks(String),
     Search(String),
+    Albums,
+    Artists,
+    Recent,
+    Album(String),
+    Artist(String),
+    Count(String),
 }
 
 struct Shared {
@@ -191,6 +236,18 @@ impl Web {
         if matches!(s.search, Some((_, Load::Failed(_)))) {
             s.search = None;
         }
+        if matches!(s.albums, Some(Load::Failed(_))) {
+            s.albums = None;
+        }
+        if matches!(s.artists, Some(Load::Failed(_))) {
+            s.artists = None;
+        }
+        if matches!(s.recent, Some(Load::Failed(_))) {
+            s.recent = None;
+        }
+        s.album_pages.retain(|(_, l)| !matches!(l, Load::Failed(_)));
+        s.artist_pages
+            .retain(|(_, l)| !matches!(l, Load::Failed(_)));
         s.generation += 1;
     }
 
@@ -296,6 +353,16 @@ impl Web {
         Load::Loading
     }
 
+    /// A playlist's tracks as held now, asking nothing (Loading when
+    /// never asked).
+    pub fn cached_tracks(&self, id: &str) -> Load<Vec<Track>> {
+        self.state()
+            .lists
+            .iter()
+            .find(|(i, _)| i == id)
+            .map_or(Load::Loading, |(_, l)| l.clone())
+    }
+
     /// Searches `q` (START on S33c); the last search's results.
     pub fn search(&self, root: &Path, q: &str) {
         let mut s = self.state();
@@ -308,6 +375,84 @@ impl Web {
     pub fn found(&self) -> Option<(String, Load<Vec<Hit>>)> {
         self.state().search.clone()
     }
+
+    /// The saved albums (S33h).
+    pub fn albums(&self, root: &Path) -> Load<Vec<Album>> {
+        let mut s = self.state();
+        if s.albums.is_none() {
+            s.albums = Some(Load::Loading);
+            self.send(root, Job::Albums, &mut s);
+        }
+        s.albums.clone().unwrap_or(Load::Idle)
+    }
+
+    /// The followed artists (S33i).
+    pub fn artists(&self, root: &Path) -> Load<Vec<Artist>> {
+        let mut s = self.state();
+        if s.artists.is_none() {
+            s.artists = Some(Load::Loading);
+            self.send(root, Job::Artists, &mut s);
+        }
+        s.artists.clone().unwrap_or(Load::Idle)
+    }
+
+    /// What played lately (S33j).
+    pub fn recent(&self, root: &Path) -> Load<Vec<Played>> {
+        let mut s = self.state();
+        if s.recent.is_none() {
+            s.recent = Some(Load::Loading);
+            self.send(root, Job::Recent, &mut s);
+        }
+        s.recent.clone().unwrap_or(Load::Idle)
+    }
+
+    /// What played lately is asked again at the next look (it changes
+    /// with every song: S33j shown anew).
+    pub fn renew_recent(&self) {
+        let mut s = self.state();
+        if !matches!(s.recent, Some(Load::Loading)) {
+            s.recent = None;
+        }
+    }
+
+    /// An album opened (S33f).
+    pub fn album(&self, root: &Path, id: &str) -> Load<AlbumPage> {
+        let mut s = self.state();
+        let (load, new) = keyed(&mut s.album_pages, id, MAX_LISTS);
+        if new {
+            self.send(root, Job::Album(id.to_owned()), &mut s);
+        }
+        load
+    }
+
+    /// An artist opened (S33e).
+    pub fn artist(&self, root: &Path, id: &str) -> Load<ArtistPage> {
+        let mut s = self.state();
+        let (load, new) = keyed(&mut s.artist_pages, id, MAX_LISTS);
+        if new {
+            self.send(root, Job::Artist(id.to_owned()), &mut s);
+        }
+        load
+    }
+
+    /// How many releases an artist has (asked once; an artist opened
+    /// knows it already).
+    pub fn release_count(&self, root: &Path, id: &str) -> Option<u32> {
+        let mut s = self.state();
+        if let Some((_, Load::Ready(p))) = s.artist_pages.iter().find(|(i, _)| i == id) {
+            return Some(p.total);
+        }
+        if let Some((_, n)) = s.counts.iter().find(|(i, _)| i == id) {
+            // u32::MAX: the count failed (asked once only).
+            return n.filter(|n| *n != u32::MAX);
+        }
+        while s.counts.len() >= MAX_COUNTS {
+            s.counts.pop_front();
+        }
+        s.counts.push_back((id.to_owned(), None));
+        self.send(root, Job::Count(id.to_owned()), &mut s);
+        None
+    }
 }
 
 enum Done {
@@ -315,6 +460,11 @@ enum Done {
     Tracks(Vec<Track>, Option<u32>),
     Hits(Vec<Hit>),
     Count(u32),
+    Albums(Vec<Album>),
+    Artists(Vec<Artist>),
+    Recent(Vec<Played>),
+    Album(AlbumPage),
+    Artist(ArtistPage),
     Failed(ApiError),
 }
 
@@ -325,6 +475,12 @@ fn run(s: &mut Session, job: &Job) -> Done {
         Job::Liked => s.liked().map(|l| Done::Tracks(l, s.liked_total())),
         Job::Tracks(id) => s.playlist_tracks(id).map(|l| Done::Tracks(l, None)),
         Job::Search(q) => s.search(q).map(Done::Hits),
+        Job::Albums => s.saved_albums().map(Done::Albums),
+        Job::Artists => s.followed_artists().map(Done::Artists),
+        Job::Recent => s.recently_played().map(Done::Recent),
+        Job::Album(id) => s.album(id).map(Done::Album),
+        Job::Artist(id) => s.artist(id).map(Done::Artist),
+        Job::Count(id) => s.release_count(id).map(Done::Count),
     };
     r.unwrap_or_else(Done::Failed)
 }
@@ -360,6 +516,28 @@ fn store(s: &mut State, job: Job, out: Done) {
                 if *now == q {
                     *l = load;
                 }
+            }
+        }
+        (Job::Albums, Done::Albums(l)) => s.albums = Some(Load::Ready(Arc::new(l))),
+        (Job::Albums, Done::Failed(e)) => s.albums = Some(Load::Failed(e)),
+        (Job::Artists, Done::Artists(l)) => s.artists = Some(Load::Ready(Arc::new(l))),
+        (Job::Artists, Done::Failed(e)) => s.artists = Some(Load::Failed(e)),
+        (Job::Recent, Done::Recent(l)) => s.recent = Some(Load::Ready(Arc::new(l))),
+        (Job::Recent, Done::Failed(e)) => s.recent = Some(Load::Failed(e)),
+        (Job::Album(id), Done::Album(p)) => keep(&mut s.album_pages, &id, Load::Ready(Arc::new(p))),
+        (Job::Album(id), Done::Failed(e)) => keep(&mut s.album_pages, &id, Load::Failed(e)),
+        (Job::Artist(id), Done::Artist(p)) => {
+            keep(&mut s.artist_pages, &id, Load::Ready(Arc::new(p)))
+        }
+        (Job::Artist(id), Done::Failed(e)) => keep(&mut s.artist_pages, &id, Load::Failed(e)),
+        (Job::Count(id), out) => {
+            // A failed count stays unknown (the row reads "Artista").
+            let n = match out {
+                Done::Count(n) => Some(n),
+                _ => Some(u32::MAX),
+            };
+            if let Some(e) = s.counts.iter_mut().find(|(i, _)| *i == id) {
+                e.1 = n;
             }
         }
         _ => {}

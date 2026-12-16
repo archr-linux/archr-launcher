@@ -1184,6 +1184,42 @@ impl Mockups {
             // S33b: the liked songs; S33c: "céu" searched.
             ScreenId::S33b => Some(Open::SpotifyLiked),
             ScreenId::S33c => Some(Open::SpotifySearch("céu".into())),
+            // s33e: Lua Serena; s33f: Horizonte Baixo; s33k: a playlist of
+            // someone else's; s33l: Viagem de carro, the user's.
+            ScreenId::S33e => Some(Open::SpotifyArtist(crate::spotify::webapi::Artist {
+                id: "fixtureart0".into(),
+                uri: "spotify:artist:fixtureart0".into(),
+                name: SP_ARTISTS[0].1.into(),
+                image: Some(format!("{SPOTIFY_COVERS}{}", SP_ARTISTS[0].0)),
+            })),
+            ScreenId::S33f => Some(Open::SpotifyAlbum(crate::spotify::webapi::Album {
+                id: "fixturealb0".into(),
+                uri: "spotify:album:fixturealb0".into(),
+                name: SP_ALBUMS[0].1.into(),
+                artists: SP_ALBUMS[0].2.into(),
+                image: Some(format!("{SPOTIFY_COVERS}{}", SP_ALBUMS[0].0)),
+                ..Default::default()
+            })),
+            ScreenId::S33k => Some(Open::SpotifyPlaylist(crate::spotify::webapi::Playlist {
+                id: "fixturefollowed".into(),
+                uri: "spotify:playlist:fixturefollowed".into(),
+                name: "Sábado de Manhã".into(),
+                total: 40,
+                image: Some(format!("{SPOTIFY_COVERS}portas")),
+                owner: "Rádio Aurora".into(),
+                description: "Para acordar devagar, com café e janela aberta.".into(),
+            })),
+            ScreenId::S33l => Some(Open::SpotifyPlaylist(crate::spotify::webapi::Playlist {
+                id: "fixturepl0".into(),
+                uri: "spotify:playlist:fixturepl0".into(),
+                name: SP_PLAYLISTS[0].0.into(),
+                total: SP_PLAYLISTS[0].1,
+                image: Some(format!(
+                    "{SPOTIFY_COVERS}mosaic-{}",
+                    SP_PLAYLISTS[0].2.join(".")
+                )),
+                ..Default::default()
+            })),
             id => crate::screens::spotify::SetupView::of(id).map(Open::Spotify),
         };
         Self::spotify(cx, id);
@@ -1235,7 +1271,26 @@ impl Mockups {
         let root = cx.at(crate::spotify::ROOT_PATH);
         if !matches!(
             id,
-            S32a | S32b | S32c | S34c | S34d | S34e | S10k | S33a | S33b | S33c | S33d
+            S32a | S32b
+                | S32c
+                | S34c
+                | S34d
+                | S34e
+                | S10k
+                | S33a
+                | S33b
+                | S33c
+                | S33d
+                | S33e
+                | S33f
+                | S33g
+                | S33h
+                | S33i
+                | S33j
+                | S33k
+                | S33l
+                | S33m
+                | S33n
         ) {
             let _ = std::fs::remove_dir_all(&root);
             return;
@@ -1252,7 +1307,10 @@ impl Mockups {
         // The library linked (S10k's "Conectada", S33a-S33c), not on S33d;
         // the Web API answers with the mock-ups' playlists and songs.
         let _ = crate::spotify::webapi::forget(&root);
-        if matches!(id, S10k | S33a | S33b | S33c) {
+        if !matches!(
+            id,
+            S32a | S32b | S32c | S34c | S34d | S34e | S33d | S33m | S33n
+        ) {
             let link = crate::spotify::webapi::Link {
                 client_id: "fixture".into(),
                 tokens: crate::spotify::webapi::Tokens {
@@ -1270,9 +1328,17 @@ impl Mockups {
             std::sync::Arc::new(MockWebApi),
             crate::spotify::webapi::Endpoints::spotify(),
         );
-        cx.spotify.link_page = std::sync::Arc::new(|_, _| {
-            Ok(Box::new(MockLinkPage) as Box<dyn crate::spotify::Pairing>)
-        });
+        // s33m: the Client ID came, the phone's login awaited; s33n: no
+        // network for the phone.
+        cx.spotify.link_page = match id {
+            S33n => std::sync::Arc::new(|_, _| Err(std::io::Error::other("no route"))),
+            _ => {
+                let give = id == S33m;
+                std::sync::Arc::new(move |_, _| {
+                    Ok(Box::new(MockLinkPage { give }) as Box<dyn crate::spotify::Pairing>)
+                })
+            }
+        };
         cx.net = std::sync::Arc::new(crate::net::Net::new(
             std::sync::Arc::new(SpotifyCovers),
             self.root.join(format!("cache-{}", id.code())),
@@ -1352,6 +1418,45 @@ impl Mockups {
             S34d => waiting(SpotifyState::Offline),
             // Sina playing here (the library's now-playing and S33b's bars).
             S33a | S33b | S33c => track("luz", SpotifyState::Active, true, 131.),
+            // Farol do Morro (s33g-s33l's now-playing); s33f: the album's
+            // first song.
+            S33e | S33g | S33h | S33i | S33j | S33k | S33l | S33f => {
+                let (uri, title, artist, album, key, len) = if id == S33f {
+                    (
+                        "spotify:track:fixturealbt0",
+                        SP_ALBUM_TRACKS[0].0,
+                        SP_ALBUMS[0].2,
+                        SP_ALBUMS[0].1,
+                        SP_ALBUMS[0].0,
+                        SP_ALBUM_TRACKS[0].1,
+                    )
+                } else {
+                    let t = SP_FTRACKS[0];
+                    (
+                        "spotify:track:fixtureft0",
+                        t.1,
+                        t.2,
+                        "Noite Clara",
+                        t.0,
+                        t.3,
+                    )
+                };
+                let mut s = track("luz", SpotifyState::Active, true, 60.);
+                s.item = Some(Item {
+                    path: uri.into(),
+                    title: Some(title.into()),
+                    artist: Some(artist.into()),
+                    album: Some(album.into()),
+                    headers: Vec::new(),
+                    variants: Vec::new(),
+                });
+                s.dur = Some(f64::from(len));
+                if let Some(i) = s.spotify.as_mut() {
+                    i.cover = Some(format!("{SPOTIFY_COVERS}{key}"));
+                    i.album = Some(album.into());
+                }
+                s
+            }
             _ => waiting(SpotifyState::Waiting),
         });
     }
@@ -1486,6 +1591,14 @@ impl crate::spotify::webapi::Api for MockWebApi {
                     "total": 248,
                 })
             }
+            // An artist's songs (s33e).
+            "/search" if query.contains("type=track&") => json!({
+                "tracks": {"items": SP_ARTIST_SONGS.iter().enumerate().map(|(i, (k, t, al, s))| {
+                    let mut v = sp_track_id(&format!("fixtureas{i}"), k, t, SP_ARTISTS[0].1, *s, al);
+                    v["artists"] = json!([{"id": "fixtureart0", "name": SP_ARTISTS[0].1}]);
+                    v
+                }).collect::<Vec<_>>()},
+            }),
             "/search" => json!({
                 "tracks": {"items": [
                     sp_track("ceu", "Malemolência", "Céu", 220),
@@ -1503,6 +1616,91 @@ impl crate::spotify::webapi::Api for MockWebApi {
                     "images": sp_image("luz"),
                 }]},
             }),
+            "/playlists/fixturepl0/items" => json!({
+                "items": SP_FTRACKS.iter().enumerate().map(|(i, (k, t, a, s))| json!({
+                    "item": sp_track_id(&format!("fixtureft{i}"), k, t, a, *s, "Noite Clara"),
+                })).collect::<Vec<_>>(),
+                "total": SP_FTRACKS.len(),
+            }),
+            // A playlist the user follows: Spotify lists no tracks.
+            "/playlists/fixturefollowed/items" => {
+                return Ok(crate::spotify::webapi::Resp {
+                    status: 403,
+                    retry_after: None,
+                    body: b"{}".to_vec(),
+                })
+            }
+            "/me/albums" => json!({
+                "items": SP_ALBUMS.iter().enumerate().map(|(i, a)| json!({
+                    "album": sp_album(i, a),
+                })).collect::<Vec<_>>(),
+                "total": SP_ALBUMS.len(),
+            }),
+            "/me/following" => json!({"artists": {
+                "items": SP_ARTISTS.iter().enumerate().map(|(i, (k, n, _))| json!({
+                    "id": format!("fixtureart{i}"),
+                    "uri": format!("spotify:artist:fixtureart{i}"),
+                    "name": n,
+                    "images": sp_image(k),
+                })).collect::<Vec<_>>(),
+                "cursors": {"after": null},
+                "total": SP_ARTISTS.len(),
+            }}),
+            "/me/player/recently-played" => {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                json!({"items": SP_FTRACKS.iter().take(7).enumerate().map(|(i, (k, t, a, s))| json!({
+                    "track": sp_track_id(&format!("fixtureft{i}"), k, t, a, *s, "Noite Clara"),
+                    "played_at": iso(now.saturating_sub(SP_AGO[i])),
+                    "context": if i == 1 {
+                        json!({"type": "playlist", "uri": "spotify:playlist:fixturepl0"})
+                    } else {
+                        serde_json::Value::Null
+                    },
+                })).collect::<Vec<_>>()})
+            }
+            p if p.starts_with("/albums/") => {
+                let a = SP_ALBUMS[0];
+                let mut v = sp_album(0, &a);
+                v["total_tracks"] = json!(SP_ALBUM_TRACKS.len());
+                v["tracks"] = json!({
+                    "items": SP_ALBUM_TRACKS.iter().enumerate().map(|(i, (t, s))| json!({
+                        "uri": format!("spotify:track:fixturealbt{i}"),
+                        "name": t,
+                        "artists": [{"name": a.2}],
+                        "duration_ms": u64::from(*s) * 1000,
+                    })).collect::<Vec<_>>(),
+                    "total": SP_ALBUM_TRACKS.len(),
+                });
+                v
+            }
+            p if p.starts_with("/artists/") && p.ends_with("/albums") => {
+                let id = p
+                    .trim_start_matches("/artists/")
+                    .trim_end_matches("/albums");
+                let n: usize = id.trim_start_matches("fixtureart").parse().unwrap_or(0);
+                let total = SP_ARTISTS.get(n).map_or(0, |a| a.2);
+                json!({
+                    "items": SP_SHELF.iter().enumerate().map(|(i, (k, name, when))| json!({
+                        "id": format!("fixtureshelf{i}"),
+                        "uri": format!("spotify:album:fixtureshelf{i}"),
+                        "name": name,
+                        "album_type": if *when == "Single" { "single" } else { "album" },
+                        "release_date": if *when == "Single" { "2020" } else { when },
+                        "total_tracks": 10,
+                        "artists": [{"name": SP_ARTISTS[0].1}],
+                        "images": sp_image(k),
+                    })).collect::<Vec<_>>(),
+                    "total": total,
+                })
+            }
+            p if p.starts_with("/artists/") => {
+                let id = p.trim_start_matches("/artists/");
+                let n: usize = id.trim_start_matches("fixtureart").parse().unwrap_or(0);
+                let (k, name, _) = SP_ARTISTS.get(n).copied().unwrap_or(SP_ARTISTS[0]);
+                json!({"id": id, "uri": format!("spotify:artist:{id}"), "name": name, "images": sp_image(k)})
+            }
             _ => return Err(archr_scraper::NetError::Failed),
         };
         Ok(crate::spotify::webapi::Resp {
@@ -1513,12 +1711,128 @@ impl crate::spotify::webapi::Api for MockWebApi {
     }
 }
 
-/// S33d's page: 192.168.3.14:8080, PIN 305 664 (the mock-up's).
-struct MockLinkPage;
+/// `spotify.js`, ARTISTS: picture, name, releases.
+const SP_ARTISTS: [(&str, &str, u32); 8] = [
+    ("ceu", "Lua Serena", 9),
+    ("tabua", "Banda Maré Alta", 6),
+    ("fatal", "Nina Vento", 4),
+    ("peixe", "Quarteto Aurora", 12),
+    ("baiana", "Os Ladrilhos", 7),
+    ("anavitoria", "Clara Brisa", 3),
+    ("racional", "Trio Areia", 5),
+    ("refazenda", "Rio Vermelho", 8),
+];
+
+/// `spotify.js`, ALBUMS: cover, title, artist, year.
+const SP_ALBUMS: [(&str, &str, &str, &str); 7] = [
+    ("peixe", "Horizonte Baixo", "Quarteto Aurora", "2023"),
+    ("caju", "Fruta do Quintal", "Clara Brisa", "2021"),
+    ("tabua", "Maré de Março", "Banda Maré Alta", "2019"),
+    ("luz", "Noite Clara", "Lua Serena", "2024"),
+    ("transa", "Linha Torta", "Os Ladrilhos", "2018"),
+    ("clube", "Esquina Azul", "Trio Areia", "2022"),
+    ("milcoisas", "Varal", "Nina Vento", "2020"),
+];
+
+/// `spotify.js`, FTRACKS: cover, title, artist, length.
+const SP_FTRACKS: [(&str, &str, &str, u32); 9] = [
+    ("luz", "Farol do Morro", "Lua Serena", 228),
+    ("caju", "Quintal de Domingo", "Clara Brisa", 245),
+    ("tabua", "Vento Sul", "Banda Maré Alta", 192),
+    ("peixe", "Horizonte Baixo", "Quarteto Aurora", 301),
+    ("transa", "Ladrilho Solto", "Os Ladrilhos", 178),
+    ("milcoisas", "Roupa no Varal", "Nina Vento", 213),
+    ("clube", "Esquina Azul", "Trio Areia", 261),
+    ("refazenda", "Correnteza", "Rio Vermelho", 220),
+    ("ceu", "Lua de Papel", "Lua Serena", 207),
+];
+
+/// s33j's "agora", "há 4 min" ... in seconds before now.
+const SP_AGO: [u64; 7] = [30, 240, 540, 3_600, 90_000, 93_600, 180_000];
+
+/// s33f: Horizonte Baixo's eight named songs and three more (11 songs,
+/// 44 min).
+const SP_ALBUM_TRACKS: [(&str, u32); 11] = [
+    ("Horizonte Baixo", 301),
+    ("Linha d’Água", 224),
+    ("Barco de Papel", 258),
+    ("Neblina", 189),
+    ("Cais Vazio", 276),
+    ("Ressaca", 177),
+    ("Areia Fina", 231),
+    ("Volta", 242),
+    ("Maré Cheia", 247),
+    ("Farol Apagado", 248),
+    ("Último Porto", 247),
+];
+
+/// s33e: Lua Serena's songs (cover, title, album, length) and shelf.
+const SP_ARTIST_SONGS: [(&str, &str, &str, u32); 5] = [
+    ("luz", "Farol do Morro", "Noite Clara", 228),
+    ("ceu", "Lua de Papel", "Noite Clara", 207),
+    ("peixe", "Maré Mansa", "Agosto", 250),
+    ("milcoisas", "Janela Aberta", "Agosto", 182),
+    ("fatal", "Último Bonde", "Bonde", 169),
+];
+const SP_SHELF: [(&str, &str, &str); 4] = [
+    ("luz", "Noite Clara", "2024"),
+    ("peixe", "Agosto", "2022"),
+    ("fatal", "Bonde", "Single"),
+    ("ceu", "Primeira", "2019"),
+];
+
+fn sp_track_id(
+    id: &str,
+    key: &str,
+    title: &str,
+    artist: &str,
+    secs: u32,
+    album: &str,
+) -> serde_json::Value {
+    serde_json::json!({
+        "uri": format!("spotify:track:{id}"),
+        "name": title,
+        "artists": [{"name": artist}],
+        "album": {"name": album, "images": sp_image(key)},
+        "duration_ms": u64::from(secs) * 1000,
+    })
+}
+
+fn sp_album(i: usize, (k, t, a, y): &(&str, &str, &str, &str)) -> serde_json::Value {
+    serde_json::json!({
+        "id": format!("fixturealb{i}"),
+        "uri": format!("spotify:album:fixturealb{i}"),
+        "name": t,
+        "album_type": "album",
+        "release_date": y,
+        "total_tracks": 11,
+        "artists": [{"name": a}],
+        "images": sp_image(k),
+    })
+}
+
+/// Unix seconds as the Web API writes them (`2026-12-15T11:56:00Z`).
+fn iso(t: u64) -> String {
+    let (y, m, d) = crate::screens::spotify::civil(t / 86_400);
+    let s = t % 86_400;
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
+    )
+}
+
+/// S33d's page: 192.168.3.14:8080, PIN 305 664 (the mock-up's); `give`:
+/// the Client ID arrives at the first look (s33m).
+struct MockLinkPage {
+    give: bool,
+}
 
 impl crate::spotify::Pairing for MockLinkPage {
     fn poll(&mut self) -> Option<crate::spotify::pair::Received> {
-        None
+        std::mem::take(&mut self.give)
+            .then(|| crate::spotify::pair::Received::ClientId("0".repeat(32)))
     }
     fn url(&self) -> String {
         "http://192.168.3.14:8080/?p=305664".into()
@@ -2045,8 +2359,11 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         // S10k: Continuar tocando nos jogos.
         ScreenId::S10k => &[Button::Down],
         // S32c: Salvar (the bottom row's last key).
-        // S33a: the first playlist (Viagem de carro).
-        ScreenId::S33a => &[Button::Down],
+        // S33a, s33g: the first playlist (Viagem de carro); s33j: Quintal
+        // de Domingo; s33l: the second song.
+        ScreenId::S33a | ScreenId::S33g | ScreenId::S33j | ScreenId::S33l => &[Button::Down],
+        // s33f: Barco de Papel, the third.
+        ScreenId::S33f => &[Button::Down, Button::Down],
         // S33b: Caju, the second song (the first plays).
         ScreenId::S33b => &[Button::Down],
         // S33c: the key "n" (the mock-up's [2, 7]).

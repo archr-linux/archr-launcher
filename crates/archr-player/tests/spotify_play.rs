@@ -210,9 +210,10 @@ fn tab_opens_the_player_once_set_up() {
     w.cx.now_playing = None;
     assert_eq!(spotify_tab_of(&w.cx), ScreenId::S33d);
     // S30a set up (back from the setup) gives way to it.
+    // (Env::offline has no LAN for S33d's page: it shows as S33n.)
     let mut s = stack(&mut w.cx, ScreenId::S30a);
     poll(&mut s, &mut w.cx);
-    assert_eq!(s.top_id(), ScreenId::S33d);
+    assert_eq!(s.top_id(), ScreenId::S33n);
     assert_eq!(s.depth(), 1);
 }
 
@@ -240,7 +241,8 @@ fn done_connects_the_account() {
     // A "Conectar a conta" (Task 8): linking the account where the tab was.
     assert!(press(&mut s, &mut w.cx, Button::A));
     poll(&mut s, &mut w.cx);
-    assert_eq!(s.top_id(), ScreenId::S33d);
+    // S33d without a LAN for its page (Env::offline): S33n.
+    assert_eq!(s.top_id(), ScreenId::S33n);
     assert_eq!(s.depth(), 2, "home, then the Spotify screen");
     // B "Agora não": the phone's screen; B again goes home, not to S30a.
     assert!(press(&mut s, &mut w.cx, Button::B));

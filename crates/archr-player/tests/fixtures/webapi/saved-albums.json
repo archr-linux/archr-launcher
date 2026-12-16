@@ -1,0 +1,163 @@
+{
+ "href": "https://api.spotify.com/v1/me/albums?offset=0&limit=50",
+ "items": [
+  {
+   "added_at": "2026-11-01T10:00:00Z",
+   "album": {
+    "album_type": "album",
+    "total_tracks": 11,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/album/A000000000000000000301"
+    },
+    "href": "https://api.spotify.com/v1/albums/A000000000000000000301",
+    "id": "A000000000000000000301",
+    "images": [
+     {
+      "url": "https://i.scdn.co/image/album-301-640",
+      "height": 640,
+      "width": 640
+     },
+     {
+      "url": "https://i.scdn.co/image/album-301-300",
+      "height": 300,
+      "width": 300
+     },
+     {
+      "url": "https://i.scdn.co/image/album-301-64",
+      "height": 64,
+      "width": 64
+     }
+    ],
+    "name": "Album 301",
+    "release_date": "2023-03-01",
+    "release_date_precision": "day",
+    "type": "album",
+    "uri": "spotify:album:A000000000000000000301",
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000300"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000300",
+      "id": "R000000000000000000300",
+      "name": "Artist 300",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000300"
+     }
+    ],
+    "tracks": {
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000301/tracks",
+     "total": 11,
+     "items": []
+    }
+   }
+  },
+  {
+   "added_at": "2026-11-01T10:00:00Z",
+   "album": {
+    "album_type": "album",
+    "total_tracks": 11,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/album/A000000000000000000302"
+    },
+    "href": "https://api.spotify.com/v1/albums/A000000000000000000302",
+    "id": "A000000000000000000302",
+    "images": [
+     {
+      "url": "https://i.scdn.co/image/album-302-640",
+      "height": 640,
+      "width": 640
+     },
+     {
+      "url": "https://i.scdn.co/image/album-302-300",
+      "height": 300,
+      "width": 300
+     },
+     {
+      "url": "https://i.scdn.co/image/album-302-64",
+      "height": 64,
+      "width": 64
+     }
+    ],
+    "name": "Album 302",
+    "release_date": "2021",
+    "release_date_precision": "year",
+    "type": "album",
+    "uri": "spotify:album:A000000000000000000302",
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000301"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000301",
+      "id": "R000000000000000000301",
+      "name": "Artist 301",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000301"
+     }
+    ],
+    "tracks": {
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000302/tracks",
+     "total": 11,
+     "items": []
+    }
+   }
+  },
+  {
+   "added_at": "2026-11-01T10:00:00Z",
+   "album": {
+    "album_type": "album",
+    "total_tracks": 11,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/album/A000000000000000000303"
+    },
+    "href": "https://api.spotify.com/v1/albums/A000000000000000000303",
+    "id": "A000000000000000000303",
+    "images": [
+     {
+      "url": "https://i.scdn.co/image/album-303-640",
+      "height": 640,
+      "width": 640
+     },
+     {
+      "url": "https://i.scdn.co/image/album-303-300",
+      "height": 300,
+      "width": 300
+     },
+     {
+      "url": "https://i.scdn.co/image/album-303-64",
+      "height": 64,
+      "width": 64
+     }
+    ],
+    "name": "Album 303",
+    "release_date": "2019-07",
+    "release_date_precision": "day",
+    "type": "album",
+    "uri": "spotify:album:A000000000000000000303",
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000302"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000302",
+      "id": "R000000000000000000302",
+      "name": "Artist 302",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000302"
+     }
+    ],
+    "tracks": {
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000303/tracks",
+     "total": 11,
+     "items": []
+    }
+   }
+  }
+ ],
+ "limit": 50,
+ "next": null,
+ "offset": 0,
+ "previous": null,
+ "total": 3
+}

@@ -1,0 +1,247 @@
+{
+ "items": [
+  {
+   "track": {
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000501"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000501",
+      "id": "R000000000000000000501",
+      "name": "Artist 501",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000501"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 228000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000501"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000501",
+    "id": "T000000000000000000501",
+    "is_local": false,
+    "name": "Track 501",
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000501",
+    "album": {
+     "album_type": "album",
+     "total_tracks": 11,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000501"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000501",
+     "id": "A000000000000000000501",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-501-640",
+       "height": 640,
+       "width": 640
+      },
+      {
+       "url": "https://i.scdn.co/image/album-501-300",
+       "height": 300,
+       "width": 300
+      },
+      {
+       "url": "https://i.scdn.co/image/album-501-64",
+       "height": 64,
+       "width": 64
+      }
+     ],
+     "name": "Album 501",
+     "release_date": "2023-03-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000501",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000501"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000501",
+       "id": "R000000000000000000501",
+       "name": "Artist 501",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000501"
+      }
+     ]
+    }
+   },
+   "played_at": "2026-12-15T11:56:00.000Z",
+   "context": {
+    "type": "playlist",
+    "href": "https://api.spotify.com/v1/playlists/P000000000000000000001",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/playlist/P000000000000000000001"
+    },
+    "uri": "spotify:playlist:P000000000000000000001"
+   }
+  },
+  {
+   "track": {
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000502"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000502",
+      "id": "R000000000000000000502",
+      "name": "Artist 502",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000502"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 192000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000502"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000502",
+    "id": "T000000000000000000502",
+    "is_local": false,
+    "name": "Track 502",
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000502",
+    "album": {
+     "album_type": "album",
+     "total_tracks": 11,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000502"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000502",
+     "id": "A000000000000000000502",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-502-640",
+       "height": 640,
+       "width": 640
+      },
+      {
+       "url": "https://i.scdn.co/image/album-502-300",
+       "height": 300,
+       "width": 300
+      },
+      {
+       "url": "https://i.scdn.co/image/album-502-64",
+       "height": 64,
+       "width": 64
+      }
+     ],
+     "name": "Album 502",
+     "release_date": "2023-03-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000502",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000502"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000502",
+       "id": "R000000000000000000502",
+       "name": "Artist 502",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000502"
+      }
+     ]
+    }
+   },
+   "played_at": "2026-12-15T11:00:00.000Z",
+   "context": {
+    "type": "album",
+    "href": "https://api.spotify.com/v1/albums/A000000000000000000502",
+    "external_urls": {
+     "spotify": "https://open.spotify.com/album/A000000000000000000502"
+    },
+    "uri": "spotify:album:A000000000000000000502"
+   }
+  },
+  {
+   "track": {
+    "artists": [
+     {
+      "external_urls": {
+       "spotify": "https://open.spotify.com/artist/R000000000000000000503"
+      },
+      "href": "https://api.spotify.com/v1/artists/R000000000000000000503",
+      "id": "R000000000000000000503",
+      "name": "Artist 503",
+      "type": "artist",
+      "uri": "spotify:artist:R000000000000000000503"
+     }
+    ],
+    "disc_number": 1,
+    "duration_ms": 245000,
+    "explicit": false,
+    "external_urls": {
+     "spotify": "https://open.spotify.com/track/T000000000000000000503"
+    },
+    "href": "https://api.spotify.com/v1/tracks/T000000000000000000503",
+    "id": "T000000000000000000503",
+    "is_local": false,
+    "name": "Track 503",
+    "track_number": 1,
+    "type": "track",
+    "uri": "spotify:track:T000000000000000000503",
+    "album": {
+     "album_type": "album",
+     "total_tracks": 11,
+     "external_urls": {
+      "spotify": "https://open.spotify.com/album/A000000000000000000503"
+     },
+     "href": "https://api.spotify.com/v1/albums/A000000000000000000503",
+     "id": "A000000000000000000503",
+     "images": [
+      {
+       "url": "https://i.scdn.co/image/album-503-640",
+       "height": 640,
+       "width": 640
+      },
+      {
+       "url": "https://i.scdn.co/image/album-503-300",
+       "height": 300,
+       "width": 300
+      },
+      {
+       "url": "https://i.scdn.co/image/album-503-64",
+       "height": 64,
+       "width": 64
+      }
+     ],
+     "name": "Album 503",
+     "release_date": "2023-03-01",
+     "release_date_precision": "day",
+     "type": "album",
+     "uri": "spotify:album:A000000000000000000503",
+     "artists": [
+      {
+       "external_urls": {
+        "spotify": "https://open.spotify.com/artist/R000000000000000000503"
+       },
+       "href": "https://api.spotify.com/v1/artists/R000000000000000000503",
+       "id": "R000000000000000000503",
+       "name": "Artist 503",
+       "type": "artist",
+       "uri": "spotify:artist:R000000000000000000503"
+      }
+     ]
+    }
+   },
+   "played_at": "2026-12-13T09:00:00.000Z",
+   "context": null
+  }
+ ],
+ "next": null,
+ "cursors": {
+  "after": "1765799760000",
+  "before": "1765616400000"
+ },
+ "limit": 50,
+ "href": "https://api.spotify.com/v1/me/player/recently-played?limit=50"
+}

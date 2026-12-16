@@ -464,11 +464,12 @@ fn setup_ends_on_s31e_and_the_tab_becomes_spotify() {
     // A "Conectar a conta" (Task 8): the setup closes on the account's
     // sign-in screen; the tab is Spotify's, never the setup again.
     assert!(press(&mut s, &mut w.cx, Button::A));
+    // (S33d without a LAN for its page in this world: S33n.)
     s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
-    assert_eq!(s.top_id(), ScreenId::S33d);
+    assert_eq!(s.top_id(), ScreenId::S33n);
     // One key page, one key: nothing asked a second time.
     s.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
-    assert_eq!(s.top_id(), ScreenId::S33d);
+    assert_eq!(s.top_id(), ScreenId::S33n);
     assert_eq!(w.page.lock().unwrap().started.len(), 1);
     assert_eq!(w.installer.keys.lock().unwrap().len(), 1);
 }

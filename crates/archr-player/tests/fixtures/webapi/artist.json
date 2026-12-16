@@ -1,0 +1,28 @@
+{
+ "external_urls": {
+  "spotify": "https://open.spotify.com/artist/R000000000000000000701"
+ },
+ "genres": [],
+ "href": "https://api.spotify.com/v1/artists/R000000000000000000701",
+ "id": "R000000000000000000701",
+ "images": [
+  {
+   "url": "https://i.scdn.co/image/artist-701-640",
+   "height": 640,
+   "width": 640
+  },
+  {
+   "url": "https://i.scdn.co/image/artist-701-300",
+   "height": 300,
+   "width": 300
+  },
+  {
+   "url": "https://i.scdn.co/image/artist-701-64",
+   "height": 64,
+   "width": 64
+  }
+ ],
+ "name": "Artist 701",
+ "type": "artist",
+ "uri": "spotify:artist:R000000000000000000701"
+}

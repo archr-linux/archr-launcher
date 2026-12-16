@@ -1219,13 +1219,30 @@ fn step_with_name(
 }
 
 /// s34d: the icon, "Sem internet", the text, the mark, Tentar de novo.
-fn draw_offline(f: &mut Frame, cx: &Cx, (top, bottom): (i32, i32)) -> Result<(), String> {
+fn draw_offline(f: &mut Frame, cx: &Cx, area: (i32, i32)) -> Result<(), String> {
+    draw_offline_with(
+        f,
+        cx,
+        area,
+        "player.spotify.offline_title",
+        "player.spotify.offline_text",
+    )
+}
+
+/// S34d's look with other words (S33n: no network for the phone).
+pub(crate) fn draw_offline_with(
+    f: &mut Frame,
+    cx: &Cx,
+    (top, bottom): (i32, i32),
+    title: &str,
+    body: &str,
+) -> Result<(), String> {
     let m = &cx.m;
     let width = m.px(440.).min(m.w as i32 - 2 * m.pad);
     let gap = m.px(8.);
     let sub_st = sub(cx);
     let pitch = m.px(19.);
-    let text = lines(f, &cx.t("player.spotify.offline_text"), sub_st, width, 3);
+    let text = lines(f, &cx.t(body), sub_st, width, 3);
     let (ic, h1_h, logo_h, btn_h) = (m.px(56.), m.px(25.), m.px(20.), m.px(40.));
     let total =
         ic + gap + h1_h + gap + pitch * text.len() as i32 + gap + logo_h + gap + m.px(6.) + btn_h;
@@ -1240,7 +1257,7 @@ fn draw_offline(f: &mut Frame, cx: &Cx, (top, bottom): (i32, i32)) -> Result<(),
     y += ic + gap;
     text_at(
         f,
-        &cx.t("player.spotify.offline_title"),
+        &cx.t(title),
         h1(cx),
         m.pad,
         y + h1_h / 2,

@@ -6,8 +6,8 @@
 //! placeholder ids and tokens); the requests go through the real `curl`
 //! client the console uses. Nothing leaves the loopback.
 use archr_player::spotify::webapi::{
-    self, authorize_url, exchange, refresh, relay, Api, ApiError, CurlApi, Endpoints, HitKind,
-    Link, Pkce, Relay, Session, Tokens, PAGE, REDIRECT, SCOPES, SEARCH_LIMIT, TOKEN_LIFE,
+    self, authorize_url, exchange, refresh, relay, AlbumKind, Api, ApiError, CurlApi, Endpoints,
+    HitKind, Link, Pkce, Relay, Session, Tokens, PAGE, REDIRECT, SCOPES, SEARCH_LIMIT, TOKEN_LIFE,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -231,14 +231,16 @@ fn authorize_url_exact() {
     assert_eq!(REDIRECT, "https://arch-r.io/spotify/callback/");
     assert_eq!(
         SCOPES,
-        "playlist-read-private playlist-read-collaborative user-library-read"
+        "playlist-read-private playlist-read-collaborative user-library-read \
+         user-follow-read user-read-recently-played"
     );
     assert_eq!(
         authorize_url("abc", "STATE", "CHALLENGE"),
         "https://accounts.spotify.com/authorize?client_id=abc&response_type=code\
          &redirect_uri=https%3A%2F%2Farch-r.io%2Fspotify%2Fcallback%2F\
          &code_challenge_method=S256&code_challenge=CHALLENGE&state=STATE\
-         &scope=playlist-read-private%20playlist-read-collaborative%20user-library-read"
+         &scope=playlist-read-private%20playlist-read-collaborative%20user-library-read\
+         %20user-follow-read%20user-read-recently-played"
     );
 }
 
@@ -638,4 +640,209 @@ fn token_life_is_six_months() {
         &t,
         t.first_login + TOKEN_LIFE.as_secs() + 1
     ));
+}
+
+// ------------------------------------------------ the account player
+// (mock-ups s33e-s33n, approved 2026-12-15): saved albums, followed
+// artists, recently played, an album, an artist.
+
+#[test]
+fn scopes_read_follows_and_recents() {
+    for s in [
+        "playlist-read-private",
+        "playlist-read-collaborative",
+        "user-library-read",
+        "user-follow-read",
+        "user-read-recently-played",
+    ] {
+        assert!(SCOPES.split(' ').any(|x| x == s), "{s}");
+    }
+}
+
+#[test]
+fn saved_albums_parse() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| match s.path() {
+        "/v1/me/albums" => ok(fixture("saved-albums.json")),
+        _ => (404, Vec::new(), "{}".into()),
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    let albums = s.saved_albums().unwrap();
+    assert_eq!(albums.len(), 3);
+    let a = &albums[0];
+    assert_eq!(a.id, "A000000000000000000301");
+    assert_eq!(a.uri, "spotify:album:A000000000000000000301");
+    assert_eq!(a.name, "Album 301");
+    assert_eq!(a.artists, "Artist 300");
+    assert_eq!(a.year, "2023");
+    assert_eq!(a.kind, AlbumKind::Album);
+    assert_eq!(a.total, 11);
+    assert_eq!(
+        a.image.as_deref(),
+        Some("https://i.scdn.co/image/album-301-300")
+    );
+    assert_eq!(albums[1].year, "2021", "a year-only release date");
+    let seen = &fake.seen()[0];
+    assert_eq!(seen.query("limit").as_deref(), Some("50"));
+    assert_eq!(seen.query("offset").as_deref(), Some("0"));
+}
+
+#[test]
+fn followed_artists_follow_the_cursor() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| {
+        match (s.path(), s.query("after").as_deref()) {
+            ("/v1/me/following", None) => ok(fixture("following-1.json")),
+            ("/v1/me/following", Some("R000000000000000000450")) => ok(fixture("following-2.json")),
+            _ => (404, Vec::new(), "{}".into()),
+        }
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    let artists = s.followed_artists().unwrap();
+    assert_eq!(artists.len(), 52);
+    assert_eq!(artists[0].name, "Artist 401");
+    assert_eq!(artists[0].id, "R000000000000000000401");
+    assert_eq!(artists[0].uri, "spotify:artist:R000000000000000000401");
+    assert_eq!(
+        artists[0].image.as_deref(),
+        Some("https://i.scdn.co/image/artist-401-300")
+    );
+    assert_eq!(artists[51].name, "Artist 452");
+    let seen = fake.seen();
+    assert_eq!(seen.len(), 2, "the cursor, not the answer's `next`");
+    for x in &seen {
+        assert_eq!(x.query("type").as_deref(), Some("artist"));
+        assert_eq!(x.query("limit").as_deref(), Some("50"));
+    }
+}
+
+#[test]
+fn recently_played_parse() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| match s.path() {
+        "/v1/me/player/recently-played" => ok(fixture("recently-played.json")),
+        _ => (404, Vec::new(), "{}".into()),
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    let played = s.recently_played().unwrap();
+    assert_eq!(played.len(), 3);
+    assert_eq!(played[0].track.name, "Track 501");
+    assert_eq!(played[0].track.ms, 228_000);
+    // 2026-12-15T11:56:00Z.
+    assert_eq!(played[0].at, 1_797_335_760);
+    assert_eq!(
+        played[0].context.as_deref(),
+        Some("spotify:playlist:P000000000000000000001")
+    );
+    assert_eq!(played[2].context, None);
+    assert_eq!(
+        fake.seen()[0].query("limit").as_deref(),
+        Some("50"),
+        "the most the endpoint gives"
+    );
+    assert_eq!(
+        webapi::parse_time("2026-12-13T09:00:00Z"),
+        Some(1_797_152_400)
+    );
+    assert_eq!(webapi::parse_time("garbage"), None);
+}
+
+#[test]
+fn album_with_every_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| {
+        match (s.path(), s.query("offset").as_deref()) {
+            ("/v1/albums/A000000000000000000601", _) => ok(fixture("album.json")),
+            ("/v1/albums/A000000000000000000601/tracks", Some("50")) => {
+                ok(fixture("album-tracks-2.json"))
+            }
+            _ => (404, Vec::new(), "{}".into()),
+        }
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    let page = s.album("A000000000000000000601").unwrap();
+    assert_eq!(page.album.name, "Album 601");
+    assert_eq!(page.album.artists, "Artist 601");
+    assert_eq!(page.album.total, 52);
+    assert_eq!(page.tracks.len(), 52);
+    let t = &page.tracks[0];
+    assert_eq!(t.name, "Track 601");
+    assert_eq!(t.uri, "spotify:track:T000000000000000000601");
+    assert_eq!(t.album, "Album 601", "the album's own name");
+    assert_eq!(
+        t.image.as_deref(),
+        Some("https://i.scdn.co/image/album-601-300"),
+        "the album's picture"
+    );
+    assert_eq!(page.tracks[51].name, "Track 652");
+    assert_eq!(fake.seen().len(), 2);
+    assert_eq!(
+        s.album("../x").map(|p| p.tracks.len()),
+        Err(ApiError::Other(0))
+    );
+}
+
+#[test]
+fn artist_page_from_albums_and_a_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| match s.path() {
+        "/v1/artists/R000000000000000000701" => ok(fixture("artist.json")),
+        "/v1/artists/R000000000000000000701/albums" => ok(fixture("artist-albums.json")),
+        "/v1/search" => ok(fixture("artist-search.json")),
+        _ => (404, Vec::new(), "{}".into()),
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    let page = s.artist("R000000000000000000701").unwrap();
+    assert_eq!(page.artist.name, "Artist 701");
+    assert_eq!(page.total, 3, "the releases' total");
+    assert_eq!(page.releases.len(), 3);
+    assert_eq!(page.releases[2].kind, AlbumKind::Single);
+    assert_eq!(page.releases[0].year, "2024");
+    // Only the artist's songs: the search's other artist is left out.
+    let names: Vec<&str> = page.songs.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Track 721", "Track 723"]);
+    let seen = fake.seen();
+    let albums = seen.iter().find(|x| x.path().ends_with("/albums")).unwrap();
+    assert_eq!(
+        albums.query("include_groups").as_deref(),
+        Some("album,single")
+    );
+    let search = seen.iter().find(|x| x.path() == "/v1/search").unwrap();
+    assert_eq!(search.query("q").as_deref(), Some("artist:\"Artist 701\""));
+    assert_eq!(search.query("type").as_deref(), Some("track"));
+    assert_eq!(search.query("limit").as_deref(), Some("10"));
+    // No top tracks, no followers (removed from the Web API, Feb 2026).
+    assert!(seen.iter().all(|x| !x.path().contains("top-tracks")));
+    assert_eq!(s.artist("a/b").map(|p| p.total), Err(ApiError::Other(0)));
+}
+
+#[test]
+fn release_count_asks_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| match s.path() {
+        "/v1/artists/R000000000000000000701/albums" => ok(fixture("artist-albums.json")),
+        _ => (404, Vec::new(), "{}".into()),
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    assert_eq!(s.release_count("R000000000000000000701"), Ok(3));
+    assert_eq!(fake.seen()[0].query("limit").as_deref(), Some("1"));
+}
+
+#[test]
+fn playlist_owner_and_description() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(Box::new(|s| {
+        match (s.path(), s.query("offset").as_deref()) {
+            ("/v1/me/playlists", Some("0")) => ok(fixture("playlists-1.json")),
+            ("/v1/me/playlists", Some("50")) => ok(fixture("playlists-2.json")),
+            _ => (404, Vec::new(), "{}".into()),
+        }
+    }));
+    let mut s = session(&fake, dir.path(), NOW + 3000);
+    let lists = s.playlists().unwrap();
+    assert_eq!(lists[0].owner, "Owner 1");
+    assert_eq!(
+        webapi::plain("Para <a href=\"spotify:x\">acordar</a> &amp; caf&#x27;e"),
+        "Para acordar & caf'e"
+    );
 }

@@ -141,15 +141,31 @@ pub enum ScreenId {
     S33b,
     S33c,
     S33d,
+    /// The account player (approved 2026-12-15): an artist (S33e), an
+    /// album (S33f), the library's sections (S33g: Playlists, the S33a
+    /// screen's capture as s33g draws it; S33h Álbuns, S33i Artistas,
+    /// S33j Recentes), a playlist the user follows (S33k, plays whole) or
+    /// made (S33l), linking the account waiting for the phone's login
+    /// (S33m) or without a network for the phone (S33n).
+    S33e,
+    S33f,
+    S33g,
+    S33h,
+    S33i,
+    S33j,
+    S33k,
+    S33l,
+    S33m,
+    S33n,
 }
 
 /// The pages of the commands (S04), one mock-up each
 /// (`s04b-comandos-01` ...).
-pub const COMMAND_PAGES: usize = 17;
+pub const COMMAND_PAGES: usize = 18;
 
 const S04_CODES: [&str; COMMAND_PAGES] = [
     "s04-01", "s04-02", "s04-03", "s04-04", "s04-05", "s04-06", "s04-07", "s04-08", "s04-09",
-    "s04-10", "s04-11", "s04-12", "s04-13", "s04-14", "s04-15", "s04-16", "s04-17",
+    "s04-10", "s04-11", "s04-12", "s04-13", "s04-14", "s04-15", "s04-16", "s04-17", "s04-18",
 ];
 
 const S04_SLUGS: [&str; COMMAND_PAGES] = [
@@ -170,10 +186,11 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
     "s04b-comandos-15",
     "s04b-comandos-16",
     "s04b-comandos-17",
+    "s04b-comandos-18",
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 105] = {
+    pub const ALL: [ScreenId; 116] = {
         use ScreenId::*;
         [
             S00,
@@ -202,6 +219,7 @@ impl ScreenId {
             S04(14),
             S04(15),
             S04(16),
+            S04(17),
             S05,
             S06a,
             S06b,
@@ -281,6 +299,16 @@ impl ScreenId {
             S33b,
             S33c,
             S33d,
+            S33e,
+            S33f,
+            S33g,
+            S33h,
+            S33i,
+            S33j,
+            S33k,
+            S33l,
+            S33m,
+            S33n,
         ]
     };
 
@@ -377,6 +405,16 @@ impl ScreenId {
             S33b => "s33b",
             S33c => "s33c",
             S33d => "s33d",
+            S33e => "s33e",
+            S33f => "s33f",
+            S33g => "s33g",
+            S33h => "s33h",
+            S33i => "s33i",
+            S33j => "s33j",
+            S33k => "s33k",
+            S33l => "s33l",
+            S33m => "s33m",
+            S33n => "s33n",
         }
     }
 
@@ -473,6 +511,16 @@ impl ScreenId {
             S33b => "s33b-spotify-curtidas",
             S33c => "s33c-spotify-busca",
             S33d => "s33d-spotify-conectar-biblioteca",
+            S33e => "s33e-spotify-artista",
+            S33f => "s33f-spotify-album",
+            S33g => "s33g-spotify-biblioteca-playlists",
+            S33h => "s33h-spotify-albuns",
+            S33i => "s33i-spotify-artistas",
+            S33j => "s33j-spotify-recentes",
+            S33k => "s33k-spotify-playlist-seguida",
+            S33l => "s33l-spotify-playlist",
+            S33m => "s33m-spotify-conectar-aguardando",
+            S33n => "s33n-spotify-conectar-sem-rede",
         }
     }
 

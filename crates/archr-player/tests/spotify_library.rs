@@ -4,7 +4,7 @@
 //! no network, no Soloist.
 use archr_player::app::{capture_all, Cx, Fixture, Job};
 use archr_player::daemon::DaemonLink;
-use archr_player::nav::{Button, Nav, ScreenId, Stack};
+use archr_player::nav::{Button, Nav, ScreenId, Stack, Trigger};
 use archr_player::screens::options::{Options, Section, SPOTIFY_ROWS};
 use archr_player::screens::spotify::spotify_tab;
 use archr_player::screens::{self, Open};
@@ -52,6 +52,17 @@ struct ApiState {
     asked: Vec<String>,
     /// The forms posted to the token endpoint.
     forms: Vec<String>,
+    /// A login made before the account player's scopes: following and
+    /// recently played answer 403.
+    old_scopes: bool,
+}
+
+/// "Artist <n>" for `R…<n>` (the fixtures' names).
+fn name_of(id: &str) -> String {
+    format!(
+        "Artist {}",
+        id.trim_start_matches('R').trim_start_matches('0')
+    )
 }
 
 struct FakeApi(Arc<Mutex<ApiState>>);
@@ -106,12 +117,46 @@ impl Api for FakeApi {
         let path = req.url.strip_prefix(API).expect("the API's address");
         assert!(req.bearer.is_some(), "{path} without a token");
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
-        match path {
-            "/me/playlists" if query.contains("offset=0") => resp(200, fixture("playlists-1.json")),
-            "/me/playlists" => resp(200, fixture("playlists-2.json")),
-            "/me/tracks" => resp(200, fixture("liked.json")),
-            "/playlists/P000000000000000000001/items" => resp(200, fixture("playlist-items.json")),
-            "/search" => resp(200, fixture("search.json")),
+        if s.old_scopes && (path == "/me/following" || path.starts_with("/me/player")) {
+            return resp(403, fixture("403-scope.json"));
+        }
+        // An artist's answers name the artist asked.
+        let as_artist = |name: &str, id: &str| fixture(name).replace("R000000000000000000701", id);
+        let parts: Vec<&str> = path.split('/').collect();
+        match (parts.as_slice(), path) {
+            (_, "/me/playlists") if query.contains("offset=0") => {
+                resp(200, fixture("playlists-1.json"))
+            }
+            (_, "/me/playlists") => resp(200, fixture("playlists-2.json")),
+            (_, "/me/tracks") => resp(200, fixture("liked.json")),
+            (_, "/playlists/P000000000000000000001/items") => {
+                resp(200, fixture("playlist-items.json"))
+            }
+            // A playlist the user only follows: Spotify lists no tracks.
+            (_, "/playlists/P000000000000000000002/items") => resp(403, "{}".into()),
+            (_, "/search") if query.contains("type=track&") => {
+                let id = query
+                    .split("artist%3A%22Artist%20")
+                    .nth(1)
+                    .and_then(|r| r.split('%').next())
+                    .map(|n| format!("R{:021}", n.parse::<u32>().unwrap_or(0)))
+                    .unwrap_or_default();
+                resp(200, as_artist("artist-search.json", &id))
+            }
+            (_, "/search") => resp(200, fixture("search.json")),
+            (_, "/me/albums") => resp(200, fixture("saved-albums.json")),
+            (_, "/me/following") if query.contains("after=") => {
+                resp(200, fixture("following-2.json"))
+            }
+            (_, "/me/following") => resp(200, fixture("following-1.json")),
+            (_, "/me/player/recently-played") => resp(200, fixture("recently-played.json")),
+            (["", "albums", _], _) => resp(200, fixture("album.json")),
+            (["", "albums", _, "tracks"], _) => resp(200, fixture("album-tracks-2.json")),
+            (["", "artists", id], _) => resp(
+                200,
+                as_artist("artist.json", id).replace("Artist 701", &name_of(id)),
+            ),
+            (["", "artists", id, "albums"], _) => resp(200, as_artist("artist-albums.json", id)),
             _ => resp(404, "{}".into()),
         }
     }
@@ -316,11 +361,12 @@ fn s33a_liked_first_then_playlists() {
     );
     press(&mut s, &mut w.cx, Button::B);
     assert_eq!(s.top_id(), ScreenId::S33a);
-    // The second: the first playlist, its tracks from the API.
+    // The second: the first playlist (the user's own: S33l), its tracks
+    // from the API.
     press(&mut s, &mut w.cx, Button::Down);
     press(&mut s, &mut w.cx, Button::A);
-    assert_eq!(s.top_id(), ScreenId::S33b);
     settle(&mut s, &mut w.cx);
+    assert_eq!(s.top_id(), ScreenId::S33l);
     press(&mut s, &mut w.cx, Button::A);
     assert_eq!(
         sent(&w.cx).last(),
@@ -431,22 +477,21 @@ fn s33c_search_shows_tracks_albums_artists() {
             then: Vec::new(),
         })
     );
+    // An album opens its page (S33f), an artist its own (S33e); nothing
+    // plays until A there.
+    let n = sent(&w.cx).len();
     press(&mut s, &mut w.cx, Button::Right);
     press(&mut s, &mut w.cx, Button::A);
-    assert_eq!(
-        sent(&w.cx).last(),
-        Some(&Command::SpotifyPlay {
-            uri: "spotify:album:A000000000000000000041".into(),
-            then: Vec::new(),
-        })
-    );
-    // An artist: no screen of its own yet (a toast), nothing sent.
-    let n = sent(&w.cx).len();
+    assert_eq!(s.top_id(), ScreenId::S33f);
+    assert_eq!(sent(&w.cx).len(), n);
+    press(&mut s, &mut w.cx, Button::B);
+    assert_eq!(s.top_id(), ScreenId::S33c);
     press(&mut s, &mut w.cx, Button::Down);
     press(&mut s, &mut w.cx, Button::Left);
     press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(s.top_id(), ScreenId::S33e);
     assert_eq!(sent(&w.cx).len(), n);
-    assert!(w.cx.toast.is_some());
+    press(&mut s, &mut w.cx, Button::B);
     // B leaves the results, then the screen.
     press(&mut s, &mut w.cx, Button::B);
     press(&mut s, &mut w.cx, Button::B);
@@ -490,7 +535,8 @@ fn s33d_links_through_the_relay() {
         .give
         .push(Received::ClientId(CLIENT.into()));
     let until = Instant::now() + Duration::from_secs(10);
-    while s.top_id() == ScreenId::S33d {
+    // S33m while the phone signs in.
+    while matches!(s.top_id(), ScreenId::S33d | ScreenId::S33m) {
         s.poll(&mut w.cx, &mut |id, cx: &mut Cx| build(id, cx));
         assert!(Instant::now() < until, "never linked");
         std::thread::sleep(Duration::from_millis(5));
@@ -649,4 +695,316 @@ fn captures_draw_the_mockups_texts() {
     ] {
         assert!(pos(&d, t).is_some(), "{t}: {d:?}");
     }
+}
+
+// ------------------------------------------------ the account player
+// (s33e-s33n, approved 2026-12-15)
+
+fn trigger(stack: &mut Stack, cx: &mut Cx, t: Trigger) {
+    stack.trigger(t, cx, &mut |id, cx: &mut Cx| build(id, cx));
+}
+
+fn asked(w: &World, part: &str) -> bool {
+    w.api.lock().unwrap().asked.iter().any(|u| u.contains(part))
+}
+
+#[test]
+fn sections_switch_with_l2_r2() {
+    let mut w = world(true);
+    let mut s = stack(&mut w.cx, ScreenId::S33a);
+    settle(&mut s, &mut w.cx);
+    assert!(!asked(&w, "/me/albums"), "a section is read when shown");
+    trigger(&mut s, &mut w.cx, Trigger::R2);
+    assert_eq!(s.top_id(), ScreenId::S33h);
+    settle(&mut s, &mut w.cx);
+    assert!(asked(&w, "/me/albums"));
+    trigger(&mut s, &mut w.cx, Trigger::R2);
+    assert_eq!(s.top_id(), ScreenId::S33i);
+    settle(&mut s, &mut w.cx);
+    assert!(asked(&w, "/me/following?type=artist"));
+    trigger(&mut s, &mut w.cx, Trigger::R2);
+    assert_eq!(s.top_id(), ScreenId::S33j);
+    settle(&mut s, &mut w.cx);
+    assert!(asked(&w, "/me/player/recently-played"));
+    // Round: R2 on the last comes back to Playlists, L2 on the first goes
+    // to Recentes.
+    trigger(&mut s, &mut w.cx, Trigger::R2);
+    assert_eq!(s.top_id(), ScreenId::S33a);
+    trigger(&mut s, &mut w.cx, Trigger::L2);
+    assert_eq!(s.top_id(), ScreenId::S33j);
+    // L1/R1 stay the library's tabs; the stack keeps its depth.
+    press(&mut s, &mut w.cx, Button::R);
+    assert_eq!(s.top_id(), ScreenId::S07i);
+    // The tab bar knows the sections.
+    for id in [ScreenId::S33h, ScreenId::S33i, ScreenId::S33j] {
+        assert_eq!(screens::tab_of(id), screens::tab_of(ScreenId::S30a));
+    }
+}
+
+#[test]
+fn albums_section_opens_the_album() {
+    let mut w = world(true);
+    let mut s = stack(&mut w.cx, ScreenId::S33h);
+    settle(&mut s, &mut w.cx);
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(s.top_id(), ScreenId::S33f);
+    settle(&mut s, &mut w.cx);
+    assert!(asked(&w, "/albums/A000000000000000000301"));
+    // A plays from the focused track with the next 50.
+    press(&mut s, &mut w.cx, Button::A);
+    match sent(&w.cx).last() {
+        Some(Command::SpotifyPlay { uri, then }) => {
+            assert_eq!(*uri, track(601));
+            assert_eq!(then.len(), 50);
+            assert_eq!(then[0], track(602));
+        }
+        other => panic!("{other:?}"),
+    }
+    press(&mut s, &mut w.cx, Button::Down);
+    press(&mut s, &mut w.cx, Button::A);
+    assert!(matches!(
+        sent(&w.cx).last(),
+        Some(Command::SpotifyPlay { uri, .. }) if *uri == track(602)
+    ));
+    // Y: shuffled; X: the player; B: back to the section.
+    press(&mut s, &mut w.cx, Button::Y);
+    assert_eq!(sent(&w.cx).len(), 3);
+    press(&mut s, &mut w.cx, Button::X);
+    assert_ne!(s.top_id(), ScreenId::S33f);
+    press(&mut s, &mut w.cx, Button::B);
+    press(&mut s, &mut w.cx, Button::B);
+    assert_eq!(s.top_id(), ScreenId::S33h);
+}
+
+#[test]
+fn artists_section_opens_the_artist() {
+    let mut w = world(true);
+    let mut s = stack(&mut w.cx, ScreenId::S33i);
+    settle(&mut s, &mut w.cx);
+    // The rows' release counts: one entry asked per artist shown.
+    assert!(asked(
+        &w,
+        "/artists/R000000000000000000401/albums?include_groups=album,single&limit=1"
+    ));
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(s.top_id(), ScreenId::S33e);
+    settle(&mut s, &mut w.cx);
+    assert!(asked(&w, "/artists/R000000000000000000401"));
+    assert!(!asked(&w, "top-tracks"));
+    // A on a song: from it, the artist's next songs queued.
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(
+        sent(&w.cx).last(),
+        Some(&Command::SpotifyPlay {
+            uri: track(721),
+            then: vec![track(723)],
+        })
+    );
+    // Y: the songs shuffled.
+    press(&mut s, &mut w.cx, Button::Y);
+    assert_eq!(sent(&w.cx).len(), 2);
+    // Down past the songs: the shelf; Right: the second release; A opens it.
+    press(&mut s, &mut w.cx, Button::Down);
+    press(&mut s, &mut w.cx, Button::Down);
+    press(&mut s, &mut w.cx, Button::Right);
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(s.top_id(), ScreenId::S33f);
+    assert_eq!(sent(&w.cx).len(), 2, "an album opens, it does not play");
+    press(&mut s, &mut w.cx, Button::B);
+    assert_eq!(s.top_id(), ScreenId::S33e);
+    // Up from the shelf: the songs again.
+    press(&mut s, &mut w.cx, Button::Up);
+    press(&mut s, &mut w.cx, Button::A);
+    assert!(matches!(
+        sent(&w.cx).last(),
+        Some(Command::SpotifyPlay { uri, .. }) if *uri == track(723)
+    ));
+    press(&mut s, &mut w.cx, Button::B);
+    assert_eq!(s.top_id(), ScreenId::S33i);
+}
+
+#[test]
+fn recents_play_the_track() {
+    let mut w = world(true);
+    let mut s = stack(&mut w.cx, ScreenId::S33j);
+    settle(&mut s, &mut w.cx);
+    press(&mut s, &mut w.cx, Button::Down);
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(
+        sent(&w.cx),
+        vec![Command::SpotifyPlay {
+            uri: track(502),
+            then: Vec::new(),
+        }]
+    );
+    // Y: the search (controls.js spRecent).
+    press(&mut s, &mut w.cx, Button::Y);
+    assert_eq!(s.top_id(), ScreenId::S33c);
+}
+
+#[test]
+fn old_login_asks_to_link_again_for_follows_and_recents() {
+    let mut w = world(true);
+    w.api.lock().unwrap().old_scopes = true;
+    let mut s = stack(&mut w.cx, ScreenId::S33i);
+    settle(&mut s, &mut w.cx);
+    assert_eq!(s.top_id(), ScreenId::S33i, "no relink by itself");
+    assert!(webapi::linked(&root(&w.cx)), "the login kept");
+    // A: link again (S33d), the old login replaced only once done.
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(s.top_id(), ScreenId::S33d);
+}
+
+fn open_playlist(w: &mut World, n: usize) -> Stack {
+    let mut s = stack(&mut w.cx, ScreenId::S33a);
+    settle(&mut s, &mut w.cx);
+    for _ in 0..n {
+        press(&mut s, &mut w.cx, Button::Down);
+    }
+    press(&mut s, &mut w.cx, Button::A);
+    settle(&mut s, &mut w.cx);
+    s
+}
+
+#[test]
+fn own_playlist_is_s33l() {
+    let mut w = world(true);
+    let s = open_playlist(&mut w, 1);
+    assert_eq!(s.top_id(), ScreenId::S33l);
+}
+
+#[test]
+fn followed_playlist_plays_whole() {
+    let mut w = world(true);
+    let mut s = open_playlist(&mut w, 2);
+    assert_eq!(s.top_id(), ScreenId::S33k);
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(
+        sent(&w.cx),
+        vec![Command::SpotifyPlay {
+            uri: "spotify:playlist:P000000000000000000002".into(),
+            then: Vec::new(),
+        }]
+    );
+    press(&mut s, &mut w.cx, Button::Y);
+    assert_eq!(
+        sent(&w.cx)[1..],
+        [
+            Command::SpotifyPlay {
+                uri: "spotify:playlist:P000000000000000000002".into(),
+                then: Vec::new(),
+            },
+            Command::SetShuffle { on: true },
+        ]
+    );
+}
+
+#[test]
+fn s33d_waiting_is_s33m() {
+    let mut w = world(false);
+    let mut s = stack(&mut w.cx, ScreenId::S33d);
+    assert_eq!(s.top_id(), ScreenId::S33d);
+    w.page
+        .lock()
+        .unwrap()
+        .give
+        .push(Received::ClientId(CLIENT.into()));
+    s.poll(&mut w.cx, &mut |id, cx: &mut Cx| build(id, cx));
+    assert_eq!(s.top_id(), ScreenId::S33m);
+    assert_eq!(
+        s.top().hints().iter().map(|h| h.0).collect::<Vec<_>>(),
+        [archr_player::nav::Hint::B],
+        "the mock-up's footer: Agora não"
+    );
+    press(&mut s, &mut w.cx, Button::B);
+    assert_eq!(s.top_id(), ScreenId::S32a);
+}
+
+#[test]
+fn s33d_without_a_network_is_s33n() {
+    let mut w = world(false);
+    let tries = Arc::new(Mutex::new(0));
+    let t = Arc::clone(&tries);
+    w.cx.spotify.link_page = Arc::new(move |_, _| {
+        *t.lock().unwrap() += 1;
+        Err(std::io::Error::other("no route"))
+    });
+    let mut s = stack(&mut w.cx, ScreenId::S33d);
+    assert_eq!(s.top_id(), ScreenId::S33n);
+    assert_eq!(*tries.lock().unwrap(), 1);
+    // A: Tentar de novo.
+    press(&mut s, &mut w.cx, Button::A);
+    assert_eq!(*tries.lock().unwrap(), 2);
+    assert_eq!(s.top_id(), ScreenId::S33n);
+    press(&mut s, &mut w.cx, Button::B);
+    assert_eq!(s.top_id(), ScreenId::S32a);
+}
+
+#[test]
+fn captures_draw_the_account_player() {
+    let pos = |t: &[String], s: &str| t.iter().position(|x| x.contains(s));
+    let has = |id: ScreenId, texts: &[&str]| {
+        let t = capture(id);
+        for x in texts {
+            assert!(pos(&t, x).is_some(), "{id:?} {x}: {t:?}");
+        }
+    };
+    has(
+        ScreenId::S33e,
+        &[
+            "Lua Serena",
+            "Artista · 9 lançamentos",
+            "MÚSICAS",
+            "Farol do Morro",
+            "Noite Clara",
+            "Single",
+        ],
+    );
+    has(
+        ScreenId::S33f,
+        &[
+            "Horizonte Baixo",
+            "Quarteto Aurora",
+            "Álbum · 2023 · 11 músicas",
+            "Barco de Papel",
+        ],
+    );
+    has(
+        ScreenId::S33g,
+        &["Playlists", "Álbuns", "Recentes", "Viagem de carro"],
+    );
+    has(ScreenId::S33h, &["Maré de Março", "Banda Maré Alta · 2019"]);
+    has(ScreenId::S33i, &["Nina Vento", "Artista · 4 lançamentos"]);
+    has(
+        ScreenId::S33j,
+        &["Quintal de Domingo", "há 4 min", "de Viagem de carro"],
+    );
+    has(
+        ScreenId::S33k,
+        &[
+            "Sábado de Manhã",
+            "Playlist de Rádio Aurora",
+            "Esta playlist toca inteira",
+        ],
+    );
+    has(
+        ScreenId::S33l,
+        &[
+            "Viagem de carro",
+            "Sua playlist · 64 músicas",
+            "Farol do Morro",
+        ],
+    );
+    has(
+        ScreenId::S33m,
+        &[
+            "Conecte sua conta do Spotify",
+            "recebido",
+            "Entre na sua conta do Spotify no celular",
+        ],
+    );
+    has(
+        ScreenId::S33n,
+        &["Sem rede para o celular", "Tentar de novo"],
+    );
 }
