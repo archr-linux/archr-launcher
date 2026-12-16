@@ -1,6 +1,6 @@
 # archr-launcher
 
-Launcher SDL2 para ArchR Linux. Requer Rust 1.88+, SDL2, SDL2_ttf 2.20+ e
+Launcher SDL2 para ArcherOS. Requer Rust 1.88+, SDL2, SDL2_ttf 2.20+ e
 SDL2_image 2.8+. O renderer padrão é GLES2 com aceleração e vsync; o driver SDL
 `dummy`, usado explicitamente em testes sem GPU, usa software. Um override
 `SDL_RENDER_DRIVER` continua disponível para diagnóstico.
@@ -347,7 +347,7 @@ preservados e apagados por caractere. Cabeçalhos usam maiúsculas Unicode
 Francês e japonês ficam para depois. Tempo relativo usa meses aproximados de
 30 dias e anos de 365 dias, e datas futuras aparecem como “agora”.
 
-## Instalação no ArchR
+## Instalação no ArcherOS
 
 O pacote `projects/ArchR/packages/ui/archr-launcher/package.mk` no repositório
 `distribution` compila para aarch64 com o cargo/rust do próprio build, ao lado
@@ -425,7 +425,7 @@ execução; `last-exit` recebe o código decimal via arquivo temporário + renam
 Suspender mantém o launcher aberto: após o flush, relê `get_setting system.suspendmode`
 e inicia `archr-fake-suspend power` (off/ausente) ou `systemctl suspend` sem esperar.
 
-Jogos rodam em um grupo separado com `setsid` (habilitado no BusyBox do ArchR).
+Jogos rodam em um grupo separado com `setsid` (habilitado no BusyBox do ArcherOS).
 Em TERM, INT ou HUP, o supervisor percorre os PPIDs em `/proc/*/stat` e sinaliza
 primeiro somente os descendentes de `runemu.sh`. O wrapper e seu `sh -c` ficam
 vivos para executar a limpeza normal após a saída do emulador, sem exigir trap

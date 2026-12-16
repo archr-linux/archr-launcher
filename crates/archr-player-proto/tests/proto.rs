@@ -425,7 +425,7 @@ fn spotify_kind_on_the_wire() {
         kind: Some(Kind::Spotify),
         spotify: Some(SpotifyInfo {
             state: SpotifyState::Renewing { pct: 40 },
-            device: "Arch R (R36S)".into(),
+            device: "ArcherOS (R36S)".into(),
             controller: None,
             cover: Some("https://i.scdn.co/image/cover".into()),
             album: Some("Album".into()),
@@ -491,9 +491,9 @@ fn spotify_commands_on_the_wire() {
         (Command::SpotifyHere, r#"{"id":1,"cmd":"spotify_here"}"#),
         (
             Command::SpotifyRename {
-                name: "Arch R (R36S)".into(),
+                name: "ArcherOS (R36S)".into(),
             },
-            r#"{"id":1,"cmd":"spotify_rename","name":"Arch R (R36S)"}"#,
+            r#"{"id":1,"cmd":"spotify_rename","name":"ArcherOS (R36S)"}"#,
         ),
         (Command::SpotifyRenew, r#"{"id":1,"cmd":"spotify_renew"}"#),
     ];
@@ -662,7 +662,7 @@ fn quality_fields_are_optional_on_the_wire() {
 fn spotify_queue_and_games_setting_on_the_wire() {
     let mut info = SpotifyInfo {
         state: SpotifyState::Active,
-        device: "Arch R (R36S)".into(),
+        device: "ArcherOS (R36S)".into(),
         controller: None,
         cover: None,
         album: None,
@@ -694,7 +694,7 @@ fn spotify_queue_and_games_setting_on_the_wire() {
         info
     );
     // A snapshot of Task 6's daemon still decodes.
-    let old = r#"{"state":"waiting","device":"Arch R (R36S)"}"#;
+    let old = r#"{"state":"waiting","device":"ArcherOS (R36S)"}"#;
     let info: SpotifyInfo = serde_json::from_str(old).unwrap();
     assert!(info.queue.is_empty() && !info.keep_in_games);
 }

@@ -1538,7 +1538,7 @@ impl crate::spotify::Pairing for MockLinkPage {
 }
 
 /// The console's name in the mock-ups (`spotify.js`, DEVICE).
-pub const SPOTIFY_DEVICE: &str = "Arch R (R36S)";
+pub const SPOTIFY_DEVICE: &str = "ArcherOS (R36S)";
 
 /// The mock-ups' key page: 192.168.3.14:8080, PIN 482 917.
 struct MockPage;

@@ -219,7 +219,7 @@ fn link(root: &Path) {
 fn info(state: SpotifyState) -> SpotifyInfo {
     SpotifyInfo {
         state,
-        device: "Arch R (R36S)".into(),
+        device: "ArcherOS (R36S)".into(),
         controller: None,
         cover: None,
         album: None,

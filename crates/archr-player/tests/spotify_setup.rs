@@ -176,7 +176,7 @@ fn spotify_in(state: SpotifyState) -> Snapshot {
     Snapshot {
         spotify: Some(SpotifyInfo {
             state,
-            device: "Arch R (R36S)".into(),
+            device: "ArcherOS (R36S)".into(),
             controller: None,
             cover: None,
             album: None,

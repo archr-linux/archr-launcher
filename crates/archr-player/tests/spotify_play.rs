@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 fn info(state: SpotifyState) -> SpotifyInfo {
     SpotifyInfo {
         state,
-        device: "Arch R (R36S)".into(),
+        device: "ArcherOS (R36S)".into(),
         controller: None,
         cover: None,
         album: None,
@@ -366,13 +366,13 @@ fn rename_validates_and_sends() {
     assert_eq!(s.top_id(), ScreenId::S32c);
     let hints: Vec<Hint> = s.top().hints().iter().map(|(h, _)| *h).collect();
     assert_eq!(hints, vec![Hint::A, Hint::X, Hint::Start, Hint::B]);
-    // X erases: "Arch R (R36S" saved with START, back on S32a.
+    // X erases: "ArcherOS (R36S" saved with START, back on S32a.
     assert!(press(&mut s, &mut w.cx, Button::X));
     assert!(press(&mut s, &mut w.cx, Button::Start));
     assert_eq!(
         sent(&w.cx),
         vec![Command::SpotifyRename {
-            name: "Arch R (R36S".into()
+            name: "ArcherOS (R36S".into()
         }]
     );
     assert_eq!(s.top_id(), ScreenId::S32a);
@@ -386,7 +386,7 @@ fn rename_validates_and_sends() {
     assert_eq!(s.top_id(), ScreenId::S32c);
     assert!(w.cx.toast.is_some());
     assert_eq!(sent(&w.cx).len(), 1);
-    // Padrão (bottom row, third key) puts "Arch R (<model>)" back.
+    // Padrão (bottom row, third key) puts "ArcherOS (<model>)" back.
     for b in [
         Button::Down,
         Button::Down,
@@ -523,7 +523,7 @@ fn s10k_rows_follow_the_mockup() {
             "Esquecer chave e desligar",
         ]
     );
-    assert_eq!(o.value_of(&w.cx, SPOTIFY_ROWS[0]), "Arch R (R36S)");
+    assert_eq!(o.value_of(&w.cx, SPOTIFY_ROWS[0]), "ArcherOS (R36S)");
     assert_eq!(
         o.toggle_of(&w.cx, SPOTIFY_ROWS[1]),
         Some(false),
