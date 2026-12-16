@@ -1102,6 +1102,9 @@ fn extract(cx: &mut Cx, archive: &Path, to: &Path, password: Option<&Secret>) ->
             } else if entries.iter().any(archive::unsafe_entry) {
                 Err(OpError::BadArchive.into())
             } else {
+                // The listed unpacked size must fit where it is extracted.
+                let total = entries.iter().fold(0u64, |a, e| a.saturating_add(e.size));
+                need_space(cx, &holder, total)?;
                 cx.check()
             }
         });

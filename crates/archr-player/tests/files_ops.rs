@@ -1107,3 +1107,39 @@ fn extract_refuses_archives_too_big_to_check() {
         }
     }
 }
+
+#[test]
+fn extract_refuses_when_the_unpacked_size_does_not_fit() {
+    let td = tempfile::tempdir().unwrap();
+    let listing = "Path = a\nSize = 6000000\nFolder = -\nEncrypted = -\n\n\
+                   Path = b\nSize = 5000000\nFolder = -\nEncrypted = -\n";
+    let seven = marker_7z(td.path(), listing, "echo hi > \"$out/f\"");
+    write(&td.path().join("w/a.7z"), b"x");
+    let mut env = Env::default();
+    env.seven_zip = seven;
+    env.free = std::sync::Arc::new(|_| Ok(10_000_000));
+    let o = run(
+        &Op::Extract {
+            archive: td.path().join("w/a.7z"),
+            to: td.path().join("w"),
+            password: None,
+        },
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Failed(OpError::NoSpace), "{o:?}");
+    assert!(!td.path().join("extract-ran").exists(), "7z x ran");
+    assert_eq!(names(&td.path().join("w"), true), ["a.7z"]);
+    // With room for the sum plus the margin it goes ahead.
+    env.free = std::sync::Arc::new(|_| Ok(u64::MAX / 2));
+    let o = run(
+        &Op::Extract {
+            archive: td.path().join("w/a.7z"),
+            to: td.path().join("w"),
+            password: None,
+        },
+        &env,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
+}
