@@ -37,6 +37,7 @@ pub mod ui;
 pub mod video;
 pub mod visualizer;
 pub mod vod;
+pub mod weather;
 
 pub use folders::{Folder, Places};
 pub use library::{Album, Grid, Songs};
@@ -134,6 +135,9 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S14a,
     ScreenId::S14b,
     ScreenId::S14c,
+    ScreenId::S15a,
+    ScreenId::S15b,
+    ScreenId::S15c,
     ScreenId::S17,
     ScreenId::S21,
     ScreenId::S21c,
@@ -326,6 +330,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
             Box::new(scores::ScoresScreen::open(cx, S14a))
         }
         S14b | S14c => Box::new(scores::MatchScreen::open(cx, id)),
+        S15a | S15b | S15c => Box::new(weather::WeatherScreen::open(cx, id)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

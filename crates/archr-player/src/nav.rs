@@ -111,6 +111,11 @@ pub enum ScreenId {
     S14a,
     S14b,
     S14c,
+    /// Clima (plan 5, Task 7; one screen whose id follows its view): where
+    /// to look (S15a), the city search (S15b) and the forecast (S15c).
+    S15a,
+    S15b,
+    S15c,
     /// The screensaver (F024).
     S17,
     S21,
@@ -206,7 +211,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 124] = {
+    pub const ALL: [ScreenId; 127] = {
         use ScreenId::*;
         [
             S00,
@@ -297,6 +302,9 @@ impl ScreenId {
             S14a,
             S14b,
             S14c,
+            S15a,
+            S15b,
+            S15c,
             S17,
             S21,
             S21c,
@@ -411,6 +419,9 @@ impl ScreenId {
             S14a => "s14a",
             S14b => "s14b",
             S14c => "s14c",
+            S15a => "s15a",
+            S15b => "s15b",
+            S15c => "s15c",
             S17 => "s17",
             S21 => "s21",
             S21c => "s21c",
@@ -525,6 +536,9 @@ impl ScreenId {
             S14a => "s14a-placar",
             S14b => "s14b-partida",
             S14c => "s14c-partida-escalacoes",
+            S15a => "s15a-clima-local",
+            S15b => "s15b-clima-busca",
+            S15c => "s15c-clima-previsao",
             S17 => "s17-protetor",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",

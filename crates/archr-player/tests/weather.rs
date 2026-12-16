@@ -4,8 +4,8 @@
 //! stands for the network: nothing here goes online.
 use archr_player::net::Net;
 use archr_player::weather::{
-    condition_key, forecast_url, locate_by_ip, now, parse_now, LocSource, Location, WeatherStore,
-    IP_SERVICES,
+    condition_key, forecast_url, full, full_url, locate_by_ip, now, parse_full, parse_now, search,
+    uv_key, LocSource, Location, WeatherStore, FULL_TTL, IP_SERVICES, SEARCH_RESULTS,
 };
 use archr_scraper::{Http, NetError, Response};
 use std::path::{Path, PathBuf};
@@ -242,4 +242,197 @@ fn store_round_trip_and_clear() {
         WeatherStore::load(&file).location.is_none(),
         "lat out of range"
     );
+}
+
+#[test]
+fn full_parse_fixture() {
+    let f = parse_full(&fixture("full.json")).expect("parsed");
+    assert_eq!(f.now.temp_c, 27);
+    assert_eq!(f.now.code, 2);
+    assert_eq!(f.feels_c, 29);
+    assert_eq!(f.humidity, 62);
+    assert_eq!(f.wind_kmh, 12);
+    assert_eq!(f.pressure_hpa, 1014);
+    assert!((f.uv - 7.2).abs() < 1e-6);
+    assert_eq!(uv_key(f.uv), "player.weather.uv_high");
+    assert_eq!(f.sunrise, (5, 17));
+    assert_eq!(f.sunset, (18, 38));
+    // Six hours from the current one (14 h), the first being "Agora".
+    let hours: Vec<(u8, u8)> = f.hours.iter().map(|h| (h.hour, h.code)).collect();
+    assert_eq!(
+        hours,
+        [(14, 2), (15, 2), (16, 2), (17, 61), (18, 61), (19, 61)]
+    );
+    // Five days: 2026-12-10 is a Thursday (0 = Sunday).
+    let days: Vec<(u8, u8, i16, i16)> = f
+        .days
+        .iter()
+        .map(|d| (d.weekday, d.code, d.lo, d.hi))
+        .collect();
+    assert_eq!(
+        days,
+        [
+            (4, 2, 18, 29),
+            (5, 61, 17, 25),
+            (6, 61, 16, 23),
+            (0, 2, 17, 27),
+            (1, 0, 18, 30)
+        ]
+    );
+    assert_eq!(f.now.hi, 29);
+    assert_eq!(f.now.lo, 18);
+    assert!(parse_full(b"not json").is_none());
+    assert!(parse_full(b"{}").is_none());
+    // A day short of five is not a forecast.
+    let mut v: serde_json::Value = serde_json::from_slice(&fixture("full.json")).unwrap();
+    for k in [
+        "time",
+        "weather_code",
+        "temperature_2m_max",
+        "temperature_2m_min",
+        "sunrise",
+        "sunset",
+    ] {
+        v["daily"][k].as_array_mut().unwrap().truncate(4);
+    }
+    assert!(parse_full(v.to_string().as_bytes()).is_none());
+}
+
+#[test]
+fn uv_bands_are_the_whos() {
+    for (uv, key) in [
+        (0.0, "low"),
+        (2.9, "low"),
+        (3.0, "moderate"),
+        (5.4, "moderate"),
+        (6.0, "high"),
+        (7.9, "high"),
+        (8.0, "very_high"),
+        (10.9, "very_high"),
+        (11.0, "extreme"),
+        (15.0, "extreme"),
+    ] {
+        assert_eq!(uv_key(uv), format!("player.weather.uv_{key}"), "{uv}");
+    }
+    for lang in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
+        let i18n = archr_ui::i18n::I18n::load(Path::new("/nonexistent"), Some(lang), None);
+        for uv in [0.0, 3.0, 6.0, 8.0, 11.0] {
+            assert_ne!(i18n.text(uv_key(uv)), uv_key(uv), "{lang}: {uv}");
+        }
+    }
+}
+
+#[test]
+fn full_url_asks_the_brief_fields() {
+    let url = full_url(&bh());
+    assert!(url.starts_with("https://api.open-meteo.com/v1/forecast?"));
+    assert!(url.contains("latitude=-19.92&longitude=-43.94"), "{url}");
+    assert!(url.contains(
+        "current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,surface_pressure,weather_code,uv_index"
+    ));
+    assert!(url.contains("hourly=temperature_2m,weather_code"));
+    assert!(url.contains("daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"));
+    assert!(url.contains("timezone=auto"));
+    assert!(url.contains("forecast_days=7"));
+    assert!(!url.contains("Belo"));
+    assert_eq!(FULL_TTL.as_secs(), 600);
+}
+
+#[test]
+fn now_url_unchanged() {
+    // The home's request is plan 3's, byte for byte.
+    assert_eq!(
+        forecast_url(&bh()),
+        "https://api.open-meteo.com/v1/forecast?latitude=-19.9200&longitude=-43.9400\
+         &current=temperature_2m,weather_code\
+         &hourly=temperature_2m,weather_code\
+         &daily=temperature_2m_max,temperature_2m_min\
+         &timezone=auto&forecast_days=2"
+    );
+}
+
+#[test]
+fn full_caches_10_min_refresh_asks_and_offline_serves_the_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = Fake::new(&[("https://api.open-meteo.com/", fixture("full.json"))]);
+    let net = Net::new(http.clone(), dir.path().to_path_buf(), 1 << 20);
+    let cancel = AtomicBool::new(false);
+    assert_eq!(full(&net, &bh(), false, &cancel).unwrap().humidity, 62);
+    assert_eq!(full(&net, &bh(), false, &cancel).unwrap().humidity, 62);
+    assert_eq!(http.asked().len(), 1);
+    full(&net, &bh(), true, &cancel).unwrap();
+    assert_eq!(http.asked().len(), 2, "refresh skips the copy");
+    let net = Net::new(Fake::new(&[]), dir.path().to_path_buf(), 1 << 20);
+    assert_eq!(full(&net, &bh(), true, &cancel).unwrap().pressure_hpa, 1014);
+    // Nothing kept and no network: an error.
+    let net = Net::new(
+        Fake::new(&[]),
+        tempfile::tempdir().unwrap().path().into(),
+        1 << 20,
+    );
+    assert!(full(&net, &bh(), false, &cancel).is_err());
+}
+
+#[test]
+fn search_parse_and_cap_8() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = Fake::new(&[(
+        "https://geocoding-api.open-meteo.com/",
+        fixture("geocode.json"),
+    )]);
+    let net = Net::new(http.clone(), dir.path().to_path_buf(), 1 << 20);
+    let places = search(&net, "belo", "pt_BR", &AtomicBool::new(false)).unwrap();
+    assert_eq!(SEARCH_RESULTS, 8);
+    assert_eq!(places.len(), 8, "ten came, eight stay");
+    assert_eq!(places[0].name, "Belo Horizonte");
+    assert_eq!(places[0].admin, "Minas Gerais");
+    assert_eq!(places[0].country, "Brasil");
+    assert!((places[0].lat + 19.92).abs() < 1e-6);
+    assert_eq!(places[0].tz, "America/Sao_Paulo");
+    // A place with no state has an empty admin.
+    assert_eq!(places[5].admin, "");
+    let asked = http.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("name=belo"), "{}", asked[0]);
+    assert!(asked[0].contains("count=8"));
+    assert!(asked[0].contains("language=pt"), "{}", asked[0]);
+    assert!(!asked[0].contains("language=pt_"));
+    // The system's language, not the place's.
+    search(&net, "belo", "zh_CN", &AtomicBool::new(false)).unwrap();
+    assert!(http.asked()[1].contains("language=zh"));
+    // A name with spaces and accents is escaped.
+    search(&net, "São Paulo", "en", &AtomicBool::new(false)).unwrap();
+    let url = &http.asked()[2];
+    assert!(
+        url.contains("name=S%C3%A3o%20Paulo") || url.contains("name=S%C3%A3o+Paulo"),
+        "{url}"
+    );
+    // No answer, no results: both are empty or an error, never a panic.
+    let net = Net::new(
+        Fake::new(&[(
+            "https://geocoding-api.open-meteo.com/",
+            br#"{"generationtime_ms":0.2}"#.to_vec(),
+        )]),
+        dir.path().to_path_buf(),
+        1 << 20,
+    );
+    assert!(search(&net, "zzzz", "en", &AtomicBool::new(false))
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn search_empty_query_no_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = Fake::new(&[(
+        "https://geocoding-api.open-meteo.com/",
+        fixture("geocode.json"),
+    )]);
+    let net = Net::new(http.clone(), dir.path().to_path_buf(), 1 << 20);
+    for q in ["", "   ", "\t"] {
+        assert!(search(&net, q, "en", &AtomicBool::new(false))
+            .unwrap()
+            .is_empty());
+    }
+    assert!(http.asked().is_empty());
 }

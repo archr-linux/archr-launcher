@@ -327,32 +327,6 @@ fn dpad_moves_over_the_grid_and_the_weather_card() {
 }
 
 #[test]
-fn weather_card_without_a_place_leads_to_the_weather_options() {
-    let mut cx = Cx::fixture(640, 480);
-    let mut home = Home::new(&mut cx);
-    // X: no place saved yet, so the place is chosen first (S10f).
-    assert!(matches!(
-        home_input(&mut home, &mut cx, Button::X),
-        Nav::Push(ScreenId::S10f)
-    ));
-    home_input(&mut home, &mut cx, Button::Down);
-    home_input(&mut home, &mut cx, Button::Down);
-    assert_eq!(home.focus(), Focus::Weather);
-    assert!(matches!(
-        home_input(&mut home, &mut cx, Button::A),
-        Nav::Push(ScreenId::S10f)
-    ));
-    // With a place: the weather app (S15) is phase 6.
-    cx.weather.location = Some(bh());
-    let mut home = Home::new(&mut cx);
-    assert!(matches!(
-        home_input(&mut home, &mut cx, Button::X),
-        Nav::Stay
-    ));
-    assert_eq!(cx.toast.as_ref().unwrap().text, "Em breve");
-}
-
-#[test]
 fn library_b_at_first_level_returns_home() {
     let mut cx = Cx::fixture(640, 480);
     let mut stack = stack_on(ScreenId::S06a, &mut cx);

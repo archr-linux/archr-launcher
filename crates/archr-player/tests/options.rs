@@ -309,18 +309,6 @@ fn status_bar_city_toggle_saved() {
 }
 
 #[test]
-fn open_and_search_rows_say_soon() {
-    let (mut cx, _dir) = cx();
-    let mut s = Options::new(Section::Weather);
-    for opt in [Opt::WeatherOpen, Opt::WeatherSearch] {
-        cx.toast = None;
-        focus(&mut s, &mut cx, opt);
-        assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
-        assert_eq!(cx.toast.as_ref().map(|t| t.text.as_str()), Some("Em breve"));
-    }
-}
-
-#[test]
 fn clear_row_forgets_the_saved_place() {
     let (mut cx, _dir) = cx();
     cx.weather.location = Some(bh());

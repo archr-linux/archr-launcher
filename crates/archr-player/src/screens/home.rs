@@ -508,13 +508,13 @@ impl Home {
         Nav::Stay
     }
 
-    /// X, or A on the weather card: the weather app is phase 6 (S15);
-    /// with no place saved yet, Options › Clima to choose one.
+    /// X, or A on the weather card: the forecast (S15c); with no place
+    /// saved yet, where to look for one (S15a).
     fn weather(cx: &mut Cx) -> Nav {
         if cx.weather.location.is_none() {
-            return screens::open(ScreenId::S10f);
+            return Nav::Push(ScreenId::S15a);
         }
-        Self::soon(cx)
+        Nav::Push(ScreenId::S15c)
     }
 
     fn activate(&mut self, cx: &mut Cx) -> Nav {

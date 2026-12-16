@@ -841,6 +841,108 @@ impl archr_scraper::Http for NewsArt {
     }
 }
 
+/// The weather services of the S15 captures: Open-Meteo's forecast
+/// (`weather_full`, the mock-up's 27 degrees) and its city search (the
+/// four "Belo" cities); nothing else answers.
+struct WeatherNet;
+
+impl archr_scraper::Http for WeatherNet {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        let body = if url.starts_with("https://api.open-meteo.com/") {
+            weather_full()
+        } else if url.starts_with("https://geocoding-api.open-meteo.com/") {
+            weather_places()
+        } else {
+            return Err(archr_scraper::NetError::Failed);
+        };
+        Ok(archr_scraper::Response {
+            status: 200,
+            body: body.to_string().into_bytes(),
+        })
+    }
+}
+
+/// S15c's forecast (`online.js`, s15c): Monday 14 December 2026, 14:30,
+/// 27 degrees and partly cloudy, rain from 17 h; the week's lows and
+/// highs of the mock-up (the first rows of `daily` are the screen's).
+fn weather_full() -> serde_json::Value {
+    let days = [
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-19",
+        "2026-12-20",
+    ];
+    let hours: [(u8, f64); 6] = [
+        (14, 27.),
+        (15, 28.),
+        (16, 27.),
+        (17, 25.),
+        (18, 23.),
+        (19, 22.),
+    ];
+    let mut time = Vec::new();
+    let mut temp = Vec::new();
+    let mut code = Vec::new();
+    for (d, day) in days.iter().enumerate() {
+        for h in 0..24u8 {
+            time.push(format!("{day}T{h:02}:00"));
+            let shown = d == 0 && hours.iter().any(|x| x.0 == h);
+            temp.push(if shown {
+                hours.iter().find(|x| x.0 == h).map_or(20., |x| x.1)
+            } else {
+                20.
+            });
+            code.push(if d == 0 && (17..=19).contains(&h) {
+                61
+            } else {
+                2
+            });
+        }
+    }
+    serde_json::json!({
+        "timezone": "America/Sao_Paulo",
+        "current": {
+            "time": "2026-12-14T14:30", "temperature_2m": 27.3,
+            "apparent_temperature": 29.1, "relative_humidity_2m": 62,
+            "wind_speed_10m": 12.2, "surface_pressure": 1013.6,
+            "weather_code": 2, "uv_index": 7.2
+        },
+        "hourly": { "time": time, "temperature_2m": temp, "weather_code": code },
+        "daily": {
+            "time": days,
+            "weather_code": [2, 61, 61, 2, 0, 3, 3],
+            "temperature_2m_max": [29., 25., 23., 27., 30., 28., 28.],
+            "temperature_2m_min": [18., 17., 16., 17., 18., 17., 17.],
+            "sunrise": days.map(|d| format!("{d}T05:17")),
+            "sunset": days.map(|d| format!("{d}T18:38"))
+        }
+    })
+}
+
+/// S15b's results (`online.js`, s15b): the mock-up's four.
+fn weather_places() -> serde_json::Value {
+    let place = |name: &str, admin: &str, lat: f64, lon: f64| {
+        serde_json::json!({
+            "name": name, "admin1": admin, "country": "Brasil",
+            "latitude": lat, "longitude": lon, "timezone": "America/Sao_Paulo"
+        })
+    };
+    serde_json::json!({ "results": [
+        place("Belo Horizonte", "Minas Gerais", -19.92, -43.94),
+        place("Belo Jardim", "Pernambuco", -8.33, -36.42),
+        place("Belo Oriente", "Minas Gerais", -19.22, -42.49),
+        place("Belo Vale", "Minas Gerais", -20.41, -44.02),
+    ] })
+}
+
 /// The kept news of the captures (S13a: the mock-up's six; S13b: the
 /// Artemis story first, dated 8 December 14:05) and the network for its
 /// pictures. The times are relative to now (+30 s so "há 12 min" stays
@@ -1463,7 +1565,11 @@ impl Mockups {
             source: crate::weather::LocSource::Manual,
         };
         cx.weather = crate::weather::WeatherStore {
-            location: (id == ScreenId::S10f || id == ScreenId::S17 || home).then(|| bh.clone()),
+            location: (matches!(
+                id,
+                ScreenId::S10f | ScreenId::S17 | ScreenId::S15a | ScreenId::S15c
+            ) || home)
+                .then(|| bh.clone()),
             in_status_bar: false,
         };
         // S06's sky: 27°, partly cloudy, 29° / 18°, rain from 17 h.
@@ -1513,6 +1619,11 @@ impl Mockups {
             ScreenId::S12k => Some(Open::Search {
                 from: ScreenId::S12a,
                 query: "tv".into(),
+            }),
+            // S15b: "belo" typed and searched.
+            ScreenId::S15b => Some(Open::Search {
+                from: ScreenId::S15a,
+                query: "belo".into(),
             }),
             // S00: Biblioteca and Rádio ready, IPTV still on its way.
             ScreenId::S00 => Some(Open::SplashAt(2)),
@@ -2280,6 +2391,14 @@ impl Mockups {
                 source: crate::iptv::Source::Official,
                 adult: false,
             }];
+        }
+        if matches!(id, ScreenId::S15a | ScreenId::S15b | ScreenId::S15c) {
+            cx.net = std::sync::Arc::new(crate::net::Net::new(
+                std::sync::Arc::new(WeatherNet),
+                self.root.join(format!("cache-{}", id.code())),
+                1 << 22,
+            ));
+            return;
         }
         if matches!(id, ScreenId::S14a | ScreenId::S14b | ScreenId::S14c) {
             cx.net = std::sync::Arc::new(crate::net::Net::new(

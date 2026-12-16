@@ -1,13 +1,14 @@
 //! Weather: where the console is (F114) and what the sky does there now
 //! (F113, the part the home S06, the screensaver S17 and Options › Clima
-//! S10f show). The weather app S15 (six hours, five days, city search) is
-//! phase 6 and builds on this module.
+//! S10f show) and the weather app's data (S15).
 //!
 //! The place comes from the user's choice only: an IP lookup they ask
 //! for (ipwho.is, then ip-api.com, as KPlayer's `weather_fetch.py`) or a
 //! city they pick. Nothing is sent but the requests themselves; the
 //! forecast request carries only the coordinates, rounded to 4 places as
-//! KPlayer's. No service needs a key.
+//! KPlayer's (2 places for the weather app's full forecast). No service
+//! needs a key. The weather app (S15: six hours, five days, the city
+//! search) is at the end of this file.
 //!
 //! Every call goes through [`Net`] and runs on a worker thread, never on
 //! the render thread.
@@ -395,4 +396,359 @@ pub fn condition_key(code: u8) -> &'static str {
         95..=99 => "player.weather.wmo_storm",
         _ => "player.weather.wmo_unknown",
     }
+}
+
+// ---------- the weather app (S15; F113, F114) ----------
+
+/// The weather app's forecast is used without the network for this long
+/// (KPlayer's 10 minutes).
+pub const FULL_TTL: Duration = Duration::from_secs(10 * 60);
+/// The most cities one search shows.
+pub const SEARCH_RESULTS: usize = 8;
+/// The largest full forecast read (seven days of hours: about 12 KB).
+pub const FULL_LIMIT: u64 = 512 * 1024;
+/// The largest city search answer read.
+pub const SEARCH_LIMIT: u64 = 128 * 1024;
+/// The longest search the geocoder is asked.
+pub const QUERY_MAX: usize = 64;
+
+/// One day of the forecast.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Day {
+    /// 0 = Sunday.
+    pub weekday: u8,
+    pub code: u8,
+    pub lo: i16,
+    pub hi: i16,
+}
+
+/// Everything S15c shows.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Full {
+    pub now: Now,
+    pub feels_c: i16,
+    pub humidity: u8,
+    pub wind_kmh: u16,
+    pub pressure_hpa: u16,
+    pub uv: f32,
+    /// Local time at the place: (hour, minute).
+    pub sunrise: (u8, u8),
+    pub sunset: (u8, u8),
+    /// From the current hour on.
+    pub hours: [Hour; 6],
+    /// Today and the next four.
+    pub days: [Day; 5],
+}
+
+/// A city the search found.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Place {
+    pub name: String,
+    /// The state or region; empty when the geocoder gave none.
+    pub admin: String,
+    pub country: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub tz: String,
+}
+
+impl Place {
+    /// "Minas Gerais, Brasil" (the parts there are).
+    pub fn line(&self) -> String {
+        match (self.admin.is_empty(), self.country.is_empty()) {
+            (false, false) => format!("{}, {}", self.admin, self.country),
+            (false, true) => self.admin.clone(),
+            (true, _) => self.country.clone(),
+        }
+    }
+
+    /// The place as the saved one (F114, chosen by hand).
+    pub fn location(&self) -> Option<Location> {
+        Location {
+            city: self.name.clone(),
+            lat: self.lat,
+            lon: self.lon,
+            tz: self.tz.clone(),
+            source: LocSource::Manual,
+        }
+        .checked()
+    }
+}
+
+/// The full forecast request for `at`: the home's fields and what S15c
+/// adds, seven days, the coordinates to 2 places (about a kilometre).
+pub fn full_url(at: &Location) -> String {
+    format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={:.2}&longitude={:.2}\
+         &current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,\
+         surface_pressure,weather_code,uv_index\
+         &hourly=temperature_2m,weather_code\
+         &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset\
+         &timezone=auto&forecast_days=7",
+        at.lat, at.lon
+    )
+}
+
+#[derive(Deserialize)]
+struct FullAnswer {
+    current: FullCurrent,
+    hourly: Hourly,
+    daily: FullDaily,
+}
+
+#[derive(Deserialize)]
+struct FullCurrent {
+    time: String,
+    temperature_2m: f64,
+    apparent_temperature: f64,
+    relative_humidity_2m: f64,
+    wind_speed_10m: f64,
+    surface_pressure: f64,
+    weather_code: f64,
+    uv_index: f64,
+}
+
+#[derive(Deserialize)]
+struct FullDaily {
+    time: Vec<String>,
+    weather_code: Vec<Option<f64>>,
+    temperature_2m_max: Vec<Option<f64>>,
+    temperature_2m_min: Vec<Option<f64>>,
+    sunrise: Vec<String>,
+    sunset: Vec<String>,
+}
+
+/// "2026-12-10T05:17" as (5, 17).
+fn clock(stamp: &str) -> Option<(u8, u8)> {
+    let h: u8 = stamp.get(11..13)?.parse().ok()?;
+    let m: u8 = stamp.get(14..16)?.parse().ok()?;
+    (h < 24 && m < 60).then_some((h, m))
+}
+
+/// The weekday (0 = Sunday) of "2026-12-10..." (Sakamoto's method).
+fn weekday(stamp: &str) -> Option<u8> {
+    let y: i32 = stamp.get(0..4)?.parse().ok()?;
+    let m: usize = stamp.get(5..7)?.parse().ok()?;
+    let d: i32 = stamp.get(8..10)?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || !(1900..=2200).contains(&y) {
+        return None;
+    }
+    const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let y = if m < 3 { y - 1 } else { y };
+    Some(((y + y / 4 - y / 100 + y / 400 + T[m - 1] + d).rem_euclid(7)) as u8)
+}
+
+fn whole(v: f64, max: f64) -> Option<f64> {
+    (v.is_finite() && (0.0..=max).contains(&v)).then(|| v.round())
+}
+
+/// Open-Meteo's full answer; None when anything shown is missing.
+pub fn parse_full(body: &[u8]) -> Option<Full> {
+    let f: FullAnswer = serde_json::from_slice(body).ok()?;
+    let c = &f.current;
+    let temp_c = degrees(c.temperature_2m)?;
+    let feels_c = degrees(c.apparent_temperature)?;
+    let humidity = whole(c.relative_humidity_2m, 100.)? as u8;
+    let wind_kmh = whole(c.wind_speed_10m, 999.)? as u16;
+    let pressure_hpa = whole(c.surface_pressure, 1200.)? as u16;
+    if !(c.uv_index.is_finite() && (0.0..=30.0).contains(&c.uv_index)) {
+        return None;
+    }
+    let uv = c.uv_index as f32;
+    let code = wmo(c.weather_code);
+    let slot = |i: usize| -> Option<Hour> {
+        let time = f.hourly.time.get(i)?;
+        Some(Hour {
+            hour: time.get(11..13)?.parse().ok().filter(|h| *h < 24)?,
+            temp_c: degrees(f.hourly.temperature_2m.get(i).copied().flatten()?)?,
+            code: f
+                .hourly
+                .weather_code
+                .get(i)
+                .copied()
+                .flatten()
+                .map_or(255, wmo),
+        })
+    };
+    let current = c.time.get(..13)?;
+    let start = f
+        .hourly
+        .time
+        .iter()
+        .position(|t| t.get(..13).is_some_and(|h| h >= current))?;
+    let mut hours = [Hour {
+        hour: 0,
+        code: 255,
+        temp_c: 0,
+    }; 6];
+    for (n, h) in hours.iter_mut().enumerate() {
+        *h = slot(start + n)?;
+    }
+    let d = &f.daily;
+    let mut days = [Day {
+        weekday: 0,
+        code: 255,
+        lo: 0,
+        hi: 0,
+    }; 5];
+    for (n, day) in days.iter_mut().enumerate() {
+        *day = Day {
+            weekday: weekday(d.time.get(n)?)?,
+            code: d.weather_code.get(n).copied().flatten().map_or(255, wmo),
+            lo: degrees(d.temperature_2m_min.get(n).copied().flatten()?)?,
+            hi: degrees(d.temperature_2m_max.get(n).copied().flatten()?)?,
+        };
+    }
+    let now = Now {
+        temp_c,
+        code,
+        hi: days[0].hi,
+        lo: days[0].lo,
+        hours: [hours[0], hours[1], hours[2], hours[3]],
+        at: SystemTime::now(),
+    };
+    Some(Full {
+        now,
+        feels_c,
+        humidity,
+        wind_kmh,
+        pressure_hpa,
+        uv,
+        sunrise: clock(d.sunrise.first()?)?,
+        sunset: clock(d.sunset.first()?)?,
+        hours,
+        days,
+    })
+}
+
+/// F113: the whole forecast at `at`, from the cache when younger than
+/// [`FULL_TTL`] (`refresh` asks the network anyway), an older copy when
+/// the network fails.
+pub fn full(net: &Net, at: &Location, refresh: bool, cancel: &AtomicBool) -> Result<Full, String> {
+    full_kept(net, at, refresh, cancel).map(|(f, _)| f)
+}
+
+/// [`full`], and whether the network failed so the forecast is an older
+/// copy (the screen says so).
+pub fn full_kept(
+    net: &Net,
+    at: &Location,
+    refresh: bool,
+    cancel: &AtomicBool,
+) -> Result<(Full, bool), String> {
+    let fetched = net
+        .get_valid(
+            &full_url(at),
+            FULL_TTL,
+            FULL_LIMIT,
+            refresh,
+            cancel,
+            &|body| parse_full(body).is_some(),
+        )
+        .map_err(|e| format!("forecast: {e:?}"))?;
+    let mut f = parse_full(&fetched.body).ok_or("forecast: unreadable")?;
+    f.now.at = SystemTime::now()
+        .checked_sub(fetched.age)
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    Ok((f, fetched.stale))
+}
+
+/// F114: the WHO's UV bands as a catalog key.
+pub fn uv_key(uv: f32) -> &'static str {
+    match uv {
+        v if v < 3.0 => "player.weather.uv_low",
+        v if v < 6.0 => "player.weather.uv_moderate",
+        v if v < 8.0 => "player.weather.uv_high",
+        v if v < 11.0 => "player.weather.uv_very_high",
+        _ => "player.weather.uv_extreme",
+    }
+}
+
+/// `s` for a URL's query: unreserved characters stay, the rest is `%XX`.
+fn encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The geocoder's language for a catalog language (`pt_BR` → `pt`).
+fn geo_language(lang: &str) -> &str {
+    lang.split(['_', '-']).next().unwrap_or("en")
+}
+
+/// The city search request.
+pub fn search_url(query: &str, lang: &str) -> String {
+    format!(
+        "https://geocoding-api.open-meteo.com/v1/search?name={}&count={SEARCH_RESULTS}\
+         &language={}&format=json",
+        encode(query),
+        encode(geo_language(lang)),
+    )
+}
+
+#[derive(Deserialize)]
+struct Geocode {
+    #[serde(default)]
+    results: Vec<GeoPlace>,
+}
+
+#[derive(Deserialize)]
+struct GeoPlace {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    admin1: String,
+    #[serde(default)]
+    country: String,
+    latitude: f64,
+    longitude: f64,
+    #[serde(default)]
+    timezone: String,
+}
+
+/// The geocoder's answer as places (at most [`SEARCH_RESULTS`]; one that
+/// is not a place on Earth is left out).
+pub fn parse_search(body: &[u8]) -> Option<Vec<Place>> {
+    let g: Geocode = serde_json::from_slice(body).ok()?;
+    Some(
+        g.results
+            .into_iter()
+            .filter_map(|r| {
+                let place = Place {
+                    name: short(&clean_text(&r.name)),
+                    admin: short(&clean_text(&r.admin1)),
+                    country: short(&clean_text(&r.country)),
+                    lat: r.latitude,
+                    lon: r.longitude,
+                    tz: short(&clean_text(&r.timezone)),
+                };
+                place.location().map(|_| place)
+            })
+            .take(SEARCH_RESULTS)
+            .collect(),
+    )
+}
+
+/// F114: the cities named like `query`, in the system's language. An
+/// empty query asks nothing. Never cached: the user is typing.
+pub fn search(
+    net: &Net,
+    query: &str,
+    lang: &str,
+    cancel: &AtomicBool,
+) -> Result<Vec<Place>, String> {
+    let query: String = query.trim().chars().take(QUERY_MAX).collect();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let body = net
+        .get_fresh(&search_url(&query, lang), SEARCH_LIMIT, cancel)
+        .map_err(|e| format!("search: {e:?}"))?;
+    parse_search(&body).ok_or_else(|| "search: unreadable".to_owned())
 }

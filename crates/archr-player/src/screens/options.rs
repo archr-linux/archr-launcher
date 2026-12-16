@@ -20,7 +20,7 @@
 //!
 //! S10f (F114, F116): "Usar localização do meu IP" looks the place up on a
 //! worker ([`Jobs`]) and says the city in a toast; "Abrir o Clima" and
-//! "Pesquisar cidade" toast "Em breve" until the weather app (S15, phase 6).
+//! "Pesquisar cidade" open the weather app (S15c, S15b).
 //!
 //! S10h (Protetor de tela, F065, F062-F064, F066): when it starts, the
 //! style (Automático or one of the eleven), the clock and lyrics
@@ -1079,8 +1079,8 @@ impl Options {
             Opt::AdultPin => return crate::screens::adult::toggle_pin(cx),
             // F003: S02, on Transparência from Rádio and IPTV.
             Opt::Terms => return crate::screens::open_terms(cx, self.id()),
-            // The weather app (S15, S15b) is phase 6.
-            Opt::WeatherOpen | Opt::WeatherSearch => cx.say(cx.t("player.soon")),
+            Opt::WeatherOpen => return Nav::Push(ScreenId::S15c),
+            Opt::WeatherSearch => return Nav::Push(ScreenId::S15b),
             Opt::WeatherIp => self.locate(cx),
             Opt::WeatherClear => {
                 cx.weather.clear();
