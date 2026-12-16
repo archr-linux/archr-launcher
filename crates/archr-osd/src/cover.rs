@@ -4,7 +4,8 @@
 //! its caps) decodes the cover once per track at the card's size and
 //! writes a small PNG, which is read here with tiny-skia. Only that
 //! thumbnail is kept, one at a time; the helper runs at a low priority,
-//! only while the card is open, and is killed after `TIMEOUT`.
+//! only while the card is open, and is killed after `TIMEOUT`. Spotify's
+//! covers (s35) come the same way through `archr-player --thumb-url`.
 use resvg::tiny_skia as sk;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -96,23 +97,35 @@ impl Thumbs {
     /// Asks for the cover of `path` at most `side` px a side, unless it
     /// was asked already. Only local files have covers.
     pub fn want(&mut self, path: &str, side: u32) {
-        let side = side.clamp(1, MAX_SIDE);
-        if !path.starts_with('/') {
-            return;
+        if path.starts_with('/') {
+            self.ask(path, side, "--thumb", path);
         }
+    }
+
+    /// Asks for Spotify's cover at `url` (`archr-player --thumb-url`, which
+    /// fetches only from Spotify's cover hosts) as the cover of `key`, the
+    /// track, unless it was asked already. Only https URLs are asked.
+    pub fn want_url(&mut self, key: &str, url: &str, side: u32) {
+        if url.starts_with("https://") && !key.is_empty() {
+            self.ask(key, side, "--thumb-url", url);
+        }
+    }
+
+    fn ask(&mut self, key: &str, side: u32, flag: &str, source: &str) {
+        let side = side.clamp(1, MAX_SIDE);
         if self
             .asked
             .as_ref()
-            .is_some_and(|(p, s)| p == path && *s == side)
+            .is_some_and(|(p, s)| p == key && *s == side)
         {
             return;
         }
         self.stop();
-        self.asked = Some((path.to_owned(), side));
+        self.asked = Some((key.to_owned(), side));
         let _ = std::fs::remove_file(&self.out);
         let spawned = Command::new(&self.program)
-            .arg("--thumb")
-            .arg(path)
+            .arg(flag)
+            .arg(source)
             .arg("--side")
             .arg(side.to_string())
             .arg("--out")
@@ -130,7 +143,7 @@ impl Thumbs {
                 }
                 self.running = Some(Running {
                     child,
-                    path: path.to_owned(),
+                    path: key.to_owned(),
                     side,
                     started: Instant::now(),
                 });

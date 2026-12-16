@@ -4,12 +4,16 @@
 //! in a temp dir, never committed.
 use archr_player::layout::metrics;
 use archr_player::library::covers::{
-    find_cover, load_cover, write_thumbnail, CoverCache, CoverSource, MAX_PICTURE_BYTES,
+    find_cover, load_cover, write_thumbnail, write_thumbnail_from_url, CoverCache, CoverSource,
+    MAX_PICTURE_BYTES, MAX_THUMB_URL_BYTES,
 };
+use archr_scraper::{Http, NetError, Response};
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::surface::Surface;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 fn fixtures() -> PathBuf {
@@ -347,6 +351,118 @@ fn thumbnail_written_at_the_card_size() {
     assert!(write_thumbnail(&song, 120, &out).unwrap());
     let img = image::open(&out).unwrap();
     assert_eq!((img.width(), img.height()), (40, 40));
+    let left: Vec<_> = fs::read_dir(t.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains("tmp"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// Spotify's servers for `--thumb-url` (s35): answers `body` (or fails)
+/// and logs every URL asked with its byte limit.
+struct Server {
+    body: Result<Vec<u8>, NetError>,
+    asked: Mutex<Vec<(String, u64)>>,
+}
+
+impl Server {
+    fn new(body: Result<Vec<u8>, NetError>) -> Self {
+        Self {
+            body,
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Http for Server {
+    fn get(&self, url: &str, limit: u64, _cancel: &AtomicBool) -> Result<Response, NetError> {
+        self.asked.lock().unwrap().push((url.to_owned(), limit));
+        match &self.body {
+            Ok(body) => Ok(Response {
+                status: 200,
+                body: body.clone(),
+            }),
+            Err(NetError::Timeout) => Err(NetError::Timeout),
+            Err(NetError::Cancelled) => Err(NetError::Cancelled),
+            Err(NetError::Failed) => Err(NetError::Failed),
+        }
+    }
+}
+
+fn png_bytes(w: u32, h: u32) -> Vec<u8> {
+    let img = image::RgbImage::from_fn(w, h, |x, _| image::Rgb([(x % 256) as u8, 30, 200]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// The mini-player card's Spotify cover (s35): only https on Spotify's
+/// cover hosts is fetched; anything else is refused before any request.
+#[test]
+fn thumb_url_refuses_http_and_foreign_hosts() {
+    let t = tempfile::tempdir().unwrap();
+    let out = t.path().join("thumb.png");
+    let server = Server::new(Ok(png_bytes(300, 300)));
+    for url in [
+        "http://i.scdn.co/image/ab67616d0000b273",
+        "https://evil.example/image/ab67616d0000b273",
+        "https://i.scdn.co.evil.example/image/x",
+        "https://i.scdn.co@evil.example/image/x",
+        "https://i.scdn.co:8443/image/x",
+        "https://I.SCDN.CO/image/x",
+        "file:///etc/passwd",
+        "ftp://i.scdn.co/image/x",
+        "",
+    ] {
+        let e = write_thumbnail_from_url(&server, url, 120, &out).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput, "{url}");
+        assert!(!out.exists(), "{url}: nothing written");
+    }
+    assert!(server.asked.lock().unwrap().is_empty(), "never asked");
+    // Spotify's own cover server: fetched, decoded at the card's size.
+    assert!(write_thumbnail_from_url(
+        &server,
+        "https://i.scdn.co/image/ab67616d0000b273",
+        120,
+        &out
+    )
+    .unwrap());
+    let img = image::open(&out).unwrap();
+    assert_eq!((img.width(), img.height()), (120, 120));
+    assert_eq!(server.asked.lock().unwrap().len(), 1);
+}
+
+/// A cover over 2 MB is never decoded: the request's limit is 2 MB and a
+/// bigger answer (or a failed one) writes nothing.
+#[test]
+fn thumb_url_caps_2_mb() {
+    assert_eq!(MAX_THUMB_URL_BYTES, 2 * 1024 * 1024);
+    let t = tempfile::tempdir().unwrap();
+    let out = t.path().join("thumb.png");
+    let url = "https://i.scdn.co/image/big";
+    let big = Server::new(Ok(vec![0u8; MAX_THUMB_URL_BYTES as usize + 1]));
+    assert!(!write_thumbnail_from_url(&big, url, 120, &out).unwrap());
+    assert!(!out.exists());
+    assert_eq!(
+        *big.asked.lock().unwrap(),
+        [(url.to_owned(), MAX_THUMB_URL_BYTES)]
+    );
+    // curl refuses a body over the limit: no cover either.
+    for e in [NetError::Failed, NetError::Timeout] {
+        let failed = Server::new(Err(e));
+        assert!(!write_thumbnail_from_url(&failed, url, 120, &out).unwrap());
+        assert!(!out.exists());
+    }
+    // Not a picture: nothing written.
+    let junk = Server::new(Ok(b"<html>not found</html>".to_vec()));
+    assert!(!write_thumbnail_from_url(&junk, url, 120, &out).unwrap());
+    assert!(!out.exists());
+    // Small covers are never enlarged; no temporary file is left.
+    let small = Server::new(Ok(png_bytes(64, 64)));
+    assert!(write_thumbnail_from_url(&small, url, 120, &out).unwrap());
+    let img = image::open(&out).unwrap();
+    assert_eq!((img.width(), img.height()), (64, 64));
     let left: Vec<_> = fs::read_dir(t.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

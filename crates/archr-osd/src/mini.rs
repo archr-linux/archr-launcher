@@ -278,12 +278,25 @@ impl Mini {
         MiniAction::Send(Command::SetShuffle { on: s.shuffle })
     }
 
-    /// Off, track, queue (KPlayer's order), both ways.
+    /// Whether Spotify plays (s35's look; its rows still go to the daemon,
+    /// which routes them to Soloist).
+    pub fn spotify(&self) -> bool {
+        self.snapshot
+            .as_ref()
+            .is_some_and(|s| s.kind == Some(archr_player_proto::Kind::Spotify))
+    }
+
+    /// Off, track, queue (KPlayer's order), both ways; Spotify's is Off,
+    /// playlist, track (s35).
     fn repeat(&mut self, up: bool) -> MiniAction {
-        const CYCLE: [Repeat; 3] = [Repeat::Off, Repeat::One, Repeat::All];
+        let cycle = if self.spotify() {
+            [Repeat::Off, Repeat::All, Repeat::One]
+        } else {
+            [Repeat::Off, Repeat::One, Repeat::All]
+        };
         let s = self.snapshot();
-        let at = CYCLE.iter().position(|&r| r == s.repeat).unwrap_or(0);
-        s.repeat = CYCLE[if up { (at + 1) % 3 } else { (at + 2) % 3 }];
+        let at = cycle.iter().position(|&r| r == s.repeat).unwrap_or(0);
+        s.repeat = cycle[if up { (at + 1) % 3 } else { (at + 2) % 3 }];
         MiniAction::Send(Command::SetRepeat { mode: s.repeat })
     }
 }
@@ -513,7 +526,16 @@ impl<D: Device, L: Link> Controller<D, L> {
             mini.cover = None;
             return;
         };
-        self.thumbs.want(&path, self.cover_side);
+        // Spotify's track: its cover from Spotify's server, kept by track.
+        let spotify_cover = mini
+            .snapshot
+            .as_ref()
+            .filter(|_| mini.spotify())
+            .and_then(|s| s.spotify.as_ref()?.cover.clone());
+        match spotify_cover {
+            Some(url) => self.thumbs.want_url(&path, &url, self.cover_side),
+            None => self.thumbs.want(&path, self.cover_side),
+        }
         mini.cover = self.thumbs.cover_for(&path);
     }
 
@@ -612,7 +634,17 @@ mod icons {
     pub const LEFT: &str = include_str!("../../../themes/default/icons/chevron-left.svg");
     pub const RIGHT: &str = include_str!("../../../themes/default/icons/chevron-right.svg");
     pub const LEFT_RIGHT: &str = include_str!("../../../themes/default/icons/arrow-left-right.svg");
+    /// Spotify's official full logo (icon and wordmark, unchanged; the
+    /// app's `assets/spotify`), in a square box with the logo across its
+    /// middle.
+    pub const SPOTIFY_FULL: &str = include_str!("../../archr-player/assets/spotify/full-logo.svg");
+    /// The full logo's width over its height.
+    pub const SPOTIFY_FULL_RATIO: f32 = 823.46 / 225.25;
 }
+
+/// Spotify Green (#1ED760): the logo on the dark card, as Archer Player
+/// draws it (variant a, approved 11/12).
+const SPOTIFY_GREEN: [u8; 3] = [0x1E, 0xD7, 0x60];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Trail {
@@ -656,6 +688,8 @@ pub struct View {
     pub cover: Option<Cover>,
     /// The Radio panel's body (s24b) in place of the Player's.
     pub radio: Option<RadioView>,
+    /// Spotify plays (s35): its mark above the title, the square cover box.
+    pub spotify: bool,
 }
 
 /// One station row of s24b: its lettered tile, two lines, lit when it
@@ -707,6 +741,7 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
         .position(|&p| p == mini.panel)
         .unwrap_or(0);
     let snapshot = mini.snapshot.clone().unwrap_or_default();
+    let spotify = mini.spotify();
     let (title, artist) = match &snapshot.item {
         Some(item) => (
             item.title.clone().unwrap_or_else(|| {
@@ -766,6 +801,7 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
                 trail: Trail::Value(match snapshot.repeat {
                     Repeat::Off => tr("player.mini.repeat_off", "Off"),
                     Repeat::One => tr("player.mini.repeat_one", "Track"),
+                    Repeat::All if spotify => tr("player.spotify.repeat_playlist", "Playlist"),
                     Repeat::All => tr("player.mini.repeat_all", "Queue"),
                 }),
             },
@@ -804,6 +840,7 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
                 .is_some_and(|item| item.path == c.path)
         }),
         radio: radio.as_ref().map(|(r, _)| r.clone()),
+        spotify,
         hints: if let Some((_, hints)) = radio {
             hints
         } else {
@@ -1135,7 +1172,9 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
     } else {
         let cover_h = if square { 180.0 } else { 150.0 } * s;
         let col = 180.0 * s;
-        if let Some(cover) = &view.cover {
+        if view.spotify {
+            spotify_cover(&mut out, view.cover.as_ref(), p.accent, (ix, by), s, square);
+        } else if let Some(cover) = &view.cover {
             // The thumbnail filling the box, cut on the long side.
             let (pw, ph) = (cover.pixmap.width() as f32, cover.pixmap.height() as f32);
             let k = (col / pw).max(cover_h / ph);
@@ -1169,6 +1208,21 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
             );
         }
         let mut top = by + cover_h + 5.0 * s;
+        if view.spotify {
+            // s35: the box is square and smaller; Spotify's logo (20 tall,
+            // 73 wide: the brand's 70 px minimum) above the title.
+            top = by + spotify_box(square) * s + 5.0 * s;
+            let h = 20.0 * s;
+            let w = h * icons::SPOTIFY_FULL_RATIO;
+            icon_at(
+                &mut out,
+                icons::SPOTIFY_FULL,
+                SPOTIFY_GREEN,
+                w,
+                (ix, top + h / 2.0 - w / 2.0),
+            );
+            top += h + 5.0 * s;
+        }
         let title_px = px(18.0);
         let title = ellipsize(semibold, title_px, &view.title, col);
         card::text(
@@ -1446,6 +1500,58 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
     out
 }
 
+/// s35's cover box side at 640x480: 120, 176 on square screens.
+fn spotify_box(square: bool) -> f32 {
+    if square {
+        176.0
+    } else {
+        120.0
+    }
+}
+
+/// s35's cover: a square box at `(x, y)` with 8 px corners where
+/// Spotify's cover is fitted whole (never cut or covered, the brand's
+/// rule); the music icon until it arrives.
+fn spotify_cover(
+    out: &mut sk::Pixmap,
+    cover: Option<&Cover>,
+    accent: [u8; 3],
+    (x, y): (f32, f32),
+    s: f32,
+    square: bool,
+) {
+    let side = spotify_box(square) * s;
+    let r = 8.0 * s;
+    let Some(cover) = cover else {
+        card::rounded(out, (x, y, side, side), r, &card::paint(accent, 0x30));
+        let art = 48.0 * s;
+        icon_at(
+            out,
+            icons::MUSIC,
+            accent,
+            art,
+            (x + (side - art) / 2.0, y + (side - art) / 2.0),
+        );
+        return;
+    };
+    let (pw, ph) = (cover.pixmap.width() as f32, cover.pixmap.height() as f32);
+    let k = (side / pw).min(side / ph);
+    let (w, h) = (pw * k, ph * k);
+    let (tx, ty) = (x + (side - w) / 2.0, y + (side - h) / 2.0);
+    let paint = sk::Paint {
+        shader: sk::Pattern::new(
+            (*cover.pixmap).as_ref(),
+            sk::SpreadMode::Pad,
+            sk::FilterQuality::Bicubic,
+            1.0,
+            sk::Transform::from_row(k, 0.0, 0.0, k, tx, ty),
+        ),
+        anti_alias: true,
+        ..Default::default()
+    };
+    card::rounded(out, (tx, ty, w, h), r, &paint);
+}
+
 /// s24b's body in `(x, y, w, h)`: the chips (26 tall, 6 apart), then
 /// the stations as two-line rows 54 tall, 2 apart, each with its 36 px
 /// lettered tile (the mock-up's `L.logo`); the radio playing in the
@@ -1640,11 +1746,48 @@ pub(crate) mod tests {
         }
     }
 
+    /// s35's track: Spotify plays through Soloist, its cover on Spotify's
+    /// server, Repeat on the playlist.
+    pub(crate) fn spotify() -> Snapshot {
+        Snapshot {
+            kind: Some(archr_player_proto::Kind::Spotify),
+            playing: true,
+            item: Some(Item {
+                path: "spotify:track:4uLU6hMCjMI75M1A2tKUQC".into(),
+                title: Some("Sina".into()),
+                artist: Some("Djavan".into()),
+                album: None,
+                headers: Vec::new(),
+                variants: Vec::new(),
+            }),
+            pos: 131.0,
+            dur: Some(252.0),
+            volume: 70,
+            shuffle: true,
+            repeat: Repeat::All,
+            spotify: Some(archr_player_proto::SpotifyInfo {
+                state: archr_player_proto::SpotifyState::Active,
+                device: "ArcherOS (R36S)".into(),
+                controller: None,
+                cover: Some("https://i.scdn.co/image/fixture-luz".into()),
+                album: None,
+                year: None,
+                valid_until: None,
+                repeat_context: true,
+                queue: Vec::new(),
+                keep_in_games: true,
+            }),
+            ..Snapshot::default()
+        }
+    }
+
     /// A daemon double: answers with its snapshot until told it is gone.
     #[derive(Clone)]
     pub(crate) struct FakeLink {
         pub(crate) gone: Rc<RefCell<bool>>,
         pub(crate) sent: Rc<RefCell<Vec<Command>>>,
+        /// What `GetState` answers (`playing()` unless a test changes it).
+        pub(crate) state: Rc<RefCell<Snapshot>>,
     }
     impl Link for FakeLink {
         fn call(&mut self, cmd: Command) -> Result<Reply, String> {
@@ -1655,7 +1798,7 @@ pub(crate) mod tests {
             Ok(match cmd {
                 Command::GetState => Reply::State {
                     id: 1,
-                    state: playing(),
+                    state: self.state.borrow().clone(),
                 },
                 _ => Reply::Ok { id: 1 },
             })
@@ -1684,6 +1827,7 @@ pub(crate) mod tests {
         let link = FakeLink {
             gone: Rc::default(),
             sent: Rc::default(),
+            state: Rc::new(RefCell::new(playing())),
         };
         let handed = link.clone();
         let ctl = Controller::new(
@@ -1960,6 +2104,7 @@ pub(crate) mod tests {
                 "player.mini.radio_menu",
                 "player.mini.home_menu",
                 "player.mini.play",
+                "player.spotify.repeat_playlist",
             ] {
                 let t = a.tr(repeat, "", &[]);
                 assert!(!t.is_empty(), "{language}: {repeat} missing");
@@ -2126,6 +2271,284 @@ pub(crate) mod tests {
                     .unwrap();
             }
         }
+    }
+
+    /// s35: Spotify's card has the official mark above the title and a
+    /// square cover box (120, 176 on square screens) where the cover is
+    /// fitted whole, never cut, with 8 px corners.
+    #[test]
+    fn spotify_card_shows_mark_and_cover_box() {
+        let a = assets("pt_BR");
+        let m = Mini::new(Some(spotify()));
+        let mut v = view(&m, &status(), &a);
+        assert!(v.spotify, "the Spotify look");
+        assert!(!view(&Mini::new(Some(playing())), &status(), &a).spotify);
+        assert_eq!((v.title.as_str(), v.artist.as_str()), ("Sina", "Djavan"));
+        let mut red = sk::Pixmap::new(180, 180).unwrap();
+        red.fill(sk::Color::from_rgba8(220, 20, 30, 255));
+        let is_red = |p: sk::ColorU8| p.red() > 200 && p.green() < 40 && p.blue() < 60;
+        for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+            let s = (w as f32 / 640.0).min(h as f32 / 480.0);
+            let square = (w as f32) / (h as f32) < 1.2;
+            let (cw, ch) = (576.0 * s, if square { 460.0 } else { 372.0 } * s);
+            let (x0, y0) = (
+                ((w as f32 - cw) / 2.0).round(),
+                ((h as f32 - ch) / 2.0).round(),
+            );
+            let (ix, by) = (x0 + 12.0 * s, y0 + 56.0 * s);
+            let side = if square { 176.0 } else { 120.0 } * s;
+            v.cover = Some(Cover::test(red.clone()));
+            let frame = render(&v, &a, (w, h));
+            let at = |x: f32, y: f32| frame.pixel(x as u32, y as u32).unwrap().demultiply();
+            for (fx, fy) in [(0.5, 0.5), (0.1, 0.5), (0.9, 0.9)] {
+                let p = at(ix + side * fx, by + side * fy);
+                assert!(is_red(p), "{w}x{h} in the box at {fx},{fy}: {p:?}");
+            }
+            // The box ends there: the column's right part stays the card.
+            let p = at(ix + side + 20.0 * s, by + side / 2.0);
+            assert!(!is_red(p), "{w}x{h} right of the box: {p:?}");
+            // The mark: Spotify's logo in its green under the cover.
+            let (top, logo_h) = (by + side + 5.0 * s, 20.0 * s);
+            let mut green = 0;
+            for y in top as u32..(top + logo_h) as u32 {
+                for x in ix as u32..(ix + 80.0 * s) as u32 {
+                    let p = frame.pixel(x, y).unwrap().demultiply();
+                    if p.green() > 150 && p.red() < 120 && p.blue() < 160 {
+                        green += 1;
+                    }
+                }
+            }
+            assert!(green as f32 > 120.0 * s * s, "{w}x{h}: mark {green} px");
+            // A wide picture is fitted whole: bands above and below it.
+            let mut wide = sk::Pixmap::new(180, 90).unwrap();
+            wide.fill(sk::Color::from_rgba8(220, 20, 30, 255));
+            v.cover = Some(Cover::test(wide));
+            let frame = render(&v, &a, (w, h));
+            let p = frame
+                .pixel((ix + side / 2.0) as u32, (by + side * 0.1) as u32)
+                .unwrap()
+                .demultiply();
+            assert!(!is_red(p), "{w}x{h}: the cover is never cut: {p:?}");
+            let p = frame
+                .pixel((ix + side * 0.05) as u32, (by + side / 2.0) as u32)
+                .unwrap()
+                .demultiply();
+            assert!(is_red(p), "{w}x{h}: the whole width shows: {p:?}");
+        }
+        if let Some(dir) = std::env::var_os("ARCHR_OSD_CAPTURE_DIR") {
+            capture_s35(std::path::Path::new(&dir));
+        }
+    }
+
+    /// s35 as the mock-up draws it, for `ARCHR_OSD_CAPTURE_DIR`: the
+    /// launcher's default theme, the Rádio and Casa panels registered, the
+    /// Volume row lit and the mock-up's placeholder cover (`luz`).
+    fn capture_s35(dir: &std::path::Path) {
+        struct Tuya;
+        impl PanelProvider for Tuya {
+            fn rows(&self) -> &[MiniRow] {
+                &[MiniRow::TuyaMenu]
+            }
+        }
+        let mut a = assets("pt_BR");
+        a.restyle(&crate::look::Look::parse(
+            "[colors]\nsurface = \"#16161C\"\ntext = \"#F5F5F7\"\ntext_secondary = \"#EBEBF59E\"\n\
+             muted = \"#8E8E93\"\naccent = \"#0A84FF\"\nsuccess = \"#30D158\"\n",
+        ));
+        let mut m = Mini::new(Some(spotify()));
+        let (_radio_dir, path) = crate::radio_panel::tests::file(crate::radio_panel::tests::S24B);
+        m.radio = RadioPanel::load(&path);
+        m.register(Box::new(Tuya));
+        m.row = 1;
+        let mut v = view(&m, &status(), &a);
+        v.times = Some(("2:11".into(), "-2:01".into(), 0.52));
+        v.cover = Some(Cover::test(luz(240)));
+        for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+            render(&v, &a, (w, h))
+                .save_png(dir.join(format!("s35-spotify-mini-player-{w}x{h}.png")))
+                .unwrap();
+        }
+    }
+
+    /// The mock-up's `luz` cover: two soft lights on navy.
+    fn luz(side: u32) -> sk::Pixmap {
+        let mut p = sk::Pixmap::new(side, side).unwrap();
+        p.fill(sk::Color::from_rgba8(0x0B, 0x13, 0x2B, 255));
+        let f = side as f32;
+        for (cx, cy, r, c) in [
+            (0.28, 0.30, 0.60, [0x5B, 0xC0, 0xBE]),
+            (0.78, 0.76, 0.70, [0xF7, 0xB8, 0x01]),
+        ] {
+            let shader = sk::RadialGradient::new(
+                sk::Point::from_xy(cx * f, cy * f),
+                sk::Point::from_xy(cx * f, cy * f),
+                r * f * 0.7,
+                vec![
+                    sk::GradientStop::new(0.0, sk::Color::from_rgba8(c[0], c[1], c[2], 255)),
+                    sk::GradientStop::new(1.0, sk::Color::from_rgba8(c[0], c[1], c[2], 0)),
+                ],
+                sk::SpreadMode::Pad,
+                sk::Transform::identity(),
+            )
+            .unwrap();
+            let paint = sk::Paint {
+                shader,
+                ..Default::default()
+            };
+            p.fill_rect(
+                sk::Rect::from_xywh(0.0, 0.0, f, f).unwrap(),
+                &paint,
+                sk::Transform::identity(),
+                None,
+            );
+        }
+        p
+    }
+
+    /// Spotify's Repeat is the playlist (its context): the row reads
+    /// "Playlist" and cycles Off, Playlist, Track.
+    #[test]
+    fn repeat_row_reads_playlist() {
+        let a = assets("pt_BR");
+        let mut m = Mini::new(Some(spotify()));
+        let repeat = m.rows().iter().position(|&r| r == MiniRow::Repeat).unwrap();
+        let shown = |m: &Mini| view(m, &status(), &a).rows[repeat].trail.clone();
+        assert_eq!(shown(&m), Trail::Value("Playlist".into()));
+        m.row = repeat;
+        let set = |mode| MiniAction::Send(Command::SetRepeat { mode });
+        assert_eq!(m.input(PadKey::Right), set(Repeat::One));
+        assert_eq!(shown(&m), Trail::Value("Faixa".into()));
+        assert_eq!(m.input(PadKey::Right), set(Repeat::Off));
+        assert_eq!(shown(&m), Trail::Value("Desligado".into()));
+        assert_eq!(m.input(PadKey::A), set(Repeat::All));
+        assert_eq!(m.input(PadKey::Left), set(Repeat::Off));
+        assert_eq!(m.input(PadKey::Left), set(Repeat::One));
+        // Music keeps its own order and words.
+        let mut music = Mini::new(Some(playing()));
+        assert_eq!(
+            view(&music, &status(), &a).rows[repeat].trail,
+            Trail::Value("Fila".into())
+        );
+        music.row = repeat;
+        assert_eq!(music.input(PadKey::Right), set(Repeat::Off));
+        for language in ["en", "es", "de", "ru", "zh_CN", "pt_BR"] {
+            let t = assets(language).tr("player.spotify.repeat_playlist", "", &[]);
+            assert!(!t.is_empty(), "{language}: player.spotify.repeat_playlist");
+        }
+    }
+
+    /// The rows send Spotify the same commands as music: the daemon routes
+    /// them to Soloist.
+    #[test]
+    fn rows_route_to_daemon_unchanged() {
+        let keys = [
+            PadKey::A,
+            PadKey::R2,
+            PadKey::L2,
+            PadKey::Down,
+            PadKey::Right,
+            PadKey::Left,
+            PadKey::Left,
+            PadKey::Down,
+            PadKey::A,
+            PadKey::Down,
+            PadKey::A,
+            PadKey::Right,
+            PadKey::Down,
+            PadKey::Down,
+            PadKey::A,
+        ];
+        let run = |snapshot: Snapshot| {
+            let mut m = Mini::new(Some(snapshot));
+            keys.iter().map(|&k| m.input(k)).collect::<Vec<_>>()
+        };
+        let mut music = playing();
+        music.repeat = Repeat::Off;
+        let (spotify_actions, music_actions) = (run(spotify()), run(music));
+        // Repeat is the one row whose cycle differs; the rest are equal.
+        let same = |a: &[MiniAction]| {
+            a.iter()
+                .filter(|x| !matches!(x, MiniAction::Send(Command::SetRepeat { .. })))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(same(&spotify_actions), same(&music_actions));
+        use Command::*;
+        let sent: Vec<Command> = spotify_actions
+            .into_iter()
+            .filter_map(|a| match a {
+                MiniAction::Send(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                Toggle,
+                Next,
+                Prev,
+                SetVolume { percent: 80 },
+                SetVolume { percent: 70 },
+                SetVolume { percent: 60 },
+                Next,
+                Prev,
+                // Left/Right on a plain row change the track.
+                Next,
+                SetRepeat { mode: Repeat::One },
+            ]
+        );
+        // Through the controller: the daemon gets them as they are.
+        let mut r = rig();
+        *r.link.state.borrow_mut() = spotify();
+        let now = Instant::now();
+        open(&mut r, now);
+        r.ctl.handle(&[PadKey::R2, PadKey::L2, PadKey::A], now);
+        let to_daemon: Vec<Command> = r
+            .link
+            .sent
+            .borrow()
+            .iter()
+            .filter(|c| **c != GetState)
+            .cloned()
+            .collect();
+        assert_eq!(to_daemon, [Next, Prev, Toggle]);
+    }
+
+    /// Spotify's cover comes from its server: `archr-player --thumb-url`,
+    /// keyed by the track, at the card's size.
+    #[test]
+    fn the_card_asks_spotify_for_the_cover() {
+        let _serial = crate::cover::tests::serial();
+        let d = crate::cover::tests::dir("mini-spotify-cover");
+        crate::cover::tests::png(&d.join("red.png"), 180, 180);
+        let thumbs = Thumbs::new(
+            crate::cover::tests::helper(&d, Some(&d.join("red.png"))),
+            &d,
+        );
+        let mut r = rig();
+        *r.link.state.borrow_mut() = spotify();
+        r.ctl = r.ctl.with_thumbs(thumbs);
+        r.ctl.set_cover_side(180);
+        open(&mut r, Instant::now());
+        let a = assets("pt_BR");
+        let end = Instant::now() + Duration::from_secs(5);
+        let shown = |r: &Rig| view(r.ctl.mini.as_ref().unwrap(), &status(), &a).cover;
+        while shown(&r).is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+            r.ctl.tick(Instant::now());
+            r.ctl.last_input = Instant::now();
+        }
+        assert!(shown(&r).is_some(), "the cover arrived");
+        let calls = std::fs::read_to_string(d.join("calls")).unwrap();
+        assert_eq!(
+            calls.lines().collect::<Vec<_>>(),
+            [format!(
+                "--thumb-url https://i.scdn.co/image/fixture-luz --side 180 --out {}",
+                d.join(format!("archr-osd-cover-{}.png", std::process::id()))
+                    .display()
+            )]
+        );
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// Archer Player's `preferences.json` with `body` in a temp dir.

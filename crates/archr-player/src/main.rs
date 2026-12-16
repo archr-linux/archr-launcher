@@ -3,6 +3,7 @@
 //! archr-player --capture <id> --size WxH --out <png>
 //! archr-player --list
 //! archr-player --thumb <audio> --side <px> --out <png>
+//! archr-player --thumb-url <url> --side <px> --out <png>
 //!
 //! With neither, the app starts with the splash (S00) and the first run's
 //! steps (S01, S04, S05) before the home (S06a).
@@ -13,6 +14,8 @@
 //! PNG (tools/arch-player/compare.sh). ARCH_PLAYER_FRAMES=1 logs ms/frame.
 //! `--thumb` writes the cover of a song at most `px` a side for the
 //! mini-player card (archr-osd); it exits 2 when the song has none.
+//! `--thumb-url` does the same for Spotify's cover (https on Spotify's
+//! cover hosts only, at most 2 MB); it exits 2 when there is none.
 use archr_player::app::{self, Fixture, Job, Options};
 use archr_player::nav::ScreenId;
 use archr_player::screens::REGISTERED;
@@ -41,7 +44,7 @@ fn screen(text: &str) -> Result<ScreenId, String> {
 fn main_() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let (mut start, mut capture, mut wanted, mut out) = (None, None, None, None);
-    let (mut thumb, mut side) = (None, None);
+    let (mut thumb, mut thumb_url, mut side) = (None, None, None);
     let mut open: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -51,6 +54,7 @@ fn main_() -> Result<(), String> {
             "--size" | "--window" => wanted = Some(size(&value()?)?),
             "--out" => out = Some(PathBuf::from(value()?)),
             "--thumb" => thumb = Some(PathBuf::from(value()?)),
+            "--thumb-url" => thumb_url = Some(value()?),
             "--open" => open = Some(PathBuf::from(value()?)),
             "--side" => {
                 let text = value()?;
@@ -70,7 +74,7 @@ fn main_() -> Result<(), String> {
                 return Ok(());
             }
             "-h" | "--help" => {
-                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>");
+                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>\narchr-player --thumb-url <url> --side <px> --out <png>");
                 return Ok(());
             }
             other => return Err(format!("unknown argument {other:?}")),
@@ -83,6 +87,31 @@ fn main_() -> Result<(), String> {
             Ok(true) => Ok(()),
             Ok(false) => std::process::exit(2),
             Err(e) => Err(format!("{}: {e}", out.display())),
+        };
+    }
+    if let Some(url) = thumb_url {
+        let side = side.ok_or("--thumb-url needs --side <px>")?;
+        let out = out.ok_or("--thumb-url needs --out <png>")?;
+        use archr_player::library::covers::{write_thumbnail_from_url, SPOTIFY_COVER_HOSTS};
+        // curl's scratch files beside the thumbnail ($XDG_RUNTIME_DIR).
+        let tmp = out
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join(".archr-player-thumb");
+        // Spotify's cover hosts only, over https, on every redirect hop.
+        let http = archr_scraper::Curl {
+            tmp: tmp.clone(),
+            user_agent: archr_player::net::user_agent(),
+            hosts: SPOTIFY_COVER_HOSTS,
+        };
+        let done = write_thumbnail_from_url(&http, &url, side, &out);
+        let _ = std::fs::remove_dir(&tmp);
+        return match done {
+            Ok(true) => Ok(()),
+            Ok(false) => std::process::exit(2),
+            // The URL itself is never printed.
+            Err(e) => Err(format!("--thumb-url: {e}")),
         };
     }
     if let Some(id) = capture {
