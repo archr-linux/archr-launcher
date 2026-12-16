@@ -1306,7 +1306,75 @@ fn playlists(music: &Path, entries: &[Entry]) -> Result<(), String> {
     Ok(())
 }
 
+/// Unix seconds of noon UTC on `year`-`month`-`day`.
+fn noon(year: i64, month: i64, day: i64) -> std::time::SystemTime {
+    // Howard Hinnant's days_from_civil.
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs((days * 86_400 + 43_200) as u64)
+}
+
 impl Mockups {
+    /// S16's folder (`/storage/roms` of tools.js's FILES): the four folders
+    /// with their item counts, the five files with the sizes and days the
+    /// mock-up reads, and the shortcuts' two folders.
+    fn files(root: &Path) -> Result<(), String> {
+        let roms = root.join("storage/roms");
+        // `n` items inside, the ones there counted.
+        let fill = |dir: &Path, n: usize| -> Result<(), String> {
+            std::fs::create_dir_all(dir).map_err(io)?;
+            let have = std::fs::read_dir(dir).map_err(io)?.count();
+            for i in have..n {
+                std::fs::write(dir.join(format!("nota-{i:04}.txt")), "").map_err(io)?;
+            }
+            Ok(())
+        };
+        fill(&roms.join("bgmusic"), 38)?;
+        fill(&roms.join("music"), 1284)?;
+        fill(&roms.join("ports"), 62)?;
+        fill(&roms.join("videos"), 46)?;
+        for d in ["roms2", "home"] {
+            std::fs::create_dir_all(root.join(d)).map_err(io)?;
+        }
+        let now = std::time::SystemTime::now();
+        let secs = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let (year, _, _) = crate::screens::spotify::civil(secs / 86_400);
+        // The mock-up's dates, in the latest year they are not ahead of now.
+        let on = |m: i64, d: i64| {
+            let t = noon(year, m, d);
+            if t > now {
+                noon(year - 1, m, d)
+            } else {
+                t
+            }
+        };
+        let day = std::time::Duration::from_secs(86_400);
+        let files: [(&str, u64, std::time::SystemTime); 5] = [
+            ("Fotos 2025.zip", 312 * 1_048_576, now - day),
+            ("Guia do ArcherOS.pdf", 4_404_019, on(12, 2)),
+            ("abrir-videos.sh", 1_024, now),
+            ("Rádios favoritas.m3u", 2_048, on(11, 28)),
+            ("Trilha Serra do Cipó.mkv", 652 * 1_048_576, on(12, 3)),
+        ];
+        for (name, len, when) in files {
+            let path = roms.join(name);
+            sized(&path, len)?;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .and_then(|f| f.set_modified(when))
+                .map_err(io)?;
+        }
+        Ok(())
+    }
+
     pub fn create() -> Result<Self, String> {
         let root = std::env::temp_dir().join(format!("arch-player-fixture-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -1426,6 +1494,7 @@ impl Mockups {
         cover(&saver.with_extension("png"), "peixe", 256, 256)?;
         std::fs::write(saver.with_extension("lrc"), SAVER_LRC).map_err(io)?;
         playlists(&music, &entries)?;
+        Self::files(&root)?;
         let builtin = root.join(
             crate::iptv::sources::BUILTIN_PATH
                 .strip_prefix('/')
@@ -1620,6 +1689,16 @@ impl Mockups {
                 from: ScreenId::S12a,
                 query: "tv".into(),
             }),
+            // S16i: 418 of 652 MB, 12,4 MB/s, 19 s left (nothing is copied).
+            ScreenId::S16i => Some(Open::FileProgress(crate::files::ops::Progress {
+                bytes: 418 * 1_048_576,
+                total: 652 * 1_048_576,
+                items: 1,
+                total_items: 2,
+                current: "Trilha Serra do Cipó.mkv".into(),
+                speed: 13_002_342,
+                eta: Some(std::time::Duration::from_secs(19)),
+            })),
             // S15b: "belo" typed and searched.
             ScreenId::S15b => Some(Open::Search {
                 from: ScreenId::S15a,
@@ -2858,6 +2937,78 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S21c => &[Button::Start],
         // S10k: Continuar tocando nos jogos.
         ScreenId::S10k => &[Button::Down],
+        // S16a: Fotos 2025.zip and the Guia marked, the focus on the Guia
+        // (the files come by name: abrir-videos.sh, Fotos, Guia).
+        ScreenId::S16a => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Y,
+            Button::Y,
+            Button::Up,
+        ],
+        // S16f: the actions of the Guia.
+        ScreenId::S16f => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::X,
+        ],
+        // S16g: both marked, Apagar (the last action), A.
+        ScreenId::S16g => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Y,
+            Button::Y,
+            Button::Up,
+            Button::X,
+            Button::Up,
+            Button::A,
+        ],
+        // S16h: Renomear (the fifth action) on Fotos 2025.zip, the key "n".
+        ScreenId::S16h => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::X,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::A,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+            Button::Right,
+        ],
+        // S16i: the Trilha (the ninth line) under the dialog.
+        ScreenId::S16i => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+        ],
+        // S16j: L1, the shortcuts.
+        ScreenId::S16j => &[Button::L],
         // S32c: Salvar (the bottom row's last key).
         // S33a, s33g: the first playlist (Viagem de carro); s33j: Quintal
         // de Domingo; s33l: the second song.

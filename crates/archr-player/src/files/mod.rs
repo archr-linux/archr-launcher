@@ -274,7 +274,7 @@ pub fn free_name(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// ("Fotos 2025", ".zip"); ".tar.gz" stays together; a leading dot is no extension.
-fn split_name(name: &str) -> (&str, &str) {
+pub fn split_name(name: &str) -> (&str, &str) {
     let lower = name.to_ascii_lowercase();
     if let Some(i) = lower.rfind(".tar.") {
         if i > 0 {

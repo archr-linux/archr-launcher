@@ -22,6 +22,9 @@ pub enum Mode {
     /// Arch Player's console name in the Spotify apps (S32c): s21c's
     /// letters, 123, espaço, Padrão and Salvar; 32 bytes.
     Name,
+    /// Arch Player's file name (S16h): s21c's letters over a bottom row
+    /// ABC, #+=, espaço, OK; the symbols a file name takes on #+=.
+    FileName,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -183,6 +186,28 @@ const NAME_SYMBOLS: Layer = &[
     ],
     &[Key::Layer(0, "abc"), Key::Space, Key::Reset, Key::Submit],
 ];
+/// Arch Player's file name (S16h, `s16h-teclado`).
+const FILE_NAME: Layer = &[
+    SEARCH[0],
+    SEARCH[1],
+    SEARCH[2],
+    SEARCH[3],
+    &[
+        Key::Layer(0, "ABC"),
+        Key::Layer(1, "#+="),
+        Key::Space,
+        Key::Submit,
+    ],
+];
+/// S16h's #+= layer: what a file name takes beyond letters (nothing the
+/// exFAT card refuses except the characters the name check answers for).
+const FILE_NAME_SYMBOLS: Layer = &[
+    SEARCH[0],
+    chars!("-" "_" "." "(" ")" "[" "]" "&" "+" "="),
+    chars!("#" "%" "@" "!" "," "'" "~" "^" "$" ";"),
+    &[Key::Char("{"), Key::Char("}"), Key::Char("`"), Key::Back],
+    FILE_NAME[4],
+];
 const IPV4: Layer = &[
     chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
     &[Key::Char("."), Key::Back, Key::Submit],
@@ -263,6 +288,8 @@ impl Keyboard {
                 Mode::Url => 2048,
                 // The mock-up's "13 de 32".
                 Mode::Name => 32,
+                // A name's limit on the file systems (255 bytes).
+                Mode::FileName => 255,
                 _ => 128,
             },
             optional: false,
@@ -296,6 +323,9 @@ impl Keyboard {
             (Mode::Name, Key::Space) => 240.,
             (Mode::Name, Key::Reset) => 76.,
             (Mode::Name, Key::Submit) => 120.,
+            (Mode::FileName, Key::Layer(..)) => 64.,
+            (Mode::FileName, Key::Space) => 160.,
+            (Mode::FileName, Key::Submit) => 80.,
             _ => key.width(),
         }
     }
@@ -312,6 +342,8 @@ impl Keyboard {
             (Mode::Key, _) => KEY,
             (Mode::Name, 1) => NAME_SYMBOLS,
             (Mode::Name, _) => NAME,
+            (Mode::FileName, 1) => FILE_NAME_SYMBOLS,
+            (Mode::FileName, _) => FILE_NAME,
             (_, 1) => SYMBOLS,
             (_, 2) => MORE,
             _ => LETTERS,
@@ -354,7 +386,7 @@ impl Keyboard {
         // The search keyboard's rows fill the width of ten letters.
         let gaps = 6. * (keys.len() as f32 - 1.);
         let fill = match self.mode {
-            Mode::Search | Mode::Url | Mode::Key => {
+            Mode::Search | Mode::Url | Mode::Key | Mode::FileName => {
                 (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>()
             }
             _ => 1.,
@@ -690,6 +722,38 @@ mod tests {
         press(&mut keyboard, Key::Layer(0, "abc"));
         assert_eq!(keyboard.rows()[0], LETTERS[0]);
         assert_eq!(press(&mut keyboard, Key::Submit), Some("Arch R3".into()));
+    }
+    /// Arch Player's file name (S16h, `s16h-teclado`): digits, the letters
+    /// with ç, and the bottom row ABC, #+=, espaço, OK (weights 1.6, 1.6,
+    /// 4, 2); a second layer of the symbols a file name takes.
+    #[test]
+    fn file_name_layout_follows_s16h() {
+        let mut keyboard = Keyboard::new(Mode::FileName, "Fotos".into());
+        let rows = keyboard.rows();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0], SEARCH[0]);
+        assert_eq!(rows[2], SEARCH[2]);
+        assert_eq!(
+            rows[4],
+            &[
+                Key::Layer(0, "ABC"),
+                Key::Layer(1, "#+="),
+                Key::Space,
+                Key::Submit
+            ]
+        );
+        let weights: Vec<f32> = rows[4].iter().map(|&k| keyboard.width(k) / 40.).collect();
+        assert_eq!(weights, vec![1.6, 1.6, 4., 2.]);
+        assert_eq!(keyboard.max, 255);
+        press(&mut keyboard, Key::Layer(1, "#+="));
+        assert_eq!(keyboard.rows().len(), 5, "the keys do not jump");
+        press(&mut keyboard, Key::Char("_"));
+        assert_eq!(keyboard.text(), "Fotos_");
+        press(&mut keyboard, Key::Layer(0, "ABC"));
+        assert_eq!(keyboard.rows()[0], SEARCH[0]);
+        assert_eq!(press(&mut keyboard, Key::Submit), Some("Fotos_".into()));
+        let mut empty = Keyboard::new(Mode::FileName, String::new());
+        assert_eq!(press(&mut empty, Key::Submit), None, "no empty name");
     }
     #[test]
     fn byte_limit_is_enforced() {

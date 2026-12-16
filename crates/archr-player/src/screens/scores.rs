@@ -120,7 +120,7 @@ fn pill_label(cx: &Cx, s: &Status) -> String {
 }
 
 /// "62.418" in the catalog's thousands separator.
-fn thousands(cx: &Cx, n: u32) -> String {
+pub(crate) fn thousands(cx: &Cx, n: u32) -> String {
     let sep = cx.t("player.scr.thousands");
     let digits = n.to_string();
     let mut out = String::new();

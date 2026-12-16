@@ -3211,3 +3211,57 @@
 "player.weather.searching" = "Поиск городов…"
 "player.weather.failed_hint" = "Проверьте соединение и повторите"
 "player.weather.offline" = "Нет связи: показан сохранённый прогноз"
+"player.files.folder_items" = { one = "Папка · {count} элемент", few = "Папка · {count} элемента", many = "Папка · {count} элементов", other = "Папка · {count} элемента" }
+"player.files.folder" = "Папка"
+"player.files.empty" = "Эта папка пуста"
+"player.files.unreadable" = "Не удалось открыть папку"
+"player.files.marked" = { one = "{count} отмечен", few = "{count} отмечено", many = "{count} отмечено", other = "{count} отмечено" }
+"player.files.today" = "сегодня"
+"player.files.date" = "{day} {month}"
+"player.files.items" = { one = "{count} элемент", few = "{count} элемента", many = "{count} элементов", other = "{count} элемента" }
+"player.files.act_copy" = "Копировать"
+"player.files.act_move" = "Переместить"
+"player.files.act_paste" = "Вставить"
+"player.files.act_zip" = "Сжать в .zip"
+"player.files.act_rename" = "Переименовать"
+"player.files.act_mkdir" = "Создать папку"
+"player.files.act_shortcuts" = "Быстрые папки"
+"player.files.act_show_hidden" = "Показать скрытые"
+"player.files.act_hide_hidden" = "Скрыть скрытые"
+"player.files.act_delete" = "Удалить"
+"player.files.delete_title" = { one = "Удалить {count} элемент?", few = "Удалить {count} элемента?", many = "Удалить {count} элементов?", other = "Удалить {count} элемента?" }
+"player.files.and_two" = "{a} и {b}"
+"player.files.and_more" = "{a}, {b} и ещё {count}"
+"player.files.prog_copy" = { one = "Копируется {count} элемент", few = "Копируется {count} элемента", many = "Копируется {count} элементов", other = "Копируется {count} элемента" }
+"player.files.prog_move" = { one = "Перемещается {count} элемент", few = "Перемещается {count} элемента", many = "Перемещается {count} элементов", other = "Перемещается {count} элемента" }
+"player.files.prog_delete" = { one = "Удаляется {count} элемент", few = "Удаляется {count} элемента", many = "Удаляется {count} элементов", other = "Удаляется {count} элемента" }
+"player.files.prog_zip" = { one = "Сжимается {count} элемент", few = "Сжимается {count} элемента", many = "Сжимается {count} элементов", other = "Сжимается {count} элемента" }
+"player.files.cancelling" = "Отмена…"
+"player.files.of" = "{done} из {total}"
+"player.files.speed" = "{speed}/с · {eta}"
+"player.files.speed_only" = "{speed}/с"
+"player.files.eta_secs" = "{secs} с"
+"player.files.goto" = "Перейти"
+"player.files.archer_folder" = "Папка Archer Player"
+"player.files.done_copy" = "Скопировано"
+"player.files.done_move" = "Перемещено"
+"player.files.done_delete" = "Удалено"
+"player.files.done_zip" = "Сжато"
+"player.files.done_mkdir" = "Папка создана"
+"player.files.done_rename" = "Переименовано"
+"player.files.cancelled" = "Отменено"
+"player.files.err_protected" = "Защищённая папка: {name}"
+"player.files.err_into_itself" = "Папку нельзя поместить в саму себя"
+"player.files.err_no_space" = "Недостаточно места"
+"player.files.err_not_found" = "Элемент больше не существует"
+"player.files.err_name" = "Недопустимое имя или оно уже есть"
+"player.files.err_archive" = "Недопустимый архив"
+"player.files.err_password" = "Неверный пароль"
+"player.files.err_io" = "Не удалось завершить: {reason}"
+"player.files.no_write" = "В эту папку нельзя записывать"
+"player.files.nothing_to_paste" = "Нечего вставлять"
+"player.files.rename_one" = "Для переименования отметьте один элемент"
+"player.files.truncated" = "Показаны первые {count} элементов"
+"player.files.clip_copy" = { one = "Скопирован {count} элемент", few = "Скопировано {count} элемента", many = "Скопировано {count} элементов", other = "Скопировано {count} элемента" }
+"player.files.clip_cut" = { one = "{count} элемент к перемещению", few = "{count} элемента к перемещению", many = "{count} элементов к перемещению", other = "{count} элемента к перемещению" }
+"player.files.bytes" = "{n} Б"

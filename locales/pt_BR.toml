@@ -3211,3 +3211,57 @@
 "player.weather.searching" = "Buscando cidades…"
 "player.weather.failed_hint" = "Confira a conexão e tente de novo"
 "player.weather.offline" = "Sem conexão: mostrando a previsão guardada"
+"player.files.folder_items" = { one = "Pasta · {count} item", other = "Pasta · {count} itens" }
+"player.files.folder" = "Pasta"
+"player.files.empty" = "Esta pasta está vazia"
+"player.files.unreadable" = "Não foi possível abrir esta pasta"
+"player.files.marked" = { one = "{count} marcado", other = "{count} marcados" }
+"player.files.today" = "hoje"
+"player.files.date" = "{day} {month}"
+"player.files.items" = { one = "{count} item", other = "{count} itens" }
+"player.files.act_copy" = "Copiar"
+"player.files.act_move" = "Mover"
+"player.files.act_paste" = "Colar"
+"player.files.act_zip" = "Compactar em .zip"
+"player.files.act_rename" = "Renomear"
+"player.files.act_mkdir" = "Criar pasta"
+"player.files.act_shortcuts" = "Atalhos de pastas"
+"player.files.act_show_hidden" = "Mostrar ocultos"
+"player.files.act_hide_hidden" = "Ocultar ocultos"
+"player.files.act_delete" = "Apagar"
+"player.files.delete_title" = { one = "Apagar {count} item?", other = "Apagar {count} itens?" }
+"player.files.and_two" = "{a} e {b}"
+"player.files.and_more" = "{a}, {b} e mais {count}"
+"player.files.prog_copy" = { one = "Copiando {count} item", other = "Copiando {count} itens" }
+"player.files.prog_move" = { one = "Movendo {count} item", other = "Movendo {count} itens" }
+"player.files.prog_delete" = { one = "Apagando {count} item", other = "Apagando {count} itens" }
+"player.files.prog_zip" = { one = "Compactando {count} item", other = "Compactando {count} itens" }
+"player.files.cancelling" = "Cancelando…"
+"player.files.of" = "{done} de {total}"
+"player.files.speed" = "{speed}/s · {eta}"
+"player.files.speed_only" = "{speed}/s"
+"player.files.eta_secs" = "{secs} s"
+"player.files.goto" = "Ir para"
+"player.files.archer_folder" = "Pasta do Archer Player"
+"player.files.done_copy" = "Copiado"
+"player.files.done_move" = "Movido"
+"player.files.done_delete" = "Apagado"
+"player.files.done_zip" = "Compactado"
+"player.files.done_mkdir" = "Pasta criada"
+"player.files.done_rename" = "Renomeado"
+"player.files.cancelled" = "Cancelado"
+"player.files.err_protected" = "Pasta protegida: {name}"
+"player.files.err_into_itself" = "Uma pasta não pode ir para dentro dela mesma"
+"player.files.err_no_space" = "Sem espaço no destino"
+"player.files.err_not_found" = "O item não existe mais"
+"player.files.err_name" = "Nome inválido ou já existe"
+"player.files.err_archive" = "Arquivo compactado inválido"
+"player.files.err_password" = "Senha incorreta"
+"player.files.err_io" = "Não foi possível concluir: {reason}"
+"player.files.no_write" = "Não dá para gravar nesta pasta"
+"player.files.nothing_to_paste" = "Nada para colar"
+"player.files.rename_one" = "Marque só um item para renomear"
+"player.files.truncated" = "Mostrando os primeiros {count} itens"
+"player.files.clip_copy" = { one = "{count} item copiado", other = "{count} itens copiados" }
+"player.files.clip_cut" = { one = "{count} item para mover", other = "{count} itens para mover" }
+"player.files.bytes" = "{n} B"

@@ -360,13 +360,28 @@ pub fn key_rects_sized(
     bottom: i32,
     key_h: i32,
 ) -> Vec<Vec<Rect>> {
+    key_rects_in(m, kb, bottom, key_h, m.pad, m.w as i32 - 2 * m.pad)
+}
+
+/// [`key_rects_sized`] in the box starting at `left`, `width` wide (a
+/// sheet's inside, S16h).
+pub fn key_rects_in(
+    m: &crate::layout::Metrics,
+    kb: &Keyboard,
+    bottom: i32,
+    key_h: i32,
+    left: i32,
+    width: i32,
+) -> Vec<Vec<Rect>> {
     let rows = kb.rows();
     let gap = m.px(6.);
-    let width = m.w as i32 - 2 * m.pad;
     let unit = (width - 9 * gap) as f32 / 10.;
     let n = rows.len() as i32;
     let top = bottom - n * key_h - (n - 1) * gap;
-    let fill = matches!(kb.mode, Mode::Search | Mode::Url | Mode::Key);
+    let fill = matches!(
+        kb.mode,
+        Mode::Search | Mode::Url | Mode::Key | Mode::FileName
+    );
     rows.iter()
         .enumerate()
         .map(|(r, keys)| {
@@ -379,7 +394,7 @@ pub fn key_rects_sized(
                 (room / natural).min(1.)
             };
             let row_w = (natural * scale).round() as i32 + gaps;
-            let left = m.pad + (width - row_w) / 2;
+            let left = left + (width - row_w) / 2;
             let y = top + r as i32 * (key_h + gap);
             let mut sum = 0.;
             keys.iter()
@@ -417,9 +432,23 @@ pub(crate) fn keyboard_sized(
     submit: &str,
     key_h: i32,
 ) -> Result<i32, String> {
+    let (left, width) = (cx.m.pad, cx.m.w as i32 - 2 * cx.m.pad);
+    keyboard_in(f, cx, kb, bottom, submit, key_h, (left, width))
+}
+
+/// [`keyboard_sized`] in the box starting at `left`, `width` wide.
+pub(crate) fn keyboard_in(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    bottom: i32,
+    submit: &str,
+    key_h: i32,
+    (left, width): (i32, i32),
+) -> Result<i32, String> {
     let m = &cx.m;
     let rows = kb.rows();
-    let rects = key_rects_sized(m, kb, bottom, key_h);
+    let rects = key_rects_in(m, kb, bottom, key_h, left, width);
     let top = rects
         .first()
         .and_then(|r| r.first())

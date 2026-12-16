@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub mod adult;
 pub mod commands;
 pub mod empty;
+pub mod files;
 mod folders;
 pub mod home;
 pub mod icons;
@@ -138,6 +139,12 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S15a,
     ScreenId::S15b,
     ScreenId::S15c,
+    ScreenId::S16a,
+    ScreenId::S16f,
+    ScreenId::S16g,
+    ScreenId::S16h,
+    ScreenId::S16i,
+    ScreenId::S16j,
     ScreenId::S17,
     ScreenId::S21,
     ScreenId::S21c,
@@ -218,6 +225,9 @@ pub enum Open {
     SpotifyArtist(crate::spotify::webapi::Artist),
     /// S10m for this service's key.
     Service(crate::keys::Service),
+    /// S16i standing at this progress (the mock-up's capture: nothing is
+    /// copied).
+    FileProgress(crate::files::ops::Progress),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -331,6 +341,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         }
         S14b | S14c => Box::new(scores::MatchScreen::open(cx, id)),
         S15a | S15b | S15c => Box::new(weather::WeatherScreen::open(cx, id)),
+        S16a | S16f | S16g | S16h | S16i | S16j => Box::new(files::FilesScreen::open(cx, id)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

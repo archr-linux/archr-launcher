@@ -996,6 +996,69 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
     Ok(out)
 }
 
+/// How long `runs` draws of `screen` take, each in ms, on an off-screen
+/// software canvas of `cx`'s size (tests of a screen's frame time on the
+/// PC; the console's figures come from `ARCH_PLAYER_FRAMES=1`). The first
+/// draw is not counted: it fills the text cache.
+pub fn draw_ms(
+    screen: &mut dyn crate::nav::Screen,
+    cx: &Cx,
+    runs: u32,
+) -> Result<Vec<f64>, String> {
+    std::env::set_var("SDL_VIDEODRIVER", "dummy");
+    let sdl = sdl2::init()?;
+    let video = sdl.video()?;
+    let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
+    let look = Look::mockups();
+    let status = fixture_status();
+    let window = video
+        .window("arch-player-draw", cx.m.w, cx.m.h)
+        .hidden()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut canvas = window
+        .into_canvas()
+        .software()
+        .build()
+        .map_err(|e| e.to_string())?;
+    canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
+    let creator = canvas.texture_creator();
+    let prepared = PreparedText::new(
+        &ttf,
+        font_paths(&look.theme, None, &look.default_dir),
+        Default::default(),
+    );
+    let mut text = TextCache::from_prepared(&creator, prepared)?;
+    let mut shapes = Geometry::new();
+    shapes.style(
+        look.theme.corners,
+        ((look.theme.border_width * cx.m.scale).round() as u32).max(1),
+    );
+    let mut covers = CoverCache::new(&creator, &cx.m);
+    let mut art = RemoteArt::new(Arc::clone(&cx.net));
+    let mut adult_art = RemoteArt::new(Arc::clone(&cx.adult_net));
+    let mut times = Vec::with_capacity(runs as usize);
+    for run in 0..=runs {
+        let start = Instant::now();
+        let mut frame = Frame {
+            canvas: &mut canvas,
+            text: &mut text,
+            shapes: &mut shapes,
+            status: &status,
+            covers: &mut covers,
+            art: &mut art,
+            adult_art: &mut adult_art,
+            boxes: None,
+        };
+        crate::chrome::background(&mut frame, cx)?;
+        screen.draw(&mut frame, cx)?;
+        if run > 0 {
+            times.push(start.elapsed().as_secs_f64() * 1000.);
+        }
+    }
+    Ok(times)
+}
+
 fn save_png(canvas: &Canvas<Window>, path: &Path) -> Result<(), String> {
     use sdl2::image::SaveSurface;
     use sdl2::pixels::PixelFormatEnum;

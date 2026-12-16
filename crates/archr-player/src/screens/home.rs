@@ -99,14 +99,16 @@ impl Card {
     }
 }
 
-/// The screen a card opens; None for phase 6's (they say "Em breve").
+/// The screen a card opens; None for the one still to come (Casa Smart
+/// says "Em breve").
 pub fn card_target(card: Card) -> Option<ScreenId> {
     match card {
         Card::Library => Some(ScreenId::S07a),
         Card::Radio => Some(ScreenId::S11a),
         Card::Iptv => Some(ScreenId::S12a),
         Card::NewsScores => Some(ScreenId::S13a),
-        Card::Files | Card::SmartHome => None,
+        Card::Files => Some(ScreenId::S16a),
+        Card::SmartHome => None,
     }
 }
 
@@ -628,7 +630,9 @@ impl Home {
             },
             Card::Iptv => cx.t("player.home.iptv_sub"),
             Card::NewsScores => cx.t("player.home.news_sub"),
-            Card::Files | Card::SmartHome => cx.t("player.soon"),
+            // `onboarding.js`: the folder the manager opens on.
+            Card::Files => crate::screens::files::ROOT.to_owned(),
+            Card::SmartHome => cx.t("player.soon"),
         }
     }
 

@@ -3211,3 +3211,57 @@
 "player.weather.searching" = "Buscando ciudades…"
 "player.weather.failed_hint" = "Revisa la conexión e inténtalo de nuevo"
 "player.weather.offline" = "Sin conexión: mostrando el pronóstico guardado"
+"player.files.folder_items" = { one = "Carpeta · {count} elemento", other = "Carpeta · {count} elementos" }
+"player.files.folder" = "Carpeta"
+"player.files.empty" = "Esta carpeta está vacía"
+"player.files.unreadable" = "No se pudo abrir esta carpeta"
+"player.files.marked" = { one = "{count} marcado", other = "{count} marcados" }
+"player.files.today" = "hoy"
+"player.files.date" = "{day} {month}"
+"player.files.items" = { one = "{count} elemento", other = "{count} elementos" }
+"player.files.act_copy" = "Copiar"
+"player.files.act_move" = "Mover"
+"player.files.act_paste" = "Pegar"
+"player.files.act_zip" = "Comprimir en .zip"
+"player.files.act_rename" = "Renombrar"
+"player.files.act_mkdir" = "Nueva carpeta"
+"player.files.act_shortcuts" = "Accesos a carpetas"
+"player.files.act_show_hidden" = "Mostrar ocultos"
+"player.files.act_hide_hidden" = "Ocultar ocultos"
+"player.files.act_delete" = "Eliminar"
+"player.files.delete_title" = { one = "¿Eliminar {count} elemento?", other = "¿Eliminar {count} elementos?" }
+"player.files.and_two" = "{a} y {b}"
+"player.files.and_more" = "{a}, {b} y {count} más"
+"player.files.prog_copy" = { one = "Copiando {count} elemento", other = "Copiando {count} elementos" }
+"player.files.prog_move" = { one = "Moviendo {count} elemento", other = "Moviendo {count} elementos" }
+"player.files.prog_delete" = { one = "Eliminando {count} elemento", other = "Eliminando {count} elementos" }
+"player.files.prog_zip" = { one = "Comprimiendo {count} elemento", other = "Comprimiendo {count} elementos" }
+"player.files.cancelling" = "Cancelando…"
+"player.files.of" = "{done} de {total}"
+"player.files.speed" = "{speed}/s · {eta}"
+"player.files.speed_only" = "{speed}/s"
+"player.files.eta_secs" = "{secs} s"
+"player.files.goto" = "Ir a"
+"player.files.archer_folder" = "Carpeta de Archer Player"
+"player.files.done_copy" = "Copiado"
+"player.files.done_move" = "Movido"
+"player.files.done_delete" = "Eliminado"
+"player.files.done_zip" = "Comprimido"
+"player.files.done_mkdir" = "Carpeta creada"
+"player.files.done_rename" = "Renombrado"
+"player.files.cancelled" = "Cancelado"
+"player.files.err_protected" = "Carpeta protegida: {name}"
+"player.files.err_into_itself" = "Una carpeta no puede ir dentro de sí misma"
+"player.files.err_no_space" = "No hay espacio en el destino"
+"player.files.err_not_found" = "El elemento ya no existe"
+"player.files.err_name" = "Nombre no válido o ya existe"
+"player.files.err_archive" = "Archivo comprimido no válido"
+"player.files.err_password" = "Contraseña incorrecta"
+"player.files.err_io" = "No se pudo terminar: {reason}"
+"player.files.no_write" = "No se puede escribir en esta carpeta"
+"player.files.nothing_to_paste" = "Nada que pegar"
+"player.files.rename_one" = "Marca un solo elemento para renombrar"
+"player.files.truncated" = "Mostrando los primeros {count} elementos"
+"player.files.clip_copy" = { one = "{count} elemento copiado", other = "{count} elementos copiados" }
+"player.files.clip_cut" = { one = "{count} elemento para mover", other = "{count} elementos para mover" }
+"player.files.bytes" = "{n} B"

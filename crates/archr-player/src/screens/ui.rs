@@ -322,6 +322,9 @@ pub fn logo(f: &mut Frame, cx: &Cx, rect: Rect, logo: &Logo, font: u16) -> Resul
     f.shapes.ring(f.canvas, rect, r, hair, white(0x1F))
 }
 
+/// Lucide `check` with the thick stroke of `.fm .r .mk svg` (3).
+const MARK_CHECK: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>";
+
 /// What sits at the right of a row, after the value.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Trail {
@@ -369,6 +372,8 @@ pub struct Row<'a> {
     /// Greyed: the title and the second line in the muted colour (an
     /// option that needs something first).
     pub dim: bool,
+    /// A mark circle before the lead (`.mk`, the file manager): Some(on).
+    pub mark: Option<bool>,
 }
 
 impl<'a> Row<'a> {
@@ -388,6 +393,7 @@ impl<'a> Row<'a> {
             keep_fill: false,
             value_ink: None,
             dim: false,
+            mark: None,
         }
     }
 }
@@ -438,6 +444,28 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
             Align::Right,
         )?;
         x += w + gap;
+    }
+    if let Some(on) = row.mark {
+        // `.fm .r .mk`: 22 round, a 2 px #FFFFFF40 ring; marked, the accent
+        // with a white check (stroke 3).
+        let d = m.px(22.);
+        let c = Rect::new(x, mid - d / 2, d as u32, d as u32);
+        let r = d as f32 / 2.;
+        if on {
+            f.fill(c, r, cx.theme.highlight_bg)?;
+            let i = m.px(14.);
+            icon(
+                f,
+                Icon::Svg(MARK_CHECK),
+                square(c.center().x(), c.center().y(), i),
+                white(0xFF),
+            )?;
+        } else {
+            let r = f.radius(c, r);
+            f.shapes
+                .ring(f.canvas, c, r, m.px(2.) as f32, white(0x40))?;
+        }
+        x += d + gap;
     }
     match &row.lead {
         Lead::None => {}
@@ -495,7 +523,12 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
         }
         Lead::Glyph(mark) => {
             let i = m.px(19.);
-            icon(f, *mark, square(x + i / 2, mid, i), cx.theme.text_secondary)?;
+            let ink = if row.danger {
+                cx.theme.danger
+            } else {
+                cx.theme.text_secondary
+            };
+            icon(f, *mark, square(x + i / 2, mid, i), ink)?;
             x += i + gap;
         }
         Lead::Liked(size) => {
@@ -967,15 +1000,20 @@ pub fn ask(f: &mut Frame, cx: &Cx, q: &Ask, ok: bool) -> Result<(), String> {
 
 /// A `.dialog`'s card at `rect` (over a scrim already drawn).
 pub fn dialog_base(f: &mut Frame, cx: &Cx, rect: Rect) -> Result<(), String> {
-    let s = cx.m.scale;
-    // `backdrop-filter: blur(30)`: what is behind the dialog melts into
+    card(f, cx, rect, 26. * cx.m.scale, DIALOG_FILL)
+}
+
+/// A translucent card over the scrim (`.dialog`, `.menu`, `.sheet`: `fill`
+/// with the border and the light along the top).
+pub fn card(f: &mut Frame, cx: &Cx, rect: Rect, radius: f32, fill: Rgba) -> Result<(), String> {
+    // `backdrop-filter: blur(30)`: what is behind the card melts into
     // the scrimmed background; no text or border of the screen under it
     // shows through the translucent fill.
     let bg = cx.theme.background;
     let under = |c: u8| (u16::from(c) * u16::from(0xFF - SCRIM.a) / 0xFF) as u8;
     f.fill(
         rect,
-        26. * s,
+        radius,
         Rgba {
             r: under(bg.r),
             g: under(bg.g),
@@ -983,7 +1021,7 @@ pub fn dialog_base(f: &mut Frame, cx: &Cx, rect: Rect) -> Result<(), String> {
             a: 0xFF,
         },
     )?;
-    f.panel(rect, 26. * s, (DIALOG_FILL, white(0x26), Some(white(0x33))))
+    f.panel(rect, radius, (fill, white(0x26), Some(white(0x33))))
 }
 
 /// What has the focus in a [`dialog`].

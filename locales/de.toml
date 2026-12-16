@@ -3211,3 +3211,57 @@
 "player.weather.searching" = "Suche Städte …"
 "player.weather.failed_hint" = "Verbindung prüfen und erneut versuchen"
 "player.weather.offline" = "Keine Verbindung: gespeicherte Vorhersage"
+"player.files.folder_items" = { one = "Ordner · {count} Element", other = "Ordner · {count} Elemente" }
+"player.files.folder" = "Ordner"
+"player.files.empty" = "Dieser Ordner ist leer"
+"player.files.unreadable" = "Dieser Ordner lässt sich nicht öffnen"
+"player.files.marked" = { one = "{count} markiert", other = "{count} markiert" }
+"player.files.today" = "heute"
+"player.files.date" = "{day}. {month}"
+"player.files.items" = { one = "{count} Element", other = "{count} Elemente" }
+"player.files.act_copy" = "Kopieren"
+"player.files.act_move" = "Verschieben"
+"player.files.act_paste" = "Einfügen"
+"player.files.act_zip" = "Als .zip packen"
+"player.files.act_rename" = "Umbenennen"
+"player.files.act_mkdir" = "Ordner erstellen"
+"player.files.act_shortcuts" = "Ordner-Shortcuts"
+"player.files.act_show_hidden" = "Versteckte zeigen"
+"player.files.act_hide_hidden" = "Versteckte ausblenden"
+"player.files.act_delete" = "Löschen"
+"player.files.delete_title" = { one = "{count} Element löschen?", other = "{count} Elemente löschen?" }
+"player.files.and_two" = "{a} und {b}"
+"player.files.and_more" = "{a}, {b} und {count} weitere"
+"player.files.prog_copy" = { one = "{count} Element wird kopiert", other = "{count} Elemente werden kopiert" }
+"player.files.prog_move" = { one = "{count} Element wird verschoben", other = "{count} Elemente werden verschoben" }
+"player.files.prog_delete" = { one = "{count} Element wird gelöscht", other = "{count} Elemente werden gelöscht" }
+"player.files.prog_zip" = { one = "{count} Element wird gepackt", other = "{count} Elemente werden gepackt" }
+"player.files.cancelling" = "Wird abgebrochen…"
+"player.files.of" = "{done} von {total}"
+"player.files.speed" = "{speed}/s · {eta}"
+"player.files.speed_only" = "{speed}/s"
+"player.files.eta_secs" = "{secs} s"
+"player.files.goto" = "Gehe zu"
+"player.files.archer_folder" = "Archer-Player-Ordner"
+"player.files.done_copy" = "Kopiert"
+"player.files.done_move" = "Verschoben"
+"player.files.done_delete" = "Gelöscht"
+"player.files.done_zip" = "Gepackt"
+"player.files.done_mkdir" = "Ordner erstellt"
+"player.files.done_rename" = "Umbenannt"
+"player.files.cancelled" = "Abgebrochen"
+"player.files.err_protected" = "Geschützter Ordner: {name}"
+"player.files.err_into_itself" = "Ein Ordner kann nicht in sich selbst liegen"
+"player.files.err_no_space" = "Nicht genug Platz am Ziel"
+"player.files.err_not_found" = "Das Element ist nicht mehr da"
+"player.files.err_name" = "Ungültiger Name oder schon vorhanden"
+"player.files.err_archive" = "Kein gültiges Archiv"
+"player.files.err_password" = "Falsches Passwort"
+"player.files.err_io" = "Nicht abgeschlossen: {reason}"
+"player.files.no_write" = "In diesem Ordner kann nicht geschrieben werden"
+"player.files.nothing_to_paste" = "Nichts zum Einfügen"
+"player.files.rename_one" = "Zum Umbenennen nur ein Element markieren"
+"player.files.truncated" = "Die ersten {count} Elemente werden angezeigt"
+"player.files.clip_copy" = { one = "{count} Element kopiert", other = "{count} Elemente kopiert" }
+"player.files.clip_cut" = { one = "{count} Element zum Verschieben", other = "{count} Elemente zum Verschieben" }
+"player.files.bytes" = "{n} B"

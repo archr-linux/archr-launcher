@@ -3211,3 +3211,57 @@
 "player.weather.searching" = "Searching cities…"
 "player.weather.failed_hint" = "Check the connection and try again"
 "player.weather.offline" = "No connection: showing the saved forecast"
+"player.files.folder_items" = { one = "Folder · {count} item", other = "Folder · {count} items" }
+"player.files.folder" = "Folder"
+"player.files.empty" = "This folder is empty"
+"player.files.unreadable" = "Could not open this folder"
+"player.files.marked" = { one = "{count} marked", other = "{count} marked" }
+"player.files.today" = "today"
+"player.files.date" = "{month} {day}"
+"player.files.items" = { one = "{count} item", other = "{count} items" }
+"player.files.act_copy" = "Copy"
+"player.files.act_move" = "Move"
+"player.files.act_paste" = "Paste"
+"player.files.act_zip" = "Compress to .zip"
+"player.files.act_rename" = "Rename"
+"player.files.act_mkdir" = "New folder"
+"player.files.act_shortcuts" = "Folder shortcuts"
+"player.files.act_show_hidden" = "Show hidden"
+"player.files.act_hide_hidden" = "Hide hidden"
+"player.files.act_delete" = "Delete"
+"player.files.delete_title" = { one = "Delete {count} item?", other = "Delete {count} items?" }
+"player.files.and_two" = "{a} and {b}"
+"player.files.and_more" = "{a}, {b} and {count} more"
+"player.files.prog_copy" = { one = "Copying {count} item", other = "Copying {count} items" }
+"player.files.prog_move" = { one = "Moving {count} item", other = "Moving {count} items" }
+"player.files.prog_delete" = { one = "Deleting {count} item", other = "Deleting {count} items" }
+"player.files.prog_zip" = { one = "Compressing {count} item", other = "Compressing {count} items" }
+"player.files.cancelling" = "Cancelling…"
+"player.files.of" = "{done} of {total}"
+"player.files.speed" = "{speed}/s · {eta}"
+"player.files.speed_only" = "{speed}/s"
+"player.files.eta_secs" = "{secs} s"
+"player.files.goto" = "Go to"
+"player.files.archer_folder" = "Archer Player folder"
+"player.files.done_copy" = "Copied"
+"player.files.done_move" = "Moved"
+"player.files.done_delete" = "Deleted"
+"player.files.done_zip" = "Compressed"
+"player.files.done_mkdir" = "Folder created"
+"player.files.done_rename" = "Renamed"
+"player.files.cancelled" = "Cancelled"
+"player.files.err_protected" = "Protected folder: {name}"
+"player.files.err_into_itself" = "A folder cannot go inside itself"
+"player.files.err_no_space" = "Not enough space at the destination"
+"player.files.err_not_found" = "The item is gone"
+"player.files.err_name" = "Invalid name, or it already exists"
+"player.files.err_archive" = "Not a valid archive"
+"player.files.err_password" = "Wrong password"
+"player.files.err_io" = "Could not finish: {reason}"
+"player.files.no_write" = "Cannot write in this folder"
+"player.files.nothing_to_paste" = "Nothing to paste"
+"player.files.rename_one" = "Mark only one item to rename"
+"player.files.truncated" = "Showing the first {count} items"
+"player.files.clip_copy" = { one = "{count} item copied", other = "{count} items copied" }
+"player.files.clip_cut" = { one = "{count} item to move", other = "{count} items to move" }
+"player.files.bytes" = "{n} B"

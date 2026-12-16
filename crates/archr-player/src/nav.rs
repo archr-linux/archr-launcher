@@ -116,6 +116,15 @@ pub enum ScreenId {
     S15a,
     S15b,
     S15c,
+    /// Arquivos (plan 5, Task 10; one screen whose id follows its modal):
+    /// the folder (S16a), the actions (S16f), delete's question (S16g), the
+    /// name keyboard (S16h), the progress (S16i) and the shortcuts (S16j).
+    S16a,
+    S16f,
+    S16g,
+    S16h,
+    S16i,
+    S16j,
     /// The screensaver (F024).
     S17,
     S21,
@@ -211,7 +220,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 127] = {
+    pub const ALL: [ScreenId; 133] = {
         use ScreenId::*;
         [
             S00,
@@ -305,6 +314,12 @@ impl ScreenId {
             S15a,
             S15b,
             S15c,
+            S16a,
+            S16f,
+            S16g,
+            S16h,
+            S16i,
+            S16j,
             S17,
             S21,
             S21c,
@@ -422,6 +437,12 @@ impl ScreenId {
             S15a => "s15a",
             S15b => "s15b",
             S15c => "s15c",
+            S16a => "s16a",
+            S16f => "s16f",
+            S16g => "s16g",
+            S16h => "s16h",
+            S16i => "s16i",
+            S16j => "s16j",
             S17 => "s17",
             S21 => "s21",
             S21c => "s21c",
@@ -539,6 +560,12 @@ impl ScreenId {
             S15a => "s15a-clima-local",
             S15b => "s15b-clima-busca",
             S15c => "s15c-clima-previsao",
+            S16a => "s16a-arquivos",
+            S16f => "s16f-acoes",
+            S16g => "s16g-apagar",
+            S16h => "s16h-teclado",
+            S16i => "s16i-progresso",
+            S16j => "s16j-atalhos",
             S17 => "s17-protetor",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",

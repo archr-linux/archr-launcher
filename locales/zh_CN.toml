@@ -3218,3 +3218,57 @@
 "player.weather.searching" = "正在搜索城市…"
 "player.weather.failed_hint" = "请检查网络后重试"
 "player.weather.offline" = "无网络：显示已保存的预报"
+"player.files.folder_items" = { other = "文件夹 · {count} 项" }
+"player.files.folder" = "文件夹"
+"player.files.empty" = "此文件夹为空"
+"player.files.unreadable" = "无法打开此文件夹"
+"player.files.marked" = { other = "已选 {count} 项" }
+"player.files.today" = "今天"
+"player.files.date" = "{month}{day}日"
+"player.files.items" = { other = "{count} 项" }
+"player.files.act_copy" = "复制"
+"player.files.act_move" = "移动"
+"player.files.act_paste" = "粘贴"
+"player.files.act_zip" = "压缩为 .zip"
+"player.files.act_rename" = "重命名"
+"player.files.act_mkdir" = "新建文件夹"
+"player.files.act_shortcuts" = "文件夹快捷方式"
+"player.files.act_show_hidden" = "显示隐藏项"
+"player.files.act_hide_hidden" = "隐藏隐藏项"
+"player.files.act_delete" = "删除"
+"player.files.delete_title" = { other = "删除 {count} 项？" }
+"player.files.and_two" = "{a}、{b}"
+"player.files.and_more" = "{a}、{b} 等 {count} 项"
+"player.files.prog_copy" = { other = "正在复制 {count} 项" }
+"player.files.prog_move" = { other = "正在移动 {count} 项" }
+"player.files.prog_delete" = { other = "正在删除 {count} 项" }
+"player.files.prog_zip" = { other = "正在压缩 {count} 项" }
+"player.files.cancelling" = "正在取消…"
+"player.files.of" = "{done} / {total}"
+"player.files.speed" = "{speed}/秒 · {eta}"
+"player.files.speed_only" = "{speed}/秒"
+"player.files.eta_secs" = "{secs} 秒"
+"player.files.goto" = "前往"
+"player.files.archer_folder" = "Archer Player 文件夹"
+"player.files.done_copy" = "已复制"
+"player.files.done_move" = "已移动"
+"player.files.done_delete" = "已删除"
+"player.files.done_zip" = "已压缩"
+"player.files.done_mkdir" = "已新建文件夹"
+"player.files.done_rename" = "已重命名"
+"player.files.cancelled" = "已取消"
+"player.files.err_protected" = "受保护的文件夹：{name}"
+"player.files.err_into_itself" = "文件夹不能放进自己里面"
+"player.files.err_no_space" = "目标空间不足"
+"player.files.err_not_found" = "项目已不存在"
+"player.files.err_name" = "名称无效或已存在"
+"player.files.err_archive" = "压缩包无效"
+"player.files.err_password" = "密码错误"
+"player.files.err_io" = "未能完成：{reason}"
+"player.files.no_write" = "无法写入此文件夹"
+"player.files.nothing_to_paste" = "没有可粘贴的内容"
+"player.files.rename_one" = "重命名只能选一项"
+"player.files.truncated" = "显示前 {count} 项"
+"player.files.clip_copy" = { other = "已复制 {count} 项" }
+"player.files.clip_cut" = { other = "待移动 {count} 项" }
+"player.files.bytes" = "{n} 字节"
