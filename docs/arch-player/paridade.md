@@ -143,7 +143,7 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F135 | Mini-Player de portas via handoff (`.bg-launch.json`, saída 43, `bg_audio.py`) (!). | - | todo |  |
 | F136 | Overlay nos jogos (L3+R3): painel Player (9 linhas) (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F137 | Overlay: painel Rádio (filtros TODAS/FAVORITAS/USUÁRIO/BRASIL) (!). | S24 | doing | 2026-12-11 (Task 19): osd Radio panel (s24b) and the app's radio-panel.json, PC captures match; needs the owner's checklist (teste.md) over a game on a console. 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; the player's archr-osd 0.15.17 installed on .14 (copy in /storage/ap on .16); needs the owner's checklist (teste.md row 33). |
-| F138 | Overlay: painel Tuya (!). | - | todo |  |
+| F138 | Overlay: painel Tuya (!). | S24 | doing | 2026-12-16 (plan 5 Task 17, 0.17.18): osd Casa panel (s24c) from the daemon's `Snapshot.tuya` (Ready with a visible device; hidden devices left out), A toggles, Y refreshes, B back; PC captures match at 640x480, 720x720 and 1024x768; needs the owner's checklist (teste.md) over a game on a console. |
 | F139 | Leitura de L3/R3/A/B/START/L2/R2 por `evdev` com mapeamento SDL e debounce (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F140 | Injeção no sistema inteiro e remoção reversível, com reinício (!). | - | replaced | spec: packaging; mini-player in archr-osd |
 | F141 | Silenciar a música de fundo do EmulationStation (não existe no Arch R) (!). | - | todo |  |

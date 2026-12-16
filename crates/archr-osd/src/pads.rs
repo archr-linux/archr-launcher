@@ -29,6 +29,8 @@ pub enum PadKey {
     Right,
     A,
     B,
+    /// BTN_WEST, the launcher's Y.
+    Y,
     Start,
     L2,
     R2,
@@ -43,6 +45,7 @@ const ABS_HAT0X: u16 = 0x10;
 const ABS_HAT0Y: u16 = 0x11;
 const BTN_SOUTH: u16 = 0x130;
 const BTN_EAST: u16 = 0x131;
+const BTN_WEST: u16 = 0x134;
 const BTN_TL2: u16 = 0x138;
 const BTN_TR2: u16 = 0x139;
 const BTN_START: u16 = 0x13b;
@@ -116,6 +119,7 @@ impl Decoder {
                     BTN_DPAD_RIGHT => PadKey::Right,
                     BTN_EAST => PadKey::A,
                     BTN_SOUTH => PadKey::B,
+                    BTN_WEST => PadKey::Y,
                     BTN_START => PadKey::Start,
                     BTN_TL2 => PadKey::L2,
                     BTN_TR2 => PadKey::R2,
@@ -629,6 +633,7 @@ mod tests {
         script.borrow_mut().push_back(Ok(vec![
             key(0, BTN_EAST, 1),
             key(0, BTN_SOUTH, 1),
+            key(0, BTN_WEST, 1),
             key(0, BTN_START, 1),
             key(0, BTN_TL2, 1),
             key(0, BTN_TR2, 1),
@@ -642,6 +647,7 @@ mod tests {
             [
                 PadKey::A,
                 PadKey::B,
+                PadKey::Y,
                 PadKey::Start,
                 PadKey::L2,
                 PadKey::R2,

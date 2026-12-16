@@ -15,11 +15,12 @@ mod mini;
 mod overlay;
 mod pads;
 mod pill;
-mod radio_panel;
 mod player_link;
 mod prepare;
 mod proto;
+mod radio_panel;
 mod support;
+mod tuya_panel;
 
 use smithay_client_toolkit::reexports::client::{
     backend::WaylandError, globals::registry_queue_init, Connection,

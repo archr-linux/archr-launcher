@@ -361,7 +361,7 @@ pub(crate) fn width(font: &FontArc, px: f32, text: &str) -> f32 {
 
 /// Wrap words at spaces and oversized words at Unicode character boundaries
 /// (Chinese has no word spaces). Every line stays within the card.
-fn wrap(font: &FontArc, px: f32, text: &str, max: f32) -> Vec<String> {
+pub(crate) fn wrap(font: &FontArc, px: f32, text: &str, max: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         if let Some(line) = lines.last_mut() {

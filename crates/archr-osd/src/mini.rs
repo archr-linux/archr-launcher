@@ -7,6 +7,7 @@ use crate::cover::{Cover, Thumbs};
 use crate::pads::{Device, PadKey, Pads};
 use crate::player_link::Link;
 use crate::radio_panel::{self, RadioPanel};
+use crate::tuya_panel::{self, TuyaPanel};
 use archr_player_proto::{Command, Repeat, Reply, Snapshot};
 use resvg::tiny_skia as sk;
 use std::time::{Duration, Instant};
@@ -136,11 +137,15 @@ pub struct Mini {
     pub cover: Option<Cover>,
     /// The Radio panel (s24b), when Archer Player wrote its stations.
     pub radio: Option<RadioPanel>,
+    /// The Casa panel (s24c), from the daemon's `Snapshot.tuya`.
+    pub tuya: TuyaPanel,
     providers: Vec<Box<dyn PanelProvider>>,
 }
 
 impl Mini {
     pub fn new(snapshot: Option<Snapshot>) -> Self {
+        let mut tuya = TuyaPanel::default();
+        tuya.sync(snapshot.as_ref(), Instant::now());
         Self {
             panel: Panel::Player,
             row: 0,
@@ -148,8 +153,28 @@ impl Mini {
             toast: None,
             cover: None,
             radio: None,
+            tuya,
             providers: Vec::new(),
         }
+    }
+
+    /// The daemon's state now: the Casa row and tab follow it, and the
+    /// panel closes on its own when there is nothing left to show.
+    pub fn set_snapshot(&mut self, s: Snapshot, now: Instant) {
+        self.snapshot = Some(s);
+        self.tuya.sync(self.snapshot.as_ref(), now);
+        if self.panel == Panel::Tuya
+            && TuyaPanel::info(self.snapshot.as_ref()).is_some()
+            && !TuyaPanel::keeps(self.snapshot.as_ref())
+        {
+            self.panel = Panel::Player;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn tuya_items(&self) -> Vec<crate::tuya_panel::TuyaItem> {
+        self.tuya
+            .items(self.snapshot.as_ref(), &|_, en| en.to_owned())
     }
 
     // The hook plan 3's Radio and Tuya panels use.
@@ -160,6 +185,8 @@ impl Mini {
 
     fn provided(&self, row: MiniRow) -> bool {
         (row == MiniRow::RadioMenu && self.radio.is_some())
+            || (row == MiniRow::TuyaMenu
+                && (self.tuya.rows().contains(&row) || self.panel == Panel::Tuya))
             || self.providers.iter().any(|p| p.rows().contains(&row))
     }
 
@@ -212,6 +239,13 @@ impl Mini {
             }
             return action;
         }
+        if self.panel == Panel::Tuya {
+            let action = self.tuya.input(k, self.snapshot.as_ref(), Instant::now());
+            if action == MiniAction::Panel(Panel::Player) {
+                self.panel = Panel::Player;
+            }
+            return action;
+        }
         if self.panel != Panel::Player {
             // Plan 3 draws and drives these panels; B comes back.
             return match k {
@@ -248,6 +282,7 @@ impl Mini {
                     _ => MiniAction::Send(if up { Command::Next } else { Command::Prev }),
                 }
             }
+            PadKey::Y => MiniAction::None,
             PadKey::A | PadKey::Start => match row {
                 MiniRow::PlayPause => {
                     if let Some(s) = &mut self.snapshot {
@@ -267,6 +302,7 @@ impl Mini {
                 }
                 MiniRow::TuyaMenu => {
                     self.panel = Panel::Tuya;
+                    self.tuya.row = 0;
                     MiniAction::Panel(Panel::Tuya)
                 }
                 MiniRow::Hide => MiniAction::Close,
@@ -490,6 +526,11 @@ impl<D: Device, L: Link> Controller<D, L> {
                     return;
                 }
                 MiniAction::Send(cmd) => self.send(cmd, now),
+                // Entering Casa: the daemon's list when it is under 30 s old,
+                // else asked of Tuya (it never blocks this loop).
+                MiniAction::Panel(Panel::Tuya) => {
+                    self.send(Command::TuyaList { refresh: false }, now)
+                }
                 MiniAction::Panel(_) | MiniAction::None => {}
             }
         }
@@ -515,6 +556,16 @@ impl<D: Device, L: Link> Controller<D, L> {
                 return;
             }
         };
+        // Archer Player never asked for the devices since the daemon
+        // started: ask once, so Casa's tab can show when there is a
+        // session. The daemon answers at once and talks to Tuya in its own
+        // thread; an older daemon that refuses it is no reason to close.
+        if snapshot.tuya.is_none() {
+            if let Err(e) = link.call(Command::TuyaList { refresh: false }) {
+                eprintln!("archr-osd: mini-player: daemon unreachable: {e}");
+                return;
+            }
+        }
         let mut mini = Mini::new(Some(snapshot));
         mini.radio = RadioPanel::load(&self.radio_file);
         self.mini = Some(mini);
@@ -594,7 +645,7 @@ impl<D: Device, L: Link> Controller<D, L> {
         match link.state() {
             Ok(s) => {
                 if let Some(mini) = &mut self.mini {
-                    mini.snapshot = Some(s);
+                    mini.set_snapshot(s, now);
                 }
                 self.ask_cover();
                 self.status = (self.read_status)();
@@ -641,7 +692,7 @@ impl<D: Device, L: Link> Controller<D, L> {
 // ---------------------------------------------------------------- drawing
 
 /// Lucide (ISC), the icons the mock-up draws (as themes/default/icons).
-mod icons {
+pub(crate) mod icons {
     macro_rules! lucide {
         ($name:ident, $body:literal) => {
             pub const $name: &str = concat!(
@@ -661,6 +712,15 @@ mod icons {
     lucide!(SHUFFLE, "<path d=\"m18 14 4 4-4 4\"/><path d=\"m18 2 4 4-4 4\"/><path d=\"M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22\"/><path d=\"M2 6h1.972a4 4 0 0 1 3.6 2.2\"/><path d=\"M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45\"/>");
     lucide!(REPEAT, "<path d=\"m17 2 4 4-4 4\"/><path d=\"M3 11v-1a4 4 0 0 1 4-4h14\"/><path d=\"m7 22-4-4 4-4\"/><path d=\"M21 13v1a4 4 0 0 1-4 4H3\"/>");
     lucide!(EYE, "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>");
+    lucide!(REFRESH_CW, "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>");
+    lucide!(LIGHTBULB, "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>");
+    lucide!(PLUG, "<path d=\"M12 22v-5\"/><path d=\"M15 8V2\"/><path d=\"M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z\"/><path d=\"M9 8V2\"/>");
+    lucide!(AIR_VENT, "<path d=\"M18 17.5a2.5 2.5 0 1 1-4 2.03V12\"/><path d=\"M6 12H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><path d=\"M6 8h12\"/><path d=\"M6.6 15.572A2 2 0 1 0 10 17v-5\"/>");
+    lucide!(DOOR_OPEN, "<path d=\"M11 20H2\"/><path d=\"M11 4.562v16.157a1 1 0 0 0 1.242.97L19 20V5.562a2 2 0 0 0-1.515-1.94l-4-1A2 2 0 0 0 11 4.561z\"/><path d=\"M11 4H8a2 2 0 0 0-2 2v14\"/><path d=\"M14 12h.01\"/><path d=\"M22 20h-3\"/>");
+    lucide!(
+        THERMOMETER,
+        "<path d=\"M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z\"/>"
+    );
     pub const VOLUME: &str = include_str!("../../../themes/default/icons/volume-2.svg");
     pub const WIFI: &str = include_str!("../../../themes/default/icons/wifi.svg");
     pub const WIFI_OFF: &str = include_str!("../../../themes/default/icons/wifi-off.svg");
@@ -721,6 +781,8 @@ pub struct View {
     pub cover: Option<Cover>,
     /// The Radio panel's body (s24b) in place of the Player's.
     pub radio: Option<RadioView>,
+    /// The Casa panel's body (s24c) in place of the Player's.
+    pub tuya: Option<TuyaView>,
     /// Spotify plays (s35): its mark above the title, the square cover box.
     pub spotify: bool,
 }
@@ -745,6 +807,16 @@ pub struct RadioView {
     pub focus: usize,
     /// Said when the chip has no station.
     pub empty: Option<String>,
+}
+
+/// s24c's body: the devices, Atualizar and Ocultar painel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TuyaView {
+    pub items: Vec<tuya_panel::TuyaItem>,
+    pub focus: usize,
+    /// Where to send the diagnosis of a failure; drawn beside the hints
+    /// when there is room for it.
+    pub guide: Option<String>,
 }
 
 fn time(secs: f64) -> String {
@@ -856,11 +928,16 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
         })
         .collect();
     let radio = radio_view(mini, &tr);
+    let tuya = tuya_view(mini, &tr);
     View {
         tabs,
         active,
         status: status.clone(),
-        toast: mini.toast.as_ref().map(|t| t.0.clone()),
+        toast: mini
+            .toast
+            .as_ref()
+            .map(|t| t.0.clone())
+            .or_else(|| tuya.as_ref().and_then(|t| t.2.clone())),
         title,
         artist,
         times,
@@ -873,8 +950,11 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
                 .is_some_and(|item| item.path == c.path)
         }),
         radio: radio.as_ref().map(|(r, _)| r.clone()),
+        tuya: tuya.as_ref().map(|t| t.0.clone()),
         spotify,
         hints: if let Some((_, hints)) = radio {
+            hints
+        } else if let Some((_, hints, _)) = tuya {
             hints
         } else {
             vec![
@@ -944,6 +1024,44 @@ fn radio_view(
         (Glyph::Button('B', false), tr("player.hint.back", "Back")),
     ];
     Some((view, hints))
+}
+
+/// s24c's body, footer and failure text (`controls.js`, `miniTuya`), when
+/// the Casa panel is up.
+#[allow(clippy::type_complexity)]
+fn tuya_view(
+    mini: &Mini,
+    tr: &dyn Fn(&str, &str) -> String,
+) -> Option<(TuyaView, Vec<(Glyph, String)>, Option<String>)> {
+    if mini.panel != Panel::Tuya {
+        return None;
+    }
+    let snap = mini.snapshot.as_ref();
+    let items = mini.tuya.items(snap, tr);
+    let focus = mini.tuya.row.min(items.len() - 1);
+    let device = items[focus].tile.is_some();
+    let failure = mini.tuya.failure(snap, tr);
+    let view = TuyaView {
+        items,
+        focus,
+        guide: failure.as_ref().map(|f| f.1.clone()),
+    };
+    let hints = vec![
+        (
+            Glyph::Button('A', true),
+            if device {
+                tr("player.mini.home_toggle", "Toggle")
+            } else {
+                tr("player.mini.hint_ok", "OK")
+            },
+        ),
+        (
+            Glyph::Button('Y', false),
+            tr("player.mini.home_refresh", "Refresh"),
+        ),
+        (Glyph::Button('B', false), tr("player.hint.back", "Back")),
+    ];
+    Some((view, hints, failure.map(|f| f.0)))
 }
 
 const WHITE: [u8; 3] = [255, 255, 255];
@@ -1202,6 +1320,15 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
     let body_h = ch - (24.0 + 34.0 + 34.0 + 20.0) * s;
     if let Some(radio) = &view.radio {
         radio_body(&mut out, radio, assets, (ix, by, iw, body_h), s);
+    } else if let Some(tuya) = &view.tuya {
+        tuya_body(
+            &mut out,
+            tuya,
+            assets,
+            (ix, by, iw, body_h),
+            s,
+            (width, height),
+        );
     } else {
         let cover_h = if square { 180.0 } else { 150.0 } * s;
         let col = 180.0 * s;
@@ -1530,6 +1657,25 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
         );
         x += item + 12.0 * s;
     }
+    if let Some(guide) = view.tuya.as_ref().and_then(|t| t.guide.as_deref()) {
+        // Where to send the diagnosis: only where the whole text fits in
+        // the two lines left of the hints.
+        let (gpx, room) = (px(12.0), hx - ix - 10.0 * s);
+        let lines = card::wrap(regular, gpx, guide, room);
+        if room > 0.0 && lines.len() <= 2 {
+            let top = hy + 17.0 * s - lines.len() as f32 * 8.0 * s;
+            for (n, line) in lines.iter().enumerate() {
+                card::text(
+                    &mut out,
+                    regular,
+                    gpx,
+                    (ix, baseline(top + n as f32 * 16.0 * s, 16.0 * s, gpx)),
+                    muted,
+                    line,
+                );
+            }
+        }
+    }
     out
 }
 
@@ -1583,6 +1729,128 @@ fn spotify_cover(
         ..Default::default()
     };
     card::rounded(out, (tx, ty, w, h), r, &paint);
+}
+
+/// s24c's list: a tile (orange when lit), the name and its room and state
+/// over a switch; Atualizar and Ocultar painel as the Player's rows. The
+/// rows that fit the card (`tuya_panel::window`) are the ones drawn.
+fn tuya_body(
+    out: &mut sk::Pixmap,
+    view: &TuyaView,
+    assets: &Assets,
+    (x, y, w, _h): (f32, f32, f32, f32),
+    s: f32,
+    (width, height): (u32, u32),
+) {
+    let Some((regular, semibold)) = assets.fonts() else {
+        return;
+    };
+    let p = assets.palette;
+    let px = |v: f32| (v * s).max(MIN_TEXT);
+    let pitches: Vec<f32> = view.items.iter().map(tuya_panel::TuyaItem::pitch).collect();
+    let window = tuya_panel::window(&pitches, view.focus, tuya_panel::list_room(width, height));
+    let mut ry = y;
+    for n in window {
+        let item = &view.items[n];
+        let focused = n == view.focus;
+        let device = item.tile.is_some();
+        let rh = if device { 54.0 } else { 38.0 } * s;
+        let right = x + w - 12.0 * s;
+        let mid = ry + rh / 2.0;
+        if focused {
+            card::rounded(out, (x, ry, w, rh), 12.0 * s, &card::paint(WHITE, 0x2E));
+            stroke(
+                out,
+                (x - s, ry - s, w + 2.0 * s, rh + 2.0 * s),
+                13.0 * s,
+                p.text,
+                0xEB,
+                2.0 * s,
+            );
+        }
+        // The switch (the Player's Shuffle row).
+        let mut room_right = right;
+        if let Some(on) = item.toggle {
+            let (tx, ty) = (right - 40.0 * s, mid - 12.0 * s);
+            let (bg, alpha) = if on { (p.success, 255) } else { (WHITE, 0x29) };
+            card::rounded(
+                out,
+                (tx, ty, 40.0 * s, 24.0 * s),
+                12.0 * s,
+                &card::paint(bg, alpha),
+            );
+            let knob = tx + if on { 18.0 } else { 2.0 } * s;
+            card::rounded(
+                out,
+                (knob, ty + 2.0 * s, 20.0 * s, 20.0 * s),
+                10.0 * s,
+                &card::paint(WHITE, 255),
+            );
+            room_right = tx - 12.0 * s;
+        }
+        let font = if focused { semibold } else { regular };
+        let name_px = px(16.0);
+        let (lx, label_y, label_h) = if let Some(tile) = item.tile {
+            // The tile: 30 square, 8 round, a white icon.
+            let side = 30.0 * s;
+            let (tx, ty) = (x + 12.0 * s, mid - side / 2.0);
+            card::rounded(out, (tx, ty, side, side), 8.0 * s, &card::paint(tile, 255));
+            let art = 17.0 * s;
+            icon_at(
+                out,
+                item.icon,
+                WHITE,
+                art,
+                (tx + (side - art) / 2.0, ty + (side - art) / 2.0),
+            );
+            (tx + side + 12.0 * s, ry, rh)
+        } else {
+            icon_at(
+                out,
+                item.icon,
+                p.body,
+                19.0 * s,
+                (x + 12.0 * s, ry + 9.5 * s),
+            );
+            (x + 43.0 * s, ry, rh)
+        };
+        let room = room_right - lx;
+        if item.sub.is_empty() {
+            let label = ellipsize(font, name_px, &item.label, room);
+            card::text(
+                out,
+                font,
+                name_px,
+                (lx, baseline(label_y, label_h, name_px)),
+                p.text,
+                &label,
+            );
+        } else {
+            // Two lines (19.4 + 2 + 17), centred in the row.
+            let sub_px = px(14.0);
+            let block = 19.36 + 2.0 + 16.94;
+            let t0 = ry + (54.0 - block) / 2.0 * s;
+            let label = ellipsize(font, name_px, &item.label, room);
+            card::text(
+                out,
+                font,
+                name_px,
+                (lx, baseline(t0, 19.36 * s, name_px)),
+                p.text,
+                &label,
+            );
+            let sub = ellipsize(regular, sub_px, &item.sub, room);
+            card::text(
+                out,
+                regular,
+                sub_px,
+                (lx, baseline(t0 + 21.36 * s, 16.94 * s, sub_px)),
+                p.body,
+                &sub,
+            );
+        }
+        ry += item.pitch() * s;
+    }
 }
 
 /// s24b's body in `(x, y, w, h)`: the chips (26 tall, 6 apart), then
@@ -2541,7 +2809,8 @@ pub(crate) mod tests {
             .sent
             .borrow()
             .iter()
-            .filter(|c| **c != GetState)
+            // The one TuyaList is the card's, asked once at open.
+            .filter(|c| !matches!(c, GetState | TuyaList { .. }))
             .cloned()
             .collect();
         assert_eq!(to_daemon, [Next, Prev, Toggle]);

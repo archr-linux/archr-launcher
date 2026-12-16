@@ -216,7 +216,7 @@ impl RadioPanel {
                 lang: None,
                 max_height: None,
             }),
-            PadKey::A | PadKey::Start => MiniAction::None,
+            PadKey::A | PadKey::Start | PadKey::Y => MiniAction::None,
         }
     }
 }
