@@ -156,7 +156,7 @@ impl View<'_, '_, '_> {
         )?;
         self.text_face(
             (x + 12., y + 10., 90., 18.),
-            "ARCHR",
+            "ARCHEROS",
             (10., theme.text, Align::Left),
             Face::Semibold,
         )?;

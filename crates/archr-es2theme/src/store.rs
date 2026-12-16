@@ -418,7 +418,7 @@ fn own_colors(out: &Path, systems: &Systems) -> std::collections::BTreeMap<Strin
     // not know keeps the theme's defaults, as in ES-DE.
     let mut given = BTreeMap::new();
     let mut part = String::from(
-        "# The rows of Arch R the theme knows under another name: its variables of that name.\n",
+        "# The rows of ArcherOS the theme knows under another name: its variables of that name.\n",
     );
     for row in &systems.rows {
         if found.contains_key(&row.id) {
@@ -1462,7 +1462,7 @@ pub fn prepare(
     }
     if other > 0 {
         notes.insert(format!(
-            "Loja: {other} imagens de sistemas que o Arch R não tem ficaram de fora"
+            "Loja: {other} imagens de sistemas que o ArcherOS não tem ficaram de fora"
         ));
     }
     if gone > 0 {

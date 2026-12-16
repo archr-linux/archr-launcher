@@ -226,6 +226,6 @@ fn the_compat_notice_has_its_words_in_every_language() {
     );
     assert_eq!(
         pt.text("ports.compat_ask"),
-        "Peça para que o desenvolvedor leve em consideração a compatibilidade plena com o Arch R."
+        "Peça para que o desenvolvedor leve em consideração a compatibilidade plena com o ArcherOS."
     );
 }

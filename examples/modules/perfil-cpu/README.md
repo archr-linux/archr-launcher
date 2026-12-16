@@ -1,7 +1,7 @@
 # Perfil de CPU
 
 Módulo do [archr-launcher](https://github.com/archr-linux/archr-launcher) para
-o ArchR: no menu Y de um jogo, "Perfil de CPU sugerido" diz qual governador de
+o ArcherOS: no menu Y de um jogo, "Perfil de CPU sugerido" diz qual governador de
 CPU combina com o sistema do jogo; em Configurações › Sistema › Módulos, uma
 página escolhe a sugestão para sistemas pesados e leves e mostra o governador e
 a frequência atuais.

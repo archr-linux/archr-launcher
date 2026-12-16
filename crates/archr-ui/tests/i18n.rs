@@ -771,3 +771,51 @@ fn any_catalog_key_is_recognised_but_plain_text_is_not() {
     assert!(catalog.has("hint.confirm") && catalog.has("settings.failed"));
     assert!(!catalog.has("Wi-Fi.guest") && !catalog.has("192.168.1.2"));
 }
+
+/// The system is called ArcherOS (and its media player Archer Player): no
+/// value a user reads still says Arch R, ArchR, Arch-R or Arch Player. Only
+/// technical identifiers keep the old spelling (the ROMs partition's label,
+/// an input device's name, the ScreenScraper software name, a font file,
+/// the GitHub repository).
+#[test]
+fn no_catalog_value_still_carries_the_old_name() {
+    const IDENTIFIERS: &[&str] = &[
+        "ARCHR_ROMS",
+        "ArchR Gamepad",
+        "ArchRLauncher",
+        "ArchR-UI-SC",
+        "/Arch-R",
+    ];
+    const OLD: &[&str] = &["Arch R", "Arch-R", "ArchR", "ARCHR", "Arch Player"];
+    let mut found = Vec::new();
+    for code in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
+        let source = fs::read_to_string(locales().join(format!("{code}.toml"))).unwrap();
+        let table: toml::Table = toml::from_str(&source).unwrap();
+        for (key, value) in &table {
+            let values: Vec<&str> = match value.as_str() {
+                Some(s) => vec![s],
+                None => value
+                    .as_table()
+                    .unwrap()
+                    .values()
+                    .filter_map(|v| v.as_str())
+                    .collect(),
+            };
+            for text in values {
+                let mut text = text.to_owned();
+                for id in IDENTIFIERS {
+                    text = text.replace(id, "");
+                }
+                if OLD.iter().any(|old| text.contains(old)) {
+                    found.push(format!("{code}: {key} = {text}"));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "{} old names:\n{}",
+        found.len(),
+        found.join("\n")
+    );
+}

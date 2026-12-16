@@ -81,7 +81,7 @@ O que entra:
   dependem da tela e do processador de origem, ou são escolha sua aqui;
 - substituições e opções só de núcleos instalados;
 - presets de shader cujos arquivos existem no aparelho ou vêm na importação;
-  os caminhos são reescritos para o diretório de shaders do ArchR;
+  os caminhos são reescritos para o diretório de shaders do ArcherOS;
 - shaders, texturas e overlays copiados como estão, nas mesmas subpastas, para
   `/storage/shaders` e `/storage/overlays` (o que o RetroArch vê em
   `/tmp/shaders` e `/tmp/overlays`). Um arquivo que o sistema já traz com o

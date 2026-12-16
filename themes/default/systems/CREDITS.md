@@ -29,7 +29,7 @@
 | megacd.png | Console photo: Evan Amos, public domain, via Wikimedia Commons. |
 | megaduck.png | Console photo: Evan Amos, public domain, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Mega-Duck-Handheld-FL.jpg). |
 | n64.png | Console photo: Evan Amos, public domain, via Wikimedia Commons. |
-| nds.png | Console picture supplied by the ArchR maintainer. Nintendo DS is a trademark of Nintendo, used only to identify the system. |
+| nds.png | Console picture supplied by the ArcherOS maintainer. Nintendo DS is a trademark of Nintendo, used only to identify the system. |
 | neogeo.png | Console photo: Evan Amos, public domain, via Wikimedia Commons. |
 | nes.png | Console photo: Evan Amos, public domain, via Wikimedia Commons. |
 | ngp.png | Console photo: Evan Amos, public domain, via Wikimedia Commons. |
@@ -55,5 +55,5 @@
 | wonderswan.png | Console photo: Evan Amos, CC0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:WonderSwan-Black-Left.png). |
 | wonderswancolor.png | Console photo: Evan Amos, CC0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:WonderSwan-Color-Blue-Left.png). |
 | zx81.png | Console photo: Evan Amos, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Sinclair-ZX81.png); trimmed and resized, same license. |
-| moonlight.png | Image: ArchR project, provided by the maintainer. |
-| ports.png | Image: ArchR project, provided by the maintainer. |
+| moonlight.png | Image: ArcherOS project, provided by the maintainer. |
+| ports.png | Image: ArcherOS project, provided by the maintainer. |

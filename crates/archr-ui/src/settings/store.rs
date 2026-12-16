@@ -859,12 +859,12 @@ mod tests {
         // Metadata longer than its room ends in "…", never cut mid-word
         // without a mark; an author with roles fits whole.
         let table: toml::Table = toml::from_str(
-            "author = \"gerrykeys (original); Arch R (conversion)\"\nlicense = \"x\"",
+            "author = \"gerrykeys (original); ArcherOS (conversion)\"\nlicense = \"x\"",
         )
         .unwrap();
         assert_eq!(
             short(&table, "author", 120),
-            "gerrykeys (original); Arch R (conversion)"
+            "gerrykeys (original); ArcherOS (conversion)"
         );
         assert_eq!(short(&table, "author", 10), "gerrykeys…");
         // A theme's clip up to 8 MiB; a larger one is left out.
