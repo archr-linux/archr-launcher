@@ -8,27 +8,33 @@ use crate::settings::{
 /// The header of the grid: the system's name, then its version
 /// ("v3.1.2 · 20261209.12"), then the device line ("Game Console R36S
 /// Soysauce · kernel 6.12.114") on the right, each whole at its own size.
-/// "ArcherOS" at 24 leaves the version and the longest device their room.
-const NAME_SIZE: f32 = 24.;
-const NAME_BOX: Bounds = (24., 44., 114., 36.);
+/// The ArcherOS logo, 30 high, leaves the version and the longest device
+/// their room.
+const NAME_BOX: Bounds = (24., 47., 114., 30.);
 const VERSION_BOX: Bounds = (146., 44., 160., 36.);
 const DEVICE_BOX: Bounds = (306., 44., 310., 36.);
-/// The inset header (Ellegance): "ArcherOS v3.1.2 · 20261209.12", the device.
-const INSET_VERSION_BOX: Bounds = (28., VIEW_TOP - 4., 240., 20.);
+/// The inset header (Ellegance): the logo, "v3.1.2 · 20261209.12", the device.
+const INSET_LOGO_BOX: Bounds = (28., VIEW_TOP - 2., 60., 16.);
+const INSET_VERSION_BOX: Bounds = (94., VIEW_TOP - 4., 174., 20.);
 const INSET_DEVICE_BOX: Bounds = (272., VIEW_TOP - 4., RIGHT - 12. - 272., 20.);
 
 impl View<'_, '_, '_> {
+    /// The ArcherOS logo, left in `bounds`, for the theme's ground.
+    fn logo(&mut self, (x, y, w, h): Bounds) -> Result<(), String> {
+        let ground = self.theme.background;
+        let light =
+            299 * u32::from(ground.r) + 587 * u32::from(ground.g) + 114 * u32::from(ground.b)
+                > 140_000;
+        let width = w.min(h * 1080. / 290.);
+        let panel = self.rect((x, y, width, h));
+        self.ui.brand_logo(panel, light)
+    }
     pub(super) fn info(&mut self, state: &Settings) -> Result<(), String> {
         if self.look().inset {
             return self.info_inset(state);
         }
         let info = &state.info;
-        self.text_face(
-            NAME_BOX,
-            "ArcherOS",
-            (NAME_SIZE, self.theme.text, Align::Left),
-            Face::Semibold,
-        )?;
+        self.logo(NAME_BOX)?;
         // "v3.0.3 · 20261118.3" on one line; the device line, right-aligned,
         // keeps room for "Game Console R36S Soysauce · kernel 6.12.114".
         self.text_face(
@@ -136,10 +142,10 @@ impl View<'_, '_, '_> {
         let info = &state.info;
         let (left, right) = (16., RIGHT);
         let width = (right - left - 8.) / 2.;
-        let version = format!("ArcherOS {}", info.version);
+        self.logo(INSET_LOGO_BOX)?;
         self.text_face(
             INSET_VERSION_BOX,
-            &version,
+            &info.version,
             (13., self.theme.highlight_bg, Align::Left),
             Face::Mono,
         )?;
@@ -439,12 +445,10 @@ mod header_tests {
             "v3.1.2 · 20261209.12",
             "Game Console R36S Soysauce · kernel 6.12.114",
         );
-        let inset = format!("ArcherOS {version}");
         for (bounds, text, size, face) in [
-            (NAME_BOX, "ArcherOS", NAME_SIZE, Face::Semibold),
             (VERSION_BOX, version, 14., Face::Mono),
             (DEVICE_BOX, device, 12., Face::Mono),
-            (INSET_VERSION_BOX, inset.as_str(), 13., Face::Mono),
+            (INSET_VERSION_BOX, version, 13., Face::Mono),
             (INSET_DEVICE_BOX, device, 12., Face::Mono),
         ] {
             let (lines, drawn, _) = view.fit(bounds, text, size, face).unwrap();
@@ -453,6 +457,11 @@ mod header_tests {
         // The three boxes of the header side by side, never over each other.
         assert!(NAME_BOX.0 + NAME_BOX.2 <= VERSION_BOX.0);
         assert!(VERSION_BOX.0 + VERSION_BOX.2 <= DEVICE_BOX.0);
+        assert!(INSET_LOGO_BOX.0 + INSET_LOGO_BOX.2 <= INSET_VERSION_BOX.0);
         assert!(INSET_VERSION_BOX.0 + INSET_VERSION_BOX.2 <= INSET_DEVICE_BOX.0);
+        // The logo (1080 by 290) whole in its boxes.
+        for (_, _, w, h) in [NAME_BOX, INSET_LOGO_BOX] {
+            assert!(h * 1080. / 290. <= w + 1., "{w}x{h}");
+        }
     }
 }

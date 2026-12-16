@@ -1388,6 +1388,30 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             None => self.icon(Glyph::named(name).unwrap_or(Glyph::Puzzle), panel, ink),
         }
     }
+    /// The ArcherOS logo (symbol and wordmark, 1080 by 290) fitted in
+    /// `panel` and centred, in its own colours: the light version (dark
+    /// wordmark) on a light ground.
+    pub(crate) fn brand_logo(&mut self, panel: Rect, light_ground: bool) -> Result<(), String> {
+        const DARK: &str = include_str!("brand/ArcherOS.svg");
+        const LIGHT: &str = include_str!("brand/ArcherOS-light.svg");
+        let svg = if light_ground { LIGHT } else { DARK };
+        // SDL_image keeps the drawing's aspect: the picture comes back
+        // `width` by its own height, drawn at exactly that size.
+        let width = panel.width().min(panel.height() * 1080 / 290).max(1);
+        let height = (width * 290 / 1080).max(1);
+        let x = panel.x() + (panel.width() as i32 - width as i32) / 2;
+        let y = panel.y() + (panel.height() as i32 - height as i32) / 2;
+        let text = self
+            .text
+            .as_mut()
+            .ok_or_else(|| self.catalog.text("error.font_init"))?;
+        text.draw_svg(
+            &mut self.canvas,
+            svg,
+            Rect::new(x, y, width, height),
+            Rgba { r: 255, g: 255, b: 255, a: 255 },
+        )
+    }
     fn divider(&mut self, x: i32, y: i32, w: u32, c: Rgba) -> Result<(), String> {
         self.canvas.set_draw_color(color(c));
         self.canvas.fill_rect(Rect::new(x, y, w, 1))
