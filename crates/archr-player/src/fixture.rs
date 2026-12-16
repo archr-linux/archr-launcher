@@ -1821,6 +1821,11 @@ impl Mockups {
         };
         Self::spotify(cx, id);
         self.spotify_play(cx, id);
+        if id == ScreenId::S19 {
+            cx.transfer = std::sync::Arc::new(|_, _| {
+                Ok(Box::new(MockTransfer { sent: false }) as Box<dyn crate::transfer::Transfer>)
+            });
+        }
     }
 
     /// The Spotify screens (S30a-S34b): the mock-ups' key page (address,
@@ -2441,6 +2446,48 @@ impl crate::spotify::Pairing for MockLinkPage {
         "305 664".into()
     }
     fn change_pin(&mut self) -> String {
+        self.pin()
+    }
+    fn running(&self) -> bool {
+        true
+    }
+}
+
+/// S19's page (`tools.js`): 192.168.3.14:8080, PIN 482 917, and the two
+/// files that came, Ensaio.mp4 then Caju.flac (the newest first).
+struct MockTransfer {
+    sent: bool,
+}
+
+impl crate::transfer::Transfer for MockTransfer {
+    fn poll(&mut self) -> Vec<crate::transfer::TransferEvent> {
+        use crate::transfer::{Category, TransferEvent::Received};
+        if std::mem::replace(&mut self.sent, true) {
+            return Vec::new();
+        }
+        vec![
+            Received {
+                name: "Ensaio.mp4".into(),
+                bytes: 182 << 20,
+                category: Category::Videos,
+            },
+            Received {
+                name: "Caju.flac".into(),
+                bytes: 38 << 20,
+                category: Category::Music,
+            },
+        ]
+    }
+    fn url(&self) -> String {
+        "http://192.168.3.14:8080/#p=482917".into()
+    }
+    fn address(&self) -> String {
+        "192.168.3.14:8080".into()
+    }
+    fn pin(&self) -> String {
+        "482 917".into()
+    }
+    fn new_pin(&mut self) -> String {
         self.pin()
     }
     fn running(&self) -> bool {

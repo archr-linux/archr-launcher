@@ -1028,8 +1028,9 @@ impl Options {
             Opt::Language | Opt::Theme => cx.say(cx.t("player.options.system_owned")),
             Opt::WeatherSettings => return crate::screens::open(ScreenId::S10f),
             Opt::Accounts => return crate::screens::open(ScreenId::S10l),
-            // Phase 6 (S19, S20).
-            Opt::WifiTransfer | Opt::Diagnostics | Opt::Backup => cx.say(cx.t("player.soon")),
+            Opt::WifiTransfer => return crate::screens::open(ScreenId::S19),
+            // Phase 6 (S20).
+            Opt::Diagnostics | Opt::Backup => cx.say(cx.t("player.soon")),
             // F007: S04 again; any of A, B, X, Y comes back here.
             Opt::Commands => return Nav::Push(ScreenId::S04(0)),
             // The app closes; the daemon keeps music and radio playing

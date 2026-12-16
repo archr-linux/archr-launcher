@@ -24,6 +24,7 @@ pub mod scores;
 pub mod screens;
 pub mod settings;
 pub mod spotify;
+pub mod transfer;
 pub mod video;
 pub mod viz;
 pub mod weather;

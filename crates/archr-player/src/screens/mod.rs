@@ -36,6 +36,7 @@ pub mod spotify;
 pub mod spotify_lib;
 pub mod spotify_play;
 pub mod text_page;
+pub mod transfer;
 pub mod ui;
 pub mod video;
 pub mod visualizer;
@@ -151,6 +152,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S16j,
     ScreenId::S16k,
     ScreenId::S17,
+    ScreenId::S19,
     ScreenId::S21,
     ScreenId::S21c,
     ScreenId::S22,
@@ -329,6 +331,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10f => options::Options::open(cx, options::Section::Weather),
         S10h => options::Options::open(cx, options::Section::Screensaver),
         S17 => Box::new(screensaver::Screensaver::new(cx)),
+        S19 => Box::new(transfer::TransferScreen::new(cx)),
         S10i => options::Options::open(cx, options::Section::About),
         S10j => Box::new(text_page::TextPage::credits(cx)),
         S21 => Box::new(playlists::Playlists::new(cx)),

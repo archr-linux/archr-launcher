@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>{{title}}</title>
+<style>
+body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#0b0b0f;color:#f2f2f5}
+main{max-width:32em;margin:0 auto;padding:24px 20px}
+h1{font-size:22px;margin:0 0 8px}p{color:#b8b8c0;margin:0 0 18px}
+label{display:block;font-size:14px;color:#b8b8c0;margin:14px 0 6px}
+input,select{box-sizing:border-box;width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid #3a3a44;background:#17171d;color:#f2f2f5}
+input.pin{font-family:ui-monospace,monospace;letter-spacing:.2em}
+button{margin-top:20px;width:100%;font:inherit;font-weight:600;padding:13px;border:0;border-radius:24px;background:#f2f2f5;color:#0b0b0f}
+button:disabled{opacity:.5}
+.msg{padding:12px;border-radius:10px;background:#26262e;color:#f2f2f5;margin:0 0 16px}
+ul{list-style:none;margin:18px 0 0;padding:0}
+li{padding:10px 12px;border-radius:10px;background:#17171d;margin:0 0 8px;word-break:break-all}
+li.bad{background:#3a1d24}
+[hidden]{display:none}
+</style></head>
+<body><main>
+<h1>{{title}}</h1><p>{{hint}}</p>
+<p class="msg" id="msg" role="alert" hidden></p>
+<div id="pinbox" hidden><label for="pin">{{pin}}</label><input class="pin" id="pin" inputmode="numeric" maxlength="7" autocomplete="off"></div>
+<label for="cat">{{category}}</label><select id="cat"></select>
+<label for="files">{{files}}</label><input id="files" type="file" multiple accept="{{accept}}">
+<button id="send" type="button">{{send}}</button>
+<ul id="log"></ul>
+</main>
+<script type="application/json" id="words">{{words}}</script>
+<script>
+(function(){
+'use strict';
+var W=JSON.parse(document.getElementById('words').textContent);
+var CATS=['music','videos','documents','playlists','iptv','radios'];
+var $=function(i){return document.getElementById(i)};
+var pin='';
+var m=/^#p=(\d{6})$/.exec(location.hash);
+if(m){pin=m[1]}
+/* The PIN came after the "#": it never went to the console in a request.
+   It is taken out of the address bar and the history as well. */
+if(location.hash){history.replaceState(null,'',location.pathname)}
+if(!pin){$('pinbox').hidden=false}
+CATS.forEach(function(c){var o=document.createElement('option');o.value=c;o.textContent=W['cat_'+c];$('cat').appendChild(o)});
+var AUDIO=/\.(mp3|flac|ogg|wav|m4a|aac|opus|wma)$/i,VIDEO=/\.(mp4|mkv|avi|mov|webm|ts|m4v|3gp)$/i,LIST=/\.(m3u8?|pls)$/i;
+$('files').onchange=function(){
+  var f=this.files[0];if(!f)return;
+  $('cat').value=AUDIO.test(f.name)?'music':VIDEO.test(f.name)?'videos':LIST.test(f.name)?'playlists':'documents';
+};
+function say(t){var e=$('msg');e.textContent=t;e.hidden=!t}
+function line(ok,name,why){var li=document.createElement('li');if(!ok)li.className='bad';li.textContent=name+(why?' - '+why:'');$('log').insertBefore(li,$('log').firstChild)}
+var WHY={pin:'err_pin',wrong_pin:'err_pin',new_pin:'err_new_pin',extension:'err_extension',too_big:'err_too_big',no_space:'err_no_space',name:'err_name',io:'err_io',network:'err_network'};
+var STOP={pin:1,wrong_pin:1,new_pin:1,network:1};
+function done(){$('send').disabled=false}
+function up(files,i){
+  if(i>=files.length){say(W.done);done();return}
+  var f=files[i],x=new XMLHttpRequest();
+  x.open('POST','/upload?category='+encodeURIComponent($('cat').value)+'&name='+encodeURIComponent(f.name));
+  x.setRequestHeader('X-Pin',pin||$('pin').value.replace(/\D/g,''));
+  x.upload.onprogress=function(e){if(e.lengthComputable)say(W.sending+' '+f.name+' '+Math.round(100*e.loaded/e.total)+'%')};
+  x.onload=function(){
+    var r={};try{r=JSON.parse(x.responseText)}catch(e){}
+    if(x.status===200&&r.ok){line(true,r.name);up(files,i+1);return}
+    fail(files,i,r.error||'io');
+  };
+  x.onerror=function(){fail(files,i,'network')};
+  x.send(f);
+}
+function fail(files,i,why){
+  var text=W[WHY[why]||'err_io'];
+  line(false,files[i].name,text);
+  if(STOP[why]){
+    if(why!=='network'){pin='';$('pinbox').hidden=false;$('pin').value=''}
+    say(text);done();return;
+  }
+  up(files,i+1);
+}
+$('send').onclick=function(){
+  var files=$('files').files;
+  if(!files.length)return;
+  this.disabled=true;say('');
+  up(Array.prototype.slice.call(files),0);
+};
+})();
+</script>
+</body></html>

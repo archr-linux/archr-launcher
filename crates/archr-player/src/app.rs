@@ -375,6 +375,9 @@ pub struct Cx {
     /// Spotify's key page and installer (plan 4): the console's, fakes in
     /// tests and captures.
     pub spotify: crate::spotify::Env,
+    /// Wi-Fi Transfer's page (S19): the console's LAN server, a fake in
+    /// tests and captures.
+    pub transfer: crate::transfer::StartTransfer,
     /// The user's own service keys (NewsData, API-Football): both optional,
     /// `keys.json` (0600); never printed.
     pub keys: crate::keys::Keys,
@@ -430,6 +433,7 @@ impl Cx {
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
+            transfer: crate::transfer::offline(),
             keys: crate::keys::Keys::default(),
             news_http: Arc::new(crate::news::NoKeyed),
             news_cache: Default::default(),
@@ -921,6 +925,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
+            transfer: crate::transfer::offline(),
             keys: crate::keys::Keys::default(),
             news_http: Arc::new(crate::news::NoKeyed),
             news_cache: Default::default(),
@@ -1339,6 +1344,7 @@ pub fn run(options: Options) -> Result<i32, String> {
         adult_from_options: false,
         adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
         adult: Default::default(),
+        transfer: crate::transfer::system(),
         spotify: crate::spotify::Env::system(
             &at(root.as_deref(), crate::spotify::ROOT_PATH).join("tmp"),
         ),
