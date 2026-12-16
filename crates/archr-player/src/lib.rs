@@ -5,6 +5,7 @@ pub mod art;
 pub mod chrome;
 pub mod clicks;
 pub mod daemon;
+pub mod files;
 pub mod fixture;
 pub mod iptv;
 pub mod keys;

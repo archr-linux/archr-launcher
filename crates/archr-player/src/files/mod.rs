@@ -1,0 +1,306 @@
+//! The file manager's data layer (F123-F128): listing, kinds, protected
+//! folders, names. The screens (Task 10) draw it; `ops` does the work and
+//! `archive` talks to 7-Zip.
+
+pub mod archive;
+pub mod ops;
+
+use crate::library::scan;
+use std::cmp::Ordering;
+use std::fs;
+use std::io::{self, Read};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Dir,
+    Archive,
+    Script,
+    Exec,
+    Pdf,
+    Playlist,
+    Station,
+    Text,
+    Audio,
+    Video,
+    Image,
+    Other,
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub name: String,
+    pub path: PathBuf,
+    pub kind: Kind,
+    pub size: u64,
+    pub modified: Option<SystemTime>,
+    pub hidden: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Listing {
+    pub entries: Vec<Entry>,
+    /// More entries exist than `MAX_ENTRIES`; the ones shown are the first
+    /// the disk returned, sorted among themselves.
+    pub truncated: bool,
+}
+
+pub const MAX_ENTRIES: usize = 4096;
+/// L2/R2 jump this many rows.
+pub const JUMP: usize = 8;
+pub const SHORTCUTS: [&str; 8] = [
+    "/",
+    "/storage/roms",
+    "/storage/roms/ports",
+    "/storage/roms/music",
+    "/storage/roms/videos",
+    "/roms2",
+    "/home",
+    "/storage/.config/arch-player",
+];
+
+const TEXT: [&str; 14] = [
+    "txt", "xml", "html", "htm", "cfg", "json", "md", "log", "ini", "conf", "csv", "nfo", "yml",
+    "yaml",
+];
+const IMAGE: [&str; 6] = ["png", "jpg", "jpeg", "gif", "bmp", "webp"];
+const STATION: [&str; 3] = ["pls", "tsv", "xspf"];
+
+/// What a file is, by KPlayer's table (paridade 2.10): extension first, then
+/// the exec bit or an ELF header for the rest.
+pub fn kind_of(path: &Path, meta: &fs::Metadata) -> Kind {
+    if meta.is_dir() {
+        return Kind::Dir;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    let is = |list: &[&str]| list.contains(&ext);
+    if is(&archive::ARCHIVE_EXT) {
+        return Kind::Archive;
+    }
+    if ext == "sh" {
+        return Kind::Script;
+    }
+    if ext == "pdf" {
+        return Kind::Pdf;
+    }
+    if is(&scan::PLAYLIST) {
+        return Kind::Playlist;
+    }
+    if is(&STATION) {
+        return Kind::Station;
+    }
+    if is(&TEXT) {
+        return Kind::Text;
+    }
+    if is(&scan::AUDIO) {
+        return Kind::Audio;
+    }
+    if is(&scan::VIDEO) {
+        return Kind::Video;
+    }
+    if is(&IMAGE) {
+        return Kind::Image;
+    }
+    if meta.is_file()
+        && (meta.permissions().mode() & 0o111 != 0 || (ext.is_empty() && has_elf(path)))
+    {
+        return Kind::Exec;
+    }
+    Kind::Other
+}
+
+fn has_elf(path: &Path) -> bool {
+    let mut magic = [0u8; 4];
+    fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .map(|_| magic == *b"\x7fELF")
+        .unwrap_or(false)
+}
+
+/// The folder's entries: folders first, then by name (case-insensitive,
+/// numbers by value). A symlink to a folder is a folder.
+pub fn list(dir: &Path, show_hidden: bool) -> io::Result<Listing> {
+    let mut out = Listing::default();
+    for e in fs::read_dir(dir)? {
+        let e = e?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        let hidden = name.starts_with('.');
+        if hidden && !show_hidden {
+            continue;
+        }
+        if out.entries.len() == MAX_ENTRIES {
+            out.truncated = true;
+            break;
+        }
+        let path = e.path();
+        // A broken link lists as an Other of size 0.
+        let meta = fs::metadata(&path).or_else(|_| e.metadata());
+        let Ok(meta) = meta else { continue };
+        out.entries.push(Entry {
+            kind: kind_of(&path, &meta),
+            size: if meta.is_dir() { 0 } else { meta.len() },
+            modified: meta.modified().ok(),
+            hidden,
+            name,
+            path,
+        });
+    }
+    out.entries.sort_by(|a, b| {
+        (a.kind != Kind::Dir)
+            .cmp(&(b.kind != Kind::Dir))
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
+    Ok(out)
+}
+
+/// Case-insensitive, runs of digits compared by value ("file2" < "file10").
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (la, lb) = (a.to_lowercase(), b.to_lowercase());
+    let (mut x, mut y) = (la.chars().peekable(), lb.chars().peekable());
+    loop {
+        match (x.peek().copied(), y.peek().copied()) {
+            (None, None) => return a.cmp(b),
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
+                let run = |it: &mut std::iter::Peekable<std::str::Chars>| {
+                    let mut s = String::new();
+                    while let Some(c) = it.peek().copied().filter(char::is_ascii_digit) {
+                        s.push(c);
+                        it.next();
+                    }
+                    s.trim_start_matches('0').to_string()
+                };
+                let (n, m) = (run(&mut x), run(&mut y));
+                let o = n.len().cmp(&m.len()).then_with(|| n.cmp(&m));
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            (Some(c), Some(d)) => {
+                if c != d {
+                    return c.cmp(&d);
+                }
+                x.next();
+                y.next();
+            }
+        }
+    }
+}
+
+const PROTECTED_EXACT: [&str; 23] = [
+    "/",
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/lib",
+    "/lib64",
+    "/proc",
+    "/root",
+    "/run",
+    "/sbin",
+    "/sys",
+    "/usr",
+    "/var",
+    "/storage",
+    "/storage/roms",
+    "/storage/.config",
+    "/flash",
+    "/roms",
+    "/roms2",
+    "/home",
+    "/media",
+    "/tmp",
+];
+const PROTECTED_TREES: [&str; 11] = [
+    "/proc", "/sys", "/dev", "/run", "/boot", "/flash", "/usr", "/etc", "/bin", "/sbin", "/lib",
+];
+
+/// `p` with "." and ".." resolved by text (no disk access); None when it is
+/// not absolute.
+pub fn lexical(p: &Path) -> Option<PathBuf> {
+    if !p.is_absolute() {
+        return None;
+    }
+    let mut out = PathBuf::from("/");
+    for c in p.components() {
+        match c {
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(n) => out.push(n),
+        }
+    }
+    Some(out)
+}
+
+/// A folder the manager never deletes, renames or moves, nor anything under
+/// the system trees. A path that is not absolute counts as protected.
+pub fn protected(p: &Path) -> bool {
+    let Some(n) = lexical(p) else { return true };
+    PROTECTED_EXACT.iter().any(|e| n == Path::new(e))
+        || PROTECTED_TREES.iter().any(|t| n.starts_with(t))
+        || n.starts_with("/lib64")
+}
+
+const WRITABLE_ROOTS: [&str; 6] = ["/storage", "/roms", "/roms2", "/home", "/media", "/tmp"];
+
+/// Where the manager may write: under the user's areas, never a protected path.
+pub fn writable(p: &Path) -> bool {
+    let Some(n) = lexical(p) else { return false };
+    WRITABLE_ROOTS.iter().any(|r| n.starts_with(r)) && !protected(&n)
+}
+
+/// `dir/name`, or `dir/stem (1).ext`, `(2)`, ... when it exists (a broken
+/// symlink counts as existing): a copy never overwrites.
+pub fn free_name(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if fs::symlink_metadata(&first).is_err() {
+        return first;
+    }
+    let (stem, ext) = split_name(name);
+    (1u32..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| fs::symlink_metadata(p).is_err())
+        .unwrap_or(first)
+}
+
+/// ("Fotos 2025", ".zip"); ".tar.gz" stays together; a leading dot is no extension.
+fn split_name(name: &str) -> (&str, &str) {
+    let lower = name.to_ascii_lowercase();
+    if let Some(i) = lower.rfind(".tar.") {
+        if i > 0 {
+            return name.split_at(i);
+        }
+    }
+    match name.rfind('.') {
+        Some(i) if i > 0 && i + 1 < name.len() => name.split_at(i),
+        _ => (name, ""),
+    }
+}
+
+/// A name the manager accepts anywhere.
+pub fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && name.len() <= 255
+        && !name.contains('/')
+        && !name.contains('\0')
+}
+
+/// `valid_name`, plus the characters exFAT refuses when `dir` is under
+/// /storage/roms.
+pub fn valid_name_in(dir: &Path, name: &str) -> bool {
+    valid_name(name)
+        && !(lexical(dir).is_some_and(|d| d.starts_with("/storage/roms"))
+            && name.chars().any(|c| "<>:\"\\|?*".contains(c)))
+}
