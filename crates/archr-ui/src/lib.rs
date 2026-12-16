@@ -45,6 +45,7 @@ mod primitives;
 pub mod startup;
 pub mod status;
 pub mod support;
+pub mod sysinfo;
 mod text;
 
 pub mod apps;

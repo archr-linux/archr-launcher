@@ -3,8 +3,9 @@ use super::Backend;
 use archr_ui::{
     settings::{Id, InfoCard, InfoDetail, InfoMeter, Information},
     status::{find_battery, read_battery, wifi_on},
+    sysinfo::{default_interface, ssid},
 };
-use std::{collections::BTreeMap, ffi::CString, fs, net::Ipv4Addr, os::unix::ffi::OsStrExt};
+use std::{collections::BTreeMap, fs, net::Ipv4Addr};
 
 pub(super) fn percent(used: u64, total: u64) -> Option<u8> {
     used.saturating_mul(100)
@@ -50,23 +51,7 @@ fn card(
         },
     }
 }
-pub(super) use archr_ui::status::ipv4_interface;
-pub(super) fn filesystem_usage(path: &std::path::Path) -> Option<(u64, u64)> {
-    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut stat = std::mem::MaybeUninit::<libc::statvfs>::uninit();
-    // SAFETY: valid C path and writable output; initialized only on success.
-    if unsafe { libc::statvfs(path.as_ptr(), stat.as_mut_ptr()) } != 0 {
-        return None;
-    }
-    // SAFETY: successful statvfs initialized every field.
-    let s = unsafe { stat.assume_init() };
-    Some((
-        s.f_blocks
-            .saturating_sub(s.f_bfree)
-            .saturating_mul(s.f_frsize),
-        s.f_blocks.saturating_mul(s.f_frsize),
-    ))
-}
+pub(super) use archr_ui::{status::ipv4_interface, sysinfo::filesystem_usage};
 fn cpu_ticks(text: &str) -> BTreeMap<u32, (u64, u64)> {
     text.lines()
         .filter_map(|line| {
@@ -122,72 +107,6 @@ fn wireless_signal(text: &str, interface: &str) -> Option<i32> {
             .ok()?;
         (-127..=0).contains(&dbm).then_some(dbm)
     })
-}
-/// Wireless Extensions ESSID query, used only on the real system, never fixtures.
-fn ssid(interface: &str) -> String {
-    #[repr(C)]
-    struct Point {
-        pointer: *mut libc::c_void,
-        length: u16,
-        flags: u16,
-    }
-    #[repr(C)]
-    union Data {
-        point: std::mem::ManuallyDrop<Point>,
-        padding: [u8; 16],
-    }
-    #[repr(C)]
-    struct Request {
-        name: [libc::c_char; libc::IFNAMSIZ],
-        data: Data,
-    }
-    if interface.len() >= libc::IFNAMSIZ {
-        return String::new();
-    }
-    // SAFETY: no pointers; creates a datagram control socket.
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
-    if fd < 0 {
-        return String::new();
-    }
-    let mut buffer = [0u8; 33];
-    let mut request = Request {
-        name: [0; libc::IFNAMSIZ],
-        data: Data {
-            point: std::mem::ManuallyDrop::new(Point {
-                pointer: buffer.as_mut_ptr().cast(),
-                length: 32,
-                flags: 0,
-            }),
-        },
-    };
-    for (to, from) in request.name.iter_mut().zip(interface.bytes()) {
-        *to = from as libc::c_char;
-    }
-    // SAFETY: iwreq has the Linux Wireless Extensions ABI; buffer holds 32 ESSID bytes.
-    let result = unsafe { libc::ioctl(fd, 0x8B1B, &mut request) };
-    // SAFETY: fd is owned by this function and no longer used.
-    unsafe { libc::close(fd) };
-    if result < 0 {
-        return String::new();
-    }
-    // SAFETY: SIOCGIWESSID writes the point member, not another union alternative.
-    let length = unsafe { request.data.point.length }.min(32) as usize;
-    String::from_utf8_lossy(&buffer[..length])
-        .trim_end_matches('\0')
-        .into()
-}
-
-fn default_interface(routes: &str) -> &str {
-    routes
-        .lines()
-        .find_map(|line| {
-            let fields: Vec<_> = line.split_whitespace().collect();
-            (fields.len() > 3
-                && fields[1] == "00000000"
-                && u32::from_str_radix(fields[3], 16).is_ok_and(|flags| flags & 3 == 3))
-            .then(|| fields[0])
-        })
-        .unwrap_or("")
 }
 fn uptime(seconds: u64, summary: bool) -> String {
     let (hours, minutes) = (seconds / 3600, seconds % 3600 / 60);
@@ -959,13 +878,7 @@ mod tests {
         );
     }
     #[test]
-    fn default_route_requires_up_and_gateway_flags() {
-        assert_eq!(
-            default_interface("usb0 00000000 0100007F 0000\nwlan0 00000000 0103A8C0 0003"),
-            "wlan0"
-        );
-        assert_eq!(default_interface("eth0 00000000 0103A8C0 0003"), "eth0");
-        assert_eq!(default_interface("eth0 00000000 0103A8C0 0001"), "");
+    fn uptime_text_has_hours_only_when_there_are_some() {
         assert_eq!(
             uptime(7380, false),
             "settings.duration_hours|hours=2|minutes=3"
