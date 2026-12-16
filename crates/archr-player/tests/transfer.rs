@@ -50,7 +50,7 @@ fn limits() -> Limits {
 fn local() -> Bind {
     Bind {
         ports: 0..=0,
-        wrong_pin_delay: Duration::from_millis(20),
+        wrong_pin_delay: Duration::ZERO,
         ..TransferServer::default_bind(IpAddr::V4(Ipv4Addr::LOCALHOST))
     }
 }
@@ -290,21 +290,11 @@ fn pin_accepts_the_spaced_form_and_checks_every_digit() {
 }
 
 #[test]
-fn wrong_pin_delay_and_new_pin_after_five() {
-    let bind = Bind {
-        wrong_pin_delay: Duration::from_millis(300),
-        ..local()
-    };
-    let mut w = world_with(bind, limits());
+fn new_pin_after_five_wrong() {
+    let mut w = world();
     let old = w.pin();
     let wrong = if old == "000000" { "000001" } else { "000000" };
-    let t = Instant::now();
     assert_eq!(get(w.addr(), "/status", Some(wrong)).0, 403);
-    assert!(
-        t.elapsed() >= Duration::from_millis(300),
-        "{:?}",
-        t.elapsed()
-    );
     // A right PIN resets the count.
     assert_eq!(get(w.addr(), "/status", Some(&old)).0, 200);
     for _ in 0..4 {
@@ -1084,43 +1074,180 @@ fn host_must_be_exactly_ip_and_port() {
     assert_eq!(send(&format!("Host: {a}\r\nOrigin: https://{a}\r\n")), 421);
 }
 
+/// A client socket bound to `src` before it connects (the server sees that
+/// address as the peer; 127.0.0.0/8 is all loopback).
+fn connect_from(src: Ipv4Addr, to: SocketAddr) -> TcpStream {
+    use std::os::fd::FromRawFd;
+    let SocketAddr::V4(to) = to else { panic!("v4") };
+    // SAFETY: plain socket calls on a descriptor this function owns; on
+    // success it is handed to a TcpStream, on failure it is closed.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+        assert!(fd >= 0);
+        let sa = |ip: Ipv4Addr, port: u16| libc::sockaddr_in {
+            sin_family: libc::AF_INET as u16,
+            sin_port: port.to_be(),
+            sin_addr: libc::in_addr {
+                s_addr: u32::from(ip).to_be(),
+            },
+            sin_zero: [0; 8],
+        };
+        let size = std::mem::size_of::<libc::sockaddr_in>() as u32;
+        let (b, c) = (sa(src, 0), sa(*to.ip(), to.port()));
+        let ok = libc::bind(fd, &b as *const _ as *const libc::sockaddr, size) == 0
+            && libc::connect(fd, &c as *const _ as *const libc::sockaddr, size) == 0;
+        if !ok {
+            libc::close(fd);
+            panic!("connect from {src}: {}", std::io::Error::last_os_error());
+        }
+        let s = TcpStream::from_raw_fd(fd);
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        s
+    }
+}
+
+fn status_from(src: Ipv4Addr, w: &World, pin: &str) -> (u16, String, Duration) {
+    let t = Instant::now();
+    let mut s = connect_from(src, w.addr());
+    let raw = format!(
+        "GET /status HTTP/1.1\r\nHost: {}\r\nX-Pin: {pin}\r\n\r\n",
+        w.addr()
+    );
+    s.write_all(raw.as_bytes()).unwrap();
+    let (code, text) = read_answer(&mut s);
+    (code, text, t.elapsed())
+}
+
+const A: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 1);
+const B: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
+
 #[test]
-fn wrong_pins_cost_more_after_each_new_pin() {
-    use archr_player::transfer::{pin_delay, MAX_PIN_DELAY};
-    let base = Duration::from_millis(100);
+fn a_guessing_peer_does_not_delay_another() {
+    // A one-minute base: any sleeping would show at once.
     let bind = Bind {
-        wrong_pin_delay: base,
+        wrong_pin_delay: Duration::from_secs(60),
         ..local()
     };
     let mut w = world_with(bind, limits());
-    let a = w.addr();
-    let wrong = |w: &World| {
-        let pin = w.pin();
-        let bad = if pin == "000000" { "000001" } else { "000000" };
-        let t = Instant::now();
-        assert_eq!(get(a, "/status", Some(bad)).0, 403);
-        t.elapsed()
+    let pin = w.pin();
+    let (code, _, took) = status_from(A, &w, "000000");
+    assert_eq!(code, 403);
+    assert!(
+        took < Duration::from_secs(2),
+        "answered without waiting: {took:?}"
+    );
+    // A, inside its window: 429 at once, with Retry-After, whatever it
+    // sends (even the right PIN), and the attempt is not counted.
+    for p in ["000000", "111111", pin.as_str()] {
+        let (code, text, took) = status_from(A, &w, p);
+        assert_eq!(code, 429, "{p}");
+        assert!(took < Duration::from_secs(2), "{took:?}");
+        let head = text.to_ascii_lowercase();
+        assert!(head.contains("retry-after: "), "{text}");
+        let secs: u64 = head
+            .split("retry-after: ")
+            .nth(1)
+            .and_then(|r| r.split("\r\n").next())
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap();
+        assert!((1..=30).contains(&secs), "{secs}");
+        assert!(!text.contains(&pin), "no echo");
+    }
+    let ev = events(&mut w);
+    assert_eq!(ev, [TransferEvent::WrongPin], "only the first counted");
+    // B, the user's phone, is not touched: its right PIN works at once and
+    // so does an upload; its own wrong PIN is judged on its own.
+    let (code, _, took) = status_from(B, &w, &pin);
+    assert_eq!(code, 200);
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    let mut s = connect_from(B, w.addr());
+    s.write_all(
+        format!(
+            "POST /upload?category=music&name=b.mp3 HTTP/1.1\r\nHost: {}\r\nX-Pin: {pin}\r\nContent-Length: 2\r\n\r\nok",
+            w.addr()
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(read_answer(&mut s).0, 200);
+    assert_eq!(fs::read(w.music().join("b.mp3")).unwrap(), b"ok");
+    // B's right PIN did not lift A's window.
+    assert_eq!(status_from(A, &w, &pin).0, 429);
+    assert_eq!(status_from(B, &w, "000000").0, 403);
+    assert_eq!(status_from(B, &w, "000000").0, 429);
+}
+
+#[test]
+fn a_peer_gets_its_window_back_after_it_passes() {
+    let bind = Bind {
+        wrong_pin_delay: Duration::from_millis(400),
+        ..local()
     };
-    // First round: the base delay.
-    for _ in 0..5 {
-        assert!(wrong(&w) >= base);
+    let w = world_with(bind, limits());
+    let pin = w.pin();
+    assert_eq!(status_from(A, &w, "000000").0, 403);
+    assert_eq!(status_from(A, &w, &pin).0, 429);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(status_from(A, &w, &pin).0, 200, "window over; right PIN");
+    // A right PIN forgot the window: a wrong one now opens the first again.
+    assert_eq!(status_from(A, &w, "000000").0, 403);
+}
+
+#[test]
+fn throttle_window_doubles_caps_resets_and_is_per_peer() {
+    use archr_player::transfer::{pin_delay, Throttle, MAX_PIN_DELAY, THROTTLE_PEERS};
+    let base = Duration::from_secs(1);
+    let mut t = Throttle::new(base);
+    let (a, b): (IpAddr, IpAddr) = (
+        "192.168.3.40".parse().unwrap(),
+        "192.168.3.41".parse().unwrap(),
+    );
+    let t0 = Instant::now();
+    assert_eq!(t.check(a, t0), None);
+    // Each wrong try opens a window twice the one before, up to 30 s.
+    let mut now = t0;
+    let mut seen = Vec::new();
+    for _ in 0..8 {
+        t.wrong(a, now);
+        let left = t.check(a, now).expect("inside the window");
+        seen.push(left);
+        now += left; // the peer waits it out and tries again
+        assert_eq!(t.check(a, now), None, "window over");
     }
-    // The PIN rotated: the next wrong ones wait twice as long, then four times.
-    let d = wrong(&w);
-    assert!(d >= base * 2, "{d:?}");
-    for _ in 0..4 {
-        wrong(&w);
+    let secs: Vec<u64> = seen.iter().map(|d| d.as_secs()).collect();
+    assert_eq!(secs, [1, 2, 4, 8, 16, 30, 30, 30]);
+    assert_eq!(*seen.last().unwrap(), MAX_PIN_DELAY);
+    // Inside a window the time left shrinks.
+    t.wrong(a, now);
+    let left = t.check(a, now + Duration::from_secs(10)).unwrap();
+    assert_eq!(left, Duration::from_secs(20));
+    // Another peer is not affected.
+    assert_eq!(t.check(b, now), None);
+    t.wrong(b, now);
+    assert_eq!(t.check(b, now), Some(base), "B starts at the base");
+    assert!(t.check(a, now + Duration::from_secs(1)).is_some());
+    // A right PIN forgets the peer.
+    t.right(a);
+    assert_eq!(t.check(a, now), None);
+    t.wrong(a, now);
+    assert_eq!(t.check(a, now), Some(base), "back to the base");
+    // Bounded: many peers never keep more than THROTTLE_PEERS, the oldest go.
+    let mut t = Throttle::new(base);
+    let first: IpAddr = "10.0.0.1".parse().unwrap();
+    t.wrong(first, t0);
+    for n in 2..=(THROTTLE_PEERS as u8 + 4) {
+        let ip: IpAddr = format!("10.0.0.{n}").parse().unwrap();
+        t.wrong(ip, t0 + Duration::from_millis(n as u64));
     }
-    let d = wrong(&w);
-    assert!(d >= base * 4, "{d:?}");
-    // A right PIN (the screen reads the newest from the events) starts over.
-    let _ = events(&mut w);
-    assert_eq!(get(a, "/status", Some(&w.pin())).0, 200);
-    assert!(wrong(&w) < base * 2 + Duration::from_millis(80));
-    // The curve: doubling, capped at 30 s.
-    assert_eq!(pin_delay(Duration::from_secs(1), 0), Duration::from_secs(1));
-    assert_eq!(pin_delay(Duration::from_secs(1), 3), Duration::from_secs(8));
-    assert_eq!(pin_delay(Duration::from_secs(1), 5), MAX_PIN_DELAY);
-    assert_eq!(pin_delay(Duration::from_secs(1), 200), MAX_PIN_DELAY);
+    assert_eq!(t.check(first, t0), None, "the oldest was evicted");
+    let newest: IpAddr = format!("10.0.0.{}", THROTTLE_PEERS + 4).parse().unwrap();
+    assert!(t.check(newest, t0 + Duration::from_millis(30)).is_some());
+    assert_eq!(t.len(), THROTTLE_PEERS);
+    // The curve itself: doubling, capped.
+    assert_eq!(pin_delay(base, 0), base);
+    assert_eq!(pin_delay(base, 3), Duration::from_secs(8));
+    assert_eq!(pin_delay(base, 5), MAX_PIN_DELAY);
+    assert_eq!(pin_delay(base, 200), MAX_PIN_DELAY);
     assert_eq!(MAX_PIN_DELAY, Duration::from_secs(30));
+    assert_eq!(pin_delay(Duration::ZERO, 9), Duration::ZERO);
 }

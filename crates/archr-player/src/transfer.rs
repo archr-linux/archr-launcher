@@ -274,19 +274,94 @@ impl Default for Limits {
     }
 }
 
-/// What a wrong PIN costs after `rotations` new PINs drawn for wrong tries
-/// since the last right one: `base`, doubled for each, at most 30 s.
+/// The window after `rotations` earlier wrong tries: `base`, doubled for
+/// each, at most 30 s.
 pub fn pin_delay(base: Duration, rotations: u32) -> Duration {
     let factor = 1u32.checked_shl(rotations).unwrap_or(u32::MAX);
     base.saturating_mul(factor).min(MAX_PIN_DELAY)
+}
+
+/// How many peers the wrong-PIN windows remember.
+pub const THROTTLE_PEERS: usize = 16;
+
+/// The wrong-PIN cost per remote address: the time before which a peer's
+/// next PIN is not even looked at. Nobody sleeps; a peer inside its window
+/// is answered 429 at once and other peers are never touched.
+pub struct Throttle {
+    base: Duration,
+    peers: Vec<Peer>,
+}
+
+struct Peer {
+    ip: IpAddr,
+    /// Wrong tries since its last right PIN.
+    wrong: u32,
+    /// Its next PIN is not looked at before this.
+    until: Instant,
+    touched: Instant,
+}
+
+impl Throttle {
+    pub fn new(base: Duration) -> Self {
+        Throttle {
+            base,
+            peers: Vec::new(),
+        }
+    }
+
+    /// How long `ip` still has to wait, if it is inside its window.
+    pub fn check(&self, ip: IpAddr, now: Instant) -> Option<Duration> {
+        let p = self.peers.iter().find(|p| p.ip == ip)?;
+        p.until.checked_duration_since(now).filter(|d| !d.is_zero())
+    }
+
+    /// `ip` sent a wrong PIN at `now`: its window opens, twice the last
+    /// (`base`, 2 x base, ... at most 30 s). A new peer past
+    /// `THROTTLE_PEERS` evicts the one touched longest ago.
+    pub fn wrong(&mut self, ip: IpAddr, now: Instant) {
+        let at = match self.peers.iter().position(|p| p.ip == ip) {
+            Some(i) => i,
+            None => {
+                if self.peers.len() >= THROTTLE_PEERS {
+                    if let Some(old) = (0..self.peers.len()).min_by_key(|&i| self.peers[i].touched)
+                    {
+                        self.peers.swap_remove(old);
+                    }
+                }
+                self.peers.push(Peer {
+                    ip,
+                    wrong: 0,
+                    until: now,
+                    touched: now,
+                });
+                self.peers.len() - 1
+            }
+        };
+        let p = &mut self.peers[at];
+        p.until = now + pin_delay(self.base, p.wrong);
+        p.wrong = p.wrong.saturating_add(1);
+        p.touched = now;
+    }
+
+    /// `ip` sent the right PIN: its window is forgotten.
+    pub fn right(&mut self, ip: IpAddr) {
+        self.peers.retain(|p| p.ip != ip);
+    }
+
+    /// How many peers are remembered.
+    pub fn len(&self) -> usize {
+        self.peers.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.peers.is_empty()
+    }
 }
 
 struct Shared {
     /// The six digits.
     pin: String,
     wrong: u8,
-    /// New PINs drawn for wrong tries since the last right one.
-    rotations: u32,
 }
 
 pub struct TransferServer {
@@ -351,10 +426,10 @@ impl TransferServer {
         let shared = Arc::new(Mutex::new(Shared {
             pin: pin.clone(),
             wrong: 0,
-            rotations: 0,
         }));
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
+        let bind_delay = bind.wrong_pin_delay;
         let server = Server {
             listener,
             page: page(lang),
@@ -365,6 +440,7 @@ impl TransferServer {
             tx,
             stop: stop.clone(),
             count: AtomicU32::new(0),
+            throttle: Mutex::new(Throttle::new(bind_delay)),
         };
         let thread = std::thread::Builder::new()
             .name("wifi-transfer".into())
@@ -490,10 +566,14 @@ struct Server {
     stop: Arc<AtomicBool>,
     /// Files taken since the server started (`/status`).
     count: AtomicU32,
+    /// The wrong-PIN windows of the peers.
+    throttle: Mutex<Throttle>,
 }
 
 /// One answer.
 struct Answer {
+    /// Seconds for `Retry-After` (429).
+    retry: Option<u64>,
     code: u16,
     kind: &'static str,
     body: String,
@@ -536,7 +616,7 @@ impl Server {
                         log::info!("wifi transfer: a peer outside the LAN was dropped");
                         continue;
                     }
-                    if self.serve(stream) {
+                    if self.serve(stream, peer.ip()) {
                         until = Instant::now() + self.bind.lifetime;
                     }
                 }
@@ -552,12 +632,12 @@ impl Server {
     }
 
     /// One connection; true when an upload took place (idle restarts).
-    fn serve(&self, mut stream: TcpStream) -> bool {
+    fn serve(&self, mut stream: TcpStream, peer: IpAddr) -> bool {
         let _ = stream.set_nonblocking(false);
         let _ = stream.set_read_timeout(Some(TICK));
         let _ = stream.set_write_timeout(Some(self.bind.read_timeout));
         let mut busy = false;
-        let answer = self.answer(&mut stream, &mut busy);
+        let answer = self.answer(&mut stream, &mut busy, peer);
         let Some(a) = answer else {
             return busy;
         };
@@ -569,16 +649,20 @@ impl Server {
             404 => "Not Found",
             411 => "Length Required",
             413 => "Content Too Large",
+            429 => "Too Many Requests",
             421 => "Misdirected Request",
             431 => "Request Header Fields Too Large",
             507 => "Insufficient Storage",
             _ => "Error",
         };
         let head = format!(
-            "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n{}Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
             a.code,
             a.kind,
-            a.body.len()
+            a.body.len(),
+            a.retry
+                .map(|s| format!("Retry-After: {s}\r\n"))
+                .unwrap_or_default()
         );
         let _ = stream.write_all(head.as_bytes());
         let _ = stream.write_all(a.body.as_bytes());
@@ -607,6 +691,7 @@ impl Server {
 
     fn json(code: u16, body: serde_json::Value) -> Answer {
         Answer {
+            retry: None,
             code,
             kind: "application/json; charset=utf-8",
             body: body.to_string(),
@@ -719,7 +804,7 @@ impl Server {
     }
 
     /// The answer to one request; `busy` is set once a body was accepted.
-    fn answer(&self, s: &mut TcpStream, busy: &mut bool) -> Option<Answer> {
+    fn answer(&self, s: &mut TcpStream, busy: &mut bool, peer: IpAddr) -> Option<Answer> {
         let mut buf = Vec::with_capacity(1024);
         let head = match self.read_head(s, &mut buf) {
             Ok(h) => h,
@@ -727,12 +812,13 @@ impl Server {
         };
         match (head.method.as_str(), head.path.as_str()) {
             ("GET", "/") => Some(Answer {
+                retry: None,
                 code: 200,
                 kind: "text/html; charset=utf-8",
                 body: self.page.clone(),
             }),
             ("GET", "/status") => {
-                if let Some(a) = self.check_pin(&head) {
+                if let Some(a) = self.check_pin(&head, peer) {
                     return Some(a);
                 }
                 Some(Self::json(
@@ -741,7 +827,7 @@ impl Server {
                 ))
             }
             ("POST", "/upload") => {
-                if let Some(a) = self.check_pin(&head) {
+                if let Some(a) = self.check_pin(&head, peer) {
                     return Some(a);
                 }
                 self.upload(s, head, buf, busy)
@@ -751,34 +837,48 @@ impl Server {
     }
 
     /// None when the PIN is right; the answer to give otherwise.
-    fn check_pin(&self, head: &Head) -> Option<Answer> {
+    fn check_pin(&self, head: &Head, peer: IpAddr) -> Option<Answer> {
         let Some(sent) = head.pin.as_deref().filter(|p| !p.is_empty()) else {
             return Some(Self::refuse(401, "pin"));
         };
+        // A peer inside its window is answered at once, its PIN not even
+        // compared and nothing counted: nobody waits for someone else.
+        let now = Instant::now();
+        let left = self
+            .throttle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .check(peer, now);
+        if let Some(left) = left {
+            let mut a = Self::refuse(429, "slow_down");
+            a.retry = Some(left.as_secs() + u64::from(left.subsec_nanos() > 0));
+            return Some(a);
+        }
         let digits: String = sent.chars().filter(char::is_ascii_digit).collect();
-        let (right, rotations) = {
+        let right = {
             let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             if same(digits.as_bytes(), sh.pin.as_bytes()) {
                 sh.wrong = 0;
-                sh.rotations = 0;
-                (true, 0)
+                true
             } else {
                 sh.wrong = sh.wrong.saturating_add(1);
-                (false, sh.rotations)
+                false
             }
         };
+        let mut throttle = self.throttle.lock().unwrap_or_else(|e| e.into_inner());
         if right {
+            throttle.right(peer);
             return None;
         }
-        // Each new PIN drawn for wrong tries doubles what the next wrong
-        // try costs (30 s at most), so guessing slows down for good.
-        self.slow_down(pin_delay(self.bind.wrong_pin_delay, rotations));
+        // This peer's next try waits its window (twice the last, 30 s at
+        // most); the answer itself does not wait.
+        throttle.wrong(peer, now);
+        drop(throttle);
         let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         if sh.wrong >= MAX_WRONG_PINS {
             if let Ok(p) = draw_pin() {
                 sh.pin = p.clone();
                 sh.wrong = 0;
-                sh.rotations = sh.rotations.saturating_add(1);
                 log::info!("wifi transfer: too many wrong PINs, new PIN drawn");
                 let _ = self.tx.send(TransferEvent::NewPin(spaced(&p)));
                 return Some(Self::refuse(403, "new_pin"));
@@ -787,14 +887,6 @@ impl Server {
         log::info!("wifi transfer: wrong PIN");
         let _ = self.tx.send(TransferEvent::WrongPin);
         Some(Self::refuse(403, "wrong_pin"))
-    }
-
-    /// The wrong-PIN wait, cut short when the page closes.
-    fn slow_down(&self, wait: Duration) {
-        let until = Instant::now() + wait;
-        while Instant::now() < until && !self.stop.load(Ordering::SeqCst) {
-            std::thread::sleep(TICK.min(until.saturating_duration_since(Instant::now())));
-        }
     }
 
     fn refused(&self, name: &str, why: TransferError, code: u16) -> Option<Answer> {
