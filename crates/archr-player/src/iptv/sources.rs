@@ -108,7 +108,7 @@ pub fn fetch_public(
                 bodies.push(got.body);
             }
             Err(NetError::Cancelled) => return Err("cancelled".into()),
-            Err(_) => log::info!("Arch Player: iptv-org list unreachable"),
+            Err(_) => log::info!("Archer Player: iptv-org list unreachable"),
         }
     }
     if bodies.is_empty() {

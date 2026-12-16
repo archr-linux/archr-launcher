@@ -341,7 +341,7 @@ impl Forecaster {
                 match result {
                     Ok(now) => cx.forecast = Some(Forecast { place, now }),
                     Err(e) => {
-                        log::info!("Arch Player: forecast: {e}");
+                        log::info!("Archer Player: forecast: {e}");
                         self.failed = true;
                     }
                 }

@@ -385,7 +385,7 @@ pub fn watch(cx: &mut Cx, chs: &[Channel], index: usize) -> Command {
         max_height: crate::quality::cap(cx),
     };
     if let Err(error) = cx.daemon.send(cmd.clone()) {
-        log::warn!("Arch Player: iptv: {error}");
+        log::warn!("Archer Player: iptv: {error}");
         let key = if cx.daemon.connected() {
             "player.toast.play_failed"
         } else {
@@ -1039,7 +1039,7 @@ impl IptvScreen {
         self.meta_for = Some(title.id.clone());
         // On exec.log (crate::logging): which step a title that does not
         // open stopped at.
-        log::info!("Arch Player: vod: {} asked ({kind:?})", title.id);
+        log::info!("Archer Player: vod: {} asked ({kind:?})", title.id);
         self.spawn(KEY_META, move || {
             // The file a film is known by (its resume entry, what an older
             // daemon plays) stays the chip's as before; the daemon plays
@@ -1048,7 +1048,7 @@ impl IptvScreen {
                 vod::max_height_for(&std::fs::read_to_string(&compatible).unwrap_or_default());
             let meta = match vod::fetch_meta(&net, &title.id, refresh, &cancel) {
                 Err(e) => {
-                    log::info!("Arch Player: vod: {e}");
+                    log::info!("Archer Player: vod: {e}");
                     Meta::Failed
                 }
                 Ok(body) => match kind {
@@ -1063,7 +1063,7 @@ impl IptvScreen {
                     VodKind::Series => {
                         let eps = vod::episodes(&body, max);
                         log::info!(
-                            "Arch Player: vod: {}: {} chapters of {} bytes",
+                            "Archer Player: vod: {}: {} chapters of {} bytes",
                             title.id,
                             eps.len(),
                             body.len()
@@ -1185,7 +1185,7 @@ impl IptvScreen {
         };
         let file = cx.at(iptv::favorites::PATH);
         if let Err(e) = cx.iptv_favorites.save(&file) {
-            log::warn!("Arch Player: {}: {e}", file.display());
+            log::warn!("Archer Player: {}: {e}", file.display());
         }
         cx.say(cx.t(key));
         self.groups = iptv::groups(&self.all, &cx.iptv_favorites);
@@ -1213,7 +1213,7 @@ impl IptvScreen {
                 self.guide_wanted = Some(false);
             }
             Err(e) => {
-                log::info!("Arch Player: iptv address: {e}");
+                log::info!("Archer Player: iptv address: {e}");
                 let key = if e == "invalid address" {
                     "player.iptv.url_invalid"
                 } else {
@@ -1254,7 +1254,7 @@ impl IptvScreen {
                     lists = true;
                 }
                 Loaded::Public(Err(e)) => {
-                    log::info!("Arch Player: iptv-org: {e}");
+                    log::info!("Archer Player: iptv-org: {e}");
                     self.public_failed = self.public.channels.is_empty();
                     if !self.public_failed {
                         cx.say(cx.t("player.iptv.cached"));
@@ -1274,7 +1274,7 @@ impl IptvScreen {
                     self.preview = None;
                     self.look(cx);
                 }
-                Loaded::Guide(Err(e)) => log::info!("Arch Player: guide: {e}"),
+                Loaded::Guide(Err(e)) => log::info!("Archer Player: guide: {e}"),
                 Loaded::Vod(kind, got) => {
                     let titles = match got {
                         Ok(got) => {
@@ -1284,7 +1284,7 @@ impl IptvScreen {
                             Some(got.titles)
                         }
                         Err(e) => {
-                            log::info!("Arch Player: vod: {e}");
+                            log::info!("Archer Player: vod: {e}");
                             None
                         }
                     };
@@ -1392,7 +1392,7 @@ impl IptvScreen {
                 };
                 let file = cx.at(iptv::favorites::PATH);
                 if let Err(e) = cx.iptv_favorites.save(&file) {
-                    log::warn!("Arch Player: {}: {e}", file.display());
+                    log::warn!("Archer Player: {}: {e}", file.display());
                 }
                 cx.say(cx.t(key));
                 let favs = std::mem::take(&mut cx.iptv_favorites);

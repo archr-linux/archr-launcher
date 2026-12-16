@@ -1,4 +1,4 @@
-//! archr-playerd: the Arch Player playback daemon.
+//! archr-playerd: the Archer Player playback daemon.
 
 pub mod engine;
 pub mod eq;

@@ -1,5 +1,5 @@
 //! The app's `log` lines on stderr, which start_archplayer.sh leaves on
-//! /var/log/exec.log: without a logger every "Arch Player: ..." line (a
+//! /var/log/exec.log: without a logger every "Archer Player: ..." line (a
 //! film's or a series' files that did not come, a job the net queue
 //! refused) was dropped, and a failure on the console left no trace.
 //! Info and above; debug lines (a cover or a tag not read) stay out.

@@ -173,7 +173,7 @@ impl Splash {
                     flag.store(true, Ordering::Release);
                 });
             if let Err(e) = spawned {
-                log::warn!("Arch Player: warm-up thread: {e}");
+                log::warn!("Archer Player: warm-up thread: {e}");
                 done.store(true, Ordering::Release);
             }
             jobs.push((w.chip, done));
@@ -261,7 +261,7 @@ impl Splash {
     }
 }
 
-/// The Arch Player mark (`.brand`): a rounded square of the brand
+/// The Archer Player mark (`.brand`): a rounded square of the brand
 /// gradient with a light at its top left, its glow below and the
 /// `audio-lines` mark in white, `side` px a side at (`x`, `y`).
 pub(crate) fn brand(
@@ -764,7 +764,7 @@ pub fn news_for(version: &str) -> Option<WhatsNew> {
     let file: NewsFile = match toml::from_str(NEWS) {
         Ok(f) => f,
         Err(e) => {
-            log::warn!("Arch Player: novidades.toml: {e}");
+            log::warn!("Archer Player: novidades.toml: {e}");
             return None;
         }
     };

@@ -277,7 +277,7 @@ impl Catalog {
         {
             Ok(c) => c,
             Err(e) => {
-                log::warn!("Arch Player: {}: {e}", path.display());
+                log::warn!("Archer Player: {}: {e}", path.display());
                 Catalog::default()
             }
         }
@@ -582,7 +582,7 @@ pub fn fetch(
                 found.extend(parse_search(&got.body));
             }
             Err(NetError::Cancelled) => return Err("cancelled".into()),
-            Err(_) => log::info!("Arch Player: the archive's search failed"),
+            Err(_) => log::info!("Archer Player: the archive's search failed"),
         }
     }
     if !answered {

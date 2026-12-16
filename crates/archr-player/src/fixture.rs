@@ -1978,7 +1978,7 @@ impl Mockups {
                 std::fs::write(user.join("Lista da família.m3u"), iptv_list("Família", 42))
             });
             if let Err(e) = made {
-                log::warn!("Arch Player: fixture: {e}");
+                log::warn!("Archer Player: fixture: {e}");
             }
         }
     }

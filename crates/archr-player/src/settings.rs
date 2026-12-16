@@ -100,7 +100,7 @@ impl Settings {
         match serde_json::from_str::<Settings>(&text) {
             Ok(s) => s.checked(),
             Err(e) => {
-                log::warn!("Arch Player: {}: {e}; defaults used", p.display());
+                log::warn!("Archer Player: {}: {e}; defaults used", p.display());
                 Self::default()
             }
         }

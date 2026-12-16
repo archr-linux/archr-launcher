@@ -1418,7 +1418,7 @@ fn color(c: [u8; 3], a: f32) -> Color {
 /// The wash of `track`'s cover (the veil alone until its colours are
 /// known), its mesh rebuilt only when they or the screen size change.
 /// Soft ellipses of their own ([`glow`]): the splash's wash and the
-/// glow under the Arch Player mark (onboarding.rs).
+/// glow under the Archer Player mark (onboarding.rs).
 impl Wash {
     pub(crate) fn clear(&mut self) {
         self.vertices.clear();

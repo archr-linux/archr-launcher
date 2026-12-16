@@ -52,7 +52,7 @@ impl DaemonLink {
             .name("playerd-events".into())
             .spawn(move || events(tx, up, halt, waker));
         if let Err(e) = spawned {
-            log::warn!("Arch Player: cannot start the daemon link: {e}");
+            log::warn!("Archer Player: cannot start the daemon link: {e}");
         }
         DaemonLink {
             cmd: None,

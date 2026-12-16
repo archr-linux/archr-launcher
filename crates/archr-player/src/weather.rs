@@ -135,7 +135,7 @@ impl WeatherStore {
             return Self::default();
         };
         if text.len() as u64 > STORE_LIMIT {
-            log::warn!("Arch Player: {} too big, ignored", p.display());
+            log::warn!("Archer Player: {} too big, ignored", p.display());
             return Self::default();
         }
         match serde_json::from_slice::<WeatherStore>(&text) {
@@ -144,7 +144,7 @@ impl WeatherStore {
                 store
             }
             Err(e) => {
-                log::warn!("Arch Player: {}: {e}", p.display());
+                log::warn!("Archer Player: {}: {e}", p.display());
                 Self::default()
             }
         }
@@ -258,10 +258,10 @@ pub fn locate_by_ip(net: &Net, cancel: &AtomicBool) -> Result<Location, String> 
         match net.get_fresh(url, IP_LIMIT, cancel) {
             Ok(body) => match parse(&body) {
                 Some(loc) => return Ok(loc),
-                None => log::info!("Arch Player: IP location: no usable answer"),
+                None => log::info!("Archer Player: IP location: no usable answer"),
             },
             Err(archr_scraper::NetError::Cancelled) => return Err("cancelled".into()),
-            Err(e) => log::info!("Arch Player: IP location: {e:?}"),
+            Err(e) => log::info!("Archer Player: IP location: {e:?}"),
         }
     }
     Err("no IP location service answered".into())

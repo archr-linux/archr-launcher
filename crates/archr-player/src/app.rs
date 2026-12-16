@@ -205,7 +205,7 @@ impl Tools {
                     let _ = done_tx.send(());
                 });
             if let Err(e) = spawned {
-                log::warn!("Arch Player: cannot start the tools thread: {e}");
+                log::warn!("Archer Player: cannot start the tools thread: {e}");
                 return;
             }
             self.tx = Some(tx);
@@ -224,7 +224,7 @@ impl Drop for Tools {
     fn drop(&mut self) {
         let before = self.pocket.clone();
         if before.is_some() {
-            log::info!("Arch Player: leaving in pocket mode, backlight back up");
+            log::info!("Archer Player: leaving in pocket mode, backlight back up");
         }
         self.pocket_off();
         let Some(tx) = self.tx.take() else {
@@ -281,8 +281,8 @@ fn run_job(job: ToolJob, path: Option<&std::ffi::OsStr>) {
                     into.store(v, Ordering::Release);
                 }
             }
-            Ok(_) => log::warn!("Arch Player: {} failed", read.join(" ")),
-            Err(e) => log::warn!("Arch Player: {}: {e}", read[0]),
+            Ok(_) => log::warn!("Archer Player: {} failed", read.join(" ")),
+            Err(e) => log::warn!("Archer Player: {}: {e}", read[0]),
         }
     }
     let restore = job.restore.as_deref().map(restore_command);
@@ -290,8 +290,8 @@ fn run_job(job: ToolJob, path: Option<&std::ffi::OsStr>) {
         let status = command(&c).stdout(Stdio::null()).status();
         match status {
             Ok(s) if s.success() => {}
-            Ok(_) => log::warn!("Arch Player: {} failed", c.join(" ")),
-            Err(e) => log::warn!("Arch Player: {}: {e}", c[0]),
+            Ok(_) => log::warn!("Archer Player: {} failed", c.join(" ")),
+            Err(e) => log::warn!("Archer Player: {}: {e}", c[0]),
         }
     }
 }
@@ -434,7 +434,7 @@ impl Cx {
     pub fn save_weather(&self) {
         let path = self.at(WEATHER_PATH);
         if let Err(e) = self.weather.save(&path) {
-            log::warn!("Arch Player: {}: {e}", path.display());
+            log::warn!("Archer Player: {}: {e}", path.display());
         }
     }
 
@@ -442,14 +442,14 @@ impl Cx {
     pub fn save_prefs(&self) {
         let path = self.at(PREFS_PATH);
         if let Err(e) = self.prefs.save(&path) {
-            log::warn!("Arch Player: {}: {e}", path.display());
+            log::warn!("Archer Player: {}: {e}", path.display());
         }
     }
 
     pub fn save_settings(&self) {
         let path = self.at(SETTINGS_PATH);
         if let Err(e) = self.settings.save(&path) {
-            log::warn!("Arch Player: {}: {e}", path.display());
+            log::warn!("Archer Player: {}: {e}", path.display());
         }
     }
 
@@ -1041,13 +1041,13 @@ impl Frames {
 pub fn reconnected(cx: &mut Cx) {
     for cmd in cx.settings.commands() {
         if let Err(e) = cx.daemon.send(cmd) {
-            log::warn!("Arch Player: settings: {e}");
+            log::warn!("Archer Player: settings: {e}");
         }
     }
     if let Some(level) = cx.tools.pocket_level() {
         let cmd = archr_player_proto::Command::Pocket { level: Some(level) };
         if let Err(e) = cx.daemon.send(cmd) {
-            log::warn!("Arch Player: pocket: {e}");
+            log::warn!("Archer Player: pocket: {e}");
         }
     }
 }
@@ -1068,7 +1068,7 @@ pub fn set_view(canvas: &mut Canvas<Window>, view: Option<(Rect, &Metrics)>, cle
         let sx = v.width() as f32 / m.w.max(1) as f32;
         let sy = v.height() as f32 / m.h.max(1) as f32;
         if let Err(e) = canvas.set_scale(sx, sy) {
-            log::debug!("Arch Player: scale: {e}");
+            log::debug!("Archer Player: scale: {e}");
         }
     }
 }
@@ -1414,7 +1414,7 @@ pub fn run(options: Options) -> Result<(), String> {
                 Ok(sink) => video.layer = Some(crate::video::Layer::new(Box::new(sink))),
                 Err(e) => {
                     // The PC's compositor, mostly: the controls go to the window.
-                    log::warn!("Arch Player: controls layer: {e}");
+                    log::warn!("Archer Player: controls layer: {e}");
                     video.failed = true;
                 }
             }
@@ -1471,7 +1471,7 @@ pub fn run(options: Options) -> Result<(), String> {
                     }
                 }
                 Err(e) => {
-                    log::warn!("Arch Player: controls layer: {e}");
+                    log::warn!("Archer Player: controls layer: {e}");
                     video.layer = None;
                     video.failed = true;
                     stack.top().touch();

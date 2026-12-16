@@ -291,11 +291,11 @@ impl Prefs {
             return Self::default();
         };
         if text.len() as u64 > PREFS_LIMIT {
-            log::warn!("Arch Player: {} too big, ignored", p.display());
+            log::warn!("Archer Player: {} too big, ignored", p.display());
             return Self::default();
         }
         serde_json::from_slice(&text).unwrap_or_else(|e| {
-            log::warn!("Arch Player: {}: {e}", p.display());
+            log::warn!("Archer Player: {}: {e}", p.display());
             Self::default()
         })
     }

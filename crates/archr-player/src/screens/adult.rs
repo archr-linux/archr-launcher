@@ -689,7 +689,7 @@ impl AdultBrowser {
                     }
                 }
                 Got::List(q, Err(e)) => {
-                    log::info!("Arch Player: +18 list: {e}");
+                    log::info!("Archer Player: +18 list: {e}");
                     if self.query.as_ref() == Some(&q) {
                         self.failed = true;
                     }
@@ -702,7 +702,7 @@ impl AdultBrowser {
                     }
                 }
                 Got::Categories(_, Err(e)) => {
-                    log::info!("Arch Player: +18 categories: {e}");
+                    log::info!("Archer Player: +18 categories: {e}");
                     self.failed = true;
                 }
                 Got::Stream(Ok((url, headers, sizes))) => {
@@ -727,7 +727,7 @@ impl AdultBrowser {
                     }
                 }
                 Got::Stream(Err(e)) => {
-                    log::info!("Arch Player: +18 stream: {e}");
+                    log::info!("Archer Player: +18 stream: {e}");
                     cx.say(cx.t("player.adult.video_failed"));
                 }
             }

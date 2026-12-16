@@ -190,7 +190,7 @@ impl Stage {
                     self.peaks = r.peaks;
                 }
                 _ => {
-                    log::warn!("Arch Player: visualizer capture ended, synthetic spectrum");
+                    log::warn!("Archer Player: visualizer capture ended, synthetic spectrum");
                     self.capture = None;
                     self.source = Source::Synthetic;
                     self.advance(cx, t);

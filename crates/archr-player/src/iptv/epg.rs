@@ -165,11 +165,11 @@ impl Guide {
                     if msg == TOO_LARGE || msg == NODE_TOO_LARGE {
                         return Err(msg);
                     }
-                    log::info!("Arch Player: guide read stopped: {msg}");
+                    log::info!("Archer Player: guide read stopped: {msg}");
                     break;
                 }
                 Err(e) => {
-                    log::info!("Arch Player: guide is malformed, kept what was read: {e}");
+                    log::info!("Archer Player: guide is malformed, kept what was read: {e}");
                     break;
                 }
             }
@@ -711,7 +711,7 @@ pub fn load(
             Ok(f) => f,
             Err(NetError::Cancelled) => return Err("cancelled".into()),
             Err(_) => {
-                log::info!("Arch Player: a guide is unreachable");
+                log::info!("Archer Player: a guide is unreachable");
                 continue;
             }
         };
@@ -722,7 +722,7 @@ pub fn load(
                 br_done |= url == EPG_BR_URLS[0];
                 out.guide.absorb(guide);
             }
-            Err(e) => log::info!("Arch Player: a guide was refused: {e}"),
+            Err(e) => log::info!("Archer Player: a guide was refused: {e}"),
         }
         if cancel.load(std::sync::atomic::Ordering::SeqCst) {
             return Err("cancelled".into());

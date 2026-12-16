@@ -134,7 +134,7 @@ impl Mixer {
                     self.done = Some(done_rx);
                 }
                 Err(e) => {
-                    log::warn!("Arch Player: key sounds: {e}");
+                    log::warn!("Archer Player: key sounds: {e}");
                     return;
                 }
             }
@@ -159,7 +159,7 @@ impl Drop for Mixer {
             .take()
             .is_some_and(|done| done.recv_timeout(CLOSE_WAIT).is_ok());
         if !closed {
-            log::warn!("Arch Player: key sounds: the output did not close");
+            log::warn!("Archer Player: key sounds: the output did not close");
         }
     }
 }
@@ -211,7 +211,7 @@ fn run(rx: mpsc::Receiver<Msg>) {
                 if !open {
                     let opened = mixer::open_audio(44100, mixer::AUDIO_S16LSB, 2, 1024);
                     if let Err(e) = opened {
-                        log::warn!("Arch Player: key sounds are off: {e}");
+                        log::warn!("Archer Player: key sounds are off: {e}");
                         mute = true;
                         continue;
                     }
@@ -228,7 +228,7 @@ fn run(rx: mpsc::Receiver<Msg>) {
                             chunks.insert(file.clone(), chunk);
                         }
                         Err(e) => {
-                            log::warn!("Arch Player: sound {}: {e}", file.display());
+                            log::warn!("Archer Player: sound {}: {e}", file.display());
                             continue;
                         }
                     }
@@ -237,7 +237,7 @@ fn run(rx: mpsc::Receiver<Msg>) {
                     let channel = Channel(0);
                     channel.set_volume(i32::from(volume) * mixer::MAX_VOLUME / 100);
                     if let Err(e) = channel.play(chunk, 0) {
-                        log::debug!("Arch Player: sound: {e}");
+                        log::debug!("Archer Player: sound: {e}");
                     }
                 }
             }

@@ -32,7 +32,7 @@ pub enum Block {
 
 /// The terms' pages: the title and the paragraphs, keys under
 /// `player.terms.` (KPlayer's five `terms_titles`, its texts told for
-/// the Arch Player).
+/// the Archer Player).
 const TERMS: [(&str, &[&str]); 5] = [
     (
         "player.terms.about",

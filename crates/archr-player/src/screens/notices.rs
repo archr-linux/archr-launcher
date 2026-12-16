@@ -1,7 +1,7 @@
 //! The transparency notices (`onboarding.js`, `notice`; KPlayer's
 //! `show_radio_notice` / `show_iptv_notice`, F004): before Rádio Online
 //! (S03a) and IPTV (S03b) a dialog over the home says where the streams
-//! come from. KPlayer asked every run; Arch Player asks once per version
+//! come from. KPlayer asked every run; Archer Player asks once per version
 //! of the text (owner's decision 2): accepting saves [`NOTICE_VERSION`] in
 //! `preferences.json`, and a new text bumps it so everyone is asked again.
 //! A accepts and goes on, B goes back to the home with nothing saved, Y

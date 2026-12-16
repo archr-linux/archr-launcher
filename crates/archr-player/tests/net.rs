@@ -73,7 +73,7 @@ fn user_agent_names_the_player_and_the_workspace_version() {
         .trim_matches('"');
     assert_eq!(
         archr_player::net::user_agent(),
-        format!("ArchPlayer/{version} (Arch R)")
+        format!("ArcherPlayer/{version} (ArcherOS)")
     );
 }
 

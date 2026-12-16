@@ -136,7 +136,7 @@ impl<'a> Source<'a> {
 pub fn cdn_client(root: &Path) -> Curl {
     Curl {
         tmp: root.join("tmp"),
-        user_agent: "ArchPlayer (Arch R)".into(),
+        user_agent: "ArcherPlayer (ArcherOS)".into(),
         hosts: CDN_HOSTS,
     }
 }

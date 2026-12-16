@@ -1,4 +1,4 @@
-//! Arch Player's mini-player card (S24a, F136): L3+R3 over anything opens
+//! Archer Player's mini-player card (S24a, F136): L3+R3 over anything opens
 //! it, the pads are grabbed while it is up, and it drives archr-playerd.
 //! `Mini` is the panel's state and keys, `Controller` opens and closes it
 //! (and owns the grab), `view` and `render` draw it as the mock-up does.
@@ -23,10 +23,10 @@ pub const TOAST: Duration = Duration::from_secs(2);
 pub const VOLUME_STEP: u8 = 10;
 const VOLUME_MIN: u8 = 10;
 
-/// Arch Player's choices: its "Mini-Player nos jogos" switch (Options ›
+/// Archer Player's choices: its "Mini-Player nos jogos" switch (Options ›
 /// Geral, F006) is the key `mini_player`.
 pub const SWITCH_FILE: &str = "/storage/.config/arch-player/preferences.json";
-/// The largest file read (Arch Player's own cap, `prefs::PREFS_LIMIT`).
+/// The largest file read (Archer Player's own cap, `prefs::PREFS_LIMIT`).
 const SWITCH_LIMIT: u64 = 64 * 1024;
 
 /// Whether L3+R3 may open the card: read at each chord (a stat and a small
@@ -111,7 +111,7 @@ pub struct Mini {
     pub toast: Option<(String, Instant)>,
     /// The cover of what plays, once the helper wrote it.
     pub cover: Option<Cover>,
-    /// The Radio panel (s24b), when Arch Player wrote its stations.
+    /// The Radio panel (s24b), when Archer Player wrote its stations.
     pub radio: Option<RadioPanel>,
     providers: Vec<Box<dyn PanelProvider>>,
 }
@@ -355,9 +355,9 @@ pub struct Controller<D: Device, L: Link> {
     dirty: bool,
     thumbs: Thumbs,
     cover_side: u32,
-    /// Arch Player's switch, read at each L3+R3 ([`mini_enabled`]).
+    /// Archer Player's switch, read at each L3+R3 ([`mini_enabled`]).
     switch: std::path::PathBuf,
-    /// Arch Player's stations for the Radio panel, read at each L3+R3.
+    /// Archer Player's stations for the Radio panel, read at each L3+R3.
     radio_file: std::path::PathBuf,
 }
 
@@ -451,7 +451,7 @@ impl<D: Device, L: Link> Controller<D, L> {
     }
 
     fn open(&mut self, now: Instant) {
-        // Off in Arch Player's Options: the chord stays the game's.
+        // Off in Archer Player's Options: the chord stays the game's.
         if !mini_enabled(&self.switch) {
             return;
         }
@@ -2110,7 +2110,7 @@ pub(crate) mod tests {
                 "[colors]\nsurface = \"#16161C\"\ntext = \"#F5F5F7\"\ntext_secondary = \"#EBEBF59E\"\n\
                  muted = \"#8E8E93\"\naccent = \"#0A84FF\"\nsuccess = \"#30D158\"\n",
             ));
-            // Arch Player wrote its stations: the Rádio row and tab show.
+            // Archer Player wrote its stations: the Rádio row and tab show.
             let (_dir, path) = crate::radio_panel::tests::file(crate::radio_panel::tests::S24B);
             m.radio = RadioPanel::load(&path);
             let mut v = view(&m, &status(), &a);
@@ -2128,7 +2128,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Arch Player's `preferences.json` with `body` in a temp dir.
+    /// Archer Player's `preferences.json` with `body` in a temp dir.
     fn switch_file(body: Option<&str>) -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("preferences.json");
@@ -2176,7 +2176,7 @@ pub(crate) mod tests {
             "{{\"mini_player\": false, \"pad\": \"{}\"}}",
             "x".repeat(200 * 1024)
         )));
-        assert!(mini_enabled(&path), "a file too big is not Arch Player's");
+        assert!(mini_enabled(&path), "a file too big is not Archer Player's");
         assert_eq!(SWITCH_FILE, "/storage/.config/arch-player/preferences.json");
         // The controller opens with no file at all.
         let mut r = rig();

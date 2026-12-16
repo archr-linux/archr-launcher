@@ -87,7 +87,7 @@ impl Capture {
                         simple
                     }
                     Err(error) => {
-                        log::warn!("Arch Player: visualizer capture: {error}");
+                        log::warn!("Archer Player: visualizer capture: {error}");
                         let _ = tx.send(false);
                         return;
                     }

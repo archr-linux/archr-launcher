@@ -508,7 +508,7 @@ pub fn load(cx: &mut Cx, kind: Kind, items: Vec<Item>, start: usize) -> bool {
             true
         }
         Err(error) => {
-            log::warn!("Arch Player: load: {error}");
+            log::warn!("Archer Player: load: {error}");
             let key = if cx.daemon.connected() {
                 "player.toast.play_failed"
             } else {

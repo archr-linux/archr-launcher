@@ -1039,7 +1039,7 @@ impl SpotifySetup {
                 true
             }
             Err(e) => {
-                log::warn!("Arch Player: Spotify key page: {e}");
+                log::warn!("Archer Player: Spotify key page: {e}");
                 false
             }
         }
@@ -1100,7 +1100,7 @@ impl SpotifySetup {
         match spawned {
             Ok(_) => self.work = Some(Work { cancel, rx }),
             Err(e) => {
-                log::warn!("Arch Player: Spotify setup thread: {e}");
+                log::warn!("Archer Player: Spotify setup thread: {e}");
                 self.view = SetupView::Key;
             }
         }
@@ -1153,7 +1153,7 @@ impl SpotifySetup {
                 self.view = SetupView::BadKey;
             }
             Err(e) => {
-                log::warn!("Arch Player: Spotify setup: {e}");
+                log::warn!("Archer Player: Spotify setup: {e}");
                 let key = match e {
                     InstallError::Network | InstallError::TooBig | InstallError::BadArchive => {
                         "player.spotify.err_download"

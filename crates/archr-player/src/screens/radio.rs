@@ -149,7 +149,7 @@ pub fn play_station(cx: &mut Cx, list: &[Station], index: usize) -> Command {
         max_height: None,
     };
     if let Err(error) = cx.daemon.send(cmd.clone()) {
-        log::warn!("Arch Player: radio: {error}");
+        log::warn!("Archer Player: radio: {error}");
         let key = if cx.daemon.connected() {
             "player.toast.play_failed"
         } else {
@@ -641,7 +641,7 @@ impl RadioScreen {
             &self.lists[index_of(RadioTab::Regional)].stations,
         ) {
             log::warn!(
-                "Arch Player: {}: {e}",
+                "Archer Player: {}: {e}",
                 dir.join(radio::PANEL_FILE).display()
             );
         }
@@ -749,7 +749,7 @@ impl RadioScreen {
                             }
                         }
                         Err(e) => {
-                            log::info!("Arch Player: radio {tab:?}: {e}");
+                            log::info!("Archer Player: radio {tab:?}: {e}");
                             l.failed = l.stations.is_empty();
                             if !l.failed && shown {
                                 cx.say(cx.t("player.radio.cached"));
@@ -1321,7 +1321,7 @@ pub(crate) const DANGER: Rgba = Rgba {
 pub fn save_favorites(cx: &Cx) {
     let file = cx.at(radio::favorites::PATH);
     if let Err(e) = cx.radio_favorites.save(&file) {
-        log::warn!("Arch Player: {}: {e}", file.display());
+        log::warn!("Archer Player: {}: {e}", file.display());
     }
 }
 

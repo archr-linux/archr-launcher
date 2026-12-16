@@ -34,9 +34,9 @@ pub const DOWN_HOSTS: usize = 32;
 /// The cache's place under the player's data.
 pub const CACHE_PATH: &str = "/storage/.config/arch-player/cache";
 
-/// What every request says it is: `ArchPlayer/<version> (Arch R)`.
+/// What every request says it is: `ArcherPlayer/<version> (ArcherOS)`.
 pub fn user_agent() -> String {
-    format!("ArchPlayer/{} (Arch R)", archr_ui::VERSION)
+    format!("ArcherPlayer/{} (ArcherOS)", archr_ui::VERSION)
 }
 
 /// An answer, fresh or from the cache.
@@ -330,7 +330,7 @@ impl Net {
             .and_then(|()| fs::rename(&part, self.dir.join(name)));
         if let Err(e) = written {
             let _ = fs::remove_file(&part);
-            log::warn!("Arch Player: cache write: {e}");
+            log::warn!("Archer Player: cache write: {e}");
             return;
         }
         self.trim_to_bounds();
@@ -422,7 +422,7 @@ impl<T: Send + 'static> Jobs<T> {
                 .name(format!("net-{i}"))
                 .spawn(move || worker(&shared, &done));
             if let Err(e) = spawned {
-                log::warn!("Arch Player: net thread: {e}");
+                log::warn!("Archer Player: net thread: {e}");
             }
         }
         Jobs {
@@ -439,7 +439,7 @@ impl<T: Send + 'static> Jobs<T> {
         let mut q = self.lock();
         if q.jobs.len() >= JOB_QUEUE {
             drop(q);
-            log::warn!("Arch Player: net queue full, job {key:x} dropped");
+            log::warn!("Archer Player: net queue full, job {key:x} dropped");
             return false;
         }
         q.jobs
@@ -519,7 +519,7 @@ fn worker<T>(shared: &Shared<T>, done: &SyncSender<(u64, u64, T)>) {
         let sent = match value {
             Ok(value) => done.send((key, generation, value)).is_ok(),
             Err(_) => {
-                log::warn!("Arch Player: net job {key:x} panicked");
+                log::warn!("Archer Player: net job {key:x} panicked");
                 true
             }
         };

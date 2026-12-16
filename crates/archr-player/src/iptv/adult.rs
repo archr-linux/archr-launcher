@@ -887,7 +887,7 @@ pub fn resolve(
             let mut streams = match fetch(net, &format!("{PH_EMBED}{id}"), PAGE_LIMIT, cancel) {
                 Ok(body) => ph_streams(&String::from_utf8_lossy(&body)),
                 Err(e) => {
-                    log::info!("Arch Player: +18 embed page: {e}");
+                    log::info!("Archer Player: +18 embed page: {e}");
                     Vec::new()
                 }
             };

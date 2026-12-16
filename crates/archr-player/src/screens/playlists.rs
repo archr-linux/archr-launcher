@@ -239,7 +239,7 @@ impl Playlists {
             return match sent {
                 Ok(()) => screens::open(ScreenId::S11a),
                 Err(e) => {
-                    log::warn!("Arch Player: {}: {e}", list.path.display());
+                    log::warn!("Archer Player: {}: {e}", list.path.display());
                     cx.say(cx.t("player.toast.play_failed"));
                     Nav::Stay
                 }
@@ -248,7 +248,7 @@ impl Playlists {
         let items = match playlists::load(&list.path) {
             Ok(items) => items,
             Err(e) => {
-                log::warn!("Arch Player: {}: {e}", list.path.display());
+                log::warn!("Archer Player: {}: {e}", list.path.display());
                 Vec::new()
             }
         };
@@ -270,7 +270,7 @@ impl Playlists {
         match playlists::delete_in(&cx.at(DIR), &list.path) {
             Ok(()) => cx.say(cx.t("player.toast.playlist_deleted")),
             Err(e) => {
-                log::warn!("Arch Player: delete {}: {e}", list.path.display());
+                log::warn!("Archer Player: delete {}: {e}", list.path.display());
                 cx.say(cx.t("player.toast.playlist_delete_failed"));
             }
         }

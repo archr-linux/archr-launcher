@@ -26,7 +26,7 @@
 //! style (Automático or one of the eleven), the clock and lyrics
 //! overlays, all saved in `preferences.json`, and "Iniciar agora" (S17).
 //!
-//! S10i (Sobre), reached from S10a's "Sobre o Arch Player" (before Sair,
+//! S10i (Sobre), reached from S10a's "Sobre o Archer Player" (before Sair,
 //! where KPlayer's root had "Verificar atualizações": the player is
 //! updated with the system): the version, KPlayer's author, the licence,
 //! and "Créditos e licenças" (S10j, [`crate::screens::text_page`]).
@@ -487,7 +487,7 @@ impl Options {
         crate::screens::command(cx, Command::SpotifyEnable { on: false });
         let root = cx.at(crate::spotify::ROOT_PATH);
         if let Err(e) = archr_playerd::spotify::install::forget(&root) {
-            log::warn!("Arch Player: forget Spotify: {e}");
+            log::warn!("Archer Player: forget Spotify: {e}");
             cx.say(cx.t("player.spotify.forget_failed"));
             return Nav::Stay;
         }
@@ -500,7 +500,7 @@ impl Options {
     fn unlink_library(&mut self, cx: &mut Cx) -> Nav {
         let root = cx.at(crate::spotify::ROOT_PATH);
         if let Err(e) = crate::spotify::webapi::forget(&root) {
-            log::warn!("Arch Player: unlink the Spotify library: {}", e.kind());
+            log::warn!("Archer Player: unlink the Spotify library: {}", e.kind());
             cx.say(cx.t("player.spotify.forget_failed"));
             return Nav::Stay;
         }
@@ -613,7 +613,7 @@ impl Options {
         self.pocket = true;
         let level = cx.tools.pocket_level();
         if let Err(e) = cx.daemon.send(Command::Pocket { level }) {
-            log::warn!("Arch Player: pocket not armed in the daemon: {e}");
+            log::warn!("Archer Player: pocket not armed in the daemon: {e}");
         }
     }
 
@@ -621,7 +621,7 @@ impl Options {
         if std::mem::take(&mut self.pocket) {
             cx.tools.pocket_off();
             if let Err(e) = cx.daemon.send(Command::Pocket { level: None }) {
-                log::debug!("Arch Player: pocket: {e}");
+                log::debug!("Archer Player: pocket: {e}");
             }
         }
     }
@@ -678,7 +678,7 @@ impl Options {
                 ScreenId::S08a
             }),
             Err(e) => {
-                log::warn!("Arch Player: resume: {e}");
+                log::warn!("Archer Player: resume: {e}");
                 cx.say(cx.t("player.toast.play_failed"));
                 Nav::Stay
             }
@@ -717,7 +717,7 @@ impl Options {
                 );
             }
             Err(e) => {
-                log::warn!("Arch Player: save playlist {name:?}: {e}");
+                log::warn!("Archer Player: save playlist {name:?}: {e}");
                 cx.say(cx.t("player.toast.playlist_save_failed"));
             }
         }
@@ -772,7 +772,7 @@ impl Options {
         if now != was {
             let file = cx.at(crate::library::favorites::FAVORITES_PATH);
             if let Err(e) = cx.favorites.save(&file) {
-                log::warn!("Arch Player: {}: {e}", file.display());
+                log::warn!("Archer Player: {}: {e}", file.display());
             }
         }
         cx.say(cx.t(key));
@@ -1787,7 +1787,7 @@ impl Screen for Options {
                     cx.say(text);
                 }
                 Err(e) => {
-                    log::info!("Arch Player: IP location: {e}");
+                    log::info!("Archer Player: IP location: {e}");
                     cx.say(cx.t("player.weather.locate_failed"));
                 }
             }

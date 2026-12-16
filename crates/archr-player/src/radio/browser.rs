@@ -196,7 +196,7 @@ pub fn fetch_tab(
             Err(NetError::Cancelled) => return Err("cancelled".into()),
             // A failure, or this host's older copy: the next host.
             Ok(_) | Err(_) => {
-                log::info!("Arch Player: radio directory {host} failed");
+                log::info!("Archer Player: radio directory {host} failed");
                 net.host_failed(host, HOST_SKIP);
             }
         }

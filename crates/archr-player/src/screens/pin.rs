@@ -134,7 +134,7 @@ impl PinScreen {
                 let salt = match new_salt() {
                     Ok(salt) => salt,
                     Err(e) => {
-                        log::warn!("Arch Player: no random salt for the PIN: {e}");
+                        log::warn!("Archer Player: no random salt for the PIN: {e}");
                         cx.say(cx.t("player.pin.failed"));
                         return Nav::Pop;
                     }

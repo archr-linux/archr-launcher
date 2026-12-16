@@ -1,5 +1,5 @@
 //! The mini-player's Radio panel (s24b, F137; KPlayer's
-//! `bg_miniplayer.h` radio menu): the stations Arch Player wrote to
+//! `bg_miniplayer.h` radio menu): the stations Archer Player wrote to
 //! `radio-panel.json`, four filter chips, A plays the filtered list from
 //! the focused station, L2/R2 step through it, B goes back to Player.
 //! No network and no decoder here: the logos are lettered tiles.
@@ -8,7 +8,7 @@ use crate::pads::PadKey;
 use archr_player_proto::{Command, Item, Kind};
 use std::path::Path;
 
-/// Written by Arch Player (`radio::write_panel`) in its data folder.
+/// Written by Archer Player (`radio::write_panel`) in its data folder.
 pub const PANEL_FILE: &str = "/storage/.config/arch-player/radio-panel.json";
 /// KPlayer's 64 stations (`BG_MP_MAX_RADIOS`).
 pub const PANEL_MAX: usize = 64;
@@ -265,7 +265,7 @@ pub(crate) mod tests {
         let m = r.ctl.mini.as_ref().unwrap();
         assert!(!m.rows().contains(&MiniRow::RadioMenu));
         assert_eq!(m.panels(), [Panel::Player]);
-        // Arch Player wrote it: the next L3+R3 shows the row and the tab.
+        // Archer Player wrote it: the next L3+R3 shows the row and the tab.
         std::fs::write(dir.path().join("radio-panel.json"), S24B).unwrap();
         r.ctl.handle(&[crate::pads::PadKey::L3R3], Instant::now());
         open(&mut r, Instant::now());
@@ -404,7 +404,7 @@ pub(crate) mod tests {
         }
         let (_dir, missing) = file("");
         assert!(RadioPanel::load(&missing.with_file_name("none.json")).is_none());
-        // Too big for Arch Player's file: not read.
+        // Too big for Archer Player's file: not read.
         let (_dir, path) = file(&format!(
             "{{\"pad\":\"{}\",\"stations\":[{{\"name\":\"A\",\"url\":\"https://a.example.com/\"}}]}}",
             "x".repeat(300 * 1024)
