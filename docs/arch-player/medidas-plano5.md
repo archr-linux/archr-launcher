@@ -11,7 +11,7 @@ a row worse than its reference is a stop (ledger, tell Douglas). Backup of
 the installed package in `/storage/ap/`, rollback in `teste.md`.
 
 Consoles: .14 (R36S Soysauce, RK3326, 640x480), .16 (RG43V Pro, RK3562,
-1024x768). Packages: old = `—`, new = `—`.
+1024x768). Packages: old = 0.16.20 (`1b695795`, before plan 5), new = 0.17.19 (`8d34357a`) for the start rows; 0.17.20 (`afe42356`) installed on both after.
 
 ## Start and frame time (step 3)
 
@@ -20,10 +20,10 @@ Consoles: .14 (R36S Soysauce, RK3326, 640x480), .16 (RG43V Pro, RK3562,
 
 | Case | Console | Package | Round | window_ms | p50 ms | p95 ms | CPU % | RSS MB | Reference | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|
-| App start to the home | .14 | old | 1 | — | — | — | — | — | — | — |
-| App start to the home | .14 | new | 1 | — | — | — | — | — | old | — |
-| App start to the home | .14 | old | 2 | — | — | — | — | — | — | — |
-| App start to the home | .14 | new | 2 | — | — | — | — | — | old | — |
+| App start to the home | .14 | old | 1 | 1230 / 660 / 763 (median 763) | — | — | — | 55-56 | — | — |
+| App start to the home | .14 | new | 1 | 691 / 681 / 688 (median 688) | — | — | — | 57 | old | not slower (warm, start-console.sh, 3 runs) |
+| App start to the home | .14 | old | 2 | 698 / 710 / 686 (median 698) | — | — | — | 55-56 | — | — |
+| App start to the home | .14 | new | 2 | 697 / 685 / 695 (median 695) | — | — | — | 57 | old | not slower (warm, start-console.sh, 3 runs) |
 | App start to the home | .16 | old | 1 | — | — | — | — | — | — | — |
 | App start to the home | .16 | new | 1 | — | — | — | — | — | old | — |
 | App start to the home | .16 | old | 2 | — | — | — | — | — | — | — |
@@ -141,3 +141,13 @@ the maximum is in the verdict.)
 | `archr-report` zip listing | .14 | — | no file of `/storage/.config/arch-player/`; the daemon's journal is there, sanitised |
 | `pacman -Qi p7zip`, `7z` in the path | .14 | — | present |
 | `pacman -Qi p7zip`, `7z` in the path | .16 | — | present |
+
+
+## Controller's console checks, 2026-12-16
+
+- Start (.14, warm, `start-console.sh warm no 3`, interleaved 0.16.20 / 0.17.19, two rounds): old median ~700 ms, new ~690 ms; RSS at 6 s 55-56 MB old, 57 MB new. Not slower. Raw: `/home/douglas/archr-build/tmp/medida-p5/start14.txt`.
+- .16 start not measured: the owner's paused song was on the daemon most of the day; to do with the checklist.
+- Wi-Fi Transfer on .14 (`archr-player --screen S19`, no buttons): listening only on `192.168.3.14:8080` (never 0.0.0.0, nothing on the loopback: curl to 127.0.0.1:8080 got no answer); `Host: evil.example:8080` → 421; correct Host → 200; after the app closed, no listening port. 
+- `keys.json` / `tuya.json`: absent on .14 (no key saved, no Smart Life link); permission check waits for a saved key.
+- p7zip: `/usr/bin/7z` owned by `p7zip 16.02-2` on .14 and .16; the console's 7z takes the password on stdin without `-p` (with and without `-mhe=on`), a wrong one prints "Wrong password?" on stderr with exit 2 (also with `-bso0 -bsp0`).
+- Not done here (they need buttons or accounts): the 20-min RSS watches with S13a/S14a/S16a, the 600 MB copy and 200 MB Wi-Fi Transfer throughput, `ps`/`ss -tnp` during scores/Tuya use with keys, Casa Smart (no account: users' feedback).
