@@ -520,3 +520,30 @@ fn other_languages_list_dw_and_newsdata() {
     assert_eq!(o.id(), ScreenId::S10n);
     let _ = Section::News;
 }
+
+#[test]
+fn a_failed_refetch_after_a_toggle_fires_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = Web::new(true);
+    let mut cx = cx_in(dir.path(), &web);
+    let mut s = open(&mut cx);
+    assert!(!s.articles().is_empty());
+    // The network goes away with no disk copy, then a source is turned off.
+    web.up.store(false, Ordering::SeqCst);
+    let http: Arc<dyn Http> = web.clone();
+    cx.net = Arc::new(Net::new(http, dir.path().join("empty-cache"), 8 << 20));
+    cx.prefs.news.set("g1", false);
+    settle(&mut s, &mut cx);
+    let asked = web.asked.lock().unwrap().len();
+    assert!(asked > 0, "the change asked once");
+    for _ in 0..50 {
+        let _ = s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    settle(&mut s, &mut cx);
+    assert_eq!(web.asked.lock().unwrap().len(), asked, "no refetch loop");
+    assert!(!s.articles().is_empty(), "the shown list stays");
+    // Y still asks.
+    press(&mut s, &mut cx, Button::Y);
+    assert!(web.asked.lock().unwrap().len() > asked);
+}

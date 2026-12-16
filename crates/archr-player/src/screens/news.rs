@@ -157,6 +157,9 @@ impl NewsScreen {
         } else {
             cx.news_cache.forget(&self.lang, f);
         }
+        // The signature asked for, even if the answer fails: a change in
+        // the sources fires one fetch, not one per poll.
+        self.sig = Some(sig.clone());
         self.cancel();
         self.seq += 1;
         let key = self.seq;
