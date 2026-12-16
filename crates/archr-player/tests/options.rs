@@ -861,6 +861,15 @@ fn credits_file_names_every_source_with_its_licence() {
         "OFL-1.1",
         "Lucide",
         "ISC",
+        // plan 5 (phase 6): news, scores, smart home
+        "g1",
+        "Agência Brasil",
+        "Deutsche Welle",
+        "NewsData.io",
+        "ESPN",
+        "API-Football",
+        "Tuya",
+        "Smart Life",
     ] {
         assert!(text.contains(needed), "CREDITS lacks {needed:?}");
     }

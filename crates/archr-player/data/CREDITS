@@ -63,6 +63,30 @@ After a list's own guide, the Brazilian channels' guide (XMLTV) comes from
 epgshare01 (https://epgshare01.online) and open-epg
 (https://www.open-epg.com), on the terms of their sites.
 
+News
+----
+Headlines come from the publishers' public RSS feeds and stay theirs, each
+item credited on screen: g1 and ge (Grupo Globo, https://g1.globo.com,
+https://ge.globo.com), Agência Brasil (EBC, https://agenciabrasil.ebc.com.br,
+Creative Commons Attribution 4.0 as the agency publishes) and
+Deutsche Welle (DW, https://www.dw.com). NewsData.io (https://newsdata.io) only with
+the user's own key, on its terms. The player shows a short excerpt and a
+link; the full articles remain on the publishers' sites.
+
+Scores
+------
+Football scores come from ESPN's public scoreboard (https://www.espn.com),
+as KPlayer reads them, and, when the user saves their own key, from
+API-Football (https://www.api-football.com) on its terms. Team names,
+crests and data belong to their owners.
+
+Smart home
+----------
+Casa Smart talks to the user's own Tuya / Smart Life account
+(https://www.tuya.com), linked by the user with the Smart Life app, in the
+way Home Assistant's Tuya integration and KPlayer do. Tuya and Smart Life
+are trademarks of their owners.
+
 Fonts
 -----
 Inter (default theme): Copyright (c) 2016 The Inter Project Authors
