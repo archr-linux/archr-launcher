@@ -3267,6 +3267,7 @@
 "player.files.run_kind_script" = "Skript"
 "player.files.run_kind_exec" = "Programm"
 "player.files.run_error" = "Konnte nicht ausgeführt werden"
+"player.files.run_noexec" = "Keine Ausführungsberechtigung"
 "player.files.err_archive" = "Kein gültiges Archiv"
 "player.files.err_password" = "Falsches Passwort"
 "player.files.err_io" = "Nicht abgeschlossen: {reason}"

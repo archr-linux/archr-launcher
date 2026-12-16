@@ -632,7 +632,11 @@ impl FilesScreen {
             // shows, under its root, is ever offered to run.
             Kind::Script | Kind::Exec => {
                 let path = item.entry.path.clone();
-                if path.starts_with(&self.root) {
+                if path.starts_with(&self.root) && !run::runnable(&path) {
+                    // A program with no execute bit would be skipped by the
+                    // start script after the app left: say so here instead.
+                    cx.say(cx.t("player.files.run_noexec"));
+                } else if path.starts_with(&self.root) {
                     self.menu_top.set(0);
                     self.modal = Modal::Run {
                         path,

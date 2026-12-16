@@ -3267,6 +3267,7 @@
 "player.files.run_kind_script" = "Скрипт"
 "player.files.run_kind_exec" = "Программа"
 "player.files.run_error" = "Не удалось запустить"
+"player.files.run_noexec" = "Нет права на запуск"
 "player.files.err_archive" = "Недопустимый архив"
 "player.files.err_password" = "Неверный пароль"
 "player.files.err_io" = "Не удалось завершить: {reason}"

@@ -3267,6 +3267,7 @@
 "player.files.run_kind_script" = "Script"
 "player.files.run_kind_exec" = "Programa"
 "player.files.run_error" = "No se pudo ejecutar"
+"player.files.run_noexec" = "Sin permiso de ejecución"
 "player.files.err_archive" = "Archivo comprimido no válido"
 "player.files.err_password" = "Contraseña incorrecta"
 "player.files.err_io" = "No se pudo terminar: {reason}"

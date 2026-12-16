@@ -3267,6 +3267,7 @@
 "player.files.run_kind_script" = "Script"
 "player.files.run_kind_exec" = "Programa"
 "player.files.run_error" = "Não foi possível executar"
+"player.files.run_noexec" = "Sem permissão de execução"
 "player.files.err_archive" = "Arquivo compactado inválido"
 "player.files.err_password" = "Senha incorreta"
 "player.files.err_io" = "Não foi possível concluir: {reason}"

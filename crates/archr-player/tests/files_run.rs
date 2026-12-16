@@ -256,3 +256,43 @@ fn a_script_gone_before_the_choice_toasts_and_stays() {
     assert!(cx.toast.is_some());
     assert!(!d.path().join("run").join(RUN_FILE).exists());
 }
+
+#[test]
+fn a_program_without_the_exec_bit_is_refused_not_run() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = tempfile::tempdir().unwrap();
+    // An ELF header with no execute bit: the start script would skip it.
+    let p = put(d.path(), "tool", 0o644, b"\x7fELF....");
+    let e = run::request(&req(&p), rt.path()).expect_err("no exec bit");
+    assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+    assert!(!rt.path().join(RUN_FILE).exists());
+    // A script runs through bash whatever its mode.
+    let sh = put(d.path(), "a.sh", 0o644, b"echo hi\n");
+    assert!(run::request(&req(&sh), rt.path()).is_ok());
+}
+
+#[test]
+fn a_on_a_program_without_exec_toasts_and_does_not_leave() {
+    let (d, mut cx) = world();
+    let roms = d.path().join("storage/roms");
+    put(&roms, "tool", 0o644, b"\x7fELF....");
+    put(&roms, "zprog", 0o755, b"\x7fELF....");
+    let mut s = open(&mut cx);
+    let at = |s: &FilesScreen, n: &str| s.names().iter().position(|x| *x == n).unwrap();
+    for _ in 0..at(&s, "tool") {
+        s.input(Button::Down, &mut cx);
+    }
+    assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
+    assert_eq!(s.id(), ScreenId::S16a, "no question for what will not run");
+    assert_eq!(cx.exit_code, 0);
+    let t = cx.toast.take().expect("a toast says why");
+    assert_eq!(t.text, cx.t("player.files.run_noexec"));
+    assert!(!d.path().join("run").join(RUN_FILE).exists());
+    // The same with the bit set is offered.
+    let mut s = open(&mut cx);
+    for _ in 0..at(&s, "zprog") {
+        s.input(Button::Down, &mut cx);
+    }
+    assert!(matches!(s.input(Button::A, &mut cx), Nav::Stay));
+    assert_eq!(s.id(), ScreenId::S16k);
+}

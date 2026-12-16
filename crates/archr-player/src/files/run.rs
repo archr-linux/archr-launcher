@@ -12,6 +12,7 @@ use super::{kind_of, Kind};
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The request, in `$XDG_RUNTIME_DIR`, mode 0600.
@@ -52,9 +53,18 @@ pub fn check(path: &Path) -> io::Result<()> {
         return Err(refuse("not a regular file"));
     }
     match kind_of(path, &meta) {
-        Kind::Script | Kind::Exec => Ok(()),
+        Kind::Script => Ok(()),
+        // The start script runs a program only with an execute bit (a
+        // `.sh` goes through bash whatever its mode).
+        Kind::Exec if meta.permissions().mode() & 0o111 != 0 => Ok(()),
+        Kind::Exec => Err(refuse("no execute permission")),
         _ => Err(refuse("not a script or a program")),
     }
+}
+
+/// Whether the start script will run `path`: what S16k may offer.
+pub fn runnable(path: &Path) -> bool {
+    check(path).is_ok()
 }
 
 /// `"` and `\` escaped, the rest as it is (control characters are refused
