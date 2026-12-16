@@ -1066,3 +1066,44 @@ fn delete_never_crosses_into_another_filesystem() {
     assert!(matches!(o, Outcome::Failed(OpError::Io(_))), "{o:?}");
     assert_eq!(tree(td.path()), before, "nothing may be removed");
 }
+
+#[test]
+fn extract_refuses_archives_too_big_to_check() {
+    let entries = |n: usize| -> String {
+        (0..n)
+            .map(|i| format!("Path = f{i}\nSize = 1\nFolder = -\nEncrypted = -\n"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    for (n, refused) in [
+        (MAX_ARCHIVE_ENTRIES + 1, true),
+        (MAX_ARCHIVE_ENTRIES, false),
+    ] {
+        let td = tempfile::tempdir().unwrap();
+        let seven = marker_7z(td.path(), &entries(n), "echo hi > \"$out/f\"");
+        write(&td.path().join("w/a.7z"), b"x");
+        let mut env = Env::default();
+        env.seven_zip = seven;
+        let o = run(
+            &Op::Extract {
+                archive: td.path().join("w/a.7z"),
+                to: td.path().join("w"),
+                password: None,
+            },
+            &env,
+            &Control::new(),
+        );
+        if refused {
+            match o {
+                Outcome::Failed(OpError::Io(ref m)) => {
+                    assert!(m.contains("too many entries"), "{m}")
+                }
+                ref o => panic!("expected refusal, got {o:?}"),
+            }
+            assert!(!td.path().join("extract-ran").exists(), "7z x ran");
+            assert_eq!(names(&td.path().join("w"), true), ["a.7z"]);
+        } else {
+            assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
+        }
+    }
+}

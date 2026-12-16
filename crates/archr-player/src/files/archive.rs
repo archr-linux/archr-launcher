@@ -33,6 +33,8 @@ pub struct ArchiveEntry {
 pub(crate) struct Ran {
     pub code: i32,
     pub out: String,
+    /// stdout went past its cap (the process was killed if it was asked to).
+    pub over: bool,
 }
 
 impl Ran {
@@ -109,9 +111,11 @@ pub(crate) fn run_7z(
     }
     let mut out = String::from_utf8_lossy(&o).into_owned();
     out.push_str(&String::from_utf8_lossy(&e));
+    let over = over.load(Ordering::Relaxed);
     Ok(Some(Ran {
         code: status.code().unwrap_or(-1),
         out,
+        over,
     }))
 }
 
@@ -152,6 +156,18 @@ pub fn list_archive_with(
     p: &Path,
     password: Option<&Secret>,
 ) -> Result<Vec<ArchiveEntry>, OpError> {
+    let (mut entries, _) = list_full(seven_zip, p, password)?;
+    entries.truncate(MAX_ARCHIVE_ENTRIES);
+    Ok(entries)
+}
+
+/// The listing and whether it was cut (more entries than the cap, or more
+/// output than the byte cap): a cut listing cannot vouch for the rest.
+pub(crate) fn list_full(
+    seven_zip: &Path,
+    p: &Path,
+    password: Option<&Secret>,
+) -> Result<(Vec<ArchiveEntry>, bool), OpError> {
     let args: Vec<std::ffi::OsString> = ["l", "-slt", "-ba", "-sccUTF-8", "--"]
         .iter()
         .map(Into::into)
@@ -160,12 +176,12 @@ pub fn list_archive_with(
     let ran = run_7z(seven_zip, &args, password, None, MAX_LIST_BYTES, true)?
         .ok_or_else(|| OpError::Io("7z stopped".into()))?;
     let entries = parse_listing(&ran.out);
-    // Hitting the entry or byte cap kills 7z (a non-zero code): what was
-    // read is the answer then.
-    if ran.code != 0 && entries.len() < MAX_ARCHIVE_ENTRIES {
+    let cut = ran.over || entries.len() > MAX_ARCHIVE_ENTRIES;
+    // Hitting a cap kills 7z (a non-zero code): what was read is the answer.
+    if ran.code != 0 && !cut {
         return Err(fail(&ran));
     }
-    Ok(entries)
+    Ok((entries, cut))
 }
 
 /// 7z's exit and text as an `OpError` (never carries a password: 7z does
@@ -196,7 +212,7 @@ fn parse_listing(text: &str) -> Vec<ArchiveEntry> {
     let mut out: Vec<ArchiveEntry> = Vec::new();
     let mut cur: Option<ArchiveEntry> = None;
     for line in text.lines() {
-        if out.len() >= MAX_ARCHIVE_ENTRIES {
+        if out.len() > MAX_ARCHIVE_ENTRIES {
             break;
         }
         if line.trim().is_empty() {
@@ -234,7 +250,7 @@ fn parse_listing(text: &str) -> Vec<ArchiveEntry> {
         }
     }
     out.extend(cur.take());
-    out.truncate(MAX_ARCHIVE_ENTRIES);
+    out.truncate(MAX_ARCHIVE_ENTRIES + 1);
     out
 }
 

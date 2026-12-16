@@ -1087,10 +1087,14 @@ fn extract(cx: &mut Cx, archive: &Path, to: &Path, password: Option<&Secret>) ->
     // Zip-slip: the entries are read first and the archive is refused whole
     // when one would leave the folder or is a link (7z's own guard is not
     // relied on). A listing that needs a password maps like the extraction.
-    let listed = archive::list_archive_with(&cx.env.seven_zip, &archive, password)
+    let listed = archive::list_full(&cx.env.seven_zip, &archive, password)
         .map_err(Stop::Err)
-        .and_then(|entries| {
-            if entries.iter().any(archive::unsafe_entry) {
+        .and_then(|(entries, cut)| {
+            if cut {
+                Err(Stop::Err(OpError::Io(
+                    "too many entries to check: the archive is not extracted".into(),
+                )))
+            } else if entries.iter().any(archive::unsafe_entry) {
                 Err(OpError::BadArchive.into())
             } else {
                 cx.check()
