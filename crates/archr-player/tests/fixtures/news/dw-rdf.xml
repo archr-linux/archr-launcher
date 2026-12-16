@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:sy="http://purl.org/rss/modules/syndication/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dwsyn="http://rss.dw.com/syndication/dwsyn/">
+ <channel rdf:about="https://rss.dw.com/syndication/feeds/rss-en-all.1573.rdf">
+  <description>Deutsche Welle</description>
+  <link>https://www.dw.com/english/?maca=en-rss-en-all-1573-rdf</link>
+  <title>Deutsche Welle</title>
+  <sy:updatePeriod>hourly</sy:updatePeriod>
+  <sy:updateFequency>4</sy:updateFequency>
+  <sy:updateBase>2002-05-01T00:00:00Z</sy:updateBase>
+  <dc:date>2026-12-16T13:19:04Z</dc:date>
+  <image rdf:resource="https://rss.dw.com/images/DW-L-RGB_whitebg.png"/>
+  <items>
+   <rdf:Seq>
+    <rdf:li rdf:resource="https://www.dw.com/en/ukraine-us-hails-record-prisoner-swap-as-russia-s-strikes-continue/live-80238867?maca=en-rss-en-all-1573-rdf"/>
+<rdf:li rdf:resource="https://www.dw.com/en/kenya-anthrax-infected-hippo-meat-kills-5-infects-dozens/a-80238714?maca=en-rss-en-all-1573-rdf"/>
+<rdf:li rdf:resource="https://www.dw.com/en/pakistan-10-dead-in-balochistan-militant-attack-army-says/a-80237540?maca=en-rss-en-all-1573-rdf"/>
+<rdf:li rdf:resource="https://www.dw.com/en/israel-s-eisenkot-vows-crackdown-after-attacks-on-arab-motorists/a-80236407?maca=en-rss-en-all-1573-rdf"/>
+<rdf:li rdf:resource="https://www.dw.com/en/evs-are-booming-in-europe-but-german-carmakers-are-falling-behind/a-80221229?maca=en-rss-en-all-1573-rdf"/>
+</rdf:Seq>
+  </items>
+ </channel>
+ <image rdf:about="https://rss.dw.com/images/DW-L-RGB_whitebg.png">
+  <url>https://rss.dw.com/images/DW-L-RGB_whitebg.png</url>
+  <link>https://www.dw.com/english/?maca=en-rss-en-all-1573-rdf</link>
+  <title>DW</title>
+  <description>News, Analysis and Service from Germany and Europe - in 30 Languages</description>
+ </image>
+ <item rdf:about="https://www.dw.com/en/ukraine-us-hails-record-prisoner-swap-as-russia-s-strikes-continue/live-80238867?maca=en-rss-en-all-1573-rdf">
+  <title>Ukraine: US hails record prisoner swap as Russia&apos;s strikes continue</title>
+  <link>https://www.dw.com/en/ukraine-us-hails-record-prisoner-swap-as-russia-s-strikes-continue/live-80238867?maca=en-rss-en-all-1573-rdf</link>
+  <description>US envoys visiting Belarus hailed a record Russia-Ukraine prisoner swap as a breakthrough. Meanwhile, deadly missile strikes underscored how far the two sides remain from peace. Follow DW for the latest.</description>
+  <dc:date>2026-12-16T11:26:00Z</dc:date>
+  <dc:subject>News</dc:subject>
+  <dc:language>en</dc:language>
+  <dwsyn:contentID>80238867</dwsyn:contentID>
+ </item>
+<item rdf:about="https://www.dw.com/en/kenya-anthrax-infected-hippo-meat-kills-5-infects-dozens/a-80238714?maca=en-rss-en-all-1573-rdf">
+  <title>Kenya: Anthrax-infected hippo meat kills 5, infects dozens</title>
+  <link>https://www.dw.com/en/kenya-anthrax-infected-hippo-meat-kills-5-infects-dozens/a-80238714?maca=en-rss-en-all-1573-rdf</link>
+  <description>At least five people have been killed and 23 hospitalized after eating contaminated meat from the carcass of a hippo found dead on a river bank. Officials in Kenya say the animal was infected with anthrax bacteria.</description>
+  <dc:date>2026-12-16T11:11:00Z</dc:date>
+  <dc:subject>News</dc:subject>
+  <dc:language>en</dc:language>
+  <dwsyn:contentID>80238714</dwsyn:contentID>
+ </item>
+<item rdf:about="https://www.dw.com/en/pakistan-10-dead-in-balochistan-militant-attack-army-says/a-80237540?maca=en-rss-en-all-1573-rdf">
+  <title>Pakistan: 10 dead in Balochistan militant attack, army says</title>
+  <link>https://www.dw.com/en/pakistan-10-dead-in-balochistan-militant-attack-army-says/a-80237540?maca=en-rss-en-all-1573-rdf</link>
+  <description>Pakistan has accused arch-rival India of orchestrating the attack, calling the militants in Balochistan province &quot;Indian-sponsored terrorists.&quot;</description>
+  <dc:date>2026-12-16T09:54:00Z</dc:date>
+  <dc:subject>News</dc:subject>
+  <dc:language>en</dc:language>
+  <dwsyn:contentID>80237540</dwsyn:contentID>
+ </item>
+<item rdf:about="https://www.dw.com/en/israel-s-eisenkot-vows-crackdown-after-attacks-on-arab-motorists/a-80236407?maca=en-rss-en-all-1573-rdf">
+  <title>Israel&apos;s Eisenkot vows crackdown after attacks on Arab motorists</title>
+  <link>https://www.dw.com/en/israel-s-eisenkot-vows-crackdown-after-attacks-on-arab-motorists/a-80236407?maca=en-rss-en-all-1573-rdf</link>
+  <description>A bus driver needed medical care after being attacked during a protest in Jerusalem. The violence has put an early test of public safety before Israel&apos;s new government, which took office with Arab lawmakers&apos; support.</description>
+  <dc:date>2026-12-16T09:44:00Z</dc:date>
+  <dc:subject>News</dc:subject>
+  <dc:language>en</dc:language>
+  <dwsyn:contentID>80236407</dwsyn:contentID>
+ </item>
+<item rdf:about="https://www.dw.com/en/evs-are-booming-in-europe-but-german-carmakers-are-falling-behind/a-80221229?maca=en-rss-en-all-1573-rdf">
+  <title>EVs are booming in Europe, but German carmakers are falling behind</title>
+  <link>https://www.dw.com/en/evs-are-booming-in-europe-but-german-carmakers-are-falling-behind/a-80221229?maca=en-rss-en-all-1573-rdf</link>
+  <description>Germany&apos;s car industry risks being left behind in the shift to electric mobility, despite record EV registrations. The challenge is to secure a place in the automotive value chain — but where?</description>
+  <dc:date>2026-12-16T09:39:00Z</dc:date>
+  <dc:subject>Business</dc:subject>
+  <dc:language>en</dc:language>
+  <dwsyn:contentID>80221229</dwsyn:contentID>
+ </item>
+</rdf:RDF>

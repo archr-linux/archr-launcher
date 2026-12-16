@@ -46,6 +46,8 @@ pub struct Prefs {
     /// Qualidade padrão (S10b); None follows the chip
     /// ([`crate::quality::device_default`]).
     pub quality: Option<crate::quality::Quality>,
+    /// F108: the news sources turned off (S10, Notícias); none is all on.
+    pub news: crate::news::NewsPrefs,
 }
 
 impl Default for Prefs {
@@ -63,6 +65,7 @@ impl Default for Prefs {
             tutorial_done: false,
             seen_version: String::new(),
             quality: None,
+            news: crate::news::NewsPrefs::default(),
         }
     }
 }

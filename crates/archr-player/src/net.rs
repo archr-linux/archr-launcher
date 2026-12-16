@@ -39,6 +39,92 @@ pub fn user_agent() -> String {
     format!("ArcherPlayer/{} (ArcherOS)", archr_ui::VERSION)
 }
 
+/// Whether `url` is one a remote answer may point us at (article links,
+/// thumbnails, videos, crests): http or https only, no credentials in it,
+/// no spaces or control characters, and a host that is not `localhost`,
+/// `*.local` or `*.internal` nor an address literal that is private,
+/// loopback, link-local, CGNAT, unique-local or otherwise internal. Numeric
+/// hosts that are not a plain dotted quad (`2130706433`, `0x7f.1`) are
+/// refused: some resolvers read them as an address. The app's `Http`
+/// vets what a name resolves to; this refuses what is wrong on its face.
+pub fn public_url(url: &str) -> bool {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    if url.len() > 2048 || !url.bytes().all(|b| b.is_ascii_graphic()) {
+        return false;
+    }
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .or_else(|| {
+            // The scheme is case-insensitive.
+            let (scheme, rest) = url.split_once("://")?;
+            (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+                .then_some(rest)
+        })
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return false;
+    }
+    let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
+        let Some((v6, after)) = inner.split_once(']') else {
+            return false;
+        };
+        (
+            v6,
+            after.strip_prefix(':').or(after.is_empty().then_some("")),
+        )
+    } else {
+        match authority.split_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (authority, Some("")),
+        }
+    };
+    let Some(port) = port else {
+        return false;
+    };
+    if !port.bytes().all(|b| b.is_ascii_digit())
+        || (!port.is_empty() && port.parse::<u16>().is_err())
+    {
+        return false;
+    }
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return false;
+    }
+    if authority.starts_with('[') {
+        return match host.parse::<Ipv6Addr>() {
+            Ok(ip) => !archr_scraper::internal_ip(IpAddr::V6(ip)),
+            Err(_) => false,
+        };
+    }
+    if host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+        || host.ends_with(".localdomain")
+    {
+        return false;
+    }
+    if !host
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    {
+        return false;
+    }
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return !archr_scraper::internal_ip(IpAddr::V4(ip));
+    }
+    // Numeric-looking and not a dotted quad: ambiguous, refused.
+    let last = host.rsplit('.').next().unwrap_or("");
+    if last.bytes().next().is_some_and(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    true
+}
+
 /// An answer, fresh or from the cache.
 #[derive(Debug)]
 pub struct Fetched {

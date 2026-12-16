@@ -4,9 +4,10 @@
 //! [`ART_MAX_SIDE`] px a side, decoded by the covers' capped decoder at the
 //! size drawn. The textures are a bounded set ([`ART_ENTRIES`],
 //! [`ART_BYTES`]), least recently drawn out; at most [`UPLOADS_PER_POLL`]
-//! are made per frame, on the render thread.
+//! are made per frame, on the render thread. A URL must pass
+//! `net::public_url` (no LAN, loopback or file addresses from remote data).
 use crate::library::covers;
-use crate::net::{Jobs, Net};
+use crate::net::{public_url, Jobs, Net};
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::render::{BlendMode, ScaleMode, Texture, TextureCreator};
 use std::collections::{HashMap, VecDeque};
@@ -86,7 +87,7 @@ impl<'a> RemoteArt<'a> {
             return None;
         }
         let key = (url.to_owned(), side);
-        if !archr_scraper::well_formed_url(url) {
+        if !archr_scraper::well_formed_url(url) || !public_url(url) {
             self.keep(key, None);
             return None;
         }

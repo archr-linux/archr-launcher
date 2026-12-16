@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+    <generator uri="https://blog.rust-lang.org/" version="0.1.0">Rust Blog</generator>
+    <link href="https://blog.rust-lang.org/feed.xml" rel="self" type="application/atom+xml" />
+    <link href="https://blog.rust-lang.org/" rel="alternate" type="text/html" />
+    <id>https://blog.rust-lang.org/</id>
+    <title>Rust Blog</title>
+    <subtitle>Empowering everyone to build reliable and efficient software.</subtitle>
+    <author>
+        <name>Maintained by the Rust Teams.</name>
+        <uri>https://github.com/rust-lang/blog.rust-lang.org/</uri>
+    </author>
+    <updated>2026-12-10T20:34:13+00:00</updated>
+
+    
+    <entry>
+        <title>Announcing Rust 1.100.1</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/" type="text/html" title="Announcing Rust 1.100.1" />
+        <published>2026-11-27T00:00:00+00:00</published>
+        <updated>2026-11-27T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/">&lt;p&gt;The Rust team has published a new point release of Rust, 1.100.1. Rust is a programming language that is empowering everyone to build reliable and efficient software.&lt;/p&gt;
+&lt;p&gt;If you have a previous version of Rust installed via rustup, getting Rust 1.100.1 is as easy as:&lt;/p&gt;
+&lt;pre class&#x3D;&quot;giallo z-l-code z-d-code&quot; &gt;&lt;code data-lang&#x3D;&quot;shellsession&quot;&gt;&lt;span class&#x3D;&quot;giallo-l&quot;&gt;&lt;span&gt;$&lt;/span&gt;&lt;span&gt; rustup update stable&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;If you don&#x27;t have it already, you can get &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://www.rust-lang.org/install.html&quot;&gt;&lt;code&gt;rustup&lt;/code&gt;&lt;/a&gt; from the appropriate page on our website.&lt;/p&gt;
+&lt;p&gt;If you&#x27;d like to help us out by testing future releases, you might consider updating locally to use the beta channel (&lt;code&gt;rustup default beta&lt;/code&gt;) or the nightly channel (&lt;code&gt;rustup default nightly&lt;/code&gt;). Please &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://github.com/rust-lang/rust/issues/new/choose&quot;&gt;report&lt;/a&gt; any bugs you might come across!&lt;/p&gt;
+&lt;h2 id&#x3D;&quot;what-s-in-1-100-1&quot;&gt;&lt;a class&#x3D;&quot;anchor&quot; href&#x3D;&quot;#what-s-in-1-100-1&quot; aria-hidden&#x3D;&quot;true&quot;&gt;&lt;/a&gt;
+What&#x27;s in 1.100.1&lt;/h2&gt;
+&lt;p&gt;Rust 1.100.1 fixes a &lt;a</content>
+
+        <author>
+            <name>The Rust Release Team</name>
+        </author>
+    </entry>
+<entry>
+        <title>Enabling the parallel frontend on nightly</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/" type="text/html" title="Enabling the parallel frontend on nightly" />
+        <published>2026-11-16T00:00:00+00:00</published>
+        <updated>2026-11-16T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/">&lt;p&gt;TL;DR: We are enabling the parallel frontend of the Rust compiler on nightly by default,
+to find remaining issues in preparation for its stabilization.&lt;/p&gt;
+&lt;h2 id&#x3D;&quot;context&quot;&gt;&lt;a class&#x3D;&quot;anchor&quot; href&#x3D;&quot;#context&quot; aria-hidden&#x3D;&quot;true&quot;&gt;&lt;/a&gt;
+Context&lt;/h2&gt;
+&lt;p&gt;The Rust compiler has been using multiple threads to compile code in its &quot;backend&quot; part (using LLVM) for a long time. However, its &quot;frontend&quot; part (which includes type checking and borrow checking) has been executing sequentially, on a single thread, which of course limits the performance of the compiler. If you are interested in a more in-depth explanation of parallelism in the Rust compiler, see this &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://blog.rust-lang.org/2023/11/09/parallel-rustc/#existing-intraprocess-parallelism-the-back-end&quot;&gt;previous post&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;The compiler frontend actually had support for running in parallel for a long time, but it was not enabled by default due to various issues. &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://blog.rust-lang.org/2023/11/09/parallel-rustc/&quot;&gt;Three years ago&lt;/a&gt;, we made it possible to opt into the parallel frontend on the nightly channel, with the plan to stabilize it in 2024. Clearly, we did not achieve that goal, but work on the parallel frontend was still slowly progressing in the</content>
+
+        <author>
+            <name>Jakub Beránek</name>
+        </author>
+    </entry>
+<entry>
+        <title>Announcing Rust 1.100.0</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/" type="text/html" title="Announcing Rust 1.100.0" />
+        <published>2026-11-12T00:00:00+00:00</published>
+        <updated>2026-11-12T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/">&lt;p&gt;The Rust team is happy to announce a new version of Rust, 1.100.0. Rust is a programming language empowering everyone to build reliable and efficient software.&lt;/p&gt;
+&lt;p&gt;If you have a previous version of Rust installed via &lt;code&gt;rustup&lt;/code&gt;, you can get 1.100.0 with:&lt;/p&gt;
+&lt;pre class&#x3D;&quot;giallo z-l-code z-d-code&quot; &gt;&lt;code data-lang&#x3D;&quot;shellsession&quot;&gt;&lt;span class&#x3D;&quot;giallo-l&quot;&gt;&lt;span&gt;$&lt;/span&gt;&lt;span&gt; rustup update stable&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;If you don&#x27;t have it already, you can get &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://www.rust-lang.org/install.html&quot;&gt;&lt;code&gt;rustup&lt;/code&gt;&lt;/a&gt; from the appropriate page on our website, and check out the &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://doc.rust-lang.org/stable/releases.html#version-11000-2026-11-12&quot;&gt;detailed release notes for 1.100.0&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;If you&#x27;d like to help us out by testing future releases, you might consider updating locally to use the beta channel (&lt;code&gt;rustup default beta&lt;/code&gt;) or the nightly channel (&lt;code&gt;rustup default nightly&lt;/code&gt;). Please &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://github.com/rust-lang/rust/issues/new/choose&quot;&gt;report&lt;/a&gt; any bugs you might come across!&lt;/p&gt;
+&lt;h2</content>
+
+        <author>
+            <name>The Rust Release Team</name>
+        </author>
+    </entry>
+<entry>
+        <title>Google Summer of Code 2026 results</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/" type="text/html" title="Google Summer of Code 2026 results" />
+        <published>2026-11-11T00:00:00+00:00</published>
+        <updated>2026-11-11T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/">&lt;p&gt;The Rust Project &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://blog.rust-lang.org/2026/04/30/gsoc-2026-selected-projects/&quot;&gt;participated&lt;/a&gt; in &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://summerofcode.withgoogle.com&quot;&gt;Google Summer of Code (GSoC)&lt;/a&gt; for the third time this year. This time we had 13 projects, and our dear contributors have been working very hard on them for several months. As usual, the projects had various durations, so while some of them have ended in August, the last one has only finished in November, so we have been waiting until we have all the results before publishing this blog post.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;We are very happy to announce that all 13 projects were successful and passed their final evaluation!&lt;/strong&gt; We consider it to be a testament to the diligence of our contributors, and the helpfulness of our mentors, that we are able to keep a very high rate&lt;sup class&#x3D;&quot;footnote-reference&quot; id&#x3D;&quot;fr-success-rate-1&quot;&gt;&lt;a href&#x3D;&quot;https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/#fn-success-rate&quot;&gt;[1]&lt;/a&gt;&lt;/sup&gt; of successful GSoC projects several years in a row.&lt;/p&gt;
+&lt;p&gt;At the start of summer, we had a video call with our contributors, so that we could all get to know each other a bit, and learn about their projects. Over the following few months, we continuously communicated with the</content>
+
+        <author>
+            <name>Jakub Beránek</name>
+        </author>
+    </entry>
+<entry>
+        <title>Announcing rustup 1.29.3</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/" type="text/html" title="Announcing rustup 1.29.3" />
+        <published>2026-11-03T00:00:00+00:00</published>
+        <updated>2026-11-03T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/">&lt;p&gt;The rustup team has published a new point release of rustup, 1.29.3.&lt;/p&gt;
+&lt;p&gt;&lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://rustup.rs&quot;&gt;Rustup&lt;/a&gt; is the recommended tool to install &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://www.rust-lang.org&quot;&gt;Rust&lt;/a&gt;, a
+programming language that empowers everyone to build reliable and efficient
+software.&lt;/p&gt;
+&lt;h2 id&#x3D;&quot;what-s-new-in-rustup-1-29-3&quot;&gt;&lt;a class&#x3D;&quot;anchor&quot; href&#x3D;&quot;#what-s-new-in-rustup-1-29-3&quot; aria-hidden&#x3D;&quot;true&quot;&gt;&lt;/a&gt;
+What&#x27;s new in rustup 1.29.3&lt;/h2&gt;
+&lt;p&gt;This new patch release has fixed some minor regressions over the previous one:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;Fixed &quot;Illegal instruction&quot; error on certain x86_64 CPUs without SSE4.1.
+&lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://github.com/rust-lang/rustup/pull/5162&quot;&gt;pr#5162&lt;/a&gt;&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;Fixed &quot;&lt;code&gt;lock()&lt;/code&gt; not supported&quot; error on Solaris. &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://github.com/rust-lang/rustup/pull/5167&quot;&gt;pr#5167&lt;/a&gt;&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Further details are available in the &lt;a rel&#x3D;&quot;external&quot; href&#x3D;&quot;https://github.com/rust-lang/rustup/blob/stable/CHANGELOG.md&quot;&gt;changelog&lt;/a&gt;!&lt;/p&gt;
+&lt;h2</content>
+
+        <author>
+            <name>The Rustup Team</name>
+        </author>
+    </entry>
+</feed>

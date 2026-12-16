@@ -1,0 +1,143 @@
+{
+ "status": "success",
+ "totalResults": 5,
+ "results": [
+  {
+   "article_id": "a1",
+   "title": "Seleção vence e avança",
+   "link": "https://example-news.test/n/1",
+   "keywords": null,
+   "creator": null,
+   "video_url": null,
+   "description": "Resumo da noticia 1.",
+   "content": "ONLY AVAILABLE IN PAID PLANS",
+   "pubDate": "2026-12-16 11:30:00",
+   "pubDateTZ": "UTC",
+   "image_url": "https://img.example-news.test/1.jpg",
+   "source_id": "fonte",
+   "source_name": "Fonte Diaria",
+   "source_priority": 1000,
+   "source_url": "https://example-news.test",
+   "source_icon": null,
+   "language": "portuguese",
+   "country": [
+    "brazil"
+   ],
+   "category": [
+    "sports"
+   ],
+   "ai_tag": "ONLY AVAILABLE IN PROFESSIONAL AND CORPORATE PLANS",
+   "duplicate": false
+  },
+  {
+   "article_id": "a2",
+   "title": "Cupula discute clima",
+   "link": "https://example-news.test/n/2",
+   "keywords": null,
+   "creator": null,
+   "video_url": null,
+   "description": "Resumo da noticia 2.",
+   "content": "ONLY AVAILABLE IN PAID PLANS",
+   "pubDate": "2026-12-16 12:30:00",
+   "pubDateTZ": "UTC",
+   "image_url": "https://img.example-news.test/2.jpg",
+   "source_id": "fonte",
+   "source_name": "Fonte Diaria",
+   "source_priority": 1000,
+   "source_url": "https://example-news.test",
+   "source_icon": null,
+   "language": "portuguese",
+   "country": [
+    "brazil"
+   ],
+   "category": [
+    "world",
+    "top"
+   ],
+   "ai_tag": "ONLY AVAILABLE IN PROFESSIONAL AND CORPORATE PLANS",
+   "duplicate": false
+  },
+  {
+   "article_id": "a3",
+   "title": "Operacao prende quadrilha",
+   "link": "https://example-news.test/n/3",
+   "keywords": null,
+   "creator": null,
+   "video_url": null,
+   "description": "Resumo da noticia 3.",
+   "content": "ONLY AVAILABLE IN PAID PLANS",
+   "pubDate": "2026-12-16 13:30:00",
+   "pubDateTZ": "UTC",
+   "image_url": "https://img.example-news.test/3.jpg",
+   "source_id": "fonte",
+   "source_name": "Fonte Diaria",
+   "source_priority": 1000,
+   "source_url": "https://example-news.test",
+   "source_icon": null,
+   "language": "portuguese",
+   "country": [
+    "brazil"
+   ],
+   "category": [
+    "crime"
+   ],
+   "ai_tag": "ONLY AVAILABLE IN PROFESSIONAL AND CORPORATE PLANS",
+   "duplicate": false
+  },
+  {
+   "article_id": "a4",
+   "title": "Festival anuncia atracoes",
+   "link": "https://example-news.test/n/4",
+   "keywords": null,
+   "creator": null,
+   "video_url": "https://video.example-news.test/f.mp4",
+   "description": "Resumo da noticia 4.",
+   "content": "Texto completo do festival com <b>negrito</b> e &amp; entidades.",
+   "pubDate": "2026-12-16 14:30:00",
+   "pubDateTZ": "UTC",
+   "image_url": "https://img.example-news.test/4.jpg",
+   "source_id": "fonte",
+   "source_name": "Fonte Diaria",
+   "source_priority": 1000,
+   "source_url": "https://example-news.test",
+   "source_icon": null,
+   "language": "portuguese",
+   "country": [
+    "brazil"
+   ],
+   "category": [
+    "entertainment"
+   ],
+   "ai_tag": "ONLY AVAILABLE IN PROFESSIONAL AND CORPORATE PLANS",
+   "duplicate": false
+  },
+  {
+   "article_id": "a5",
+   "title": "Alerta de tempestade",
+   "link": "https://example-news.test/n/5",
+   "keywords": null,
+   "creator": null,
+   "video_url": null,
+   "description": "Resumo da noticia 5.",
+   "content": "ONLY AVAILABLE IN PAID PLANS",
+   "pubDate": "2026-12-16 15:30:00",
+   "pubDateTZ": "UTC",
+   "image_url": "http://192.168.0.1/x.jpg",
+   "source_id": "fonte",
+   "source_name": "Fonte Diaria",
+   "source_priority": 1000,
+   "source_url": "https://example-news.test",
+   "source_icon": null,
+   "language": "portuguese",
+   "country": [
+    "brazil"
+   ],
+   "category": [
+    "breaking"
+   ],
+   "ai_tag": "ONLY AVAILABLE IN PROFESSIONAL AND CORPORATE PLANS",
+   "duplicate": false
+  }
+ ],
+ "nextPage": "1765900000000000000"
+}
