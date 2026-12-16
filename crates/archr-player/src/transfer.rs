@@ -159,6 +159,9 @@ pub enum TransferEvent {
     Refused { name: String, why: TransferError },
     /// The server stopped by itself (idle).
     Stopped,
+    /// `MAX_TOTAL_WRONG` wrong PINs in all: PINs are no longer checked
+    /// until the screen is opened again.
+    Locked,
 }
 
 impl fmt::Debug for TransferEvent {
@@ -174,6 +177,7 @@ impl fmt::Debug for TransferEvent {
             TransferEvent::WrongPin => f.write_str("WrongPin"),
             TransferEvent::Refused { name, why } => write!(f, "Refused({name:?}, {why:?})"),
             TransferEvent::Stopped => f.write_str("Stopped"),
+            TransferEvent::Locked => f.write_str("Locked"),
         }
     }
 }
@@ -282,6 +286,8 @@ pub fn pin_delay(base: Duration, rotations: u32) -> Duration {
 }
 
 /// How many peers the wrong-PIN windows remember.
+/// Wrong PINs in all, from anyone, before PINs stop being checked.
+pub const MAX_TOTAL_WRONG: u32 = 20;
 pub const THROTTLE_PEERS: usize = 16;
 
 /// The wrong-PIN cost per remote address: the time before which a peer's
@@ -301,6 +307,19 @@ struct Peer {
     touched: Instant,
 }
 
+/// What a peer is known by: an IPv4 address whole, an IPv6 address by its
+/// /64 (a device owns a whole /64 and can use any address in it).
+fn peer_key(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => {
+            let mut o = v6.octets();
+            o[8..].fill(0);
+            IpAddr::V6(o.into())
+        }
+        v4 => v4,
+    }
+}
+
 impl Throttle {
     pub fn new(base: Duration) -> Self {
         Throttle {
@@ -309,27 +328,47 @@ impl Throttle {
         }
     }
 
-    /// How long `ip` still has to wait, if it is inside its window.
+    /// How long `ip` still has to wait, if it is inside its window. A peer
+    /// not yet known meets a full table of open windows as a wait for the
+    /// first of them to close: a flood of addresses never gets a free try.
     pub fn check(&self, ip: IpAddr, now: Instant) -> Option<Duration> {
-        let p = self.peers.iter().find(|p| p.ip == ip)?;
-        p.until.checked_duration_since(now).filter(|d| !d.is_zero())
+        let key = peer_key(ip);
+        let left = |p: &Peer| p.until.checked_duration_since(now).filter(|d| !d.is_zero());
+        match self.peers.iter().find(|p| p.ip == key) {
+            Some(p) => left(p),
+            None if self.peers.len() >= THROTTLE_PEERS => {
+                self.peers.iter().map(left).min().flatten().or_else(|| {
+                    // Some window is closed: it makes room.
+                    None
+                })
+            }
+            None => None,
+        }
     }
 
     /// `ip` sent a wrong PIN at `now`: its window opens, twice the last
-    /// (`base`, 2 x base, ... at most 30 s). A new peer past
-    /// `THROTTLE_PEERS` evicts the one touched longest ago.
+    /// (`base`, 2 x base, ... at most 30 s). A new peer takes the place of
+    /// a peer whose window is closed (the one touched longest ago); a peer
+    /// whose window is open is never evicted, and with none to evict the
+    /// new peer is not remembered (`check` refused it before).
     pub fn wrong(&mut self, ip: IpAddr, now: Instant) {
-        let at = match self.peers.iter().position(|p| p.ip == ip) {
+        let key = peer_key(ip);
+        let at = match self.peers.iter().position(|p| p.ip == key) {
             Some(i) => i,
             None => {
                 if self.peers.len() >= THROTTLE_PEERS {
-                    if let Some(old) = (0..self.peers.len()).min_by_key(|&i| self.peers[i].touched)
-                    {
-                        self.peers.swap_remove(old);
+                    let closed = (0..self.peers.len())
+                        .filter(|&i| self.peers[i].until <= now)
+                        .min_by_key(|&i| self.peers[i].touched);
+                    match closed {
+                        Some(old) => {
+                            self.peers.swap_remove(old);
+                        }
+                        None => return,
                     }
                 }
                 self.peers.push(Peer {
-                    ip,
+                    ip: key,
                     wrong: 0,
                     until: now,
                     touched: now,
@@ -345,7 +384,8 @@ impl Throttle {
 
     /// `ip` sent the right PIN: its window is forgotten.
     pub fn right(&mut self, ip: IpAddr) {
-        self.peers.retain(|p| p.ip != ip);
+        let key = peer_key(ip);
+        self.peers.retain(|p| p.ip != key);
     }
 
     /// How many peers are remembered.
@@ -362,6 +402,8 @@ struct Shared {
     /// The six digits.
     pin: String,
     wrong: u8,
+    /// Wrong PINs from anyone since the server started.
+    total: u32,
 }
 
 pub struct TransferServer {
@@ -426,6 +468,7 @@ impl TransferServer {
         let shared = Arc::new(Mutex::new(Shared {
             pin: pin.clone(),
             wrong: 0,
+            total: 0,
         }));
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -504,7 +547,7 @@ impl Drop for TransferServer {
 
 /// The catalog keys of the page's words, in the order the template's
 /// script reads them.
-const PAGE_KEYS: [&str; 21] = [
+const PAGE_KEYS: [&str; 22] = [
     "pin",
     "category",
     "files",
@@ -520,6 +563,7 @@ const PAGE_KEYS: [&str; 21] = [
     "err_name",
     "err_io",
     "err_network",
+    "err_locked",
     "cat_music",
     "cat_videos",
     "cat_documents",
@@ -841,6 +885,11 @@ impl Server {
         let Some(sent) = head.pin.as_deref().filter(|p| !p.is_empty()) else {
             return Some(Self::refuse(401, "pin"));
         };
+        // Too many wrong PINs in all: nothing is compared until the screen
+        // is opened again (a new server).
+        if self.shared.lock().unwrap_or_else(|e| e.into_inner()).total >= MAX_TOTAL_WRONG {
+            return Some(Self::refuse(403, "locked"));
+        }
         // A peer inside its window is answered at once, its PIN not even
         // compared and nothing counted: nobody waits for someone else.
         let now = Instant::now();
@@ -862,6 +911,7 @@ impl Server {
                 true
             } else {
                 sh.wrong = sh.wrong.saturating_add(1);
+                sh.total = sh.total.saturating_add(1);
                 false
             }
         };
@@ -875,6 +925,11 @@ impl Server {
         throttle.wrong(peer, now);
         drop(throttle);
         let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if sh.total >= MAX_TOTAL_WRONG {
+            log::info!("wifi transfer: too many wrong PINs in all, PINs no longer checked");
+            let _ = self.tx.send(TransferEvent::Locked);
+            return Some(Self::refuse(403, "locked"));
+        }
         if sh.wrong >= MAX_WRONG_PINS {
             if let Ok(p) = draw_pin() {
                 sh.pin = p.clone();

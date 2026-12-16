@@ -3342,3 +3342,6 @@
 "player.diag.err_foreign" = "Diese Datei ist kein Archer-Player-Backup"
 "player.diag.err_corrupt" = "Das Backup ist beschädigt"
 "player.diag.err_io" = "Das Backup konnte nicht gelesen werden"
+"player.transfer.paused_title" = "Upload pausiert"
+"player.transfer.paused_text" = "Zu viele falsche PINs. Aus Sicherheitsgründen nimmt die Konsole keine Dateien mehr an. Verlasse diesen Bildschirm und öffne ihn erneut."
+"player.transfer.page.err_locked" = "Öffne den Bildschirm an der Konsole erneut"

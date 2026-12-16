@@ -1195,7 +1195,7 @@ fn a_peer_gets_its_window_back_after_it_passes() {
 
 #[test]
 fn throttle_window_doubles_caps_resets_and_is_per_peer() {
-    use archr_player::transfer::{pin_delay, Throttle, MAX_PIN_DELAY, THROTTLE_PEERS};
+    use archr_player::transfer::{pin_delay, Throttle, MAX_PIN_DELAY};
     let base = Duration::from_secs(1);
     let mut t = Throttle::new(base);
     let (a, b): (IpAddr, IpAddr) = (
@@ -1231,18 +1231,6 @@ fn throttle_window_doubles_caps_resets_and_is_per_peer() {
     assert_eq!(t.check(a, now), None);
     t.wrong(a, now);
     assert_eq!(t.check(a, now), Some(base), "back to the base");
-    // Bounded: many peers never keep more than THROTTLE_PEERS, the oldest go.
-    let mut t = Throttle::new(base);
-    let first: IpAddr = "10.0.0.1".parse().unwrap();
-    t.wrong(first, t0);
-    for n in 2..=(THROTTLE_PEERS as u8 + 4) {
-        let ip: IpAddr = format!("10.0.0.{n}").parse().unwrap();
-        t.wrong(ip, t0 + Duration::from_millis(n as u64));
-    }
-    assert_eq!(t.check(first, t0), None, "the oldest was evicted");
-    let newest: IpAddr = format!("10.0.0.{}", THROTTLE_PEERS + 4).parse().unwrap();
-    assert!(t.check(newest, t0 + Duration::from_millis(30)).is_some());
-    assert_eq!(t.len(), THROTTLE_PEERS);
     // The curve itself: doubling, capped.
     assert_eq!(pin_delay(base, 0), base);
     assert_eq!(pin_delay(base, 3), Duration::from_secs(8));
@@ -1250,4 +1238,98 @@ fn throttle_window_doubles_caps_resets_and_is_per_peer() {
     assert_eq!(pin_delay(base, 200), MAX_PIN_DELAY);
     assert_eq!(MAX_PIN_DELAY, Duration::from_secs(30));
     assert_eq!(pin_delay(Duration::ZERO, 9), Duration::ZERO);
+}
+
+#[test]
+fn a_flood_of_peers_cannot_evict_an_open_window() {
+    use archr_player::transfer::{Throttle, THROTTLE_PEERS};
+    let base = Duration::from_secs(1);
+    let mut t = Throttle::new(base);
+    let t0 = Instant::now();
+    let victim: IpAddr = "10.0.0.1".parse().unwrap();
+    t.wrong(victim, t0);
+    t.wrong(victim, t0 + Duration::from_millis(1));
+    // Fill the table with open windows, then keep sending new peers.
+    for n in 2..=(THROTTLE_PEERS as u8) {
+        t.wrong(
+            format!("10.0.0.{n}").parse().unwrap(),
+            t0 + Duration::from_millis(n as u64),
+        );
+    }
+    let now = t0 + Duration::from_millis(100);
+    for n in 100..160u8 {
+        let ip: IpAddr = format!("10.0.1.{n}").parse().unwrap();
+        // An unknown peer meets a full table of open windows: refused,
+        // no entry made, nobody evicted.
+        assert!(t.check(ip, now).is_some(), "{ip} waits");
+        t.wrong(ip, now);
+    }
+    assert_eq!(t.len(), THROTTLE_PEERS);
+    assert!(
+        t.check(victim, now).is_some(),
+        "the open window survived the flood"
+    );
+    // Once windows close, a new peer is let in (a closed one makes room).
+    let later = t0 + Duration::from_secs(60);
+    let fresh: IpAddr = "10.0.2.1".parse().unwrap();
+    assert_eq!(t.check(fresh, later), None);
+    t.wrong(fresh, later);
+    assert!(t.check(fresh, later).is_some());
+    assert_eq!(t.len(), THROTTLE_PEERS);
+}
+
+#[test]
+fn ipv6_peers_share_a_window_per_64() {
+    use archr_player::transfer::Throttle;
+    let mut t = Throttle::new(Duration::from_secs(1));
+    let now = Instant::now();
+    let a: IpAddr = "fd12:3456:789a:1::1".parse().unwrap();
+    let same64: IpAddr = "fd12:3456:789a:1:dead:beef:0:2".parse().unwrap();
+    let other64: IpAddr = "fd12:3456:789a:2::1".parse().unwrap();
+    t.wrong(a, now);
+    assert!(t.check(same64, now).is_some(), "same /64, same window");
+    assert_eq!(t.check(other64, now), None);
+    assert_eq!(t.len(), 1);
+    // Wrong tries from the whole /64 double one window.
+    t.wrong(same64, now + Duration::from_secs(2));
+    assert_eq!(t.len(), 1);
+    assert!(t.check(a, now + Duration::from_secs(2)).unwrap() > Duration::from_millis(1500));
+    // IPv4 stays per address.
+    let (x, y): (IpAddr, IpAddr) = (
+        "192.168.3.40".parse().unwrap(),
+        "192.168.3.41".parse().unwrap(),
+    );
+    t.wrong(x, now);
+    assert_eq!(t.check(y, now), None);
+}
+
+#[test]
+fn twenty_wrong_pins_pause_uploads_until_the_screen_is_reopened() {
+    use archr_player::transfer::MAX_TOTAL_WRONG;
+    assert_eq!(MAX_TOTAL_WRONG, 20);
+    let mut w = world();
+    let roms = w.roms.clone();
+    // 20 wrong PINs from twenty different peers (no window applies to a
+    // peer on its first try).
+    for n in 0..MAX_TOTAL_WRONG {
+        let src = Ipv4Addr::new(127, 0, 1, 1 + n as u8);
+        let (code, _, _) = status_from(src, &w, "000000");
+        assert!(code == 403, "try {n}: {code}");
+    }
+    let pin = w.pin();
+    // Even a new peer with the right PIN is refused now, and told why.
+    let (code, text, took) = status_from(Ipv4Addr::new(127, 0, 2, 1), &w, &pin);
+    assert_eq!(code, 403);
+    assert!(text.contains("locked"), "{text}");
+    assert!(took < Duration::from_secs(2));
+    let (code, _) = upload(w.addr(), &pin, "music", "a.mp3", b"abc");
+    assert_eq!(code, 403);
+    assert!(w.names(&w.music()).is_empty());
+    assert!(events(&mut w).contains(&TransferEvent::Locked));
+    // Leaving and re-entering S19 is a new server: it works again.
+    let World { server, .. } = w;
+    drop(server);
+    let w2 = TransferServer::start_with_limits("pt_BR", &roms, local(), limits()).unwrap();
+    let pin = digits(&w2.pin);
+    assert_eq!(upload(w2.addr, &pin, "music", "a.mp3", b"abc").0, 200);
 }

@@ -3342,3 +3342,6 @@
 "player.diag.err_foreign" = "This file is not an Archer Player backup"
 "player.diag.err_corrupt" = "The backup is damaged"
 "player.diag.err_io" = "Could not read the backup"
+"player.transfer.paused_title" = "Uploads paused"
+"player.transfer.paused_text" = "Too many wrong PINs. For safety the console stopped taking files. Leave this screen and open it again to allow uploads."
+"player.transfer.page.err_locked" = "Reopen the screen on the console"

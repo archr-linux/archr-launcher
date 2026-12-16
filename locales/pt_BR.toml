@@ -3342,3 +3342,6 @@
 "player.diag.err_foreign" = "Este arquivo não é um backup do Archer Player"
 "player.diag.err_corrupt" = "O backup está danificado"
 "player.diag.err_io" = "Não foi possível ler o backup"
+"player.transfer.paused_title" = "Envio pausado"
+"player.transfer.paused_text" = "Muitos PINs errados. Por segurança, o console parou de receber arquivos. Saia desta tela e abra de novo para liberar."
+"player.transfer.page.err_locked" = "Reabra a tela no console"

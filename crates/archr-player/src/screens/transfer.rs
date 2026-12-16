@@ -31,6 +31,7 @@ const HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.new_pin"),
     (Hint::B, "player.hint.stop"),
 ];
+const PAUSED_HINTS: &[(Hint, &str)] = &[(Hint::B, "player.hint.back")];
 const RETRY_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.retry"),
     (Hint::B, "player.hint.back"),
@@ -44,6 +45,9 @@ pub enum State {
     NoNetwork,
     /// The server stopped by itself (idle).
     Stopped,
+    /// Too many wrong PINs: the server answers 403 until the screen is
+    /// opened again (A does not re-arm it; leaving and coming back does).
+    Paused,
 }
 
 /// One file that came.
@@ -126,6 +130,7 @@ impl Screen for TransferScreen {
     fn input(&mut self, b: Button, cx: &mut Cx) -> Nav {
         self.dirty = true;
         match b {
+            Button::A if self.state == State::Paused => {}
             Button::A => match self.page.as_mut() {
                 Some(page) => self.pin = page.new_pin(),
                 None => self.start(cx),
@@ -162,9 +167,10 @@ impl Screen for TransferScreen {
                         .format("player.transfer.refused", &[("name", &name)]),
                 ),
                 TransferEvent::Stopped => stopped = true,
+                TransferEvent::Locked => self.state = State::Paused,
             }
         }
-        if stopped || !page.running() {
+        if stopped || (!page.running() && self.state != State::Paused) {
             self.stopped();
         }
         Nav::Stay
@@ -185,6 +191,7 @@ impl Screen for TransferScreen {
     fn hints(&self) -> &'static [(Hint, &'static str)] {
         match self.state {
             State::Running => HINTS,
+            State::Paused => PAUSED_HINTS,
             _ => RETRY_HINTS,
         }
     }
@@ -208,6 +215,15 @@ impl Screen for TransferScreen {
                 area,
                 "player.transfer.offline_title",
                 "player.transfer.offline_text",
+                true,
+            )?,
+            State::Paused => draw_notice(
+                f,
+                cx,
+                area,
+                "player.transfer.paused_title",
+                "player.transfer.paused_text",
+                false,
             )?,
             State::Stopped => draw_notice(
                 f,
@@ -215,6 +231,7 @@ impl Screen for TransferScreen {
                 area,
                 "player.transfer.stopped_title",
                 "player.transfer.stopped_text",
+                true,
             )?,
         }
         ui::toast(f, cx)
@@ -361,6 +378,7 @@ fn draw_notice(
     (top, bottom): (i32, i32),
     title: &str,
     body: &str,
+    retry: bool,
 ) -> Result<(), String> {
     let m = &cx.m;
     let width = m.px(440.).min(m.w as i32 - 2 * m.pad);
@@ -369,7 +387,13 @@ fn draw_notice(
     let pitch = m.px(19.);
     let text = lines(f, &cx.t(body), sub_st, width, 3);
     let (ic, h1_h, btn_h) = (m.px(56.), m.px(25.), m.px(40.));
-    let total = ic + gap + h1_h + gap + pitch * text.len() as i32 + gap + m.px(6.) + btn_h;
+    let btn_h = if retry { btn_h } else { 0 };
+    let total = ic
+        + gap
+        + h1_h
+        + gap
+        + pitch * text.len() as i32
+        + if retry { gap + m.px(6.) + btn_h } else { 0 };
     let cxm = m.w as i32 / 2;
     let mut y = (top + bottom - total) / 2;
     f.fill(ui::square(cxm, y + ic / 2, ic), ic as f32 / 2., white(0x1F))?;
@@ -398,6 +422,9 @@ fn draw_notice(
         pitch,
         Align::Center,
     )?;
+    if !retry {
+        return Ok(());
+    }
     y += gap + m.px(6.);
     let label = cx.t("player.hint.retry");
     let b = Btn {

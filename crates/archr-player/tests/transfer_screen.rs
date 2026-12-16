@@ -264,6 +264,9 @@ fn six_locales_have_the_screen_and_page_words() {
         "page.err_name",
         "page.err_io",
         "page.err_network",
+        "page.err_locked",
+        "paused_title",
+        "paused_text",
         "page.cat_music",
         "page.cat_videos",
         "page.cat_documents",
@@ -279,4 +282,29 @@ fn six_locales_have_the_screen_and_page_words() {
             assert!(!text.is_empty() && text != key, "{lang}: {key}");
         }
     }
+}
+
+#[test]
+fn too_many_wrong_pins_pause_the_screen_and_a_does_not_rearm() {
+    let (mut cx, spy) = world();
+    let mut s = TransferScreen::new(&mut cx);
+    spy.lock().unwrap().queue.push(TransferEvent::Locked);
+    s.poll(&mut cx);
+    assert_eq!(s.state(), State::Paused);
+    assert_eq!(
+        spy.lock().unwrap().dropped,
+        0,
+        "the server stays to answer 403"
+    );
+    let hints: Vec<String> = s.hints().iter().map(|(_, k)| cx.t(k)).collect();
+    assert_eq!(hints, ["Voltar"]);
+    assert_eq!(cx.t("player.transfer.paused_title"), "Envio pausado");
+    s.input(Button::A, &mut cx);
+    assert_eq!(s.state(), State::Paused);
+    assert_eq!(spy.lock().unwrap().started.len(), 1, "A starts nothing");
+    // Leaving and coming back is a new screen, a new server.
+    s.input(Button::B, &mut cx);
+    assert_eq!(spy.lock().unwrap().dropped, 1);
+    let s2 = TransferScreen::new(&mut cx);
+    assert_eq!(s2.state(), State::Running);
 }

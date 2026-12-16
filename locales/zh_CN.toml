@@ -3349,3 +3349,6 @@
 "player.diag.err_foreign" = "这个文件不是 Archer Player 的备份"
 "player.diag.err_corrupt" = "备份已损坏"
 "player.diag.err_io" = "无法读取备份"
+"player.transfer.paused_title" = "上传已暂停"
+"player.transfer.paused_text" = "PIN 错误次数过多。出于安全考虑，主机已停止接收文件。请退出此界面后重新打开。"
+"player.transfer.page.err_locked" = "请在主机上重新打开此界面"

@@ -3342,3 +3342,6 @@
 "player.diag.err_foreign" = "Este archivo no es una copia del Archer Player"
 "player.diag.err_corrupt" = "La copia está dañada"
 "player.diag.err_io" = "No se pudo leer la copia"
+"player.transfer.paused_title" = "Envío en pausa"
+"player.transfer.paused_text" = "Demasiados PIN incorrectos. Por seguridad, la consola dejó de recibir archivos. Sal de esta pantalla y ábrela de nuevo para permitirlo."
+"player.transfer.page.err_locked" = "Vuelve a abrir la pantalla en la consola"

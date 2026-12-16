@@ -46,8 +46,8 @@ $('files').onchange=function(){
 };
 function say(t){var e=$('msg');e.textContent=t;e.hidden=!t}
 function line(ok,name,why){var li=document.createElement('li');if(!ok)li.className='bad';li.textContent=name+(why?' - '+why:'');$('log').insertBefore(li,$('log').firstChild)}
-var WHY={pin:'err_pin',wrong_pin:'err_pin',new_pin:'err_new_pin',extension:'err_extension',too_big:'err_too_big',no_space:'err_no_space',name:'err_name',io:'err_io',network:'err_network'};
-var STOP={pin:1,wrong_pin:1,new_pin:1,network:1};
+var WHY={locked:'err_locked',pin:'err_pin',wrong_pin:'err_pin',new_pin:'err_new_pin',extension:'err_extension',too_big:'err_too_big',no_space:'err_no_space',name:'err_name',io:'err_io',network:'err_network'};
+var STOP={locked:1,pin:1,wrong_pin:1,new_pin:1,network:1};
 function done(){$('send').disabled=false}
 function up(files,i){
   if(i>=files.length){say(W.done);done();return}
