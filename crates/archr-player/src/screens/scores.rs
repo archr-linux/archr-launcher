@@ -766,7 +766,7 @@ impl MatchScreen {
 
     /// Asks for the detail. A match on now is asked for again after a
     /// minute, a finished one after a day (Y asks the same way: the
-    /// sources have no forced refresh).
+    /// sources have no forced refresh, and finished data does not change).
     fn start(&mut self, cx: &mut Cx) {
         let Some(game) = self.game.clone() else {
             self.failed = true;
@@ -781,7 +781,7 @@ impl MatchScreen {
         let keys = cx.keys.clone();
         let cache = cache_dir(cx);
         let token = self.jobs().token();
-        let live = is_live(&game.status) || self.detail.is_some();
+        let live = is_live(&game.status);
         let queued = self.jobs().spawn(key, move || {
             let src = scores::choose(&keys, std::sync::Arc::clone(&http));
             let espn = Espn::new(http);

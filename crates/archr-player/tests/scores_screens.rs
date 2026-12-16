@@ -315,7 +315,7 @@ fn match_opens_on_s14c_with_the_lineups_tab() {
 }
 
 #[test]
-fn detail_is_fetched_off_the_render_thread_and_y_refreshes() {
+fn detail_is_fetched_off_the_render_thread() {
     let dir = tempfile::tempdir().unwrap();
     let web = espn_web();
     let mut cx = cx_in(dir.path(), &web);
@@ -327,10 +327,81 @@ fn detail_is_fetched_off_the_render_thread_and_y_refreshes() {
     assert!(m.detail().is_some());
     let me = std::thread::current().id();
     assert!(web.threads.lock().unwrap().iter().all(|t| *t != me));
+}
+
+/// Moves the list's focus to the first match `want` accepts and opens it.
+fn open_match(cx: &mut Cx, want: fn(&Status) -> bool) -> MatchScreen {
+    let mut s = open(cx);
+    let at = s.visible().iter().position(|m| want(&m.status)).unwrap();
+    for _ in 0..at {
+        press(&mut s, cx, Button::Down);
+    }
+    press(&mut s, cx, Button::A);
+    let mut m = MatchScreen::open(cx, ScreenId::S14b);
+    settle(&mut m, cx);
+    assert!(m.detail().is_some());
+    m
+}
+
+fn age_details(cx: &Cx, age: Duration) {
+    let dir = cx.at(archr_player::net::CACHE_PATH).join("scores");
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        if e.file_name()
+            .to_string_lossy()
+            .starts_with("scores-detail-")
+        {
+            let f = std::fs::OpenOptions::new()
+                .write(true)
+                .open(e.path())
+                .unwrap();
+            f.set_modified(SystemTime::now() - age).unwrap();
+        }
+    }
+}
+
+#[test]
+fn y_on_a_finished_match_keeps_the_day_old_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = espn_web();
+    let mut cx = cx_in(dir.path(), &web);
+    let mut m = open_match(&mut cx, |s| matches!(s, Status::Finished));
+    let before = web.count(ESPN);
+    // Older than a minute, younger than a day: finished data does not change.
+    age_details(&cx, Duration::from_secs(90));
+    press(&mut m, &mut cx, Button::Y);
+    assert_eq!(web.count(ESPN), before, "no request for a finished match");
+    assert!(m.detail().is_some());
+    // A day later it is asked again.
+    age_details(&cx, Duration::from_secs(25 * 3600));
+    press(&mut m, &mut cx, Button::Y);
+    assert_eq!(web.count(ESPN), before + 1);
+}
+
+#[test]
+fn y_on_a_live_match_asks_again_after_its_minute() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = espn_web();
+    let mut v: serde_json::Value =
+        serde_json::from_slice(&fixture("espn/scoreboard-bra1.json")).unwrap();
+    for e in v["events"].as_array_mut().unwrap() {
+        e["status"]["type"]["state"] = serde_json::json!("in");
+        e["status"]["type"]["name"] = serde_json::json!("STATUS_SECOND_HALF");
+        e["status"]["displayClock"] = serde_json::json!("10'");
+    }
+    web.put(
+        &format!("{ESPN}/bra.1/scoreboard"),
+        serde_json::to_vec(&v).unwrap(),
+    );
+    let mut cx = cx_in(dir.path(), &web);
+    let mut m = open_match(&mut cx, |s| {
+        matches!(s, Status::Live { .. } | Status::HalfTime)
+    });
     let before = web.count(ESPN);
     press(&mut m, &mut cx, Button::Y);
-    assert!(m.detail().is_some());
-    assert!(web.count(ESPN) >= before);
+    assert_eq!(web.count(ESPN), before, "within its minute: the copy");
+    age_details(&cx, Duration::from_secs(90));
+    press(&mut m, &mut cx, Button::Y);
+    assert_eq!(web.count(ESPN), before + 1);
 }
 
 #[test]
