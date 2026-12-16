@@ -218,3 +218,50 @@
 - Task 17: Difference mock-up (s24c, expected): (1) "Abajur" reads "Quarto · desligada" where the mock-up says "desligado" (one catalog word for every device, as S18a, Task 16). (2) The capture's face and the veil are the osd's (the card over a flat grey, as s24a/s24b captures), the mock-up's game picture is not drawn. (3) Tile, name, room line, switch, Atualizar, Ocultar painel (the last two only at 720x720; clipped as in the mock-up at 640x480 and 1024x768) and the footer A Ligar, Y Atualizar, B Voltar land within 1-2 px at the three sizes. On an action row A reads "OK" instead of "Ligar" (the mock-up shows the device row focused only). Pairs: `/home/douglas/archr-build/tmp/target-p5/arch-player-compare/cap/s24c-mini-casa-{640x480,720x720,1024x768}.png` against `docs/arch-player/maquetes/png/s24c-mini-casa-*.png`.
 - Task 17: Locales: `player.mini.home_toggle`, `home_refresh`, `home_hide`, `home_fail` in six languages; glyph tests `casa_strings_have_glyphs_in_every_language` (items, hints, toast and guide, ok and failed) and `mini_strings_have_glyphs_in_every_language` green; `cargo test -p archr-ui --lib text::` green (zh_CN: 开关, 刷新, 隐藏面板, 失败：{step}).
 - Task 17: Note (red first): the stubbed module (every method returning the empty answer) ran 9 red on 12 tests before any logic; the view tests, the glyph test and the capture were written after the logic and were green on their first run (no red seen for those four). F138 row in paridade.md: doing.
+
+- Task 18 (parity, 2026-12-16, written before the console steps): rows below are `doing`, none is `done` because no console has seen them yet. Owner's rulings in force: KPlayer's sources kept (ESPN, g1/ge, Tuya client id); PDF reader and editor removed (F130, F131 `replaced`); Casa Smart validated by users' feedback after release (no Smart Life account); adult providers xHamster and SxyPrn tested only on the owner's console (F005, F101-F106 were plan 3's rows and stay as they are).
+- Task 18: F019 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F020 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F021 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F022 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F023 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F025 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F026 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F027 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F107 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F108 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F109 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F110 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F111 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F112 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F113 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F114 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F115 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F116 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F117 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F118 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F119 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F120 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F121 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F122 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: F123 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F124 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F125 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F126 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F127 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F128 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F129 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F132 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F133 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F134 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F138 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F143 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F144 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: F145 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: S13 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: S14 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: S15 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: S16 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: S18 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
+- Task 18: S19 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Task 18: S20 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.

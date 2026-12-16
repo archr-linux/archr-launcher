@@ -9,6 +9,18 @@
 # public-domain film, Kind::Video, as S12d plays it), e.g.
 #   cultura=stream:https://player-tvcultura.stream.uol.com.br/live/tvcultura.m3u8
 # URL cases wait up to 20 s for the sound (the network is in the start).
+# Plan 5 adds NAME=app:WHAT cases that measure the app, not the daemon, with
+# no buttons (start-console.sh and screens-console.sh's method): the app
+# started at WHAT (home = no --screen, as the entry opens it; S13a, S14a,
+# S15c ... = `--screen`; S16a:4096 = the file manager on a folder of 4096
+# files, made in a throw-away ARCH_PLAYER_ROOT), warm preferences (onboarding
+# seen, put back as found), then
+#   <host> archr-playerd <case> window_ms=<n> app_cpu_pct=<n> app_rss_mb=<n> frames=<n>n,p50=<ms>,p95=<ms> ...
+# window_ms: the process start to its window in sway (polled every 20 ms);
+# frames: the app's own ARCH_PLAYER_FRAMES line over 10 s after 10 s of
+# settling (a screen that lists the network waits for the answer there);
+# the cases of plan 5: home=app:home s16a-4096=app:S16a:4096
+# s13a=app:S13a s14a=app:S14a (medidas-plano5.md).
 #
 # Arch Player against the baseline (bench-baseline.sh): the same media,
 # guards and output format, driving archr-playerd's socket (`archr-playerd
@@ -48,6 +60,7 @@ remote=$(cat <<'EOF'
 export XDG_RUNTIME_DIR=/var/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1
 export PIPEWIRE_RUNTIME_DIR=/run/pipewire
 case "$1" in
+  *=app:*) kind=app; file=${1#*=app:}; limit=0 ;;
   *=radio:*|*=stream:*|*=video:*) spec=${1#*=}; kind=${spec%%:*}; file=${spec#*:}; limit=20000 ;;
   *) file=/storage/roms/mplayer/bench/$1; limit=10000
      case "${file}" in *.mp3|*.flac) kind=music ;; *) kind=video ;; esac ;;
@@ -62,6 +75,49 @@ was=$(wpctl get-volume @DEFAULT_AUDIO_SINK@)
 wpctl set-mute @DEFAULT_AUDIO_SINK@ 1
 case "${was}" in *MUTED*) ;; *) trap 'wpctl set-mute @DEFAULT_AUDIO_SINK@ 0' EXIT ;; esac
 wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED || fail not-muted
+if [ "${kind}" = app ]; then
+  # Plan 5: the app on one screen, no buttons; the daemon is not involved.
+  screen=${file%%:*}; extra=${file#*:}; [ "${extra}" = "${file}" ] && extra=
+  prefs=/storage/.config/arch-player/preferences.json
+  keep=/tmp/bench-ap-prefs.keep; rm -f "${keep}"; [ -e "${prefs}" ] && cp -a "${prefs}" "${keep}"
+  restore() {
+    pkill -x archr-player; rm -rf /tmp/ap-bench-root
+    case "${was}" in *MUTED*) ;; *) wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 ;; esac
+    if [ -e "${keep}" ]; then cp -a "${keep}" "${prefs}"; else rm -f "${prefs}"; fi
+  }
+  trap restore EXIT
+  warm='{"onboarding_done":true,"tutorial_done":true,"seen_version":"0.1.0"}'
+  mkdir -p "$(dirname "${prefs}")"; printf '%s\n' "${warm}" > "${prefs}"
+  args=(); [ "${screen}" = home ] || args=(--screen "${screen}")
+  env_root=()
+  if [ "${screen}" = S16a ] && [ -n "${extra}" ]; then
+    # `/` of the manager is ARCH_PLAYER_ROOT itself: a root holding ${extra}
+    # files (the app's own files for that root go beside them).
+    root=/tmp/ap-bench-root; rm -rf "${root}"; mkdir -p "${root}/storage/.config/arch-player"
+    printf '%s\n' "${warm}" > "${root}/storage/.config/arch-player/preferences.json"
+    ( cd "${root}" && seq -f 'arquivo-%05g.txt' 1 "${extra}" | xargs touch )
+    env_root=(ARCH_PLAYER_ROOT="${root}")
+  fi
+  sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1
+  log=/tmp/bench-ap-app.log
+  t0=$(date +%s%N); win=timeout
+  env ARCH_PLAYER_FRAMES=1 "${env_root[@]}" /usr/bin/archr-player "${args[@]}" >"${log}" 2>&1 &
+  pid=$!
+  while [ $(( ($(date +%s%N) - t0) / 1000000 )) -lt 10000 ]; do
+    if swaymsg -t get_tree 2>/dev/null | grep -q '"app_id": "archr-player"'; then
+      win=$(( ($(date +%s%N) - t0) / 1000000 )); break
+    fi
+    sleep 0.02
+  done
+  sleep 10
+  a=$(awk '{print $14+$15}' /proc/${pid}/stat 2>/dev/null); sleep 10.5; b=$(awk '{print $14+$15}' /proc/${pid}/stat 2>/dev/null)
+  [ -n "${a}" ] && [ -n "${b}" ] || fail app-exited
+  rss=$(awk '/VmRSS/{print int($2/1024)}' /proc/${pid}/status)
+  fr=$(grep 'frames:' "${log}" | tail -1 | sed 's/.*frames: //; s/ in 10 s, p50 /n,p50=/; s/ ms, p95 /ms,p95=/; s/ ms$/ms/')
+  kill ${pid}; wait ${pid} 2>/dev/null
+  echo "window_ms=${win} app_cpu_pct=$(( (b - a) * 100 / 1050 )) app_rss_mb=${rss} frames=${fr:-?} temp=$(( $(cat /sys/class/thermal/thermal_zone0/temp) / 1000 ))C"
+  exit 0
+fi
 systemctl restart archr-playerd
 for _ in $(seq 50); do archr-playerd send '{"id":0,"cmd":"get_state"}' >/dev/null 2>&1 && break; sleep 0.1; done
 pid=$(systemctl show -p MainPID --value archr-playerd)

@@ -103,6 +103,7 @@ The daemon speaks Tuya's device-sharing protocol (the one Home Assistant's `tuya
 {"id":33,"cmd":"set_variant","variant":null}
 {"id":22,"cmd":"overlay","path":"/dev/shm/archr-player-osd","x":0,"y":345,"w":640,"h":134,"stride":2560}
 {"id":23,"cmd":"overlay_clear"}
+{"id":26,"cmd":"sub_lift","permille":150}
 {"id":24,"cmd":"get_state"}
 {"id":25,"cmd":"subscribe"}
 {"id":40,"cmd":"spotify_enable","on":true}
@@ -123,6 +124,7 @@ The daemon speaks Tuya's device-sharing protocol (the one Home Assistant's `tuya
 - `mode` (repeat): `off`, `one`, `all`. `action` (sleep): `pause`, `power_off`. `aspect`: `original`, `fill`, `stretch`. `track`: `audio`, `sub`.
 - `preset`: an equalizer preset id; `flat` turns the equalizer off.
 - `overlay`: a premultiplied BGRA image in a file (usually under `/dev/shm`) that mpv composites over the video; send it again after rewriting the file.
+- `sub_lift`: while the video controls show over the bottom of the screen, `permille` lifts the subtitles by that share of the video height (per mille; 0 puts them back). Older daemons refuse it as unknown; the app ignores the refusal.
 
 ## Replies
 
