@@ -195,7 +195,15 @@ impl Screen for KeyPage {
         self.dirty = true;
         if let Some(kb) = self.kb.as_mut() {
             match b {
-                Button::B => self.show_page(cx),
+                // Back to the page when it can start; with no network
+                // there is no page to go back to: leave.
+                Button::B => {
+                    if self.start_page(cx) {
+                        self.kb = None;
+                    } else {
+                        return Nav::Pop;
+                    }
+                }
                 Button::X => {
                     kb.handle(Button::Y);
                 }

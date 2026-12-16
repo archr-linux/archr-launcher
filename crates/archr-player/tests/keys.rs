@@ -419,3 +419,16 @@ fn s10m_pill_is_shortened_where_the_full_one_would_run_into_the_title() {
         );
     }
 }
+
+#[test]
+fn s10m_b_leaves_without_a_network() {
+    // No LAN: the page cannot start, S10m opens on the keyboard, and B
+    // goes back (it used to retry the page and stay on the keyboard).
+    let mut w = world();
+    w.cx.spotify = Env::offline();
+    let mut st = accounts(&mut w.cx);
+    assert!(press(&mut st, &mut w.cx, Button::A));
+    assert_eq!(st.top_id(), ScreenId::S10m);
+    assert!(press(&mut st, &mut w.cx, Button::B));
+    assert_eq!(st.top_id(), ScreenId::S10l);
+}
