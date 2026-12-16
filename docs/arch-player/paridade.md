@@ -27,8 +27,8 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F019 | Notícias: lista com miniaturas, 6 filtros e leitor de matéria (S13). | S13 | todo |  |
 | F020 | Placar da Bola: lista com 4 filtros e detalhe com 3 abas (S14). | S14 | todo |  |
 | F021 | Clima: setup (IP/manual), busca por teclado, previsão (S15). | S15 | todo |  |
-| F022 | Gerenciador de Arquivos: navegar, arquivo compactado, editor, lista de mídia, PDF (S16). | S16 | todo |  |
-| F023 | Modais do gerenciador: ações, apagar, teclado, progresso, atalhos de pastas, executar, menu do editor, sair do editor, escolha de PDF (S16). | S16 | todo |  |
+| F022 | Gerenciador de Arquivos: navegar, arquivo compactado, lista de mídia (S16). [editor e PDF removidos pelo dono em 2026-12-16] | S16 | todo | Part removed by owner 2026-12-16: the text editor (s16c) and the PDF reader (s16e); the rest stays. |
+| F023 | Modais do gerenciador: ações, apagar, teclado, progresso, atalhos de pastas, executar (S16). [menu do editor, sair do editor e escolha de PDF removidos pelo dono em 2026-12-16] | S16 | todo | Parts removed by owner 2026-12-16: the editor menu (s16l), leaving the editor (s16m), "abrir PDF com" (s16n) and the actions "Abrir PDF" and "Abrir no PdfCraft"; the rest stays. |
 | F024 | Protetor de tela com 10 visualizadores + Auto e HUD (S17). | S17 | doing | 2026-12-11 (plan 3, Task 17, PC only): S17 built (11 styles + Automático, clock/date/weather, lyric line, strip with cover, title/artist or Rádio Online · Ao vivo, live eq bars, badge n/11 · name); captures match s17 at 3 sizes; console run: medidas-plano3.md. 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; .14: S17 with music, window 892 ms, 287-290 frames in 10 s, p95 4.6 ms, 13 % CPU; needs the owner's checklist (teste.md row 41). |
 | F025 | Casa Smart: lista, configuração do dispositivo, teclado de código, QR (S18). | S18 | todo |  |
 | F026 | Wi-Fi Transfer com QR, PIN e lista de recebidos (S19). | S19 | todo |  |
@@ -113,16 +113,16 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F105 | XVideos: tags, melhores, novos, busca, resolução HLS/MP4 por scraping (!). | - | doing | 2026-12-11 (plan 3 Task 14): /, /best/, /new/1, /tags (the 160 biggest), /tags/<slug>, /?k= search; cards read from today's markup (`div id="video_..."`; KPlayer's `video-thumb-` is gone); the stream is the HLS master's variant within the console's height, else its MP4; live check from the PC 2026-12-11: 48 and 27 cards, 2000 tags, HLS 360/480/1080; needs the owner's checklist. 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; only on the owner's console (no adult content on the test consoles): needs the owner's checklist (teste.md row 24). |
 | F106 | Lista de hosts permitidos, HTTPS obrigatório, bloqueio de IPs privados (!). | - | doing | 2026-12-11 (plan 3 Task 14): ALLOWED_HOSTS (pornhub.com, phncdn.com, xvideos.com, xvideos-cdn.com, xnxx-cdn.com), https only, no IP literal, port or user (iptv::adult::allowed), checked before every request on top of the remote client's public-address check; tests on the PC. 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; only on the owner's console (no adult content on the test consoles): needs the owner's checklist (teste.md row 24). |
 | F107 | Notícias NewsData.io com chave do usuário (`news.cfg` ou `NEWSDATA_API_KEY`). | - | todo |  |
-| F108 | Fallback RSS (G1 e GE, 5 feeds) sem chave. | - | todo |  |
+| F108 | Fallback RSS (G1 e GE, 5 feeds) sem chave. | - | todo | owner's decision 2026-12-16: KPlayer's source (G1 and GE RSS) is kept; Agência Brasil (pt_BR) and DW (other languages) feeds are added, credited on every item; NewsData.io stays with the user's own key (Options › Contas e chaves). |
 | F109 | Miniaturas de notícias (30 por rodada, 80 em cache) e vídeo direto quando existe. | - | todo |  |
 | F110 | 6 filtros de notícia e leitor com rolagem e navegação por matéria. | - | todo |  |
-| F111 | Placar ESPN em 10 ligas, filtros Todos/Ao vivo/Brasil/Europa. | - | todo |  |
+| F111 | Placar ESPN em 10 ligas, filtros Todos/Ao vivo/Brasil/Europa. | - | todo | owner's decision 2026-12-16: KPlayer's source (ESPN) is kept as the default, no key needed; API-Football is added as an option the user turns on with their own free key (Options › Contas e chaves). |
 | F112 | Detalhe de partida: estatísticas, eventos, escalações, local, público, árbitro. | - | todo |  |
 | F113 | Clima Open-Meteo (atual, 6 horas, 5 dias) com geocodificação e mapa WMO em PT. | - | doing | 2026-12-10 (plan 3, Task 5, PC only): `weather::now` (Open-Meteo, current + 4 hours + today's max/min, TTL 30 min, stale copy offline) and the WMO groups in the six languages; 6 hours, 5 days and geocoding come with S15 (phase 6). 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; needs the owner's checklist (teste.md row 28) (subset: 6 hours, 5 days and a typed city are phase 6). |
 | F114 | Localização por IP (ipwho.is e ip-api.com) ou cidade manual, persistida em `weather.cfg`. | - | doing | 2026-12-10 (plan 3, Task 5, PC only): S10f "Usar localização do meu IP" (ipwho.is, then ip-api.com, on a worker) saved in `weather.json`; "Limpar localização salva" works; the manual city waits for S15b (phase 6, row toasts "Em breve"). 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; needs the owner's checklist (teste.md row 28) (subset: 6 hours, 5 days and a typed city are phase 6). |
 | F115 | Saudação do Início reativa ao tempo com 9 grupos de sugestões. | - | doing | 2026-12-11 (plan 3, Task 6, PC only): KPlayer's groups (storm, rain, snow, fog, cold, hot, clear, cloudy; plain copy with no weather) per morning/afternoon/night, one line each in the six languages. 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; .14/.16: S06a on screen at start (grabbed), window 755 / 461 ms with --screen S06a; needs the owner's checklist (teste.md row 27). |
 | F116 | Cabeçalho com cidade e fuso por IP-API, opcional. | - | doing | 2026-12-10 (plan 3, Task 5, PC only): S10f "Cidade na barra de status" (off by default) shows the saved city before the clock; no separate IP-API request (the clock is the system's, already local). 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; needs the owner's checklist (teste.md row 28) (subset: 6 hours, 5 days and a typed city are phase 6). |
-| F117 | Casa Smart: login por QR Smart Life, região US, código do usuário digitado. | - | todo |  |
+| F117 | Casa Smart: login por QR Smart Life, região US, código do usuário digitado. | - | todo | owner's decision 2026-12-16: KPlayer's source is kept (login by the Smart Life code and QR, as KPlayer does it); s18c and s18d stay as drawn. |
 | F118 | Listar dispositivos (Smart Life/HA) com 5 filtros por categoria. | - | todo |  |
 | F119 | Controlar: ligar/desligar, brilho, temperatura de cor, temperatura do ar-condicionado, timer. | - | todo |  |
 | F120 | Criptografia e assinatura do protocolo de compartilhamento (AES-128-GCM, HMAC-SHA256, renovação de token). | - | todo |  |
@@ -135,10 +135,10 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F127 | Listar e extrair `.zip .7z .rar .tar.* .cbz .cbr .iso` (com `7zzs`), com senha por teclado; extrair aqui ou em subpasta. | - | todo |  |
 | F128 | Progresso: barra, %, velocidade, ETA, itens, arquivo atual, cancelar. | - | todo |  |
 | F129 | Atalhos de pastas (9 raízes). | - | todo |  |
-| F130 | Leitor de PDF: imagem e texto, 3 zooms, pan, páginas, senha, escolha PdfCraft (!). | - | todo |  |
-| F131 | Editor de texto por linhas (2000 linhas, 512 KB), com menu e confirmação de saída. | - | todo |  |
+| F130 | Leitor de PDF: imagem e texto, 3 zooms, pan, páginas, senha, escolha PdfCraft (!). | - | replaced | removed by owner 2026-12-16 (PDF reader and text editor out of the player) |
+| F131 | Editor de texto por linhas (2000 linhas, 512 KB), com menu e confirmação de saída. | - | replaced | removed by owner 2026-12-16 (PDF reader and text editor out of the player) |
 | F132 | Lista de mídia para `.m3u/.m3u8/.pls/.tsv/.xspf` (tocar item). | - | todo |  |
-| F133 | Executar `.sh`/ELF com ou sem Mini-Player, ou abrir no editor (!). | - | todo |  |
+| F133 | Executar `.sh`/ELF com ou sem Mini-Player (!). [abrir no editor removido pelo dono em 2026-12-16] | - | todo | Part removed by owner 2026-12-16: "Abrir no editor"; running with or without the Mini-Player stays (s16k). |
 | F134 | Tocar mídia pelo gerenciador e voltar a ele ao parar. | - | todo |  |
 | F135 | Mini-Player de portas via handoff (`.bg-launch.json`, saída 43, `bg_audio.py`) (!). | - | todo |  |
 | F136 | Overlay nos jogos (L3+R3): painel Player (9 linhas) (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |

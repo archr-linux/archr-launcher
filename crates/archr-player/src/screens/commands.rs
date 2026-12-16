@@ -977,35 +977,12 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                 ],
             },
             Card {
-                table: "editor",
-                name: "player.cmd.editor",
-                binds: &[
-                    (Hint::A, "player.hint.edit"),
-                    (Hint::B, "player.hint.exit"),
-                    (Hint::X, "player.hint.menu"),
-                    (Hint::Y, "player.hint.new_line"),
-                    (Hint::L1R1, "player.hint.ten_lines"),
-                ],
-            },
-            Card {
                 table: "medialist",
                 name: "player.cmd.medialist",
                 binds: &[
                     (Hint::UD, "player.hint.choose"),
                     (Hint::A, "player.hint.play"),
                     (Hint::B, "player.hint.back"),
-                ],
-            },
-            Card {
-                table: "pdf",
-                name: "player.cmd.pdf",
-                binds: &[
-                    (Hint::DPad, "player.hint.move"),
-                    (Hint::A, "player.hint.reader"),
-                    (Hint::B, "player.hint.back"),
-                    (Hint::X, "player.hint.zoom"),
-                    (Hint::Y, "player.hint.text"),
-                    (Hint::L1R1, "player.hint.page"),
                 ],
             },
         ],
@@ -1033,6 +1010,15 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                     (Hint::B, "player.hint.back"),
                     (Hint::X, "player.hint.erase"),
                     (Hint::Start, "player.hint.ok"),
+                ],
+            },
+            Card {
+                table: "keyPage",
+                name: "player.cmd.key_page",
+                binds: &[
+                    (Hint::A, "player.hint.new_pin"),
+                    (Hint::B, "player.hint.back"),
+                    (Hint::Y, "player.hint.type_here"),
                 ],
             },
             Card {

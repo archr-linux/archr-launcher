@@ -64,32 +64,6 @@ function menu(L, title, sub, items, focus) {
   return `<div class="menu"><div class="mh col-f" style="gap:2rem"><span class="h2 ell">${title}</span>${sub ? `<span class="small ell">${sub}</span>` : ''}</div><div class="list fit">${items.map(([t, ic, cls], i) => L.row({ t: cls ? `<span class="${cls}">${t}</span>` : t, ic, focus: i === focus })).join('')}</div></div>`;
 }
 
-// ---------- editor ----------
-const ED_CSS = `
-.ed{flex:1;min-height:0;border-radius:18rem;padding:8rem 4rem;display:flex;flex-direction:column}
-.ed .ln{display:flex;align-items:center;gap:10rem;min-height:28rem;padding:0 10rem;border-radius:9rem;font-family:JBMono,monospace;font-weight:500;font-size:15rem;white-space:pre;flex:none}
-.ed .ln .no{width:24rem;text-align:right;color:var(--dim);font-size:14rem;flex:none}
-.ed .ln.focus{background:var(--focus-fill)}
-.ed .cm{color:#8E8E93}.ed .kw{color:#FF7AB2}.ed .st{color:#FFD60A}.ed .vr{color:#6CB6FF}
-.sq .ed .ln{min-height:32rem}
-`;
-const CODE = [
-  '<span class="kw">#!/bin/bash</span>',
-  '<span class="cm"># Abre os vídeos no Archer Player</span>',
-  '',
-  '<span class="vr">PASTA</span>=<span class="st">"/storage/roms/videos"</span>',
-  '<span class="kw">cd</span> <span class="vr">"$PASTA"</span> || <span class="kw">exit</span> 1',
-  '',
-  '<span class="kw">if</span> [ -d <span class="st">"novos"</span> ]; <span class="kw">then</span>',
-  '  <span class="vr">PASTA</span>=<span class="st">"$PASTA/novos"</span>',
-  '<span class="kw">fi</span>',
-  '',
-  '<span class="kw">exec</span> arch-player <span class="vr">"$PASTA"</span>',
-];
-function editorBody(L, focus = 4) {
-  return `<div class="ed glass">${CODE.map((c, i) => `<div class="ln${i === focus ? ' focus' : ''}"><span class="no">${i + 1}</span><span>${c || ' '}</span></div>`).join('')}</div>`;
-}
-
 // ---------- smart home ----------
 const DEV = [
   ['lightbulb', 'Luz da sala', 'Sala · 80%', true],
@@ -142,6 +116,24 @@ function miniCard(L, h, active, inner) {
   return `<div class="mc"><div class="mh">${L.tabs([['Player', 'music'], ['Rádio', 'radio'], ['Casa', 'house']], active, false).replace('class="tabwrap"', 'class="tabwrap" style="margin:0"')}${L.status()}</div>${inner}<div class="mf">${L.hints(h)}</div></div>`;
 }
 
+// The phone key page of plan 5 (s10m, s18c): s31b's look without the Spotify
+// steps: QR, address, PIN, and "ou digite aqui" on Y.
+const PK_CSS = QR_CSS + `
+.kq{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:22rem;align-items:center}
+.kq .in{display:flex;flex-direction:column;gap:8rem;min-width:0}
+.kq ol{list-style:none;display:flex;flex-direction:column;gap:7rem}
+.kq li{display:flex;gap:10rem;align-items:flex-start;font-size:15rem;line-height:1.3}
+.kq li b{width:22rem;height:22rem;border-radius:50%;background:#FFFFFF1F;display:inline-flex;align-items:center;justify-content:center;font-size:14rem;flex:none}
+.kq .pin{font-family:JBMono,monospace;font-weight:500;font-size:26rem;letter-spacing:.08em}
+.kq .or{display:flex;align-items:center;gap:8rem;color:var(--text2);font-size:15rem}
+.spin{width:22rem;height:22rem;border-radius:50%;border:3rem solid #FFFFFF2E;border-top-color:var(--accent);flex:none}
+.sq .kq{grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center}
+.sq .kq .in{width:100%}
+`;
+function phoneKey(L, { title, steps, wait, pin = '482 917' }) {
+  return `<div class="kq">${qr(176, 23)}<div class="in"><span class="h1">${title}</span><ol>${steps.map((t, i) => `<li><b>${i + 1}</b><span>${t}</span></li>`).join('')}</ol><div class="row-f" style="gap:14rem;margin-top:2rem"><div class="col-f" style="gap:2rem"><span class="caps">Endereço</span><span class="h2 mono">192.168.3.14:8080</span></div><div class="col-f" style="gap:2rem"><span class="caps">PIN</span><span class="pin">${pin}</span></div></div><div class="or">${L.glyph('Y')}<span>ou digite aqui, no console</span></div><div class="row-f"><span class="spin"></span><span class="sub">${wait}</span></div></div></div>`;
+}
+
 const PIN_CSS = `.lk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10rem}
 .slots{display:flex;gap:12rem;justify-content:center}
 .slot{width:48rem;height:48rem;border-radius:14rem;background:#00000059;border:1rem solid #FFFFFF26;display:flex;align-items:center;justify-content:center;font-size:22rem}
@@ -164,10 +156,6 @@ module.exports = [
     },
   },
   {
-    id: 's16c-editor', group: 'Arquivos', name: 'Editor de texto', ctl: 'editor', hints: ['A', 'X', 'Y', 'L1R1', 'B'], css: ED_CSS,
-    view: (L) => ({ crumb: 'Arquivos', title: 'abrir-videos.sh', topExtra: '<span class="pill" style="background:#FF9F0A33;color:#FFB340">Alterado</span>', body: editorBody(L) }),
-  },
-  {
     id: 's16d-lista-de-midia', group: 'Arquivos', name: 'Lista de mídia (.m3u)', ctl: 'medialist', hints: ['A', 'UD', 'B'], css: FM_CSS,
     view: (L) => {
       const st = [['A1', '#1F6FEB', 'Antena 1', 'Rádio · MP3 128k'], ['INC', '#B22222', 'Rádio Inconfidência', 'Rádio · AAC 64k'], ['RC', '#0F7B3F', 'Rádio Câmara', 'Rádio · MP3 64k'], ['USP', '#1D3557', 'Rádio USP', 'Rádio · MP3 128k'], ['CB', '#6A1B9A', 'Cultura Brasil', 'Rádio · MP3 128k'], ['NAC', '#004B87', 'Rádio Nacional', 'Rádio · MP3 96k']];
@@ -175,24 +163,8 @@ module.exports = [
     },
   },
   {
-    id: 's16e-pdf', group: 'Arquivos', name: 'Leitor de PDF', ctl: 'pdf', hints: ['L1R1', 'X', 'Y', 'B'],
-    css: `.pdf{flex:1;min-height:0;display:flex;justify-content:center;align-items:stretch;gap:14rem;position:relative}
-.page{height:100%;aspect-ratio:3/4;background:#F4F4F0;border-radius:6rem;box-shadow:0 14rem 40rem #000C;padding:22rem 24rem;display:flex;flex-direction:column;gap:9rem;color:#111;overflow:hidden}
-.page .ph{font-size:20rem;font-weight:700;letter-spacing:-.01em}
-.page .ps{font-size:14rem;font-weight:600;color:#555}
-.page i{display:block;height:7rem;border-radius:3rem;background:#C9C9C4;flex:none}
-.page .fig{height:70rem;border-radius:6rem;background:linear-gradient(135deg,#0A84FF55,#BF5AF255);flex:none}
-.pdfi{position:absolute;right:0;top:0;display:flex;flex-direction:column;gap:6rem;align-items:flex-end}
-`,
-    noFocus: true,
-    view: (L) => ({
-      crumb: 'Arquivos', title: 'Guia do ArcherOS.pdf',
-      body: `<div class="pdf"><div class="page fit"><span class="ps">3 · Primeiros passos</span><span class="ph">Ligando o console</span><i style="width:96%"></i><i style="width:88%"></i><i style="width:92%"></i><i style="width:60%"></i><div class="fig"></div><i style="width:94%"></i><i style="width:90%"></i><i style="width:84%"></i><i style="width:70%"></i><i style="width:93%"></i><i style="width:40%"></i><i style="width:91%"></i><i style="width:86%"></i><i style="width:95%"></i><i style="width:78%"></i><i style="width:89%"></i><i style="width:52%"></i><i style="width:94%"></i><i style="width:87%"></i><i style="width:90%"></i><i style="width:66%"></i></div><div class="pdfi"><span class="pill">3 / 12</span><span class="pill">${L.I('zoom-in')}100%</span></div></div>`,
-    }),
-  },
-  {
     id: 's16f-acoes', group: 'Arquivos', name: 'Modal: ações', ctl: 'modal', hints: ['A', 'UD', 'B'], css: FM_CSS + MENU_CSS,
-    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(menu(L, 'Guia do ArcherOS.pdf', '4,2 MB · PDF', [['Abrir PDF', 'file-text'], ['Abrir no PdfCraft', 'file-text'], ['Copiar', 'copy'], ['Mover', 'scissors'], ['Colar', 'clipboard-paste'], ['Compactar em .zip', 'archive'], ['Renomear', 'pencil'], ['Criar pasta', 'folder-plus'], ['Atalhos de pastas', 'folder-open'], ['Mostrar ocultos', 'eye'], ['Apagar', 'trash-2', 'bad']], 2), h) }),
+    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(menu(L, 'Guia do ArcherOS.pdf', '4,2 MB · PDF', [['Copiar', 'copy'], ['Mover', 'scissors'], ['Colar', 'clipboard-paste'], ['Compactar em .zip', 'archive'], ['Renomear', 'pencil'], ['Criar pasta', 'folder-plus'], ['Atalhos de pastas', 'folder-open'], ['Mostrar ocultos', 'eye'], ['Apagar', 'trash-2', 'bad']], 0), h) }),
   },
   {
     id: 's16g-apagar', group: 'Arquivos', name: 'Modal: confirmar apagar', ctl: 'confirm', hints: ['A', 'B'], css: FM_CSS,
@@ -216,19 +188,7 @@ module.exports = [
   },
   {
     id: 's16k-executar', group: 'Arquivos', name: 'Modal: executar script', ctl: 'modal', hints: ['A', 'UD', 'B'], css: FM_CSS + MENU_CSS + `.menu{width:320rem}`,
-    view: (L, h) => ({ ...fmScreen(L, { focus: 6 }), overlay: L.overlay(menu(L, 'abrir-videos.sh', 'Script · 1 KB', [['Executar com Mini-Player', 'play'], ['Executar sem Mini-Player', 'terminal'], ['Abrir no editor', 'pencil'], ['Cancelar', 'x']], 0), h) }),
-  },
-  {
-    id: 's16l-menu-editor', group: 'Arquivos', name: 'Modal: menu do editor', ctl: 'modal', hints: ['A', 'UD', 'B'], css: ED_CSS + MENU_CSS,
-    view: (L, h) => ({ crumb: 'Arquivos', title: 'abrir-videos.sh', body: editorBody(L), overlay: L.overlay(menu(L, 'Linha 5', '', [['Editar linha', 'pencil'], ['Nova linha abaixo', 'list-plus'], ['Apagar linha', 'list-x'], ['Salvar', 'save'], ['Salvar e sair', 'save'], ['Executar', 'play'], ['Cancelar', 'x']], 3), h) }),
-  },
-  {
-    id: 's16m-sair-editor', group: 'Arquivos', name: 'Modal: sair do editor', ctl: 'confirm', hints: ['A', 'LR', 'B'], css: ED_CSS,
-    view: (L, h) => ({ crumb: 'Arquivos', title: 'abrir-videos.sh', body: editorBody(L), overlay: L.overlay(`<div class="dialog"><span class="dic" style="background:#FF9F0A29;color:#FF9F0A">${L.I('save')}</span><span class="dt">Salvar as alterações?</span><span class="dd">abrir-videos.sh tem 2 linhas alteradas.</span><div class="btns"><span class="btn">Descartar</span><span class="btn pri focus">Salvar</span></div></div>`, h) }),
-  },
-  {
-    id: 's16n-escolha-pdf', group: 'Arquivos', name: 'Modal: abrir PDF com', ctl: 'confirm', hints: ['A', 'LR', 'B'], css: FM_CSS,
-    view: (L, h) => ({ ...fmScreen(L, { focus: 5 }), overlay: L.overlay(`<div class="dialog"><span class="dic" style="background:#0A84FF29;color:#0A84FF">${L.I('file-text')}</span><span class="dt">Abrir com</span><span class="dd">Guia do ArcherOS.pdf</span><div class="btns"><span class="btn pri focus">Archer Player</span><span class="btn">PdfCraft</span></div></div>`, h) }),
+    view: (L, h) => ({ ...fmScreen(L, { focus: 6 }), overlay: L.overlay(menu(L, 'abrir-videos.sh', 'Script · 1 KB', [['Executar com Mini-Player', 'play'], ['Executar sem Mini-Player', 'terminal'], ['Cancelar', 'x']], 0), h) }),
   },
   // ---------- S18 smart home ----------
   {
@@ -358,4 +318,4 @@ module.exports = [
   },
 ];
 // Shared with screens/spotify.js.
-Object.assign(module.exports, { qr, QR_CSS, MINI_CSS, GAME_BG, miniCard });
+Object.assign(module.exports, { qr, QR_CSS, PK_CSS, phoneKey, MINI_CSS, GAME_BG, miniCard });

@@ -1,5 +1,7 @@
 // S11-S15: radio, IPTV, news, football scores, weather.
 'use strict';
+const { options, OPT_CSS, OPT_SECTIONS } = require('./media');
+const { PK_CSS, phoneKey } = require('./tools');
 
 // ---------- radio ----------
 const STATIONS = [
@@ -462,5 +464,26 @@ module.exports = [
         body: `<div class="wx"><div class="hero"><div class="col-f" style="gap:2rem"><div class="big"><span class="ic">${L.I('cloud-sun')}</span><span class="tp">27°</span></div><span class="h2">Parcialmente nublado</span><span class="sub">Sensação 29° · Máx. 29° Mín. 18°</span></div><div class="mt">${m.map(([ic, k, v]) => `<div class="m glass"><span class="k">${L.I(ic)}${k}</span><span class="vv">${v}</span></div>`).join('')}</div></div><div class="wcol"><div class="hrs glass">${hrs.map(([h, ic, t]) => `<div class="h"><span class="small">${h}</span><span class="${ic === 'cloud-rain' ? 'rain' : ''}" style="display:flex">${L.I(ic)}</span><b>${t}</b></div>`).join('')}</div><div class="days glass"><div class="list fit">${days.map(([d, ic, a, b], i) => L.row({ t: d, focus: i === 0, lead: `<span class="ic" style="color:${ic === 'cloud-rain' ? '#64D2FF' : '#FFD60A'}">${L.I(ic)}</span>`, trail: `<span class="v">${a}°</span><span class="rng"><i style="left:${(a - 15) * 6}%;right:${(31 - b) * 6}%"></i></span><span class="v" style="color:var(--text)">${b}°</span>` })).join('')}</div></div></div></div>`,
       };
     },
+  },
+  // ---------- plan 5 (owner's rule 2026-12-16): the user's own service keys ----------
+  {
+    id: 's10l-opcoes-contas', group: 'Opções', name: 'Contas e chaves', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS + `.oc .note{flex:none;align-items:flex-start;line-height:1.3;gap:8rem}
+.oc .note svg{flex:none;margin-top:1rem}`,
+    view: (L) => {
+      const sections = [...OPT_SECTIONS.slice(0, 6), ['Contas e chaves', 'key-round', '#FF9F0A'], ...OPT_SECTIONS.slice(6)];
+      const foot = `<span class="note">${L.I('key-round')}<span>Sem chave, Notícias e Placar usam as fontes padrão. As chaves são suas e ficam só neste console.</span></span>`;
+      return options(L, 6, [['Notícias (NewsData, opcional)', 'go', '', 'Não configurada'], ['Placar (API-Football, opcional)', 'go', '', 'Não configurada']], 0, sections, foot);
+    },
+  },
+  {
+    id: 's10m-chave', group: 'Opções', name: 'Chave de um serviço pelo celular (de Contas e chaves)', ctl: 'keyPage', hints: ['Y', 'A', 'B'], css: PK_CSS, noFocus: true,
+    view: (L) => ({
+      crumb: 'Contas e chaves', title: 'Placar (API-Football, opcional)',
+      body: phoneKey(L, {
+        title: 'Envie a chave pelo celular',
+        steps: ['Leia o código com a câmera do celular ou do computador.', 'Crie a chave gratuita em api-football.com.', 'Cole a chave na página e toque em Enviar.'],
+        wait: 'Aguardando a chave',
+      }),
+    }),
   },
 ];

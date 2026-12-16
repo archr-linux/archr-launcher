@@ -53,6 +53,8 @@ module.exports = {
   urlkb: { A: 'Digitar', B: 'Voltar', X: 'Apagar', START: 'Salvar', DPAD: 'Mover' },
   news: { A: 'Ler', B: 'Voltar', X: 'Filtro', Y: 'Atualizar', L1R1: 'Placar', LR: 'Filtro', START: 'Vídeo', SELECT: 'Opções' },
   reader: { B: 'Voltar', X: 'Vídeo', Y: 'Atualizar', UD: 'Rolar', L1R1: 'Matéria', LR: 'Matéria' },
+  // Plan 5: an optional service key by the phone (s10m, same buttons as s31b).
+  keyPage: { A: 'Novo PIN', B: 'Voltar', Y: 'Digitar aqui' },
   scores: { A: 'Detalhes', B: 'Voltar', X: 'Filtro', Y: 'Atualizar', L1R1: 'Notícias', LR: 'Filtro', SELECT: 'Opções' },
   match: { B: 'Voltar', X: 'Aba', LR: 'Aba', Y: 'Atualizar', UD: 'Rolar' },
   weatherSetup: { A: 'Confirmar', B: 'Voltar', UD: 'Escolher' },
@@ -60,9 +62,7 @@ module.exports = {
   weather: { A: 'Atualizar', X: 'Atualizar', Y: 'Local', B: 'Voltar', SELECT: 'Opções' },
   files: { A: 'Abrir', B: 'Subir', X: 'Ações', Y: 'Marcar', L1: 'Atalhos', R1: 'Colar', L2R2: 'Pular 8', SELECT: 'Opções' },
   archive: { A: 'Abrir', B: 'Voltar', X: 'Ações', Y: 'Marcar', L2R2: 'Pular 8' },
-  editor: { A: 'Editar', B: 'Sair', X: 'Menu', Y: 'Nova linha', L1R1: '10 linhas' },
   medialist: { A: 'Tocar', B: 'Voltar', UD: 'Escolher' },
-  pdf: { L1R1: 'Página', X: 'Zoom', Y: 'Texto', DPAD: 'Mover', A: 'Leitor', B: 'Voltar' },
   modal: { A: 'Selecionar', B: 'Fechar', UD: 'Escolher' },
   confirm: { A: 'Confirmar', B: 'Cancelar', LR: 'Escolher' },
   kbfm: { A: 'Digitar', B: 'Voltar', X: 'Apagar', START: 'OK', DPAD: 'Mover' },
