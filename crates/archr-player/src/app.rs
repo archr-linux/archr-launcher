@@ -372,6 +372,11 @@ pub struct Cx {
     /// The user's own service keys (NewsData, API-Football): both optional,
     /// `keys.json` (0600); never printed.
     pub keys: crate::keys::Keys,
+    /// The client NewsData is asked through: its host only, the key in a
+    /// header ([`crate::news::keyed_client`]); fails in captures and tests.
+    pub news_http: Arc<dyn archr_scraper::keyed::KeyedHttp>,
+    /// The last news per language and filter (Notícias, F109).
+    pub news_cache: crate::news::NewsCache,
 }
 
 impl Cx {
@@ -412,6 +417,8 @@ impl Cx {
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
             keys: crate::keys::Keys::default(),
+            news_http: Arc::new(crate::news::NoKeyed),
+            news_cache: Default::default(),
         }
     }
 
@@ -885,6 +892,8 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
             keys: crate::keys::Keys::default(),
+            news_http: Arc::new(crate::news::NoKeyed),
+            news_cache: Default::default(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -1237,6 +1246,10 @@ pub fn run(options: Options) -> Result<(), String> {
             &at(root.as_deref(), crate::spotify::ROOT_PATH).join("tmp"),
         ),
         keys: crate::keys::Keys::load(&at(root.as_deref(), crate::keys::KEYS_PATH)),
+        news_http: Arc::new(crate::news::keyed_client(
+            at(root.as_deref(), CACHE_PATH).join(".curl"),
+        )),
+        news_cache: Default::default(),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));

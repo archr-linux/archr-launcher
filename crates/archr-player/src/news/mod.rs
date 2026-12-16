@@ -25,7 +25,7 @@ use crate::net::Net;
 use archr_scraper::keyed::KeyedHttp;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The most articles one screen holds (F109).
 pub const MAX_ARTICLES: usize = 60;
@@ -168,6 +168,98 @@ impl NewsPrefs {
         {
             self.off.push(name.to_owned());
         }
+    }
+}
+
+/// What decides which sources an answer came from: the names turned off
+/// (sorted) and whether NewsData has a key. An answer kept for another
+/// signature is not used.
+pub type Signature = (Vec<String>, bool);
+
+pub fn signature(prefs: &NewsPrefs, keys: &Keys) -> Signature {
+    let mut off = prefs.off.clone();
+    off.sort();
+    (off, keys.newsdata.is_some())
+}
+
+/// Entries kept: one per (language, filter) at most, and a language or
+/// two in a session.
+pub const CACHE_ENTRIES: usize = 12;
+
+struct Kept {
+    lang: String,
+    filter: Filter,
+    sig: Signature,
+    at: Instant,
+    news: News,
+}
+
+/// The last answer per (language, filter), in memory for [`NEWS_TTL`]: a
+/// visit to Notícias does not spend NewsData's daily credits again (its
+/// keyed client has no cache). Refresh (Y) bypasses it. Bounded by
+/// [`CACHE_ENTRIES`], the oldest out.
+#[derive(Default)]
+pub struct NewsCache {
+    kept: Vec<Kept>,
+}
+
+impl NewsCache {
+    /// The answer for `lang` and `f` if it is younger than [`NEWS_TTL`],
+    /// made for `sig`, and not a stale copy.
+    pub fn get(&self, lang: &str, f: Filter, sig: &Signature, now: Instant) -> Option<News> {
+        self.kept
+            .iter()
+            .find(|k| k.lang == lang && k.filter == f && k.sig == *sig)
+            .filter(|k| !k.news.stale && now.saturating_duration_since(k.at) < NEWS_TTL)
+            .map(|k| k.news.clone())
+    }
+
+    pub fn put(&mut self, lang: &str, f: Filter, sig: Signature, news: News, now: Instant) {
+        self.kept.retain(|k| !(k.lang == lang && k.filter == f));
+        if self.kept.len() >= CACHE_ENTRIES {
+            self.kept.remove(0);
+        }
+        self.kept.push(Kept {
+            lang: lang.to_owned(),
+            filter: f,
+            sig,
+            at: now,
+            news,
+        });
+    }
+
+    pub fn forget(&mut self, lang: &str, f: Filter) {
+        self.kept.retain(|k| !(k.lang == lang && k.filter == f));
+    }
+
+    pub fn len(&self) -> usize {
+        self.kept.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.kept.is_empty()
+    }
+}
+
+/// The console's keyed client for NewsData: https to [`NEWSDATA_HOSTS`]
+/// and nothing else (the Spotify client has its own list), temporary
+/// files in `tmp`.
+pub fn keyed_client(tmp: std::path::PathBuf) -> archr_scraper::keyed::CurlKeyed {
+    archr_scraper::keyed::CurlKeyed::new(NEWSDATA_HOSTS, tmp, Duration::from_secs(20))
+        .with_user_agent(crate::net::user_agent())
+}
+
+/// The keyed client of captures and tests that have no network: every
+/// request fails.
+pub struct NoKeyed;
+
+impl KeyedHttp for NoKeyed {
+    fn send(
+        &self,
+        _req: &archr_scraper::keyed::Req,
+        _cancel: &AtomicBool,
+    ) -> Result<archr_scraper::keyed::Resp, archr_scraper::NetError> {
+        Err(archr_scraper::NetError::Failed)
     }
 }
 

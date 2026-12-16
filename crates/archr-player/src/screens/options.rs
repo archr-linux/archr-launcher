@@ -71,6 +71,10 @@ pub enum Section {
     /// S10l: Contas e chaves (the optional service keys), from Geral;
     /// its sidebar entry shows only here, after Clima.
     Accounts,
+    /// S10n: Notícias, one switch per source of the language (plan 5);
+    /// reached from the news list's SELECT, its sidebar entry shows only
+    /// here, after Clima.
+    News,
 }
 
 /// One option (KPlayer's OPT ids in `paridade.md` 2.12).
@@ -155,6 +159,8 @@ pub enum Opt {
     /// S10l's rows (`online.js`, s10l-opcoes-contas): the optional keys.
     KeyNews,
     KeyScores,
+    /// S10n's rows: the `n`th source of [`crate::news::source_names`].
+    NewsSource(u8),
 }
 
 /// `media.js`, s10a-opcoes-geral, and the way to Sobre before Sair.
@@ -285,6 +291,15 @@ pub const SPOTIFY_ROWS: [Opt; 6] = [
 /// `online.js`, s10l-opcoes-contas.
 pub const ACCOUNT_ROWS: [Opt; 2] = [Opt::KeyNews, Opt::KeyScores];
 
+/// S10n's rows: at most the four sources of pt_BR (g1, ge, Agência Brasil,
+/// NewsData); the others have DW and NewsData.
+pub const NEWS_ROWS: [Opt; 4] = [
+    Opt::NewsSource(0),
+    Opt::NewsSource(1),
+    Opt::NewsSource(2),
+    Opt::NewsSource(3),
+];
+
 /// How often the screen looks for the IP lookup's answer.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
@@ -293,6 +308,8 @@ const POLL_EVERY: Duration = Duration::from_millis(100);
 const SPOTIFY_KEY: &str = "player.tab.spotify";
 /// S10l's name in the sidebar.
 const ACCOUNTS_KEY: &str = "player.options.accounts";
+/// S10n's name in the sidebar.
+const NEWS_KEY: &str = "player.nws.title";
 
 pub const SECTIONS: [(&str, Icon, u32); 8] = [
     ("player.options.general", Icon::Glyph(Glyph::Gear), 0x8E8E93),
@@ -395,6 +412,8 @@ pub struct Options {
     /// S10l's "Chave do <serviço>" on a configured row: the service, and
     /// whether Apagar (true) or Trocar has the focus.
     key_ask: Option<(Service, bool)>,
+    /// S10n's rows: how many sources the language has.
+    news_n: usize,
     /// "Usar localização do meu IP"'s worker (made on first use).
     locating: Option<Jobs<Result<Location, String>>>,
     /// Its answer has not come yet.
@@ -422,6 +441,7 @@ impl Options {
             forget: None,
             unlink: None,
             key_ask: None,
+            news_n: NEWS_ROWS.len(),
             locating: None,
             looking: false,
             dirty: true,
@@ -433,6 +453,16 @@ impl Options {
         let mut s = Self::new(section);
         s.ask_level(cx);
         Box::new(s)
+    }
+
+    /// S10n for the language of `cx`: a row per source it reads, NewsData
+    /// last.
+    pub fn for_news(cx: &Cx) -> Self {
+        let mut s = Self::new(Section::News);
+        s.news_n = crate::news::source_names(cx.i18n.language())
+            .len()
+            .min(NEWS_ROWS.len());
+        s
     }
 
     /// S10c with "Salvar fila como playlist" focused and its name
@@ -460,6 +490,7 @@ impl Options {
             Section::Screensaver => &SAVER_ROWS,
             Section::Spotify => &SPOTIFY_ROWS,
             Section::Accounts => &ACCOUNT_ROWS,
+            Section::News => &NEWS_ROWS[..self.news_n.clamp(1, NEWS_ROWS.len())],
         }
     }
 
@@ -488,19 +519,25 @@ impl Options {
     /// mock-ups keep their eight sections).
     fn sidebar(&self, cx: &Cx) -> Vec<(&'static str, Icon, Option<u32>)> {
         let mut all = Self::sections(cx);
-        if self.section == Section::Accounts {
+        let own = match self.section {
+            Section::Accounts => Some((
+                ACCOUNTS_KEY,
+                Icon::Svg(crate::screens::icons::KEY_ROUND),
+                Some(0xFF9F0A),
+            )),
+            Section::News => Some((
+                NEWS_KEY,
+                Icon::Svg(crate::screens::icons::NEWSPAPER),
+                Some(0x30D158),
+            )),
+            _ => None,
+        };
+        if let Some(own) = own {
             let at = all
                 .iter()
                 .position(|(k, ..)| *k == SECTIONS[5].0)
                 .map_or(all.len(), |i| i + 1);
-            all.insert(
-                at,
-                (
-                    ACCOUNTS_KEY,
-                    Icon::Svg(crate::screens::icons::KEY_ROUND),
-                    Some(0xFF9F0A),
-                ),
-            );
+            all.insert(at, own);
         }
         all
     }
@@ -522,6 +559,7 @@ impl Options {
             Section::About => SECTIONS[7].0,
             Section::Spotify => SPOTIFY_KEY,
             Section::Accounts => ACCOUNTS_KEY,
+            Section::News => NEWS_KEY,
         }
     }
 
@@ -1070,6 +1108,17 @@ impl Options {
             }
             Opt::SpotifyVersion => {}
             Opt::SpotifyForget => self.forget = Some(true),
+            // S10n: a switch per source; NewsData with no key leads to
+            // Contas e chaves, where the key is put.
+            Opt::NewsSource(n) => {
+                if Self::news_unavailable(cx, opt) {
+                    return Nav::Push(ScreenId::S10l);
+                }
+                let name = Self::news_name(cx, n);
+                let on = cx.prefs.news.is_off(name);
+                cx.prefs.news.set(name, on);
+                cx.save_prefs();
+            }
             // A key set offers Trocar or Apagar; none set, its page (S10m).
             Opt::KeyNews | Opt::KeyScores => {
                 let service = Self::service_of(opt);
@@ -1154,7 +1203,31 @@ impl Options {
             Opt::Accounts => "player.opt.accounts",
             Opt::KeyNews => "player.keys.newsdata",
             Opt::KeyScores => "player.keys.apifootball",
+            // The source's own name: see [`Options::title_of`].
+            Opt::NewsSource(_) => "player.nws.title",
         }
+    }
+
+    /// The row's title: its catalog text, or a news source's own name.
+    pub fn title_of(cx: &Cx, opt: Opt) -> String {
+        match opt {
+            Opt::NewsSource(n) => Self::news_name(cx, n).to_owned(),
+            _ => cx.t(Self::label(opt)),
+        }
+    }
+
+    /// The name of S10n's `n`th source.
+    fn news_name(cx: &Cx, n: u8) -> &'static str {
+        crate::news::source_names(cx.i18n.language())
+            .get(usize::from(n))
+            .copied()
+            .unwrap_or("")
+    }
+
+    /// NewsData with no key to ask it with: its row is greyed.
+    fn news_unavailable(cx: &Cx, opt: Opt) -> bool {
+        matches!(opt, Opt::NewsSource(n) if Self::news_name(cx, n) == crate::news::NEWSDATA_NAME)
+            && cx.keys.newsdata.is_none()
     }
 
     fn right(&self, cx: &Cx, opt: Opt, focus: bool) -> Right {
@@ -1316,6 +1389,9 @@ impl Options {
                     .unwrap_or_default(),
             ),
             Opt::SpotifyForget => Right::Danger,
+            Opt::NewsSource(n) => Right::Toggle(
+                !Self::news_unavailable(cx, opt) && !cx.prefs.news.is_off(Self::news_name(cx, n)),
+            ),
             // The saved city (the mock-up's "Belo Horizonte").
             Opt::WeatherSearch => Right::Go(cx.weather.location.as_ref().map(|l| l.city.clone())),
             _ => Right::Go(None),
@@ -1409,6 +1485,9 @@ impl Options {
                     "player.keys.not_configured"
                 }))
             }
+            Opt::NewsSource(_) if Self::news_unavailable(cx, opt) => {
+                Some(cx.t("player.nws.need_key"))
+            }
             Opt::SpotifyKeep => Some(cx.t(
                 if Self::spotify_info(cx).is_some_and(|i| i.keep_in_games) {
                     "player.spotify.keep_on"
@@ -1449,10 +1528,11 @@ impl Options {
                     white(0x14),
                 )?;
             }
-            let title = cx.t(Self::label(opt));
+            let title = Self::title_of(cx, opt);
             let right = self.right(cx, opt, focus);
             let mut row = Row::new(&title);
             row.focus = focus;
+            row.dim = Self::news_unavailable(cx, opt);
             row.sub = sub.as_deref();
             match &right {
                 Right::Value(v) if !v.is_empty() => row.value = Some(v),
@@ -1640,6 +1720,7 @@ impl Screen for Options {
             Section::About => ScreenId::S10i,
             Section::Spotify => ScreenId::S10k,
             Section::Accounts => ScreenId::S10l,
+            Section::News => ScreenId::S10n,
         }
     }
 

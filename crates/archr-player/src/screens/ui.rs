@@ -366,6 +366,9 @@ pub struct Row<'a> {
     /// The value's colour (S31d's green "ok"); the secondary text's when
     /// None.
     pub value_ink: Option<Rgba>,
+    /// Greyed: the title and the second line in the muted colour (an
+    /// option that needs something first).
+    pub dim: bool,
 }
 
 impl<'a> Row<'a> {
@@ -384,6 +387,7 @@ impl<'a> Row<'a> {
             danger: false,
             keep_fill: false,
             value_ink: None,
+            dim: false,
         }
     }
 }
@@ -614,6 +618,8 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
         size: m.body_px,
         color: if row.danger {
             cx.theme.danger
+        } else if row.dim {
+            cx.theme.muted
         } else if row.playing {
             cx.theme.highlight_bg
         } else {
@@ -624,7 +630,12 @@ pub fn row(f: &mut Frame, cx: &Cx, rect: Rect, row: &Row) -> Result<(), String> 
     let th = line_h(title_st.size);
     match row.sub {
         Some(sub) => {
-            let sub_st = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+            let sub_ink = if row.dim {
+                cx.theme.muted
+            } else {
+                cx.theme.text_secondary
+            };
+            let sub_st = style(Face::Regular, m.small_px, sub_ink);
             let sh = line_h(sub_st.size);
             let total = th as i32 + m.px(2.) + sh as i32;
             let y = mid - total / 2;

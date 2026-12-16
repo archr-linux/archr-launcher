@@ -17,6 +17,7 @@ pub mod iptv;
 pub mod keys;
 pub mod library;
 pub mod music;
+pub mod news;
 pub mod notices;
 pub mod onboarding;
 pub mod options;
@@ -111,6 +112,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S10k,
     ScreenId::S10l,
     ScreenId::S10m,
+    ScreenId::S10n,
     ScreenId::S11a,
     ScreenId::S11b,
     ScreenId::S11c,
@@ -126,6 +128,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S12j,
     ScreenId::S12k,
     ScreenId::S12l,
+    ScreenId::S13a,
+    ScreenId::S13b,
     ScreenId::S17,
     ScreenId::S21,
     ScreenId::S21c,
@@ -310,6 +314,10 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10k => options::Options::open(cx, options::Section::Spotify),
         S10l => options::Options::open(cx, options::Section::Accounts),
         S10m => Box::new(keys::KeyPage::open(cx)),
+        S10n => Box::new(options::Options::for_news(cx)),
+        S13a | S13b => Box::new(news::NewsScreen::open(cx, id)),
+        // Placar is Task 5's: until it is built, the news list.
+        S14a => Box::new(news::NewsScreen::open(cx, S13a)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

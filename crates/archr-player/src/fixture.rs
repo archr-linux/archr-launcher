@@ -760,6 +760,118 @@ impl archr_scraper::Http for IptvNet {
     }
 }
 
+/// S13's list (`online.js`, NEWS): the picture's key, the title, who and
+/// how long ago in minutes, whether there is a video, the red tag.
+const NEWS: [(&str, &str, &str, u64, bool, bool); 6] = [
+    (
+        "aula",
+        "Inmet prevê chuva forte no Sudeste até quarta-feira",
+        "Agência Brasil",
+        12,
+        false,
+        true,
+    ),
+    (
+        "nasa",
+        "Missão Artemis III conclui teste do módulo de pouso",
+        "Agência Brasil",
+        35,
+        true,
+        false,
+    ),
+    (
+        "show",
+        "Festival de inverno de Ouro Preto divulga programação",
+        "Agência Minas",
+        60,
+        false,
+        false,
+    ),
+    (
+        "serra",
+        "Parque da Serra do Cipó reabre trilhas após obras",
+        "Agência Minas",
+        120,
+        true,
+        false,
+    ),
+    (
+        "praia",
+        "Temporada de verão começa com alerta de ressaca no litoral",
+        "Agência Brasil",
+        180,
+        false,
+        false,
+    ),
+    (
+        "show",
+        "Orquestra Ouro Preto anuncia turnê pelo interior",
+        "Agência Minas",
+        240,
+        false,
+        false,
+    ),
+];
+
+/// S13b's text (`online.js`, s13b-materia).
+const NEWS_BODY: &str = "A agência espacial americana concluiu nesta segunda-feira o teste integrado do módulo que levará astronautas à superfície da Lua. A próxima etapa é a revisão de segurança da tripulação.\nO teste durou seis horas e simulou a descida, o pouso e a volta à órbita lunar.";
+
+/// The pictures of S13's articles: `https://example.com/news/<key>.png`,
+/// painted 16:9; nothing else answers.
+struct NewsArt;
+
+impl archr_scraper::Http for NewsArt {
+    fn get(
+        &self,
+        url: &str,
+        _limit: u64,
+        _cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<archr_scraper::Response, archr_scraper::NetError> {
+        use image::ImageEncoder;
+        let key = url
+            .strip_prefix("https://example.com/news/")
+            .and_then(|k| k.strip_suffix(".png"))
+            .ok_or(archr_scraper::NetError::Failed)?;
+        let img = paint(key, 640, 360);
+        let mut body = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut body)
+            .write_image(img.as_raw(), 640, 360, image::ExtendedColorType::Rgba8)
+            .map_err(|_| archr_scraper::NetError::Failed)?;
+        Ok(archr_scraper::Response { status: 200, body })
+    }
+}
+
+/// The kept news of the captures (S13a: the mock-up's six; S13b: the
+/// Artemis story first, dated 8 December 14:05) and the network for its
+/// pictures. The times are relative to now (+30 s so "há 12 min" stays
+/// 12 minutes while the capture runs).
+fn news_articles(reader: bool) -> Vec<crate::news::Article> {
+    let now = std::time::SystemTime::now();
+    let mut list: Vec<crate::news::Article> = NEWS
+        .iter()
+        .map(
+            |(key, title, source, minutes, video, breaking)| crate::news::Article {
+                title: (*title).into(),
+                source: (*source).into(),
+                published: Some(now - std::time::Duration::from_secs(minutes * 60 + 30)),
+                body: String::new(),
+                link: format!("https://example.com/news/{key}-{minutes}"),
+                image: Some(format!("https://example.com/news/{key}.png")),
+                video: video.then(|| "https://example.com/news/video.mp4".to_owned()),
+                filter: crate::news::Filter::All,
+                breaking: *breaking,
+            },
+        )
+        .collect();
+    if reader {
+        let mut story = list.remove(1);
+        story.published = Some(local_moment(14, 5).0);
+        story.body = NEWS_BODY.into();
+        list.insert(0, story);
+    }
+    list
+}
+
 /// S12j's videos (`online.js`, s12j-iptv-18-itens): neutral names, the
 /// mock-up's lengths, no pictures (the grey placeholders it draws).
 pub const ADULT_LENGTHS: [&str; 9] = [
@@ -1938,6 +2050,25 @@ impl Mockups {
                 source: crate::iptv::Source::Official,
                 adult: false,
             }];
+        }
+        if matches!(id, ScreenId::S13a | ScreenId::S13b | ScreenId::S14a) {
+            cx.net = std::sync::Arc::new(crate::net::Net::new(
+                std::sync::Arc::new(NewsArt),
+                self.root.join(format!("cache-{}", id.code())),
+                1 << 22,
+            ));
+            let sig = crate::news::signature(&cx.prefs.news, &cx.keys);
+            cx.news_cache.put(
+                cx.i18n.language(),
+                crate::news::Filter::All,
+                sig,
+                crate::news::News {
+                    articles: news_articles(id == ScreenId::S13b),
+                    stale: false,
+                },
+                std::time::Instant::now(),
+            );
+            return;
         }
         if !matches!(
             id,

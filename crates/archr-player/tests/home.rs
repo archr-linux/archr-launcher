@@ -137,7 +137,8 @@ fn a_on_radio_and_iptv_opens_their_screens() {
 
 #[test]
 fn phase6_cards_toast_soon() {
-    for card in [Card::Files, Card::NewsScores, Card::SmartHome] {
+    // Notícias e Placar opens S13a since 0.17.3 (tests/news_screens.rs).
+    for card in [Card::Files, Card::SmartHome] {
         assert_eq!(card_target(card), None, "{card:?}");
         let mut cx = Cx::fixture(640, 480);
         let mut home = Home::new(&mut cx);

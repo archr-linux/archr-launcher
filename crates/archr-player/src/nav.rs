@@ -74,6 +74,9 @@ pub enum ScreenId {
     /// service's key by the phone (plan 5).
     S10l,
     S10m,
+    /// Options › Notícias (plan 5: one toggle per news source; no
+    /// mock-up of its own, it follows S10's rows).
+    S10n,
     /// Rádio Online (S11a), the same screen while a station connects
     /// (S11b) and its search tab (S11c).
     S11a,
@@ -99,6 +102,12 @@ pub enum ScreenId {
     S12j,
     S12k,
     S12l,
+    /// Notícias (one screen whose id follows its view): the list (S13a)
+    /// and the reader of one article (S13b).
+    S13a,
+    S13b,
+    /// Placar (plan 5, Task 5); the id is here for the news tab's L1/R1.
+    S14a,
     /// The screensaver (F024).
     S17,
     S21,
@@ -194,7 +203,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 118] = {
+    pub const ALL: [ScreenId; 122] = {
         use ScreenId::*;
         [
             S00,
@@ -264,6 +273,7 @@ impl ScreenId {
             S10k,
             S10l,
             S10m,
+            S10n,
             S11a,
             S11b,
             S11c,
@@ -279,6 +289,9 @@ impl ScreenId {
             S12j,
             S12k,
             S12l,
+            S13a,
+            S13b,
+            S14a,
             S17,
             S21,
             S21c,
@@ -372,6 +385,7 @@ impl ScreenId {
             S10k => "s10k",
             S10l => "s10l",
             S10m => "s10m",
+            S10n => "s10n",
             S11a => "s11a",
             S11b => "s11b",
             S11c => "s11c",
@@ -387,6 +401,9 @@ impl ScreenId {
             S12j => "s12j",
             S12k => "s12k",
             S12l => "s12l",
+            S13a => "s13a",
+            S13b => "s13b",
+            S14a => "s14a",
             S17 => "s17",
             S21 => "s21",
             S21c => "s21c",
@@ -480,6 +497,7 @@ impl ScreenId {
             S10k => "s10k-opcoes-spotify",
             S10l => "s10l-opcoes-contas",
             S10m => "s10m-chave",
+            S10n => "s10n-opcoes-noticias",
             S11a => "s11a-radio",
             S11b => "s11b-radio-conectando",
             S11c => "s11c-radio-busca",
@@ -495,6 +513,9 @@ impl ScreenId {
             S12j => "s12j-iptv-18-itens",
             S12k => "s12k-iptv-busca",
             S12l => "s12l-vod-vazio",
+            S13a => "s13a-noticias",
+            S13b => "s13b-materia",
+            S14a => "s14a-placar",
             S17 => "s17-protetor",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",

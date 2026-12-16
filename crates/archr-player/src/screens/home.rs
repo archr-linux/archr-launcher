@@ -105,7 +105,8 @@ pub fn card_target(card: Card) -> Option<ScreenId> {
         Card::Library => Some(ScreenId::S07a),
         Card::Radio => Some(ScreenId::S11a),
         Card::Iptv => Some(ScreenId::S12a),
-        Card::Files | Card::NewsScores | Card::SmartHome => None,
+        Card::NewsScores => Some(ScreenId::S13a),
+        Card::Files | Card::SmartHome => None,
     }
 }
 
@@ -626,7 +627,8 @@ impl Home {
                 None => cx.t("player.home.radio_sub"),
             },
             Card::Iptv => cx.t("player.home.iptv_sub"),
-            Card::Files | Card::NewsScores | Card::SmartHome => cx.t("player.soon"),
+            Card::NewsScores => cx.t("player.home.news_sub"),
+            Card::Files | Card::SmartHome => cx.t("player.soon"),
         }
     }
 
