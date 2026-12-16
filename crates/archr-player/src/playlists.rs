@@ -72,7 +72,7 @@ fn one_line(s: &str) -> String {
 
 /// `path` lexically, `.` and `..` resolved (no link is followed); `..`
 /// above the root stays at the root.
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {

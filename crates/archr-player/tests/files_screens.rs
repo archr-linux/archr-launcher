@@ -792,3 +792,84 @@ fn listing_4096_keeps_frame_time() {
     );
     assert!(after < 25., "{after:.2} ms");
 }
+
+#[test]
+fn actions_wait_for_the_listing_of_the_folder_shown() {
+    let (dir, mut cx) = world();
+    let mut s = FilesScreen::open(&mut cx, ScreenId::S16a).with_env(env_for(&dir));
+    // The listing is still on its way: there is nothing to act on yet.
+    assert!(s.loading());
+    press_raw(&mut s, &mut cx, Button::X);
+    assert_eq!(s.id(), ScreenId::S16a, "no actions over a list not seen");
+    settle(&mut s, &mut cx);
+    press(&mut s, &mut cx, Button::X);
+    assert_eq!(s.id(), ScreenId::S16f);
+    press(&mut s, &mut cx, Button::B);
+    // Toggling the hidden files lists again: X is refused until it lands.
+    press(&mut s, &mut cx, Button::X);
+    let at = s
+        .menu(&cx)
+        .iter()
+        .position(|(l, _)| l == "Mostrar ocultos")
+        .unwrap();
+    for _ in 0..at {
+        press(&mut s, &mut cx, Button::Down);
+    }
+    press_raw(&mut s, &mut cx, Button::A);
+    assert!(s.loading());
+    press_raw(&mut s, &mut cx, Button::X);
+    assert_eq!(s.id(), ScreenId::S16a);
+    settle(&mut s, &mut cx);
+    press(&mut s, &mut cx, Button::X);
+    assert_eq!(s.id(), ScreenId::S16f);
+}
+
+/// A button with no wait for the worker.
+fn press_raw(s: &mut dyn Screen, cx: &mut Cx, b: Button) -> Nav {
+    s.input(b, cx)
+}
+
+#[test]
+fn a_running_job_holds_the_screen_and_leaving_cancels_it_clean() {
+    let (dir, mut cx) = world();
+    fs::write(roms(&dir).join("alpha/big.bin"), vec![7u8; 4_000_000]).unwrap();
+    let mut env = env_for(&dir);
+    env.on_block = Some(Arc::new(|| std::thread::sleep(Duration::from_millis(40))));
+    let mut s = FilesScreen::open(&mut cx, ScreenId::S16a).with_env(env);
+    settle(&mut s, &mut cx);
+    press(&mut s, &mut cx, Button::A);
+    focus_on(&mut s, &mut cx, "big.bin");
+    do_action(&mut s, &mut cx, "Copiar");
+    press(&mut s, &mut cx, Button::B);
+    focus_on(&mut s, &mut cx, "beta");
+    press(&mut s, &mut cx, Button::A);
+    s.input(Button::R, &mut cx);
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until && s.progress().is_none_or(|p| p.bytes == 0) {
+        s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(s.progress().is_some_and(|p| p.bytes > 0), "copying");
+    // While it runs nothing leaves the screen: only B, which stops the job.
+    for b in [
+        Button::A,
+        Button::X,
+        Button::Y,
+        Button::L,
+        Button::R,
+        Button::Select,
+        Button::Start,
+    ] {
+        assert!(matches!(s.input(b, &mut cx), Nav::Stay), "{b:?}");
+    }
+    assert_eq!(s.dir(), roms(&dir).join("beta"));
+    // The screen going away (the app leaving, a pop) stops the job and the
+    // destination is clean by the time it is gone.
+    drop(s);
+    assert!(!roms(&dir).join("beta/big.bin").exists());
+    assert_eq!(fs::read_dir(roms(&dir).join("beta")).unwrap().count(), 0);
+    assert!(
+        roms(&dir).join("alpha/big.bin").exists(),
+        "the source stays"
+    );
+}

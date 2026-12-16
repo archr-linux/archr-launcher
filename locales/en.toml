@@ -3265,3 +3265,13 @@
 "player.files.clip_copy" = { one = "{count} item copied", other = "{count} items copied" }
 "player.files.clip_cut" = { one = "{count} item to move", other = "{count} items to move" }
 "player.files.bytes" = "{n} B"
+"player.files.act_extract_here" = "Extract here"
+"player.files.act_extract_sub" = "Extract to a subfolder"
+"player.files.prog_extract" = { one = "Extracting {count} item", other = "Extracting {count} items" }
+"player.files.done_extract" = "Extracted"
+"player.files.archive_root" = "root"
+"player.files.password" = "Archive password"
+"player.files.list_radio" = "Radio"
+"player.files.list_music" = "Music"
+"player.files.list_video" = "Video"
+"player.files.list_empty" = "No playable items in this list"

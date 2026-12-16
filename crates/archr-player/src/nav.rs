@@ -116,10 +116,13 @@ pub enum ScreenId {
     S15a,
     S15b,
     S15c,
-    /// Arquivos (plan 5, Task 10; one screen whose id follows its modal):
-    /// the folder (S16a), the actions (S16f), delete's question (S16g), the
+    /// Arquivos (plan 5, Tasks 10 and 11; the folder's screen's id follows
+    /// its modal): the folder (S16a), a compressed file's tree (S16b), a
+    /// media list's items (S16d), the actions (S16f), delete's question (S16g), the
     /// name keyboard (S16h), the progress (S16i) and the shortcuts (S16j).
     S16a,
+    S16b,
+    S16d,
     S16f,
     S16g,
     S16h,
@@ -220,7 +223,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 133] = {
+    pub const ALL: [ScreenId; 135] = {
         use ScreenId::*;
         [
             S00,
@@ -315,6 +318,8 @@ impl ScreenId {
             S15b,
             S15c,
             S16a,
+            S16b,
+            S16d,
             S16f,
             S16g,
             S16h,
@@ -438,6 +443,8 @@ impl ScreenId {
             S15b => "s15b",
             S15c => "s15c",
             S16a => "s16a",
+            S16b => "s16b",
+            S16d => "s16d",
             S16f => "s16f",
             S16g => "s16g",
             S16h => "s16h",
@@ -561,6 +568,8 @@ impl ScreenId {
             S15b => "s15b-clima-busca",
             S15c => "s15c-clima-previsao",
             S16a => "s16a-arquivos",
+            S16b => "s16b-compactado",
+            S16d => "s16d-lista-de-midia",
             S16f => "s16f-acoes",
             S16g => "s16g-apagar",
             S16h => "s16h-teclado",

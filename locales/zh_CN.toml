@@ -3272,3 +3272,13 @@
 "player.files.clip_copy" = { other = "已复制 {count} 项" }
 "player.files.clip_cut" = { other = "待移动 {count} 项" }
 "player.files.bytes" = "{n} 字节"
+"player.files.act_extract_here" = "解压到此处"
+"player.files.act_extract_sub" = "解压到子文件夹"
+"player.files.prog_extract" = { other = "正在解压 {count} 项" }
+"player.files.done_extract" = "已解压"
+"player.files.archive_root" = "顶层"
+"player.files.password" = "压缩包密码"
+"player.files.list_radio" = "电台"
+"player.files.list_music" = "音乐"
+"player.files.list_video" = "视频"
+"player.files.list_empty" = "此列表中没有可播放的项目"

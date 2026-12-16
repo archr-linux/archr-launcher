@@ -3265,3 +3265,13 @@
 "player.files.clip_copy" = { one = "{count} item copiado", other = "{count} itens copiados" }
 "player.files.clip_cut" = { one = "{count} item para mover", other = "{count} itens para mover" }
 "player.files.bytes" = "{n} B"
+"player.files.act_extract_here" = "Descompactar aqui"
+"player.files.act_extract_sub" = "Descompactar em subpasta"
+"player.files.prog_extract" = { one = "Descompactando {count} item", other = "Descompactando {count} itens" }
+"player.files.done_extract" = "Descompactado"
+"player.files.archive_root" = "raiz"
+"player.files.password" = "Senha do arquivo"
+"player.files.list_radio" = "Rádio"
+"player.files.list_music" = "Música"
+"player.files.list_video" = "Vídeo"
+"player.files.list_empty" = "Nenhum item tocável nesta lista"

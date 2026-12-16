@@ -132,14 +132,14 @@ Source: KPlayer v2.2.1 inventory (kaiaum01, GPL-2.0), 08/12/2026. Rule: no KPlay
 | F124 | Copiar, mover, colar, apagar com confirmação e proteção de pastas críticas. | - | todo |  |
 | F125 | Criar pasta e renomear por teclado virtual. | - | todo |  |
 | F126 | Compactar em ZIP (deflate 6). | - | todo |  |
-| F127 | Listar e extrair `.zip .7z .rar .tar.* .cbz .cbr .iso` (com `7zzs`), com senha por teclado; extrair aqui ou em subpasta. | - | todo |  |
+| F127 | Listar e extrair `.zip .7z .rar .tar.* .cbz .cbr .iso` (com `7zzs`), com senha por teclado; extrair aqui ou em subpasta. | - | doing | 2026-12-16 (plan 5 Task 11, 0.17.10): S16b lists the tree of the file (7-Zip on a worker, the engine's guards), folders open inside, X extracts here or to a subfolder with S16i's progress, the secret keyboard asks the password when the engine says it needs one and again after a wrong one; needs console evidence (Task 18). |
 | F128 | Progresso: barra, %, velocidade, ETA, itens, arquivo atual, cancelar. | - | todo |  |
 | F129 | Atalhos de pastas (9 raízes). | - | doing | 2026-12-16 (plan 5 Task 10, 0.17.9): S16j lists the mock-up's eight shortcuts (`files::SHORTCUTS`), those that do not exist on the console hidden, the folder being looked at focused; needs console evidence (Task 18). |
 | F130 | Leitor de PDF: imagem e texto, 3 zooms, pan, páginas, senha, escolha PdfCraft (!). | - | replaced | removed by owner 2026-12-16 (PDF reader and text editor out of the player) |
 | F131 | Editor de texto por linhas (2000 linhas, 512 KB), com menu e confirmação de saída. | - | replaced | removed by owner 2026-12-16 (PDF reader and text editor out of the player) |
-| F132 | Lista de mídia para `.m3u/.m3u8/.pls/.tsv/.xspf` (tocar item). | - | todo |  |
+| F132 | Lista de mídia para `.m3u/.m3u8/.pls/.tsv/.xspf` (tocar item). | - | doing | 2026-12-16 (plan 5 Task 11, 0.17.10): S16d lists the items of `.m3u .m3u8 .pls .tsv .xspf` (http(s), songs and videos; other schemes dropped) and A plays one (radio, stream, music or video); needs console evidence (Task 18). |
 | F133 | Executar `.sh`/ELF com ou sem Mini-Player (!). [abrir no editor removido pelo dono em 2026-12-16] | - | todo | Part removed by owner 2026-12-16: "Abrir no editor"; running with or without the Mini-Player stays (s16k). |
-| F134 | Tocar mídia pelo gerenciador e voltar a ele ao parar. | - | todo |  |
+| F134 | Tocar mídia pelo gerenciador e voltar a ele ao parar. | - | doing | 2026-12-16 (plan 5 Task 11, 0.17.10): A on a song or video plays the folder's items of that kind and opens the player over the manager, which stays under it: B from the player is the same folder on the same line; needs console evidence (Task 18). |
 | F135 | Mini-Player de portas via handoff (`.bg-launch.json`, saída 43, `bg_audio.py`) (!). | - | todo |  |
 | F136 | Overlay nos jogos (L3+R3): painel Player (9 linhas) (!). | - | doing | 2026-12-09 (Task 18): needs the owner's checklist (teste.md) on a console. |
 | F137 | Overlay: painel Rádio (filtros TODAS/FAVORITAS/USUÁRIO/BRASIL) (!). | S24 | doing | 2026-12-11 (Task 19): osd Radio panel (s24b) and the app's radio-panel.json, PC captures match; needs the owner's checklist (teste.md) over a game on a console. 2026-12-11 (plan 3, Task 20): 0.15.17 installed on .14 and .16; the player's archr-osd 0.15.17 installed on .14 (copy in /storage/ap on .16); needs the owner's checklist (teste.md row 33). |

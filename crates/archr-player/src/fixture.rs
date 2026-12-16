@@ -302,6 +302,27 @@ fn io(e: std::io::Error) -> String {
 }
 
 /// A file of `len` bytes (sparse: nothing is written).
+/// S16d's list: the mock-up's six stations in an `.m3u` of `len` bytes (the
+/// size S16a shows), padded with a comment.
+fn list_file(path: &Path, len: u64) -> Result<(), String> {
+    let mut text = String::from("#EXTM3U\n");
+    for (name, url) in [
+        ("Antena 1", "http://radio.example/antena1"),
+        ("Rádio Inconfidência", "http://radio.example/inconfidencia"),
+        ("Rádio Câmara", "http://radio.example/camara"),
+        ("Rádio USP", "http://radio.example/usp"),
+        ("Cultura Brasil", "http://radio.example/cultura"),
+        ("Rádio Nacional", "http://radio.example/nacional"),
+    ] {
+        text.push_str(&format!("#EXTINF:-1,{name}\n{url}\n"));
+    }
+    text.push('#');
+    let pad = (len as usize).saturating_sub(text.len() + 1);
+    text.push_str(&" ".repeat(pad));
+    text.push('\n');
+    std::fs::write(path, text).map_err(io)
+}
+
 fn sized(path: &Path, len: u64) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
@@ -1365,7 +1386,11 @@ impl Mockups {
         ];
         for (name, len, when) in files {
             let path = roms.join(name);
-            sized(&path, len)?;
+            if name.ends_with(".m3u") {
+                list_file(&path, len)?;
+            } else {
+                sized(&path, len)?;
+            }
             std::fs::OpenOptions::new()
                 .write(true)
                 .open(&path)
@@ -1699,6 +1724,46 @@ impl Mockups {
                 speed: 13_002_342,
                 eta: Some(std::time::Duration::from_secs(19)),
             })),
+            // S16b: Fotos 2025.zip (312 MB): two folders and the mock-up's
+            // files (7-Zip is not run: the listing is given).
+            ScreenId::S16b => {
+                let entry =
+                    |path: String, size: u64, dir: bool| crate::files::archive::ArchiveEntry {
+                        path,
+                        size,
+                        dir,
+                        encrypted: false,
+                        link: false,
+                    };
+                let mut entries = vec![
+                    entry("Natal".into(), 0, true),
+                    entry("Praia".into(), 0, true),
+                ];
+                entries.extend(
+                    (0..48).map(|i| entry(format!("Natal/foto-{i:02}.jpg"), 3_000_000, false)),
+                );
+                entries.extend(
+                    (0..112).map(|i| entry(format!("Praia/foto-{i:03}.jpg"), 3_000_000, false)),
+                );
+                for (name, size) in [
+                    ("IMG_0412.jpg", 3_250_000),
+                    ("IMG_0413.jpg", 2_940_000),
+                    ("IMG_0420.jpg", 3_570_000),
+                    ("VID_0021.mp4", 84 * 1_048_576),
+                    ("leia-me.txt", 1_024),
+                ] {
+                    entries.push(entry(name.into(), size, false));
+                }
+                Some(Open::ArchiveListed {
+                    path: self.root.join("storage/roms/Fotos 2025.zip"),
+                    size: 312 * 1_048_576,
+                    entries,
+                })
+            }
+            // S16d: the list of the mock-up's Rádios favoritas.m3u.
+            ScreenId::S16d => Some(Open::File(
+                self.root.join("storage/roms/Rádios favoritas.m3u"),
+            )),
             // S15b: "belo" typed and searched.
             ScreenId::S15b => Some(Open::Search {
                 from: ScreenId::S15a,
@@ -3007,6 +3072,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
             Button::Down,
             Button::Down,
         ],
+        // S16d: the second station (Rádio Inconfidência).
+        ScreenId::S16d => &[Button::Down],
         // S16j: L1, the shortcuts.
         ScreenId::S16j => &[Button::L],
         // S32c: Salvar (the bottom row's last key).

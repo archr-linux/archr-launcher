@@ -8,6 +8,7 @@ use archr_player_proto::{Command, Item, Kind, MAX_QUEUE};
 use std::path::{Path, PathBuf};
 
 pub mod adult;
+pub mod archive;
 pub mod commands;
 pub mod empty;
 pub mod files;
@@ -17,6 +18,7 @@ pub mod icons;
 pub mod iptv;
 pub mod keys;
 pub mod library;
+pub mod medialist;
 pub mod music;
 pub mod news;
 pub mod notices;
@@ -140,6 +142,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S15b,
     ScreenId::S15c,
     ScreenId::S16a,
+    ScreenId::S16b,
+    ScreenId::S16d,
     ScreenId::S16f,
     ScreenId::S16g,
     ScreenId::S16h,
@@ -228,6 +232,15 @@ pub enum Open {
     /// S16i standing at this progress (the mock-up's capture: nothing is
     /// copied).
     FileProgress(crate::files::ops::Progress),
+    /// S16b or S16d on this compressed file or media list.
+    File(PathBuf),
+    /// S16b standing at this listing of `path` (the mock-up's capture: 7-Zip
+    /// is not run).
+    ArchiveListed {
+        path: PathBuf,
+        size: u64,
+        entries: Vec<crate::files::archive::ArchiveEntry>,
+    },
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -341,6 +354,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         }
         S14b | S14c => Box::new(scores::MatchScreen::open(cx, id)),
         S15a | S15b | S15c => Box::new(weather::WeatherScreen::open(cx, id)),
+        S16b => Box::new(archive::ArchiveScreen::open(cx)),
+        S16d => Box::new(medialist::MediaListScreen::open(cx)),
         S16a | S16f | S16g | S16h | S16i | S16j => Box::new(files::FilesScreen::open(cx, id)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),

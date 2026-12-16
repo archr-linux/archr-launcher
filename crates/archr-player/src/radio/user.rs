@@ -104,7 +104,7 @@ fn read(path: &Path) -> Option<String> {
 }
 
 /// `FileN=` with its `TitleN=`, in the order of the `File` lines.
-fn pls(text: &str) -> Vec<(Option<String>, String)> {
+pub(crate) fn pls(text: &str) -> Vec<(Option<String>, String)> {
     let mut files: Vec<(String, String)> = Vec::new();
     let mut titles: Vec<(String, String)> = Vec::new();
     for line in text.lines() {
@@ -128,7 +128,7 @@ fn pls(text: &str) -> Vec<(Option<String>, String)> {
 }
 
 /// Each URL line, with the `#EXTINF` title before it; comments skipped.
-fn m3u(text: &str) -> Vec<(Option<String>, String)> {
+pub(crate) fn m3u(text: &str) -> Vec<(Option<String>, String)> {
     let mut out = Vec::new();
     let mut title = None;
     for line in text.lines() {

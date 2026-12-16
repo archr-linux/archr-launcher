@@ -20,6 +20,7 @@ use crate::screens::iptv::tpx;
 use crate::screens::search;
 use crate::screens::ui::{self, Icon, Lead, Row, Scroll, Trail};
 use crate::screens::{self, icons, Open};
+use archr_player_proto::{Item as QueueItem, Kind as PlayKind, MAX_QUEUE};
 use archr_ui::keyboard::Mode;
 use archr_ui::kit::{Align, Face, Glyph, Keyboard, Rgba, Style};
 use sdl2::rect::Rect;
@@ -51,7 +52,7 @@ const FILES_HINTS: &[(Hint, &str)] = &[
     (Hint::B, "player.hint.up"),
 ];
 /// `controls.js`, `modal`.
-const MENU_HINTS: &[(Hint, &str)] = &[
+pub(crate) const MENU_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.select"),
     (Hint::UD, "player.hint.choose"),
     (Hint::B, "player.hint.close"),
@@ -62,14 +63,14 @@ const DELETE_HINTS: &[(Hint, &str)] = &[
     (Hint::B, "player.hint.cancel"),
 ];
 /// `controls.js`, `kbfm`.
-const NAME_HINTS: &[(Hint, &str)] = &[
+pub(crate) const NAME_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.type"),
     (Hint::X, "player.hint.erase"),
     (Hint::Start, "player.hint.ok"),
     (Hint::B, "player.hint.back"),
 ];
 /// `controls.js`, `progress`.
-const PROGRESS_HINTS: &[(Hint, &str)] = &[(Hint::B, "player.hint.cancel")];
+pub(crate) const PROGRESS_HINTS: &[(Hint, &str)] = &[(Hint::B, "player.hint.cancel")];
 
 const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
     Rgba { r, g, b, a: 0xFF }
@@ -149,46 +150,49 @@ impl Action {
 
 /// What a job is doing (its dialog's title and icon, its toast).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Work {
+pub(crate) enum Work {
     Copy,
     Move,
     Delete,
     Zip,
     Mkdir,
     Rename,
+    Extract,
 }
 
 impl Work {
     /// Mkdir and rename are instant: no dialog.
-    fn dialog(self) -> bool {
+    pub(crate) fn dialog(self) -> bool {
         !matches!(self, Work::Mkdir | Work::Rename)
     }
 
-    fn title_key(self) -> &'static str {
+    pub(crate) fn title_key(self) -> &'static str {
         match self {
             Work::Copy => "player.files.prog_copy",
             Work::Move => "player.files.prog_move",
             Work::Delete => "player.files.prog_delete",
+            Work::Extract => "player.files.prog_extract",
             Work::Zip | Work::Mkdir | Work::Rename => "player.files.prog_zip",
         }
     }
 
-    fn done_key(self) -> &'static str {
+    pub(crate) fn done_key(self) -> &'static str {
         match self {
             Work::Copy => "player.files.done_copy",
             Work::Move => "player.files.done_move",
             Work::Delete => "player.files.done_delete",
             Work::Zip => "player.files.done_zip",
+            Work::Extract => "player.files.done_extract",
             Work::Mkdir => "player.files.done_mkdir",
             Work::Rename => "player.files.done_rename",
         }
     }
 
-    fn icon(self) -> (&'static str, bool) {
+    pub(crate) fn icon(self) -> (&'static str, bool) {
         match self {
             Work::Move => (icons::SCISSORS, false),
             Work::Delete => (icons::TRASH, true),
-            Work::Zip => (icons::ARCHIVE, false),
+            Work::Zip | Work::Extract => (icons::ARCHIVE, false),
             _ => (icons::COPY, false),
         }
     }
@@ -237,14 +241,14 @@ enum Modal {
 }
 
 /// A running engine job.
-struct Running {
-    job: Job,
-    work: Work,
-    started: Instant,
+pub(crate) struct Running {
+    pub(crate) job: Job,
+    pub(crate) work: Work,
+    pub(crate) started: Instant,
     /// B asked to stop: the dialog says so until the job ends.
-    cancelling: bool,
+    pub(crate) cancelling: bool,
     /// What to put the focus on once the folder is listed again.
-    focus: Option<PathBuf>,
+    pub(crate) focus: Option<PathBuf>,
 }
 
 pub struct FilesScreen {
@@ -569,19 +573,67 @@ impl FilesScreen {
                 let path = item.entry.path.clone();
                 self.go(path, None);
             }
-            // Archives, scripts, lists and media open with Tasks 11 and 12.
-            Kind::Archive
-            | Kind::Script
-            | Kind::Exec
-            | Kind::Playlist
-            | Kind::Station
-            | Kind::Audio
-            | Kind::Video => cx.say(cx.t("player.soon")),
+            // The tree of the compressed file, and the items of the list.
+            Kind::Archive => {
+                cx.pending = Some(Open::File(item.entry.path.clone()));
+                return screens::open(ScreenId::S16b);
+            }
+            Kind::Playlist | Kind::Station => {
+                cx.pending = Some(Open::File(item.entry.path.clone()));
+                return screens::open(ScreenId::S16d);
+            }
+            Kind::Audio | Kind::Video => return self.play_here(cx),
+            // Scripts open with Task 12.
+            Kind::Script | Kind::Exec => cx.say(cx.t("player.soon")),
             // No viewer or editor here (owner, 2026-12-16): what it can
             // do is in the actions.
             Kind::Pdf | Kind::Text | Kind::Image | Kind::Other => self.open_actions(),
         }
         Nav::Stay
+    }
+
+    /// A on a song or a video: plays it with the ones of its kind in the
+    /// folder around it (the library's rule, F011) and opens the player
+    /// over this screen, which stays under it: B from the player is this
+    /// folder with the focus where it was (F134).
+    fn play_here(&mut self, cx: &mut Cx) -> Nav {
+        let Some(kind) = self.items.get(self.scroll.focus).map(|i| i.entry.kind) else {
+            return Nav::Stay;
+        };
+        let same: Vec<&Entry> = self
+            .items
+            .iter()
+            .map(|i| &i.entry)
+            .filter(|e| e.kind == kind)
+            .collect();
+        let at = same
+            .iter()
+            .position(|e| Some(&e.path) == self.items.get(self.scroll.focus).map(|i| &i.entry.path))
+            .unwrap_or(0);
+        let from = at
+            .saturating_sub(MAX_QUEUE / 2)
+            .min(same.len().saturating_sub(MAX_QUEUE));
+        let items: Vec<QueueItem> = same[from..same.len().min(from + MAX_QUEUE)]
+            .iter()
+            .map(|e| QueueItem {
+                path: e.path.to_string_lossy().into_owned(),
+                title: None,
+                artist: None,
+                album: None,
+                headers: Vec::new(),
+                variants: Vec::new(),
+            })
+            .collect();
+        let (play, show) = if kind == Kind::Video {
+            (PlayKind::Video, ScreenId::S09a)
+        } else {
+            (PlayKind::Music, ScreenId::S08a)
+        };
+        if screens::load(cx, play, items, at - from) {
+            screens::open(show)
+        } else {
+            Nav::Stay
+        }
     }
 
     fn up(&mut self) -> Nav {
@@ -613,6 +665,11 @@ impl FilesScreen {
     }
 
     fn open_actions(&mut self) {
+        // Over a folder still being listed the line in focus is not the
+        // one the user saw: the menu would act on another item.
+        if self.pending.is_some() {
+            return;
+        }
         self.menu_top.set(0);
         self.modal = Modal::Actions(Scroll::default());
     }
@@ -960,7 +1017,7 @@ fn delete_text(cx: &Cx, paths: &[PathBuf]) -> (String, String) {
     (title, text)
 }
 
-fn name_of(p: &Path) -> String {
+pub(crate) fn name_of(p: &Path) -> String {
     p.file_name().map_or_else(
         || p.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
@@ -974,7 +1031,7 @@ pub fn name_error(dir: &Path, name: &str) -> Option<&'static str> {
 }
 
 /// The engine's reason, in words.
-fn error_text(cx: &Cx, e: &OpError) -> String {
+pub(crate) fn error_text(cx: &Cx, e: &OpError) -> String {
     match e {
         OpError::Protected(p) => cx
             .i18n
@@ -1078,7 +1135,7 @@ pub fn date_text(cx: &Cx, t: SystemTime, now: SystemTime) -> String {
 }
 
 /// A line's tile: its icon and colour.
-fn tile(cx: &Cx, kind: Kind) -> (Icon, Rgba) {
+pub(crate) fn tile(cx: &Cx, kind: Kind) -> (Icon, Rgba) {
     match kind {
         Kind::Dir => (Icon::Glyph(Glyph::Folder), cx.theme.warning),
         Kind::Archive => (Icon::Svg(icons::FILE_ARCHIVE), GREY),
@@ -1106,86 +1163,28 @@ impl FilesScreen {
     /// The path bar (`.fm .path`: the drive, the folder, the pill) on the
     /// line starting at `y`; its height.
     fn draw_path(&self, f: &mut Frame, cx: &Cx, y: i32) -> Result<i32, String> {
-        let m = &cx.m;
-        let h = m.px(22.);
-        let mid = y + h / 2;
-        let mut x = m.pad + m.px(4.);
-        let i = m.px(15.);
-        f.icon(
-            Glyph::Storage,
-            ui::square(x + i / 2, mid, i),
-            cx.theme.text_secondary,
-        )?;
-        x += i + m.px(6.);
-        let mut limit = m.w as i32 - m.pad - m.px(4.);
-        if let Some(text) = self.pill(cx) {
-            let st = style(Face::Semibold, m.small_px, PILL_INK);
-            let tw = f.measure(&text, st) as i32;
-            let icon = m.px(14.);
-            let w = m.px(8.) + icon + m.px(5.) + tw + m.px(8.);
-            let r = Rect::new(limit - w, y, w as u32, h as u32);
-            f.fill(r, h as f32 / 2., Rgba { a: 0x33, ..BLUE })?;
+        let pill = self.pill(cx).map(|text| {
             let cut = self.marks.is_empty() && self.clip.as_ref().is_some_and(|c| c.cut);
-            let svg = if cut { icons::SCISSORS } else { icons::COPY };
-            f.svg(
-                svg,
-                ui::square(r.x() + m.px(8.) + icon / 2, mid, icon),
-                PILL_INK,
-            )?;
-            let lh = line_h(st.size);
-            f.text(
-                &text,
-                st,
-                Rect::new(
-                    r.x() + m.px(8.) + icon + m.px(5.),
-                    mid - lh as i32 / 2,
-                    tw as u32 + 1,
-                    lh,
-                ),
-                Align::Left,
-            )?;
-            limit = r.x() - m.px(8.);
-        }
+            PathPill {
+                text,
+                blue: true,
+                svg: Some(if cut { icons::SCISSORS } else { icons::COPY }),
+            }
+        });
         let path = self.shown_path();
         let (pre, last) = match path.rsplit_once('/') {
             Some((a, b)) if !b.is_empty() => (format!("{a}/"), b.to_owned()),
             _ => (String::new(), path.clone()),
         };
-        let (a, b) = (
-            style(Face::Regular, m.hint_px, cx.theme.text_secondary),
-            style(Face::Semibold, m.hint_px, cx.theme.text),
-        );
-        let room = (limit - x).max(0);
-        let bw = f.measure(&last, b) as i32 + m.px(6.);
-        let mut pre = pre;
-        // A long path loses its start, never the folder's own name.
-        if !pre.is_empty() && f.measure(&pre, a) as i32 + bw > room {
-            let chars: Vec<char> = pre.chars().collect();
-            pre = (1..chars.len())
-                .map(|from| format!("…{}", chars[from..].iter().collect::<String>()))
-                .find(|c| f.measure(c, a) as i32 + bw <= room)
-                .unwrap_or_default();
-        }
-        let lh = line_h(a.size) as i32;
-        let mut tx = x;
-        if !pre.is_empty() {
-            let pw = f.measure(&pre, a) as i32;
-            f.text(
-                &pre,
-                a,
-                Rect::new(tx, mid - lh / 2, pw as u32 + 1, lh as u32),
-                Align::Left,
-            )?;
-            // `.path` is a flex row with a gap of 6.
-            tx += pw + m.px(6.);
-        }
-        f.text(
+        path_bar(
+            f,
+            cx,
+            y,
+            Icon::Glyph(Glyph::Storage),
+            &pre,
             &last,
-            b,
-            Rect::new(tx, mid - lh / 2, (room - (tx - x)).max(1) as u32, lh as u32),
-            Align::Left,
-        )?;
-        Ok(h)
+            pill.as_ref(),
+        )
     }
 
     /// The body: the path bar and the lines (or why there are none).
@@ -1246,103 +1245,6 @@ impl FilesScreen {
         Ok(())
     }
 
-    /// `.menu` (s16f, s16j): the card at the top right with its head and
-    /// the lines, the focus kept in view.
-    fn draw_menu(
-        &self,
-        f: &mut Frame,
-        cx: &Cx,
-        head: (&str, &str),
-        lines: &[MenuLine],
-        focus: usize,
-    ) -> Result<(), String> {
-        let m = &cx.m;
-        let s = m.scale;
-        f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
-        let w = m.px(280.).min(m.w as i32 - 2 * m.pad);
-        let top = if m.class == crate::layout::Class::Square {
-            m.px(70.)
-        } else {
-            m.px(60.)
-        };
-        let max_h = m.h as i32 - m.px(116.);
-        let h2 = style(Face::Semibold, tpx(cx, 18.), cx.theme.text);
-        let small = style(Face::Regular, m.small_px, cx.theme.text_secondary);
-        let h2_h = (18. * 1.25 * s).round() as i32;
-        let sub_h = (14. * 1.25 * s).round() as i32;
-        let head_h = h2_h
-            + if head.1.is_empty() {
-                0
-            } else {
-                m.px(2.) + sub_h
-            };
-        let (pad_top, pad_side, pad_bottom, head_gap) = (m.px(12.), m.px(8.), m.px(8.), m.px(8.));
-        let (row_h, gap) = (m.px(40.), m.px(2.));
-        // `.list.fit`: only whole lines show and the card closes under them.
-        let fixed = pad_top + head_h + head_gap + pad_bottom;
-        let fit = (((max_h - fixed + gap) / (row_h + gap)).max(1) as usize).min(lines.len());
-        let h = fixed + fit as i32 * (row_h + gap) - gap;
-        let rect = Rect::new(m.w as i32 - m.pad - w, top, w as u32, h as u32);
-        ui::card(
-            f,
-            cx,
-            rect,
-            22. * s,
-            Rgba {
-                r: 0x26,
-                g: 0x26,
-                b: 0x2E,
-                a: 0xD9,
-            },
-        )?;
-        let mut y = rect.y() + pad_top;
-        let tx = rect.x() + pad_side + m.px(10.);
-        let tw = w - 2 * pad_side - 2 * m.px(10.);
-        ui::line(
-            f,
-            head.0,
-            h2,
-            tx,
-            y + (h2_h - line_h(h2.size) as i32) / 2,
-            tw,
-        )?;
-        if !head.1.is_empty() {
-            ui::line(
-                f,
-                head.1,
-                small,
-                tx,
-                y + h2_h + m.px(2.) + (sub_h - line_h(small.size) as i32) / 2,
-                tw,
-            )?;
-        }
-        y += head_h + head_gap;
-        let pitch = row_h + gap;
-        let visible = fit;
-        let mut scroll = Scroll {
-            focus,
-            top: self.menu_top.get(),
-        };
-        let first = scroll.view(lines.len(), 1, visible);
-        self.menu_top.set(scroll.top);
-        for (n, line) in lines.iter().enumerate().skip(first).take(visible) {
-            let r = Rect::new(
-                rect.x() + pad_side,
-                y,
-                (w - 2 * pad_side) as u32,
-                row_h as u32,
-            );
-            let mut row = Row::new(&line.label);
-            row.lead = Lead::Glyph(line.icon);
-            row.danger = line.danger;
-            row.dim = line.dim;
-            row.focus = n == focus;
-            ui::row(f, cx, r, &row)?;
-            y += pitch;
-        }
-        chrome::footer_with(f, cx, MENU_HINTS, false)
-    }
-
     fn draw_actions(&self, f: &mut Frame, cx: &Cx, focus: usize) -> Result<(), String> {
         let targets = self.targets();
         let (title, sub) = match targets.as_slice() {
@@ -1379,7 +1281,7 @@ impl FilesScreen {
                 dim: self.enabled(a).is_some(),
             })
             .collect();
-        self.draw_menu(f, cx, (&title, &sub), &lines, focus)
+        draw_menu(f, cx, (&title, &sub), &lines, focus, &self.menu_top)
     }
 
     fn draw_shortcuts(
@@ -1402,7 +1304,14 @@ impl FilesScreen {
                 dim: false,
             })
             .collect();
-        self.draw_menu(f, cx, (&cx.t("player.files.goto"), ""), &lines, focus)
+        draw_menu(
+            f,
+            cx,
+            (&cx.t("player.files.goto"), ""),
+            &lines,
+            focus,
+            &self.menu_top,
+        )
     }
 
     fn draw_delete(
@@ -1437,7 +1346,6 @@ impl FilesScreen {
         )
     }
 
-    /// `.sheet` (s16h): the title and the kept extension, the field, the keys.
     fn draw_name(
         &self,
         f: &mut Frame,
@@ -1445,280 +1353,20 @@ impl FilesScreen {
         kb: &Keyboard,
         what: &Naming,
     ) -> Result<(), String> {
-        let m = &cx.m;
-        let s = m.scale;
-        f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
-        let (side, inner) = (m.px(12.), m.px(16.));
-        let gap = m.px(10.);
-        let left = side + inner;
-        let width = m.w as i32 - 2 * (side + inner);
-        let key_h = m.px(34.);
-        // `padding-bottom: 56` keeps the footer clear.
-        let keys_bottom = m.h as i32 - m.px(56.);
-        let keys_top = search::key_rects_in(m, kb, keys_bottom, key_h, left, width)
-            .first()
-            .and_then(|r| r.first())
-            .map_or(keys_bottom, |r| r.y());
-        // The field (`.field`, 40) 10 above the keys.
-        let field_h = m.px(40.);
-        let fy = keys_top - gap - field_h;
-        let h2_h = (18. * 1.25 * s).round() as i32;
-        let hy = fy - gap - h2_h;
-        let sheet_top = hy - m.px(14.);
-        // The sheet reaches below the screen so only its top corners show.
-        let sheet = Rect::new(
-            side,
-            sheet_top,
-            (m.w as i32 - 2 * side) as u32,
-            (m.h as i32 - sheet_top + m.px(40.)) as u32,
-        );
-        ui::card(
-            f,
-            cx,
-            sheet,
-            26. * s,
-            Rgba {
-                r: 0x2A,
-                g: 0x2A,
-                b: 0x33,
-                a: 0xE6,
-            },
-        )?;
-        search::keyboard_in(
-            f,
-            cx,
-            kb,
-            keys_bottom,
-            &cx.t("player.hint.ok"),
-            key_h,
-            (left, width),
-        )?;
-        let title = match what {
-            Naming::Rename { .. } => cx.t("player.files.act_rename"),
-            Naming::Mkdir => cx.t("player.files.act_mkdir"),
+        let (title, ext) = match what {
+            Naming::Rename { ext, .. } => (cx.t("player.files.act_rename"), Some(ext.as_str())),
+            Naming::Mkdir => (cx.t("player.files.act_mkdir"), None),
         };
-        let h2 = style(Face::Semibold, tpx(cx, 18.), cx.theme.text);
-        ui::line(
-            f,
-            &title,
-            h2,
-            left,
-            hy + (h2_h - line_h(h2.size) as i32) / 2,
-            width,
-        )?;
-        // The extension a rename keeps, at the right of the title.
-        if let Naming::Rename { ext, .. } = what {
-            if !ext.is_empty() {
-                let small = style(Face::Regular, m.small_px, cx.theme.text_secondary);
-                let ew = f.measure(ext, small) as i32;
-                ui::line(
-                    f,
-                    ext,
-                    small,
-                    left + width - ew,
-                    hy + (h2_h - line_h(small.size) as i32) / 2,
-                    ew + 1,
-                )?;
-            }
-        }
-        // The field.
-        let field = Rect::new(left, fy, width as u32, field_h as u32);
-        let radius = f.radius(field, field_h as f32 / 2.);
-        f.fill(
-            field,
-            radius,
-            Rgba {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0x66,
-            },
-        )?;
-        f.shapes.ring(
-            f.canvas,
-            field,
-            radius,
-            m.px(2.) as f32,
-            cx.theme.highlight_bg,
-        )?;
-        let mid = fy + field_h / 2;
-        let st = style(Face::Regular, m.px(17.) as u16, cx.theme.text);
-        let x = left + m.px(14.);
-        let room = width - 2 * m.px(14.) - m.px(10.);
-        // A long name shows its end (what is being typed).
-        let mut shown = kb.text();
-        while !shown.is_empty() && f.measure(shown, st) as i32 > room.max(0) {
-            let mut cut = shown.char_indices().skip(1);
-            shown = cut.next().map_or("", |(i, _)| &shown[i..]);
-        }
-        let tw = f.measure(shown, st) as i32;
-        let mut cursor = x;
-        if !shown.is_empty() {
-            ui::line(f, shown, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
-            cursor += tw + m.px(8.);
-        }
-        f.fill(
-            Rect::new(cursor, mid - m.px(10.), m.px(2.) as u32, m.px(20.) as u32),
-            0.,
-            cx.theme.highlight_bg,
-        )?;
-        chrome::footer_with(f, cx, NAME_HINTS, false)
+        draw_sheet(f, cx, kb, &title, ext)
     }
 
-    /// `.dialog` (s16i): the icon, the title, the percent, the bar, the two
-    /// figures and the file.
+    /// `.dialog` (s16i): the running job's, or the capture's pose.
     fn draw_progress(&self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        let m = &cx.m;
-        let s = m.scale;
-        let (p, work, cancelling) = match (&self.running, &self.demo) {
-            (Some(r), _) => (r.job.progress(), r.work, r.cancelling),
-            (None, Some(p)) => (p.clone(), Work::Copy, false),
-            _ => return Ok(()),
-        };
-        f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
-        let (pad, gap) = (m.px(22.), m.px(12.));
-        let w = m.px(400.).min(m.w as i32 - 2 * m.pad);
-        let inner = w - 2 * pad;
-        let (ic, bar_h) = (m.px(44.), m.px(6.));
-        let dt = Style {
-            face: Face::Bold,
-            size: ((19. * s - 0.01).ceil() as u16).max(1),
-            color: cx.theme.text,
-            tracking: (-0.01 * 19. * s * 64.).round() as i16,
-        };
-        let pct_st = Style {
-            face: Face::Bold,
-            size: ((28. * s - 0.01).ceil() as u16).max(1),
-            color: cx.theme.text,
-            tracking: (-0.02 * 28. * s * 64.).round() as i16,
-        };
-        let times = style(Face::Regular, tpx(cx, 14.), cx.theme.text_secondary);
-        let dd = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
-        let dt_h = (19. * 1.2 * s).round() as i32;
-        let pct_h = (28. * 1.2 * s).round() as i32;
-        let times_h = (14. * 1.25 * s).round() as i32;
-        let dd_h = (15. * 1.35 * s).round() as i32;
-        let h = pad
-            + ic
-            + gap
-            + dt_h
-            + gap
-            + pct_h
-            + gap
-            + bar_h
-            + gap
-            + times_h
-            + gap
-            + dd_h
-            + m.px(20.);
-        let x = (m.w as i32 - w) / 2;
-        let y = (m.h as i32 - h) / 2;
-        ui::dialog_base(f, cx, Rect::new(x, y, w as u32, h as u32))?;
-        let (svg, danger) = work.icon();
-        let tint = if danger { cx.theme.danger } else { BLUE };
-        let mut ty = y + pad;
-        let c = Rect::new(x + (w - ic) / 2, ty, ic as u32, ic as u32);
-        f.fill(c, ic as f32 / 2. - 0.5, Rgba { a: 0x29, ..tint })?;
-        f.svg(
-            svg,
-            ui::square(c.center().x(), c.center().y(), m.px(22.)),
-            tint,
-        )?;
-        ty += ic + gap;
-        let n = p.total_items.max(1);
-        let title = cx
-            .i18n
-            .plural(work.title_key(), f64::from(n), &[("count", &n.to_string())]);
-        ui::line_centered(
-            f,
-            &title,
-            dt,
-            x + pad,
-            ty + (dt_h - line_h(dt.size) as i32) / 2,
-            inner,
-        )?;
-        ty += dt_h + gap;
-        // Bytes when the job counts them, else the items.
-        let (done, whole) = if p.total > 0 {
-            (p.bytes as f64, p.total as f64)
-        } else {
-            (f64::from(p.items), f64::from(p.total_items.max(1)))
-        };
-        let frac = (done / whole.max(1.)).clamp(0., 1.);
-        let pct = format!("{}%", (frac * 100.).floor() as u32);
-        ui::line_centered(
-            f,
-            &pct,
-            pct_st,
-            x + pad,
-            ty + (pct_h - line_h(pct_st.size) as i32) / 2,
-            inner,
-        )?;
-        ty += pct_h + gap;
-        let bar = Rect::new(x + pad, ty, inner as u32, bar_h as u32);
-        f.fill(bar, bar_h as f32 / 2., white(0x2E))?;
-        let filled = (f64::from(inner) * frac).round() as u32;
-        if filled > 0 {
-            f.fill(
-                Rect::new(bar.x(), bar.y(), filled, bar.height()),
-                bar_h as f32 / 2.,
-                cx.theme.highlight_bg,
-            )?;
+        match (&self.running, &self.demo) {
+            (Some(r), _) => draw_progress_dialog(f, cx, &r.job.progress(), r.work, r.cancelling),
+            (None, Some(p)) => draw_progress_dialog(f, cx, p, Work::Copy, false),
+            _ => Ok(()),
         }
-        ty += bar_h + gap;
-        let left = if p.total > 0 {
-            cx.i18n.format(
-                "player.files.of",
-                &[
-                    ("done", &size_text(cx, p.bytes)),
-                    ("total", &size_text(cx, p.total)),
-                ],
-            )
-        } else {
-            cx.i18n.format(
-                "player.files.of",
-                &[
-                    ("done", &p.items.to_string()),
-                    ("total", &p.total_items.to_string()),
-                ],
-            )
-        };
-        let right = speed_text(cx, &p);
-        let lh = line_h(times.size) as i32;
-        let rw = f.measure(&right, times) as i32;
-        ui::line(
-            f,
-            &left,
-            times,
-            x + pad,
-            ty + (times_h - lh) / 2,
-            inner - rw - gap,
-        )?;
-        if !right.is_empty() {
-            ui::line(
-                f,
-                &right,
-                times,
-                x + pad + inner - rw,
-                ty + (times_h - lh) / 2,
-                rw + 1,
-            )?;
-        }
-        ty += times_h + gap;
-        let current = if cancelling {
-            cx.t("player.files.cancelling")
-        } else {
-            p.current.clone()
-        };
-        ui::line_centered(
-            f,
-            &current,
-            dd,
-            x + pad,
-            ty + (dd_h - line_h(dd.size) as i32) / 2,
-            inner,
-        )?;
-        chrome::footer_with(f, cx, PROGRESS_HINTS, false)
     }
 }
 
@@ -1748,7 +1396,7 @@ fn speed_text(cx: &Cx, p: &Progress) -> String {
 }
 
 /// "PDF", "ZIP": the extension, upper case; empty without one.
-fn kind_label(name: &str) -> String {
+pub(crate) fn kind_label(name: &str) -> String {
     match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => ext.to_uppercase(),
         _ => String::new(),
@@ -1756,11 +1404,487 @@ fn kind_label(name: &str) -> String {
 }
 
 /// One line of a menu card.
-struct MenuLine {
-    label: String,
-    icon: Icon,
-    danger: bool,
-    dim: bool,
+pub(crate) struct MenuLine {
+    pub(crate) label: String,
+    pub(crate) icon: Icon,
+    pub(crate) danger: bool,
+    pub(crate) dim: bool,
+}
+
+/// `.menu` (s16f, s16j): the card at the top right with its head and
+/// the lines, the focus kept in view.
+pub(crate) fn draw_menu(
+    f: &mut Frame,
+    cx: &Cx,
+    head: (&str, &str),
+    lines: &[MenuLine],
+    focus: usize,
+    menu_top: &Cell<usize>,
+) -> Result<(), String> {
+    let m = &cx.m;
+    let s = m.scale;
+    f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
+    let w = m.px(280.).min(m.w as i32 - 2 * m.pad);
+    let top = if m.class == crate::layout::Class::Square {
+        m.px(70.)
+    } else {
+        m.px(60.)
+    };
+    let max_h = m.h as i32 - m.px(116.);
+    let h2 = style(Face::Semibold, tpx(cx, 18.), cx.theme.text);
+    let small = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+    let h2_h = (18. * 1.25 * s).round() as i32;
+    let sub_h = (14. * 1.25 * s).round() as i32;
+    let head_h = h2_h
+        + if head.1.is_empty() {
+            0
+        } else {
+            m.px(2.) + sub_h
+        };
+    let (pad_top, pad_side, pad_bottom, head_gap) = (m.px(12.), m.px(8.), m.px(8.), m.px(8.));
+    let (row_h, gap) = (m.px(40.), m.px(2.));
+    // `.list.fit`: only whole lines show and the card closes under them.
+    let fixed = pad_top + head_h + head_gap + pad_bottom;
+    let fit = (((max_h - fixed + gap) / (row_h + gap)).max(1) as usize).min(lines.len());
+    let h = fixed + fit as i32 * (row_h + gap) - gap;
+    let rect = Rect::new(m.w as i32 - m.pad - w, top, w as u32, h as u32);
+    ui::card(
+        f,
+        cx,
+        rect,
+        22. * s,
+        Rgba {
+            r: 0x26,
+            g: 0x26,
+            b: 0x2E,
+            a: 0xD9,
+        },
+    )?;
+    let mut y = rect.y() + pad_top;
+    let tx = rect.x() + pad_side + m.px(10.);
+    let tw = w - 2 * pad_side - 2 * m.px(10.);
+    ui::line(
+        f,
+        head.0,
+        h2,
+        tx,
+        y + (h2_h - line_h(h2.size) as i32) / 2,
+        tw,
+    )?;
+    if !head.1.is_empty() {
+        ui::line(
+            f,
+            head.1,
+            small,
+            tx,
+            y + h2_h + m.px(2.) + (sub_h - line_h(small.size) as i32) / 2,
+            tw,
+        )?;
+    }
+    y += head_h + head_gap;
+    let pitch = row_h + gap;
+    let visible = fit;
+    let mut scroll = Scroll {
+        focus,
+        top: menu_top.get(),
+    };
+    let first = scroll.view(lines.len(), 1, visible);
+    menu_top.set(scroll.top);
+    for (n, line) in lines.iter().enumerate().skip(first).take(visible) {
+        let r = Rect::new(
+            rect.x() + pad_side,
+            y,
+            (w - 2 * pad_side) as u32,
+            row_h as u32,
+        );
+        let mut row = Row::new(&line.label);
+        row.lead = Lead::Glyph(line.icon);
+        row.danger = line.danger;
+        row.dim = line.dim;
+        row.focus = n == focus;
+        ui::row(f, cx, r, &row)?;
+        y += pitch;
+    }
+    chrome::footer_with(f, cx, MENU_HINTS, false)
+}
+
+/// `.sheet` (s16h): the title and the kept extension, the field, the keys
+/// (a password shows as dots).
+pub(crate) fn draw_sheet(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    title: &str,
+    ext: Option<&str>,
+) -> Result<(), String> {
+    let m = &cx.m;
+    let s = m.scale;
+    f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
+    let (side, inner) = (m.px(12.), m.px(16.));
+    let gap = m.px(10.);
+    let left = side + inner;
+    let width = m.w as i32 - 2 * (side + inner);
+    let key_h = m.px(34.);
+    // `padding-bottom: 56` keeps the footer clear.
+    let keys_bottom = m.h as i32 - m.px(56.);
+    let keys_top = search::key_rects_in(m, kb, keys_bottom, key_h, left, width)
+        .first()
+        .and_then(|r| r.first())
+        .map_or(keys_bottom, |r| r.y());
+    // The field (`.field`, 40) 10 above the keys.
+    let field_h = m.px(40.);
+    let fy = keys_top - gap - field_h;
+    let h2_h = (18. * 1.25 * s).round() as i32;
+    let hy = fy - gap - h2_h;
+    let sheet_top = hy - m.px(14.);
+    // The sheet reaches below the screen so only its top corners show.
+    let sheet = Rect::new(
+        side,
+        sheet_top,
+        (m.w as i32 - 2 * side) as u32,
+        (m.h as i32 - sheet_top + m.px(40.)) as u32,
+    );
+    ui::card(
+        f,
+        cx,
+        sheet,
+        26. * s,
+        Rgba {
+            r: 0x2A,
+            g: 0x2A,
+            b: 0x33,
+            a: 0xE6,
+        },
+    )?;
+    search::keyboard_in(
+        f,
+        cx,
+        kb,
+        keys_bottom,
+        &cx.t("player.hint.ok"),
+        key_h,
+        (left, width),
+    )?;
+    let h2 = style(Face::Semibold, tpx(cx, 18.), cx.theme.text);
+    ui::line(
+        f,
+        title,
+        h2,
+        left,
+        hy + (h2_h - line_h(h2.size) as i32) / 2,
+        width,
+    )?;
+    // The extension a rename keeps, at the right of the title.
+    if let Some(ext) = ext {
+        if !ext.is_empty() {
+            let small = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+            let ew = f.measure(ext, small) as i32;
+            ui::line(
+                f,
+                ext,
+                small,
+                left + width - ew,
+                hy + (h2_h - line_h(small.size) as i32) / 2,
+                ew + 1,
+            )?;
+        }
+    }
+    // The field.
+    let field = Rect::new(left, fy, width as u32, field_h as u32);
+    let radius = f.radius(field, field_h as f32 / 2.);
+    f.fill(
+        field,
+        radius,
+        Rgba {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0x66,
+        },
+    )?;
+    f.shapes.ring(
+        f.canvas,
+        field,
+        radius,
+        m.px(2.) as f32,
+        cx.theme.highlight_bg,
+    )?;
+    let mid = fy + field_h / 2;
+    let st = style(Face::Regular, m.px(17.) as u16, cx.theme.text);
+    let x = left + m.px(14.);
+    let room = width - 2 * m.px(14.) - m.px(10.);
+    // A long name shows its end (what is being typed).
+    let display = kb.display();
+    let mut shown = display.as_str();
+    while !shown.is_empty() && f.measure(shown, st) as i32 > room.max(0) {
+        let mut cut = shown.char_indices().skip(1);
+        shown = cut.next().map_or("", |(i, _)| &shown[i..]);
+    }
+    let tw = f.measure(shown, st) as i32;
+    let mut cursor = x;
+    if !shown.is_empty() {
+        ui::line(f, shown, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
+        cursor += tw + m.px(8.);
+    }
+    f.fill(
+        Rect::new(cursor, mid - m.px(10.), m.px(2.) as u32, m.px(20.) as u32),
+        0.,
+        cx.theme.highlight_bg,
+    )?;
+    chrome::footer_with(f, cx, NAME_HINTS, false)
+}
+
+/// `.dialog` (s16i): the icon, the title, the percent, the bar, the two
+/// figures and the file.
+pub(crate) fn draw_progress_dialog(
+    f: &mut Frame,
+    cx: &Cx,
+    p: &Progress,
+    work: Work,
+    cancelling: bool,
+) -> Result<(), String> {
+    let m = &cx.m;
+    let s = m.scale;
+    f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
+    let (pad, gap) = (m.px(22.), m.px(12.));
+    let w = m.px(400.).min(m.w as i32 - 2 * m.pad);
+    let inner = w - 2 * pad;
+    let (ic, bar_h) = (m.px(44.), m.px(6.));
+    let dt = Style {
+        face: Face::Bold,
+        size: ((19. * s - 0.01).ceil() as u16).max(1),
+        color: cx.theme.text,
+        tracking: (-0.01 * 19. * s * 64.).round() as i16,
+    };
+    let pct_st = Style {
+        face: Face::Bold,
+        size: ((28. * s - 0.01).ceil() as u16).max(1),
+        color: cx.theme.text,
+        tracking: (-0.02 * 28. * s * 64.).round() as i16,
+    };
+    let times = style(Face::Regular, tpx(cx, 14.), cx.theme.text_secondary);
+    let dd = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+    let dt_h = (19. * 1.2 * s).round() as i32;
+    let pct_h = (28. * 1.2 * s).round() as i32;
+    let times_h = (14. * 1.25 * s).round() as i32;
+    let dd_h = (15. * 1.35 * s).round() as i32;
+    let h =
+        pad + ic + gap + dt_h + gap + pct_h + gap + bar_h + gap + times_h + gap + dd_h + m.px(20.);
+    let x = (m.w as i32 - w) / 2;
+    let y = (m.h as i32 - h) / 2;
+    ui::dialog_base(f, cx, Rect::new(x, y, w as u32, h as u32))?;
+    let (svg, danger) = work.icon();
+    let tint = if danger { cx.theme.danger } else { BLUE };
+    let mut ty = y + pad;
+    let c = Rect::new(x + (w - ic) / 2, ty, ic as u32, ic as u32);
+    f.fill(c, ic as f32 / 2. - 0.5, Rgba { a: 0x29, ..tint })?;
+    f.svg(
+        svg,
+        ui::square(c.center().x(), c.center().y(), m.px(22.)),
+        tint,
+    )?;
+    ty += ic + gap;
+    let n = p.total_items.max(1);
+    let title = cx
+        .i18n
+        .plural(work.title_key(), f64::from(n), &[("count", &n.to_string())]);
+    ui::line_centered(
+        f,
+        &title,
+        dt,
+        x + pad,
+        ty + (dt_h - line_h(dt.size) as i32) / 2,
+        inner,
+    )?;
+    ty += dt_h + gap;
+    // Bytes when the job counts them, else the items.
+    let (done, whole) = if p.total > 0 {
+        (p.bytes as f64, p.total as f64)
+    } else {
+        (f64::from(p.items), f64::from(p.total_items.max(1)))
+    };
+    let frac = (done / whole.max(1.)).clamp(0., 1.);
+    let pct = format!("{}%", (frac * 100.).floor() as u32);
+    ui::line_centered(
+        f,
+        &pct,
+        pct_st,
+        x + pad,
+        ty + (pct_h - line_h(pct_st.size) as i32) / 2,
+        inner,
+    )?;
+    ty += pct_h + gap;
+    let bar = Rect::new(x + pad, ty, inner as u32, bar_h as u32);
+    f.fill(bar, bar_h as f32 / 2., white(0x2E))?;
+    let filled = (f64::from(inner) * frac).round() as u32;
+    if filled > 0 {
+        f.fill(
+            Rect::new(bar.x(), bar.y(), filled, bar.height()),
+            bar_h as f32 / 2.,
+            cx.theme.highlight_bg,
+        )?;
+    }
+    ty += bar_h + gap;
+    let left = if p.total > 0 {
+        cx.i18n.format(
+            "player.files.of",
+            &[
+                ("done", &size_text(cx, p.bytes)),
+                ("total", &size_text(cx, p.total)),
+            ],
+        )
+    } else {
+        cx.i18n.format(
+            "player.files.of",
+            &[
+                ("done", &p.items.to_string()),
+                ("total", &p.total_items.to_string()),
+            ],
+        )
+    };
+    let right = speed_text(cx, p);
+    let lh = line_h(times.size) as i32;
+    let rw = f.measure(&right, times) as i32;
+    ui::line(
+        f,
+        &left,
+        times,
+        x + pad,
+        ty + (times_h - lh) / 2,
+        inner - rw - gap,
+    )?;
+    if !right.is_empty() {
+        ui::line(
+            f,
+            &right,
+            times,
+            x + pad + inner - rw,
+            ty + (times_h - lh) / 2,
+            rw + 1,
+        )?;
+    }
+    ty += times_h + gap;
+    let current = if cancelling {
+        cx.t("player.files.cancelling")
+    } else {
+        p.current.clone()
+    };
+    ui::line_centered(
+        f,
+        &current,
+        dd,
+        x + pad,
+        ty + (dd_h - line_h(dd.size) as i32) / 2,
+        inner,
+    )?;
+    chrome::footer_with(f, cx, PROGRESS_HINTS, false)
+}
+
+/// The pill at the right of a path bar.
+pub(crate) struct PathPill {
+    pub(crate) text: String,
+    /// `.pill.blue` (a clipboard, marks) or the plain one (`#FFFFFF1F`).
+    pub(crate) blue: bool,
+    pub(crate) svg: Option<&'static str>,
+}
+
+/// `.fm .path` on the line starting at `y`: `lead` icon, `pre` in the
+/// secondary colour, `last` in the primary one (a long `pre` loses its
+/// start, never `last`), the pill at the right; the bar's height.
+pub(crate) fn path_bar(
+    f: &mut Frame,
+    cx: &Cx,
+    y: i32,
+    lead: Icon,
+    pre: &str,
+    last: &str,
+    pill: Option<&PathPill>,
+) -> Result<i32, String> {
+    let m = &cx.m;
+    let h = m.px(22.);
+    let mid = y + h / 2;
+    let mut x = m.pad + m.px(4.);
+    let i = m.px(15.);
+    let at = ui::square(x + i / 2, mid, i);
+    match lead {
+        Icon::Glyph(g) => f.icon(g, at, cx.theme.text_secondary)?,
+        Icon::Svg(svg) => f.svg(svg, at, cx.theme.text_secondary)?,
+    }
+    x += i + m.px(6.);
+    let mut limit = m.w as i32 - m.pad - m.px(4.);
+    if let Some(pill) = pill {
+        let ink = if pill.blue {
+            PILL_INK
+        } else {
+            cx.theme.text_secondary
+        };
+        let st = style(Face::Semibold, m.small_px, ink);
+        let tw = f.measure(&pill.text, st) as i32;
+        let icon = m.px(14.);
+        let lead_w = if pill.svg.is_some() {
+            icon + m.px(5.)
+        } else {
+            0
+        };
+        let w = m.px(8.) + lead_w + tw + m.px(8.);
+        let r = Rect::new(limit - w, y, w as u32, h as u32);
+        let fill = if pill.blue {
+            Rgba { a: 0x33, ..BLUE }
+        } else {
+            white(0x1F)
+        };
+        f.fill(r, h as f32 / 2., fill)?;
+        if let Some(svg) = pill.svg {
+            f.svg(svg, ui::square(r.x() + m.px(8.) + icon / 2, mid, icon), ink)?;
+        }
+        let lh = line_h(st.size);
+        f.text(
+            &pill.text,
+            st,
+            Rect::new(
+                r.x() + m.px(8.) + lead_w,
+                mid - lh as i32 / 2,
+                tw as u32 + 1,
+                lh,
+            ),
+            Align::Left,
+        )?;
+        limit = r.x() - m.px(8.);
+    }
+    let (a, b) = (
+        style(Face::Regular, m.hint_px, cx.theme.text_secondary),
+        style(Face::Semibold, m.hint_px, cx.theme.text),
+    );
+    let room = (limit - x).max(0);
+    let bw = f.measure(last, b) as i32 + m.px(6.);
+    let mut pre = pre.to_owned();
+    if !pre.is_empty() && f.measure(&pre, a) as i32 + bw > room {
+        let chars: Vec<char> = pre.chars().collect();
+        pre = (1..chars.len())
+            .map(|from| format!("…{}", chars[from..].iter().collect::<String>()))
+            .find(|c| f.measure(c, a) as i32 + bw <= room)
+            .unwrap_or_default();
+    }
+    let lh = line_h(a.size) as i32;
+    let mut tx = x;
+    if !pre.is_empty() {
+        let pw = f.measure(&pre, a) as i32;
+        f.text(
+            &pre,
+            a,
+            Rect::new(tx, mid - lh / 2, pw as u32 + 1, lh as u32),
+            Align::Left,
+        )?;
+        // `.path` is a flex row with a gap of 6.
+        tx += pw + m.px(6.);
+    }
+    f.text(
+        last,
+        b,
+        Rect::new(tx, mid - lh / 2, (room - (tx - x)).max(1) as u32, lh as u32),
+        Align::Left,
+    )?;
+    Ok(h)
 }
 
 impl Screen for FilesScreen {
@@ -1876,6 +2000,16 @@ impl Screen for FilesScreen {
     }
 
     fn poll(&mut self, cx: &mut Cx) -> Nav {
+        // A screen above this one wrote into the folders (an archive
+        // extracted): list again, the focus where it is.
+        if std::mem::take(&mut cx.files_changed) && self.running.is_none() {
+            self.want = self
+                .items
+                .get(self.scroll.focus)
+                .map(|i| i.entry.path.clone());
+            self.keep = Some(self.scroll.focus);
+            self.list();
+        }
         let done = self.jobs.as_ref().map(Jobs::poll).unwrap_or_default();
         for (key, listed) in done {
             if self.pending != Some(key) {

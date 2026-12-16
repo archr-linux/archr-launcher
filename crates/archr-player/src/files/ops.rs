@@ -395,10 +395,15 @@ impl Job {
 }
 
 impl Drop for Job {
-    /// A job dropped while running is cancelled (its thread cleans up).
+    /// A job dropped while running is cancelled and waited for: its thread
+    /// has removed what it half wrote when this returns (the screen leaving
+    /// or the app exiting never leaves a half-written destination behind).
     fn drop(&mut self) {
         if self.outcome().is_none() {
             self.ctl.cancel();
+        }
+        if let Some(t) = self._thread.take() {
+            let _ = t.join();
         }
     }
 }

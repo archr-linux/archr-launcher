@@ -3265,3 +3265,13 @@
 "player.files.clip_copy" = { one = "{count} Element kopiert", other = "{count} Elemente kopiert" }
 "player.files.clip_cut" = { one = "{count} Element zum Verschieben", other = "{count} Elemente zum Verschieben" }
 "player.files.bytes" = "{n} B"
+"player.files.act_extract_here" = "Hier entpacken"
+"player.files.act_extract_sub" = "In Unterordner entpacken"
+"player.files.prog_extract" = { one = "{count} Element wird entpackt", other = "{count} Elemente werden entpackt" }
+"player.files.done_extract" = "Entpackt"
+"player.files.archive_root" = "Stamm"
+"player.files.password" = "Archivpasswort"
+"player.files.list_radio" = "Radio"
+"player.files.list_music" = "Musik"
+"player.files.list_video" = "Video"
+"player.files.list_empty" = "Keine abspielbaren Einträge in dieser Liste"

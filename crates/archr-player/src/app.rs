@@ -336,6 +336,10 @@ pub struct Cx {
     /// Options › Rádio's "Atualizar estações": the radio screen asks the
     /// directory again when it is back on top.
     pub radio_reload: bool,
+    /// Something was written under Arquivos by a screen above it (an
+    /// archive extracted): the folder lists itself again when it is back
+    /// on top.
+    pub files_changed: bool,
     /// The day and hour screens show; None is now (captures fix the
     /// mock-ups' Monday 8 December, 14:32).
     pub clock: Option<Moment>,
@@ -410,6 +414,7 @@ impl Cx {
             radio_favorites: RadioFavorites::default(),
             radio_tab: RadioTab::Regional,
             radio_reload: false,
+            files_changed: false,
             clock: None,
             iptv_favorites: IptvFavorites::default(),
             iptv_tab: IptvTab::Channels,
@@ -887,6 +892,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             radio_favorites: RadioFavorites::default(),
             radio_tab: RadioTab::Regional,
             radio_reload: false,
+            files_changed: false,
             clock: None,
             iptv_favorites: IptvFavorites::default(),
             iptv_tab: IptvTab::Channels,
@@ -1304,6 +1310,7 @@ pub fn run(options: Options) -> Result<(), String> {
         radio_favorites: RadioFavorites::load(&at(root.as_deref(), radio_favorites::PATH)),
         radio_tab: RadioTab::Regional,
         radio_reload: false,
+        files_changed: false,
         clock: None,
         iptv_favorites: IptvFavorites::load(&at(root.as_deref(), iptv_favorites::PATH)),
         iptv_tab: IptvTab::Channels,

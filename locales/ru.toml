@@ -3265,3 +3265,13 @@
 "player.files.clip_copy" = { one = "Скопирован {count} элемент", few = "Скопировано {count} элемента", many = "Скопировано {count} элементов", other = "Скопировано {count} элемента" }
 "player.files.clip_cut" = { one = "{count} элемент к перемещению", few = "{count} элемента к перемещению", many = "{count} элементов к перемещению", other = "{count} элемента к перемещению" }
 "player.files.bytes" = "{n} Б"
+"player.files.act_extract_here" = "Распаковать сюда"
+"player.files.act_extract_sub" = "Распаковать в подпапку"
+"player.files.prog_extract" = { one = "Распаковывается {count} элемент", few = "Распаковывается {count} элемента", many = "Распаковывается {count} элементов", other = "Распаковывается {count} элемента" }
+"player.files.done_extract" = "Распаковано"
+"player.files.archive_root" = "корень"
+"player.files.password" = "Пароль архива"
+"player.files.list_radio" = "Радио"
+"player.files.list_music" = "Музыка"
+"player.files.list_video" = "Видео"
+"player.files.list_empty" = "В этом списке нет элементов для воспроизведения"

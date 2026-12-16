@@ -79,33 +79,8 @@ pub fn kind_of(path: &Path, meta: &fs::Metadata) -> Kind {
         .map(|n| n.to_string_lossy().to_lowercase())
         .unwrap_or_default();
     let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-    let is = |list: &[&str]| list.contains(&ext);
-    if is(&archive::ARCHIVE_EXT) {
-        return Kind::Archive;
-    }
-    if ext == "sh" {
-        return Kind::Script;
-    }
-    if ext == "pdf" {
-        return Kind::Pdf;
-    }
-    if is(&scan::PLAYLIST) {
-        return Kind::Playlist;
-    }
-    if is(&STATION) {
-        return Kind::Station;
-    }
-    if is(&TEXT) {
-        return Kind::Text;
-    }
-    if is(&scan::AUDIO) {
-        return Kind::Audio;
-    }
-    if is(&scan::VIDEO) {
-        return Kind::Video;
-    }
-    if is(&IMAGE) {
-        return Kind::Image;
+    if let Some(kind) = kind_by_ext(ext) {
+        return kind;
     }
     if meta.is_file()
         && (meta.permissions().mode() & 0o111 != 0 || (ext.is_empty() && has_elf(path)))
@@ -113,6 +88,39 @@ pub fn kind_of(path: &Path, meta: &fs::Metadata) -> Kind {
         return Kind::Exec;
     }
     Kind::Other
+}
+
+/// What a file called `name` is by its extension alone (an entry inside a
+/// compressed file has no mode bits or header to look at).
+pub fn kind_of_name(name: &str) -> Kind {
+    let lower = name.to_lowercase();
+    let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    kind_by_ext(ext).unwrap_or(Kind::Other)
+}
+
+fn kind_by_ext(ext: &str) -> Option<Kind> {
+    let is = |list: &[&str]| list.contains(&ext);
+    Some(if is(&archive::ARCHIVE_EXT) {
+        Kind::Archive
+    } else if ext == "sh" {
+        Kind::Script
+    } else if ext == "pdf" {
+        Kind::Pdf
+    } else if is(&scan::PLAYLIST) {
+        Kind::Playlist
+    } else if is(&STATION) {
+        Kind::Station
+    } else if is(&TEXT) {
+        Kind::Text
+    } else if is(&scan::AUDIO) {
+        Kind::Audio
+    } else if is(&scan::VIDEO) {
+        Kind::Video
+    } else if is(&IMAGE) {
+        Kind::Image
+    } else {
+        return None;
+    })
 }
 
 fn has_elf(path: &Path) -> bool {
