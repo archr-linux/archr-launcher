@@ -34,7 +34,7 @@ use archr_playerd::tuya::{valid_user_code, PANEL_PATH};
 use archr_ui::keyboard::{Keyboard, Mode};
 use archr_ui::kit::{Align, Face, Glyph, Rgba};
 use sdl2::rect::Rect;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// The grid's tabs: the catalog key and the category each shows (Todos
 /// shows every one, `Other` included).
@@ -59,6 +59,9 @@ const COLOR_MAX: i32 = 1000;
 /// The A/C's target, in degrees.
 const AC_MIN: i32 = 16;
 const AC_MAX: i32 = 30;
+/// How long a command shown before the daemon answers may wait: past it
+/// the row goes back and the step is said (curl's own limits are shorter).
+const COMMAND_WAIT: Duration = Duration::from_secs(7);
 
 const GRID_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.turn_on"),
@@ -386,6 +389,9 @@ pub struct SmartScreen {
     asking: Option<bool>,
     /// A command is on its way: the daemon's answer is about it.
     after_set: bool,
+    /// When the oldest unanswered command was sent, and how long to wait.
+    sent_at: Option<Instant>,
+    wait: Duration,
     dirty: bool,
 }
 
@@ -417,6 +423,8 @@ impl SmartScreen {
             dev_focus: 0,
             asking: None,
             after_set: false,
+            sent_at: None,
+            wait: COMMAND_WAIT,
             dirty: true,
         };
         if id == ScreenId::S18a {
@@ -438,6 +446,11 @@ impl SmartScreen {
             log::warn!("Archer Player: Casa Smart: {e}");
             cx.say(cx.t("player.daemon.away"));
         }
+    }
+
+    /// How long an unanswered command waits (tests shorten it).
+    pub fn set_command_timeout(&mut self, d: Duration) {
+        self.wait = d;
     }
 
     pub fn rows(&self) -> &[TuyaRow] {
@@ -547,6 +560,7 @@ impl SmartScreen {
             self.stale = None;
         }
         self.seen = Some(now.clone());
+        self.sent_at = None;
         // What the daemon holds is the truth: a command shown before it
         // answered goes back here if it was refused.
         self.rows = now.rows.clone();
@@ -599,7 +613,10 @@ impl SmartScreen {
             device: id.to_owned(),
             set,
         }) {
-            Ok(()) => self.after_set = true,
+            Ok(()) => {
+                self.after_set = true;
+                self.sent_at.get_or_insert_with(Instant::now);
+            }
             Err(e) => {
                 log::warn!("Archer Player: Casa Smart: {e}");
                 self.rows = before;
@@ -807,7 +824,22 @@ impl Screen for SmartScreen {
     }
 
     fn poll(&mut self, cx: &mut Cx) -> Nav {
-        self.sync(cx)
+        let nav = self.sync(cx);
+        if self.sent_at.is_some_and(|t| t.elapsed() >= self.wait) {
+            // The daemon never answered: what it last said is the truth.
+            self.sent_at = None;
+            self.after_set = false;
+            if let Some(seen) = &self.seen {
+                self.rows = seen.rows.clone();
+            }
+            self.dirty = true;
+            cx.say(fail_toast(cx, Step::Command));
+        }
+        nav
+    }
+
+    fn wake_at(&self) -> Option<Instant> {
+        self.sent_at.map(|t| t + self.wait)
     }
 
     fn playback(&mut self, _cx: &Cx) {

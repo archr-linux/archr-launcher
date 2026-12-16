@@ -939,3 +939,36 @@ fn a_qr_already_up_is_shown_at_once() {
     assert!(matches!(s.poll(&mut cx), Nav::Stay));
     assert_eq!(s.qr(), Some("tuyaSmart--qrLogin?token=ABCDEFGH12345"));
 }
+
+#[test]
+fn a_command_with_no_answer_reverts_after_the_timeout() {
+    let (mut cx, _dir) = world(TuyaState::Ready);
+    let mut s = grid(&mut cx);
+    s.set_command_timeout(std::time::Duration::from_millis(30));
+    s.input(Button::A, &mut cx);
+    assert_eq!(s.rows()[0].on, Some(false));
+    // Nothing yet: the optimistic value stays.
+    s.poll(&mut cx);
+    assert_eq!(s.rows()[0].on, Some(false));
+    assert!(s.wake_at().is_some(), "the screen wants to look again");
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    s.poll(&mut cx);
+    assert_eq!(s.rows()[0].on, Some(true), "back as the daemon had it");
+    let t = toast(&cx);
+    assert!(
+        t.contains("Enviar relatório") && t.contains("comando"),
+        "{t}"
+    );
+    assert!(s.wake_at().is_none());
+    // An answer in time cancels the wait.
+    cx.toast = None;
+    s.input(Button::A, &mut cx);
+    let mut list = rows();
+    list[0].on = Some(false);
+    say(&mut cx, tuya(TuyaState::Ready, list));
+    s.poll(&mut cx);
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    s.poll(&mut cx);
+    assert_eq!(s.rows()[0].on, Some(false));
+    assert!(toast(&cx).is_empty());
+}
