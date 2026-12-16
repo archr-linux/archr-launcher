@@ -220,6 +220,8 @@ pub struct Player<E: Engine, P: Power> {
     spot_view: Snapshot,
     /// A client is subscribed (the app is open).
     app_connected: bool,
+    /// The client that started the Casa Smart link in progress.
+    link_owner: Option<ClientId>,
     /// Casa Smart's worker (plan 5, Task 15), once the daemon runs it.
     tuya: Option<Service>,
     /// The last `Service::version` put in the snapshot.
@@ -259,6 +261,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             spot_was_playing: false,
             spot_view: Snapshot::default(),
             app_connected: false,
+            link_owner: None,
             tuya: None,
             tuya_seen: 0,
         }
@@ -531,6 +534,11 @@ impl<E: Engine, P: Power> Player<E, P> {
             _ => {}
         }
         if let Some(r) = self.tuya_apply(&cmd) {
+            match (&cmd, &r) {
+                (Command::TuyaLinkStart { .. }, Ok(())) => self.link_owner = Some(client),
+                (Command::TuyaLinkCancel | Command::TuyaForget, _) => self.link_owner = None,
+                _ => {}
+            }
             return match r {
                 Ok(()) => Reply::Ok { id: 0 },
                 Err(error) => Reply::Err { id: 0, error },
@@ -947,6 +955,13 @@ impl<E: Engine, P: Power> Player<E, P> {
 
     /// The client went away: a video or stream it owned stops.
     pub fn client_gone(&mut self, client: ClientId) -> Vec<Event> {
+        if self.link_owner == Some(client) {
+            // Nobody is left to scan the QR: stop polling Tuya.
+            self.link_owner = None;
+            if let Some(t) = self.tuya.as_ref() {
+                let _ = t.link_cancel();
+            }
+        }
         if let Some((_, level)) = self.pocket.filter(|(c, _)| *c == client) {
             self.pocket = None;
             self.power.backlight(level);

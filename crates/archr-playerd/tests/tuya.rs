@@ -2343,3 +2343,54 @@ fn another_renewal_failure_keeps_the_session_and_retries_later() {
     assert!(web.count("/v1.0/m/token/") >= 2);
     assert!(logged().contains("token renewal"));
 }
+
+#[test]
+fn the_link_ends_when_the_client_that_started_it_leaves() {
+    let d = dir();
+    let (svc, web) = service_with_account(d.path());
+    web.route(
+        Method::Get,
+        "/v1.0/m/life/home-assistant/qrcode/tokens/",
+        vec![Ans::Plain(fixture("login_pending.json"))],
+    );
+    let store = ResumeStore::load(&d.path().join("resume.json"));
+    let mut pl = Player::new(FakeEngine::default(), NoPower, store, Instant::now()).with_tuya(svc);
+    let now = Instant::now();
+    assert!(matches!(
+        pl.handle(
+            ClientId(1),
+            Command::TuyaLinkStart {
+                user_code: "ab12cd".into()
+            },
+            now
+        ),
+        Reply::Ok { .. }
+    ));
+    let end = Instant::now() + Duration::from_secs(10);
+    while !matches!(
+        pl.snapshot().tuya.as_ref().map(|t| &t.state),
+        Some(TuyaState::Linking { .. })
+    ) {
+        pl.drain_tuya_wake();
+        pl.tick(Instant::now());
+        assert!(Instant::now() < end, "{:?}", pl.snapshot().tuya);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Another client leaving changes nothing; the owner leaving ends it.
+    pl.client_gone(ClientId(2));
+    pl.client_gone(ClientId(1));
+    let end = Instant::now() + Duration::from_secs(10);
+    while !matches!(
+        pl.snapshot().tuya.as_ref().map(|t| &t.state),
+        Some(TuyaState::NotLinked)
+    ) {
+        pl.drain_tuya_wake();
+        pl.tick(Instant::now());
+        assert!(Instant::now() < end, "{:?}", pl.snapshot().tuya);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let polls = web.count("qrcode/tokens?");
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(web.count("qrcode/tokens?"), polls, "the poll kept going");
+}
