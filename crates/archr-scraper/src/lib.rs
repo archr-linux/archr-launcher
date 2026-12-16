@@ -15,6 +15,7 @@ mod creds;
 mod engine;
 mod hash;
 mod http;
+pub mod keyed;
 mod systems;
 
 pub use creds::Credentials;

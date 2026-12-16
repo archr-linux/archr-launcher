@@ -14,6 +14,7 @@ mod folders;
 pub mod home;
 pub mod icons;
 pub mod iptv;
+pub mod keys;
 pub mod library;
 pub mod music;
 pub mod notices;
@@ -108,6 +109,8 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S10i,
     ScreenId::S10j,
     ScreenId::S10k,
+    ScreenId::S10l,
+    ScreenId::S10m,
     ScreenId::S11a,
     ScreenId::S11b,
     ScreenId::S11c,
@@ -201,6 +204,8 @@ pub enum Open {
     SpotifyAlbum(crate::spotify::webapi::Album),
     /// S33e with an artist's page.
     SpotifyArtist(crate::spotify::webapi::Artist),
+    /// S10m for this service's key.
+    Service(crate::keys::Service),
 }
 
 /// The screen of `id`. Ids not built yet open the library (S07a).
@@ -303,6 +308,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
             Box::new(spotify_play::SpotifyPlayer::open(cx, id))
         }
         S10k => options::Options::open(cx, options::Section::Spotify),
+        S10l => options::Options::open(cx, options::Section::Accounts),
+        S10m => Box::new(keys::KeyPage::open(cx)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

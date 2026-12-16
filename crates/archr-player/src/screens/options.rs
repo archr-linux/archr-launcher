@@ -34,6 +34,7 @@
 // Settings use it); `archr-osd` shows the pill.
 use crate::app::{Cx, Frame, LEVELS};
 use crate::chrome::{self, line_h, style, title_style, white};
+use crate::keys::Service;
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
@@ -41,6 +42,7 @@ use crate::screens::iptv::IptvRequest;
 use crate::screens::pickers::{eq_name, sleep_label};
 use crate::screens::screensaver as saver;
 use crate::screens::ui::{self, Icon, Row, Scroll, Trail};
+use crate::screens::Open;
 use crate::settings::{next_aspect, next_repeat, step_speed, BRIGHTNESS_MIN, BRIGHTNESS_STEP};
 use crate::weather::{locate_by_ip, Location};
 use archr_player_proto::{Aspect, Command, Item, Kind, Repeat, Track};
@@ -66,6 +68,9 @@ pub enum Section {
     About,
     /// S10k: Spotify, after Rádio, once Spotify is set up.
     Spotify,
+    /// S10l: Contas e chaves (the optional service keys), from Geral;
+    /// its sidebar entry shows only here, after Clima.
+    Accounts,
 }
 
 /// One option (KPlayer's OPT ids in `paridade.md` 2.12).
@@ -118,6 +123,8 @@ pub enum Opt {
     Language,
     Theme,
     WeatherSettings,
+    /// S10a's way to Contas e chaves (S10l).
+    Accounts,
     WifiTransfer,
     Diagnostics,
     Backup,
@@ -145,10 +152,13 @@ pub enum Opt {
     SpotifyRenew,
     SpotifyVersion,
     SpotifyForget,
+    /// S10l's rows (`online.js`, s10l-opcoes-contas): the optional keys.
+    KeyNews,
+    KeyScores,
 }
 
 /// `media.js`, s10a-opcoes-geral, and the way to Sobre before Sair.
-pub const GENERAL_ROWS: [Opt; 17] = [
+pub const GENERAL_ROWS: [Opt; 18] = [
     Opt::Brightness,
     Opt::Sleep,
     Opt::SleepAction,
@@ -159,6 +169,7 @@ pub const GENERAL_ROWS: [Opt; 17] = [
     Opt::Language,
     Opt::Theme,
     Opt::WeatherSettings,
+    Opt::Accounts,
     Opt::WifiTransfer,
     Opt::Diagnostics,
     Opt::Backup,
@@ -271,12 +282,17 @@ pub const SPOTIFY_ROWS: [Opt; 6] = [
     Opt::SpotifyForget,
 ];
 
+/// `online.js`, s10l-opcoes-contas.
+pub const ACCOUNT_ROWS: [Opt; 2] = [Opt::KeyNews, Opt::KeyScores];
+
 /// How often the screen looks for the IP lookup's answer.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
 /// The sidebar (`OPT_SECTIONS`): label key, icon, tile colour.
 /// S10k's name in the sidebar (the brand's, in every language).
 const SPOTIFY_KEY: &str = "player.tab.spotify";
+/// S10l's name in the sidebar.
+const ACCOUNTS_KEY: &str = "player.options.accounts";
 
 pub const SECTIONS: [(&str, Icon, u32); 8] = [
     ("player.options.general", Icon::Glyph(Glyph::Gear), 0x8E8E93),
@@ -376,6 +392,9 @@ pub struct Options {
     forget: Option<bool>,
     /// S10k's "Desconectar a biblioteca?" (as `forget`).
     unlink: Option<bool>,
+    /// S10l's "Chave do <serviço>" on a configured row: the service, and
+    /// whether Apagar (true) or Trocar has the focus.
+    key_ask: Option<(Service, bool)>,
     /// "Usar localização do meu IP"'s worker (made on first use).
     locating: Option<Jobs<Result<Location, String>>>,
     /// Its answer has not come yet.
@@ -402,6 +421,7 @@ impl Options {
             asked_level: false,
             forget: None,
             unlink: None,
+            key_ask: None,
             locating: None,
             looking: false,
             dirty: true,
@@ -439,6 +459,7 @@ impl Options {
             Section::About => &ABOUT_ROWS,
             Section::Screensaver => &SAVER_ROWS,
             Section::Spotify => &SPOTIFY_ROWS,
+            Section::Accounts => &ACCOUNT_ROWS,
         }
     }
 
@@ -462,6 +483,33 @@ impl Options {
         all
     }
 
+    /// The sidebar of this screen: [`Options::sections`], and Contas e
+    /// chaves after Clima on its own screen (S10l only: the other nine
+    /// mock-ups keep their eight sections).
+    fn sidebar(&self, cx: &Cx) -> Vec<(&'static str, Icon, Option<u32>)> {
+        let mut all = Self::sections(cx);
+        if self.section == Section::Accounts {
+            let at = all
+                .iter()
+                .position(|(k, ..)| *k == SECTIONS[5].0)
+                .map_or(all.len(), |i| i + 1);
+            all.insert(
+                at,
+                (
+                    ACCOUNTS_KEY,
+                    Icon::Svg(crate::screens::icons::KEY_ROUND),
+                    Some(0xFF9F0A),
+                ),
+            );
+        }
+        all
+    }
+
+    /// S10l's open question, if any (tests).
+    pub fn key_ask(&self) -> Option<(Service, bool)> {
+        self.key_ask
+    }
+
     fn section_key(&self) -> &'static str {
         match self.section {
             Section::General => SECTIONS[0].0,
@@ -473,6 +521,7 @@ impl Options {
             Section::Screensaver => SECTIONS[6].0,
             Section::About => SECTIONS[7].0,
             Section::Spotify => SPOTIFY_KEY,
+            Section::Accounts => ACCOUNTS_KEY,
         }
     }
 
@@ -496,6 +545,19 @@ impl Options {
         Nav::Pop
     }
 
+    /// Apagar: the key gone from memory and from `keys.json`; the default
+    /// source is used again.
+    fn erase_key(&mut self, cx: &mut Cx, service: Service) {
+        cx.keys.set(service, None);
+        match cx.keys.save(&cx.at(crate::keys::KEYS_PATH)) {
+            Ok(()) => cx.say(cx.t("player.keys.deleted")),
+            Err(e) => {
+                log::warn!("Archer Player: keys.json: {}", e.kind());
+                cx.say(cx.t("player.keys.save_failed"));
+            }
+        }
+    }
+
     /// Desconectar: the library's login gone; Spotify stays set up.
     fn unlink_library(&mut self, cx: &mut Cx) -> Nav {
         let root = cx.at(crate::spotify::ROOT_PATH);
@@ -512,7 +574,7 @@ impl Options {
     /// The section's place in [`Options::sections`].
     fn section_index(&self, cx: &Cx) -> usize {
         let key = self.section_key();
-        Self::sections(cx)
+        self.sidebar(cx)
             .iter()
             .position(|(k, ..)| *k == key)
             .unwrap_or(0)
@@ -927,6 +989,7 @@ impl Options {
             _ if lr => {}
             Opt::Language | Opt::Theme => cx.say(cx.t("player.options.system_owned")),
             Opt::WeatherSettings => return crate::screens::open(ScreenId::S10f),
+            Opt::Accounts => return crate::screens::open(ScreenId::S10l),
             // Phase 6 (S19, S20).
             Opt::WifiTransfer | Opt::Diagnostics | Opt::Backup => cx.say(cx.t("player.soon")),
             // F007: S04 again; any of A, B, X, Y comes back here.
@@ -1007,6 +1070,16 @@ impl Options {
             }
             Opt::SpotifyVersion => {}
             Opt::SpotifyForget => self.forget = Some(true),
+            // A key set offers Trocar or Apagar; none set, its page (S10m).
+            Opt::KeyNews | Opt::KeyScores => {
+                let service = Self::service_of(opt);
+                if cx.keys.get(service).is_some() {
+                    self.key_ask = Some((service, false));
+                } else {
+                    cx.pending = Some(Open::Service(service));
+                    return Nav::Push(ScreenId::S10m);
+                }
+            }
         }
         Nav::Stay
     }
@@ -1078,6 +1151,9 @@ impl Options {
             Opt::SpotifyRenew => "player.spotify.renew_now",
             Opt::SpotifyVersion => "player.spotify.version",
             Opt::SpotifyForget => "player.spotify.forget",
+            Opt::Accounts => "player.opt.accounts",
+            Opt::KeyNews => "player.keys.newsdata",
+            Opt::KeyScores => "player.keys.apifootball",
         }
     }
 
@@ -1262,7 +1338,7 @@ impl Options {
         let w = area.width() as i32 - 2 * (1 + m.px(6.));
         let mut y = area.y() + 1 + m.px(10.);
         let st = style(Face::Regular, m.hint_px, cx.theme.text);
-        for (i, (key, glyph, color)) in Self::sections(cx).iter().enumerate() {
+        for (i, (key, glyph, color)) in self.sidebar(cx).iter().enumerate() {
             let rect = Rect::new(x, y, w as u32, row_h as u32);
             if i == current {
                 f.fill(rect, m.r_item, white(0x1F))?;
@@ -1314,9 +1390,25 @@ impl Options {
         }
     }
 
-    /// A row's second line (S10k's toggle).
-    fn sub_of(cx: &Cx, opt: Opt) -> Option<String> {
+    /// The service of a key row.
+    fn service_of(opt: Opt) -> Service {
+        if opt == Opt::KeyNews {
+            Service::NewsData
+        } else {
+            Service::ApiFootball
+        }
+    }
+
+    /// A row's second line (S10k's toggle, S10l's state).
+    pub fn sub_of(cx: &Cx, opt: Opt) -> Option<String> {
         match opt {
+            Opt::KeyNews | Opt::KeyScores => {
+                Some(cx.t(if cx.keys.get(Self::service_of(opt)).is_some() {
+                    "player.keys.configured"
+                } else {
+                    "player.keys.not_configured"
+                }))
+            }
             Opt::SpotifyKeep => Some(cx.t(
                 if Self::spotify_info(cx).is_some_and(|i| i.keep_in_games) {
                     "player.spotify.keep_on"
@@ -1402,17 +1494,32 @@ impl Options {
         Ok(())
     }
 
-    /// S10k's note under the group (`.oc .note`): the gauge and what
-    /// Spotify costs a game while it plays.
-    fn draw_note(&self, f: &mut Frame, cx: &Cx, (x, y, w): (i32, i32, i32)) -> Result<(), String> {
+    /// The note under a section's group: its icon and its catalog key.
+    fn note_of(section: Section) -> Option<(&'static str, &'static str)> {
+        match section {
+            Section::Spotify => Some((crate::screens::icons::GAUGE, "player.spotify.games_note")),
+            Section::Accounts => Some((crate::screens::icons::KEY_ROUND, "player.keys.note")),
+            _ => None,
+        }
+    }
+
+    /// A note under the group (`.oc .note`): S10k's gauge and what Spotify
+    /// costs a game while it plays; S10l's key and where the keys live.
+    fn draw_note(
+        &self,
+        f: &mut Frame,
+        cx: &Cx,
+        (x, y, w): (i32, i32, i32),
+        (icon, key): (&'static str, &'static str),
+    ) -> Result<(), String> {
         let m = cx.m;
         let st = style(Face::Regular, m.small_px, cx.theme.text_secondary);
         let i = m.px(16.);
         let tx = x + i + m.px(8.);
         let pitch = (14. * 1.3 * m.scale).round() as i32;
-        let lines = ui::wrap(f, &cx.t("player.spotify.games_note"), st, x + w - tx, 3);
+        let lines = ui::wrap(f, &cx.t(key), st, x + w - tx, 3);
         f.svg(
-            crate::screens::icons::GAUGE,
+            icon,
             ui::square(x + i / 2, y + m.px(1.) + pitch / 2, i),
             cx.theme.text_secondary,
         )?;
@@ -1434,11 +1541,11 @@ impl Options {
         Ok(())
     }
 
-    fn note_h(f: &mut Frame, cx: &Cx, w: i32) -> i32 {
+    fn note_h(f: &mut Frame, cx: &Cx, w: i32, (_, key): (&'static str, &'static str)) -> i32 {
         let m = cx.m;
         let st = style(Face::Regular, m.small_px, cx.theme.text_secondary);
         let tw = w - m.px(16.) - m.px(8.);
-        let n = ui::wrap(f, &cx.t("player.spotify.games_note"), st, tw, 3).len() as i32;
+        let n = ui::wrap(f, &cx.t(key), st, tw, 3).len() as i32;
         n * (14. * 1.3 * m.scale).round() as i32
     }
 
@@ -1532,6 +1639,7 @@ impl Screen for Options {
             Section::Screensaver => ScreenId::S10h,
             Section::About => ScreenId::S10i,
             Section::Spotify => ScreenId::S10k,
+            Section::Accounts => ScreenId::S10l,
         }
     }
 
@@ -1540,6 +1648,27 @@ impl Screen for Options {
         if self.pocket {
             self.pocket_off(cx);
             return Nav::Stay;
+        }
+        if let Some((service, erase)) = self.key_ask.take() {
+            return match b {
+                Button::Left | Button::Right => {
+                    self.key_ask = Some((service, !erase));
+                    Nav::Stay
+                }
+                Button::A if erase => {
+                    self.erase_key(cx, service);
+                    Nav::Stay
+                }
+                Button::A => {
+                    cx.pending = Some(Open::Service(service));
+                    Nav::Push(ScreenId::S10m)
+                }
+                Button::B => Nav::Stay,
+                _ => {
+                    self.key_ask = Some((service, erase));
+                    Nav::Stay
+                }
+            };
         }
         if let Some(ok) = self.unlink.take() {
             return match b {
@@ -1697,12 +1826,12 @@ impl Screen for Options {
             Align::Left,
         )?;
         let group_top = top + h1_h + m.px(8.);
-        // S10k: the note at the bottom, the group down to it.
+        // S10k and S10l: the note at the bottom, the group down to it.
         let mut group_bottom = bottom;
-        if self.section == Section::Spotify {
-            let note = Self::note_h(f, cx, w);
-            group_bottom = bottom - m.px(10.) - note;
-            self.draw_note(f, cx, (x, group_bottom + m.px(10.), w))?;
+        if let Some(note) = Self::note_of(self.section) {
+            let h = Self::note_h(f, cx, w, note);
+            group_bottom = bottom - m.px(10.) - h;
+            self.draw_note(f, cx, (x, group_bottom + m.px(10.), w), note)?;
         }
         self.draw_group(
             f,
@@ -1714,6 +1843,35 @@ impl Screen for Options {
                 (group_bottom - group_top).max(1) as u32,
             ),
         )?;
+        if let Some((service, erase)) = self.key_ask {
+            let title = cx.i18n.format(
+                "player.keys.ask_title",
+                &[("service", crate::screens::keys::short_name(service))],
+            );
+            let (cancel, action) = (cx.t("player.keys.replace"), cx.t("player.keys.erase"));
+            return ui::dialog(
+                f,
+                cx,
+                &ui::Dialog {
+                    icon: Icon::Svg(crate::screens::icons::KEY_ROUND),
+                    tint: cx.theme.danger,
+                    title: &title,
+                    text: &cx.t("player.keys.ask_text"),
+                    cancel: &cancel,
+                    action: &action,
+                    action_fill: cx.theme.danger,
+                    action_text: white(0xFF),
+                    hints: ui::ASK_HINTS,
+                    toggles: &[],
+                },
+                if erase {
+                    ui::DialogFocus::Action
+                } else {
+                    ui::DialogFocus::Cancel
+                },
+            )
+            .and_then(|()| ui::toast(f, cx));
+        }
         if let Some(ok) = self.unlink {
             return ui::ask(
                 f,
@@ -1747,7 +1905,11 @@ impl Screen for Options {
     }
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
-        if self.replace.is_some() || self.forget.is_some() || self.unlink.is_some() {
+        if self.replace.is_some()
+            || self.forget.is_some()
+            || self.unlink.is_some()
+            || self.key_ask.is_some()
+        {
             ui::ASK_HINTS
         } else if self.naming.is_some() {
             NAME_HINTS

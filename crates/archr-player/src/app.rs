@@ -369,6 +369,9 @@ pub struct Cx {
     /// Spotify's key page and installer (plan 4): the console's, fakes in
     /// tests and captures.
     pub spotify: crate::spotify::Env,
+    /// The user's own service keys (NewsData, API-Football): both optional,
+    /// `keys.json` (0600); never printed.
+    pub keys: crate::keys::Keys,
 }
 
 impl Cx {
@@ -408,6 +411,7 @@ impl Cx {
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
+            keys: crate::keys::Keys::default(),
         }
     }
 
@@ -880,6 +884,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
+            keys: crate::keys::Keys::default(),
         };
         let mut covers = CoverCache::new(&creator, &cx.m);
         match (job.fixture, &mockups) {
@@ -1231,6 +1236,7 @@ pub fn run(options: Options) -> Result<(), String> {
         spotify: crate::spotify::Env::system(
             &at(root.as_deref(), crate::spotify::ROOT_PATH).join("tmp"),
         ),
+        keys: crate::keys::Keys::load(&at(root.as_deref(), crate::keys::KEYS_PATH)),
     };
     let mut covers = CoverCache::new(&creator, &cx.m);
     let mut art = RemoteArt::new(Arc::clone(&cx.net));

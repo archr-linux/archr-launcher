@@ -510,3 +510,57 @@ fn client_id_page_sends_the_phone_to_the_login() {
     // Not in the log.
     assert!(!LOG.lock().unwrap().contains(&lower));
 }
+
+/// Plan 5, Task 2: the same page asks for an optional service key
+/// (NewsData's or API-Football's), checks its shape, and hands it over once.
+#[test]
+fn service_page_hands_the_key_once() {
+    use archr_player::keys::{Secret, Service};
+    let news = "pub_0123456789abcdefghij0123456789";
+    let scores = "0123456789abcdef0123456789abcdef";
+    let mut s = server(Form::Service(Service::NewsData));
+    // The page names the service and says what to paste.
+    let (code, page) = get(s.addr, "/");
+    assert_eq!(code, 200);
+    assert!(page.contains("NewsData"), "{page}");
+    // A key of the other service's shape is refused, not echoed.
+    let (code, page) = post(s.addr, &format!("pin={}&value={scores}", digits(&s.pin)));
+    assert_eq!(code, 400, "{page}");
+    assert!(!page.contains(scores));
+    assert_eq!(wait(&mut s), None);
+    assert!(s.running());
+    // The right one is handed over once, never echoed.
+    let (code, page) = post(s.addr, &format!("pin={}&value={news}", digits(&s.pin)));
+    assert_eq!(code, 200, "{page}");
+    assert!(!page.contains(news), "the answer echoes the key");
+    assert_eq!(
+        wait(&mut s),
+        Some(Received::ServiceKey(
+            Service::NewsData,
+            Secret::new(news.into())
+        ))
+    );
+    let until = Instant::now() + Duration::from_secs(2);
+    while s.running() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!s.running(), "single use");
+    assert_eq!(s.poll(), None);
+    // Neither the key nor its Debug nor the log holds it.
+    let received = Received::ServiceKey(Service::NewsData, Secret::new(news.into()));
+    assert!(!format!("{received:?}").contains(news));
+    assert!(!LOG.lock().unwrap().contains(news));
+    // API-Football's page takes its 32 hexadecimal digits.
+    let mut s = server(Form::Service(Service::ApiFootball));
+    let (_, page) = get(s.addr, "/");
+    assert!(page.contains("API-Football"), "{page}");
+    let (code, _) = post(s.addr, &format!("pin={}&value={scores}", digits(&s.pin)));
+    assert_eq!(code, 200);
+    assert_eq!(
+        wait(&mut s),
+        Some(Received::ServiceKey(
+            Service::ApiFootball,
+            Secret::new(scores.into())
+        ))
+    );
+}

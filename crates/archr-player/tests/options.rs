@@ -432,6 +432,7 @@ fn s10a_rows_follow_the_mockup() {
             "Idioma",
             "Tema",
             "Clima e localização",
+            "Contas e chaves",
             "Transferir via Wi-Fi",
             "Diagnóstico do sistema",
             "Backup e restauração",

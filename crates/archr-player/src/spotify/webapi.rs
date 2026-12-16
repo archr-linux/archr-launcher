@@ -10,6 +10,7 @@
 //! The Web API as changed in February 2026: a playlist's `items` (once
 //! `tracks`), `GET /playlists/{id}/items`, search at most 10 a type, and a
 //! development-mode app works for its Premium owner and at most 5 users.
+use archr_scraper::keyed::{self, CurlKeyed, KeyedHttp, Secret};
 use archr_scraper::{encode, NetError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,8 +20,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -225,14 +225,12 @@ pub trait Api: Send + Sync {
     fn send(&self, req: &Req) -> Result<Resp, NetError>;
 }
 
-/// The system curl (TLS and CA certificates of the image), as
-/// `archr_scraper::Curl` runs it: everything (URL, token, form) in the
-/// config on stdin, no inherited environment, no redirects, https to
-/// [`HOSTS`] only (or the loopback, for tests).
+/// The system curl through `archr_scraper::keyed::CurlKeyed` (TLS and CA
+/// certificates of the image): everything (URL, token, form) in the config
+/// on stdin, no inherited environment, no redirects, https to [`HOSTS`]
+/// only (or the loopback, for tests).
 pub struct CurlApi {
-    tmp: PathBuf,
-    user_agent: String,
-    loopback: bool,
+    inner: CurlKeyed,
 }
 
 impl CurlApi {
@@ -240,188 +238,48 @@ impl CurlApi {
     /// temporary files in `tmp` (removed with each request).
     pub fn spotify(tmp: PathBuf) -> Self {
         CurlApi {
-            tmp,
-            user_agent: crate::net::user_agent(),
-            loopback: false,
+            inner: CurlKeyed::new(HOSTS, tmp, Duration::from_secs(20))
+                .with_user_agent(crate::net::user_agent()),
         }
     }
 
     /// Tests': `http://127.0.0.1:<port>` only.
     pub fn loopback(tmp: PathBuf) -> Self {
         CurlApi {
-            loopback: true,
-            ..Self::spotify(tmp)
+            inner: CurlKeyed::loopback(tmp, Duration::from_secs(20))
+                .with_user_agent(crate::net::user_agent()),
         }
     }
 
     /// Whether a request to `url` may leave.
     pub fn allowed(&self, url: &str) -> bool {
-        let (scheme, rest) = match url.split_once("://") {
-            Some(p) => p,
-            None => return false,
-        };
-        let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
-        if host_port.contains('@') || url.chars().any(|c| c.is_control() || c == ' ') {
-            return false;
-        }
-        if self.loopback {
-            let Some(port) = host_port.strip_prefix("127.0.0.1:") else {
-                return false;
-            };
-            return scheme == "http" && port.parse::<u16>().is_ok();
-        }
-        scheme == "https" && HOSTS.contains(&host_port)
+        self.inner.allowed(url)
     }
-}
-
-static SEQ: AtomicU64 = AtomicU64::new(0);
-
-/// A file of ours under `dir` (0600, created new), removed when dropped.
-struct TempFile(PathBuf);
-
-impl TempFile {
-    fn new(dir: &Path, tag: &str) -> io::Result<(Self, fs::File)> {
-        fs::create_dir_all(dir)?;
-        let n = SEQ.fetch_add(1, Ordering::Relaxed);
-        let salt = random(4)?;
-        let path = dir.join(format!(
-            "webapi-{}-{n}-{:02x}{:02x}{:02x}{:02x}.{tag}",
-            std::process::id(),
-            salt[0],
-            salt[1],
-            salt[2],
-            salt[3]
-        ));
-        let f = fs::OpenOptions::new()
-            .write(true)
-            .read(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        Ok((TempFile(path), f))
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-/// A curl config value; control characters would end the line.
-fn quoted(text: &str) -> Result<String, NetError> {
-    if text.chars().any(char::is_control) {
-        return Err(NetError::Failed);
-    }
-    Ok(format!(
-        "\"{}\"",
-        text.replace('\\', "\\\\").replace('"', "\\\"")
-    ))
-}
-
-/// `Retry-After` of the last header block curl dumped (seconds only: the
-/// Web API sends no dates).
-fn retry_after(head: &str) -> Option<u32> {
-    let last = head.rsplit("\r\n\r\n").find(|b| !b.trim().is_empty())?;
-    last.lines().find_map(|l| {
-        let (k, v) = l.split_once(':')?;
-        k.trim()
-            .eq_ignore_ascii_case("retry-after")
-            .then(|| v.trim().parse().ok())
-            .flatten()
-    })
 }
 
 impl Api for CurlApi {
     fn send(&self, req: &Req) -> Result<Resp, NetError> {
-        if !self.allowed(req.url) {
-            return Err(NetError::Failed);
-        }
-        fn fail<E>(_: E) -> NetError {
-            NetError::Failed
-        }
-        let (body_file, mut body_f) = TempFile::new(&self.tmp, "body").map_err(fail)?;
-        let (head_file, mut head_f) = TempFile::new(&self.tmp, "head").map_err(fail)?;
-        let mut config = format!(
-            "user-agent = {}\nurl = {}\noutput = {}\ndump-header = {}\nwrite-out = \"%{{http_code}}\"\n",
-            quoted(&self.user_agent)?,
-            quoted(req.url)?,
-            quoted(&body_file.0.to_string_lossy())?,
-            quoted(&head_file.0.to_string_lossy())?,
+        let bearer = req.bearer.map(|t| Secret::new(format!("Bearer {t}")));
+        let headers: Vec<(&str, &Secret)> = bearer.iter().map(|b| ("Authorization", b)).collect();
+        let r = self.inner.send(
+            &keyed::Req {
+                method: match req.method {
+                    Method::Get => keyed::Method::Get,
+                    Method::Post => keyed::Method::Post,
+                },
+                url: req.url,
+                headers: &headers,
+                plain_headers: &[],
+                body: req.form.map(str::as_bytes),
+                limit: MAX_BODY,
+            },
+            &AtomicBool::new(false),
         );
-        if let Some(token) = req.bearer {
-            config += &format!(
-                "header = {}\n",
-                quoted(&format!("Authorization: Bearer {token}"))?
-            );
-        }
-        match (req.method, req.form) {
-            (Method::Post, Some(form)) => config += &format!("data = {}\n", quoted(form)?),
-            (Method::Post, None) => config += "data = \"\"\n",
-            (Method::Get, _) => {}
-        }
-        let mut command = Command::new("curl");
-        command
-            .args([
-                "-q",
-                "-s",
-                "--globoff",
-                "--max-redirs",
-                "0",
-                "--proto",
-                if self.loopback { "=http" } else { "=https" },
-                "--connect-timeout",
-                "10",
-                "--max-time",
-                "20",
-                "--max-filesize",
-                &MAX_BODY.to_string(),
-                "-K",
-                "-",
-            ])
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        for key in ["PATH", "SSL_CERT_FILE", "SSL_CERT_DIR"] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
-        let mut child = command.spawn().map_err(fail)?;
-        let written = child
-            .stdin
-            .take()
-            .ok_or(NetError::Failed)
-            .and_then(|mut s| s.write_all(config.as_bytes()).map_err(fail));
-        // The config held the token: gone from memory now.
-        // SAFETY: zero bytes are valid UTF-8.
-        unsafe { config.as_bytes_mut() }.fill(0);
-        let out = child.wait_with_output().map_err(fail)?;
-        written?;
-        match out.status.code() {
-            Some(0) => {}
-            Some(28) => return Err(NetError::Timeout),
-            _ => return Err(NetError::Failed),
-        }
-        let status: u16 = String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse()
-            .map_err(fail)?;
-        let mut head = String::new();
-        let _ = (&mut head_f).take(64 * 1024).read_to_string(&mut head);
-        let mut body = Vec::new();
-        (&mut body_f)
-            .take(MAX_BODY + 1)
-            .read_to_end(&mut body)
-            .map_err(fail)?;
-        if body.len() as u64 > MAX_BODY {
-            return Err(NetError::Failed);
-        }
+        let r = r?;
         Ok(Resp {
-            status,
-            retry_after: retry_after(&head),
-            body,
+            status: r.status,
+            retry_after: r.header("retry-after").and_then(|v| v.parse().ok()),
+            body: r.body,
         })
     }
 }

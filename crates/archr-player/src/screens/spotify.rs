@@ -914,12 +914,12 @@ const REQ_HINTS: &[(Hint, &str)] = &[
     (Hint::B, "player.hint.back"),
 ];
 const TERMS_HINTS: &[(Hint, &str)] = &[(Hint::B, "player.hint.back")];
-const KEY_HINTS: &[(Hint, &str)] = &[
+pub(crate) const KEY_HINTS: &[(Hint, &str)] = &[
     (Hint::Y, "player.hint.type_here"),
     (Hint::A, "player.hint.new_pin"),
     (Hint::B, "player.hint.back"),
 ];
-const KB_HINTS: &[(Hint, &str)] = &[
+pub(crate) const KB_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.type"),
     (Hint::X, "player.hint.erase"),
     (Hint::Start, "player.hint.save"),
@@ -1183,7 +1183,7 @@ impl SpotifySetup {
                         self.pin = p;
                         self.dirty = true;
                     }
-                    Received::WrongPin | Received::ClientId(_) => {}
+                    Received::WrongPin | Received::ClientId(_) | Received::ServiceKey(..) => {}
                 }
             }
             // Expired (ten minutes): a new page, a new PIN.
@@ -1544,245 +1544,34 @@ impl SpotifySetup {
     /// s31b (and under s34a/s34b, without the spinner): the QR, the three
     /// steps, the address and the PIN.
     fn draw_key(&self, f: &mut Frame, cx: &Cx, waiting: bool) -> Result<(), String> {
-        let m = &cx.m;
         let top = steps(f, cx, 1)?;
-        let bottom = bottom(cx);
-        let square = m.class == Class::Square;
-        let side = m.px(176.);
-        let gap = m.px(22.);
-        let full = m.w as i32 - 2 * m.pad;
-        let in_w = if square { full } else { full - side - gap };
-        let li_st = style(Face::Regular, m.hint_px, cx.theme.text);
-        let li_pitch = (15. * 1.3 * m.scale).round() as i32;
-        let d = m.px(22.);
-        let li_w = in_w - d - m.px(10.);
-        let items: Vec<Vec<String>> = ["key_step1", "key_step2", "key_step3"]
-            .iter()
-            .map(|k| lines(f, &cx.t(&format!("player.spotify.{k}")), li_st, li_w, 3))
-            .collect();
-        let li_h: Vec<i32> = items
-            .iter()
-            .map(|l| (li_pitch * l.len() as i32).max(d))
-            .collect();
-        let (h1_h, caps_h) = (m.px(25.), (14. * 1.25 * m.scale).round() as i32);
-        let addr_h = caps_h + m.px(2.) + (18. * 1.25 * m.scale).round() as i32;
-        let pin_h = caps_h + m.px(2.) + (26. * 1.25 * m.scale).round() as i32;
-        let info_h = addr_h.max(pin_h);
-        let ol_h = li_h.iter().sum::<i32>() + 2 * m.px(7.);
-        let mut in_h = h1_h + m.px(8.) + ol_h + m.px(8.) + m.px(2.) + info_h;
-        if waiting {
-            in_h += m.px(8.) + d;
-        }
-        let (qr_rect, in_x, mut y) = if square {
-            let total = side + gap + in_h;
-            let y0 = (top + bottom - total) / 2;
-            (
-                Rect::new((m.w as i32 - side) / 2, y0, side as u32, side as u32),
-                m.pad,
-                y0 + side + gap,
-            )
-        } else {
-            let mid = (top + bottom) / 2;
-            (
-                Rect::new(m.pad, mid - side / 2, side as u32, side as u32),
-                m.pad + side + gap,
-                mid - in_h / 2,
-            )
-        };
-        if self.url.is_empty() {
-            f.fill(qr_rect, 16. * m.scale, white(0xFF))?;
-        } else {
-            qr(f, cx, &self.url, qr_rect)?;
-        }
-        text_at(
+        phone_key(
             f,
-            &cx.t("player.spotify.key_title"),
-            h1(cx),
-            in_x,
-            y + h1_h / 2,
-            in_w,
-            Align::Left,
-        )?;
-        y += h1_h + m.px(8.);
-        for (n, (ls, h)) in items.iter().zip(&li_h).enumerate() {
-            if n > 0 {
-                y += m.px(7.);
-            }
-            let first_mid = y + li_pitch.max(d) / 2;
-            let circle = Rect::new(in_x, y + (li_pitch.max(d) - d) / 2, d as u32, d as u32);
-            f.fill(circle, d as f32 / 2., white(0x1F))?;
-            text_at(
-                f,
-                &(n + 1).to_string(),
-                style(Face::Semibold, m.small_px, cx.theme.text),
-                in_x,
-                first_mid,
-                d,
-                Align::Center,
-            )?;
-            draw_lines(
-                f,
-                ls,
-                li_st,
-                (in_x + d + m.px(10.), y + (li_pitch.max(d) - li_pitch) / 2),
-                li_w,
-                li_pitch,
-                Align::Left,
-            )?;
-            y += h;
-        }
-        y += m.px(8.) + m.px(2.);
-        // The address and the PIN, side by side, centred on each other.
-        let cap = caps(cx);
-        let addr_label = cx.t("player.spotify.address").to_uppercase();
-        let pin_label = cx.t("player.spotify.pin").to_uppercase();
-        let addr_st = style(Face::Mono, tpx(m, 18.), cx.theme.text);
-        let pin_size = tpx(m, 26.);
-        let pin_st = Style {
-            face: Face::MonoMedium,
-            size: pin_size,
-            color: cx.theme.text,
-            tracking: (0.08 * f32::from(pin_size) * 64.).round() as i16,
-        };
-        let addr_w =
-            (f.measure(&self.address, addr_st) as i32).max(f.measure(&addr_label, cap) as i32);
-        let mut x = in_x;
-        for (label, value, st, h, w) in [
-            (&addr_label, &self.address, addr_st, addr_h, addr_w),
-            (
-                &pin_label,
-                &self.pin,
-                pin_st,
-                pin_h,
-                in_w - addr_w - m.px(14.),
-            ),
-        ] {
-            let y0 = y + (info_h - h) / 2;
-            text_at(f, label, cap, x, y0 + caps_h / 2, w, Align::Left)?;
-            let vh = h - caps_h - m.px(2.);
-            text_at(
-                f,
-                value,
-                st,
-                x,
-                y0 + caps_h + m.px(2.) + vh / 2,
-                w,
-                Align::Left,
-            )?;
-            x += addr_w + m.px(14.);
-        }
-        y += info_h;
-        if waiting {
-            y += m.px(8.);
-            spinner(f, cx, in_x, y + d / 2, self.frame)?;
-            let w = in_w - d - m.gap;
-            text_at(
-                f,
-                &cx.t("player.spotify.waiting_key"),
-                sub(cx),
-                in_x + d + m.gap,
-                y + d / 2,
-                w,
-                Align::Left,
-            )?;
-        }
-        Ok(())
+            cx,
+            (top, bottom(cx)),
+            &PhoneKey {
+                url: &self.url,
+                address: &self.address,
+                pin: &self.pin,
+                title: cx.t("player.spotify.key_title"),
+                steps: ["key_step1", "key_step2", "key_step3"]
+                    .map(|k| cx.t(&format!("player.spotify.{k}"))),
+                or_type: None,
+                waiting: waiting.then(|| (cx.t("player.spotify.waiting_key"), self.frame)),
+            },
+        )
     }
 
     /// s31c: the key's tile and texts, the field, the keyboard.
     fn draw_keyboard(&self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        let m = &cx.m;
         steps(f, cx, 1)?;
-        let bottom = bottom(cx) - m.px(4.);
-        let kb_top = screens::search::keyboard_sized(
+        key_keyboard(
             f,
             cx,
             &self.kb,
-            bottom,
-            &cx.t("player.hint.save"),
-            m.px(34.),
-        )?;
-        // The field (`.field`, 40), 10 above the keys.
-        let field_h = m.px(40.);
-        let fy = kb_top - m.px(10.) - field_h;
-        let field = Rect::new(m.pad, fy, (m.w as i32 - 2 * m.pad) as u32, field_h as u32);
-        let radius = f.radius(field, field_h as f32 / 2.);
-        f.fill(field, radius, BLACK.with_alpha(0x66))?;
-        f.shapes.ring(
-            f.canvas,
-            field,
-            radius,
-            m.px(2.) as f32,
-            cx.theme.highlight_bg,
-        )?;
-        let mid = fy + field_h / 2;
-        let count = self.kb.text().chars().count();
-        let counter = cx.i18n.plural(
-            "player.spotify.kb_count",
-            count as f64,
-            &[("count", &count.to_string())],
-        );
-        let cst = style(Face::Regular, m.small_px, cx.theme.text_secondary);
-        let cw = f.measure(&counter, cst) as i32;
-        let right = field.right() - m.px(14.);
-        text_at(f, &counter, cst, right - cw, mid, cw + 1, Align::Left)?;
-        let st = style(Face::Mono, tpx(m, 17.), cx.theme.text);
-        let x = m.pad + m.px(14.);
-        let room = right - cw - m.px(10.) - x - m.px(10.);
-        // A long key shows its end (what is being typed).
-        let mut shown = self.kb.text();
-        while !shown.is_empty() && f.measure(shown, st) as i32 > room.max(0) {
-            let mut cut = shown.char_indices().skip(1);
-            shown = cut.next().map_or("", |(i, _)| &shown[i..]);
-        }
-        let tw = f.measure(shown, st) as i32;
-        let mut cx_ = x;
-        if !shown.is_empty() {
-            text_at(f, shown, st, x, mid, tw + 1, Align::Left)?;
-            cx_ += tw + m.px(8.);
-        }
-        f.fill(
-            Rect::new(cx_, mid - m.px(10.), m.px(2.) as u32, m.px(20.) as u32),
-            0.,
-            cx.theme.highlight_bg,
-        )?;
-        // The head (`.hd`): the key's tile, its title and hint, 10 above.
-        let tile = m.px(40.);
-        let hy = fy - m.px(10.) - tile;
-        let t = Rect::new(m.pad, hy, tile as u32, tile as u32);
-        f.fill(t, 11. * m.scale, rgb(0xFF, 0x9F, 0x0A))?;
-        let i = m.px(17.);
-        f.svg(
-            icons::KEY_ROUND,
-            ui::square(t.center().x(), t.center().y(), i),
-            white(0xFF),
-        )?;
-        let tx = m.pad + tile + m.px(12.);
-        let tw = m.w as i32 - m.pad - tx;
-        let h2 = style(Face::Semibold, tpx(m, 18.), cx.theme.text);
-        let h2_h = (18. * 1.25 * m.scale).round() as i32;
-        let sub_h = (15. * 1.25 * m.scale).round() as i32;
-        let total = h2_h + m.px(2.) + sub_h;
-        let ty = hy + (tile - total) / 2;
-        text_at(
-            f,
             &cx.t("player.spotify.kb_title"),
-            h2,
-            tx,
-            ty + h2_h / 2,
-            tw,
-            Align::Left,
-        )?;
-        text_at(
-            f,
             &cx.t("player.spotify.kb_text"),
-            sub(cx),
-            tx,
-            ty + h2_h + m.px(2.) + sub_h / 2,
-            tw,
-            Align::Left,
-        )?;
-        Ok(())
+        )
     }
 
     /// s31d: the download's title and percent, its bar, the three steps.
@@ -2135,4 +1924,257 @@ mod tests {
         assert_eq!(civil(20_886), (2027, 3, 9));
         assert_eq!(civil(19_782), (2024, 2, 29));
     }
+}
+
+/// What [`phone_key`] draws: S31b's QR, steps, address and PIN, and S10m's
+/// "ou digite aqui" line.
+pub(crate) struct PhoneKey<'a> {
+    pub url: &'a str,
+    pub address: &'a str,
+    pub pin: &'a str,
+    pub title: String,
+    pub steps: [String; 3],
+    /// S10m: the line with the Y glyph (typing the key on the console).
+    pub or_type: Option<String>,
+    /// The spinner's words and its frame; None under a dialog.
+    pub waiting: Option<(String, u32)>,
+}
+
+/// s31b and s10m: the QR at the left (above on a square screen), the
+/// title, the three steps, the address and the PIN, centred in `top` to
+/// `bottom`.
+pub(crate) fn phone_key(
+    f: &mut Frame,
+    cx: &Cx,
+    (top, bottom): (i32, i32),
+    k: &PhoneKey,
+) -> Result<(), String> {
+    let m = &cx.m;
+    let square = m.class == Class::Square;
+    let side = m.px(176.);
+    let gap = m.px(22.);
+    let full = m.w as i32 - 2 * m.pad;
+    let in_w = if square { full } else { full - side - gap };
+    let li_st = style(Face::Regular, m.hint_px, cx.theme.text);
+    let li_pitch = (15. * 1.3 * m.scale).round() as i32;
+    let d = m.px(22.);
+    let li_w = in_w - d - m.px(10.);
+    let items: Vec<Vec<String>> = k
+        .steps
+        .iter()
+        .map(|t| lines(f, t, li_st, li_w, 3))
+        .collect();
+    let li_h: Vec<i32> = items
+        .iter()
+        .map(|l| (li_pitch * l.len() as i32).max(d))
+        .collect();
+    let (h1_h, caps_h) = (m.px(25.), (14. * 1.25 * m.scale).round() as i32);
+    let addr_h = caps_h + m.px(2.) + (18. * 1.25 * m.scale).round() as i32;
+    let pin_h = caps_h + m.px(2.) + (26. * 1.25 * m.scale).round() as i32;
+    let info_h = addr_h.max(pin_h);
+    let ol_h = li_h.iter().sum::<i32>() + 2 * m.px(7.);
+    let mut in_h = h1_h + m.px(8.) + ol_h + m.px(8.) + m.px(2.) + info_h;
+    // "ou digite aqui": the Y glyph and its words, 8 below the PIN.
+    let or_h = (m.key_h.max(m.glyph)).max((15. * 1.25 * m.scale).round() as i32);
+    if k.or_type.is_some() {
+        in_h += m.px(8.) + or_h;
+    }
+    if k.waiting.is_some() {
+        in_h += m.px(8.) + d;
+    }
+    let (qr_rect, in_x, mut y) = if square {
+        let total = side + gap + in_h;
+        let y0 = (top + bottom - total) / 2;
+        (
+            Rect::new((m.w as i32 - side) / 2, y0, side as u32, side as u32),
+            m.pad,
+            y0 + side + gap,
+        )
+    } else {
+        let mid = (top + bottom) / 2;
+        (
+            Rect::new(m.pad, mid - side / 2, side as u32, side as u32),
+            m.pad + side + gap,
+            mid - in_h / 2,
+        )
+    };
+    if k.url.is_empty() {
+        f.fill(qr_rect, 16. * m.scale, white(0xFF))?;
+    } else {
+        qr(f, cx, k.url, qr_rect)?;
+    }
+    text_at(f, &k.title, h1(cx), in_x, y + h1_h / 2, in_w, Align::Left)?;
+    y += h1_h + m.px(8.);
+    for (n, (ls, h)) in items.iter().zip(&li_h).enumerate() {
+        if n > 0 {
+            y += m.px(7.);
+        }
+        let first_mid = y + li_pitch.max(d) / 2;
+        let circle = Rect::new(in_x, y + (li_pitch.max(d) - d) / 2, d as u32, d as u32);
+        f.fill(circle, d as f32 / 2., white(0x1F))?;
+        text_at(
+            f,
+            &(n + 1).to_string(),
+            style(Face::Semibold, m.small_px, cx.theme.text),
+            in_x,
+            first_mid,
+            d,
+            Align::Center,
+        )?;
+        draw_lines(
+            f,
+            ls,
+            li_st,
+            (in_x + d + m.px(10.), y + (li_pitch.max(d) - li_pitch) / 2),
+            li_w,
+            li_pitch,
+            Align::Left,
+        )?;
+        y += h;
+    }
+    y += m.px(8.) + m.px(2.);
+    // The address and the PIN, side by side, centred on each other.
+    let cap = caps(cx);
+    let addr_label = cx.t("player.spotify.address").to_uppercase();
+    let pin_label = cx.t("player.spotify.pin").to_uppercase();
+    let addr_st = style(Face::Mono, tpx(m, 18.), cx.theme.text);
+    let pin_size = tpx(m, 26.);
+    let pin_st = Style {
+        face: Face::MonoMedium,
+        size: pin_size,
+        color: cx.theme.text,
+        tracking: (0.08 * f32::from(pin_size) * 64.).round() as i16,
+    };
+    let addr_w = (f.measure(k.address, addr_st) as i32).max(f.measure(&addr_label, cap) as i32);
+    let mut x = in_x;
+    for (label, value, st, h, w) in [
+        (&addr_label, k.address, addr_st, addr_h, addr_w),
+        (&pin_label, k.pin, pin_st, pin_h, in_w - addr_w - m.px(14.)),
+    ] {
+        let y0 = y + (info_h - h) / 2;
+        text_at(f, label, cap, x, y0 + caps_h / 2, w, Align::Left)?;
+        let vh = h - caps_h - m.px(2.);
+        text_at(
+            f,
+            value,
+            st,
+            x,
+            y0 + caps_h + m.px(2.) + vh / 2,
+            w,
+            Align::Left,
+        )?;
+        x += addr_w + m.px(14.);
+    }
+    y += info_h;
+    if let Some(text) = &k.or_type {
+        y += m.px(8.);
+        let mid = y + or_h / 2;
+        crate::chrome::glyph_keyed(f, cx, Hint::Y, in_x, mid, false, m.key_h)?;
+        let tx = in_x + m.glyph + m.px(8.);
+        text_at(f, text, sub(cx), tx, mid, in_w - (tx - in_x), Align::Left)?;
+        y += or_h;
+    }
+    if let Some((text, frame)) = &k.waiting {
+        y += m.px(8.);
+        spinner(f, cx, in_x, y + d / 2, *frame)?;
+        let w = in_w - d - m.gap;
+        text_at(
+            f,
+            text,
+            sub(cx),
+            in_x + d + m.gap,
+            y + d / 2,
+            w,
+            Align::Left,
+        )?;
+    }
+    Ok(())
+}
+
+/// s31c and s10m's keyboard: the key's tile with `title` and `text`, the
+/// field with its counter, the keyboard (Mode::Key), START saves.
+pub(crate) fn key_keyboard(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    title: &str,
+    text: &str,
+) -> Result<(), String> {
+    let m = &cx.m;
+    let bottom = bottom(cx) - m.px(4.);
+    let kb_top =
+        screens::search::keyboard_sized(f, cx, kb, bottom, &cx.t("player.hint.save"), m.px(34.))?;
+    // The field (`.field`, 40), 10 above the keys.
+    let field_h = m.px(40.);
+    let fy = kb_top - m.px(10.) - field_h;
+    let field = Rect::new(m.pad, fy, (m.w as i32 - 2 * m.pad) as u32, field_h as u32);
+    let radius = f.radius(field, field_h as f32 / 2.);
+    f.fill(field, radius, BLACK.with_alpha(0x66))?;
+    f.shapes.ring(
+        f.canvas,
+        field,
+        radius,
+        m.px(2.) as f32,
+        cx.theme.highlight_bg,
+    )?;
+    let mid = fy + field_h / 2;
+    let count = kb.text().chars().count();
+    let counter = cx.i18n.plural(
+        "player.spotify.kb_count",
+        count as f64,
+        &[("count", &count.to_string())],
+    );
+    let cst = style(Face::Regular, m.small_px, cx.theme.text_secondary);
+    let cw = f.measure(&counter, cst) as i32;
+    let right = field.right() - m.px(14.);
+    text_at(f, &counter, cst, right - cw, mid, cw + 1, Align::Left)?;
+    let st = style(Face::Mono, tpx(m, 17.), cx.theme.text);
+    let x = m.pad + m.px(14.);
+    let room = right - cw - m.px(10.) - x - m.px(10.);
+    // A long key shows its end (what is being typed).
+    let mut shown = kb.text();
+    while !shown.is_empty() && f.measure(shown, st) as i32 > room.max(0) {
+        let mut cut = shown.char_indices().skip(1);
+        shown = cut.next().map_or("", |(i, _)| &shown[i..]);
+    }
+    let tw = f.measure(shown, st) as i32;
+    let mut cx_ = x;
+    if !shown.is_empty() {
+        text_at(f, shown, st, x, mid, tw + 1, Align::Left)?;
+        cx_ += tw + m.px(8.);
+    }
+    f.fill(
+        Rect::new(cx_, mid - m.px(10.), m.px(2.) as u32, m.px(20.) as u32),
+        0.,
+        cx.theme.highlight_bg,
+    )?;
+    // The head (`.hd`): the key's tile, its title and hint, 10 above.
+    let tile = m.px(40.);
+    let hy = fy - m.px(10.) - tile;
+    let t = Rect::new(m.pad, hy, tile as u32, tile as u32);
+    f.fill(t, 11. * m.scale, rgb(0xFF, 0x9F, 0x0A))?;
+    let i = m.px(17.);
+    f.svg(
+        icons::KEY_ROUND,
+        ui::square(t.center().x(), t.center().y(), i),
+        white(0xFF),
+    )?;
+    let tx = m.pad + tile + m.px(12.);
+    let tw = m.w as i32 - m.pad - tx;
+    let h2 = style(Face::Semibold, tpx(m, 18.), cx.theme.text);
+    let h2_h = (18. * 1.25 * m.scale).round() as i32;
+    let sub_h = (15. * 1.25 * m.scale).round() as i32;
+    let total = h2_h + m.px(2.) + sub_h;
+    let ty = hy + (tile - total) / 2;
+    text_at(f, title, h2, tx, ty + h2_h / 2, tw, Align::Left)?;
+    text_at(
+        f,
+        text,
+        sub(cx),
+        tx,
+        ty + h2_h + m.px(2.) + sub_h / 2,
+        tw,
+        Align::Left,
+    )?;
+    Ok(())
 }

@@ -410,7 +410,7 @@ module.exports = [
   // ---------- S10 options ----------
   {
     id: 's10a-opcoes-geral', group: 'Opções', name: 'Geral', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,
-    view: (L) => options(L, 0, [['Brilho da tela', 'step', '80%'], ['Timer de sono', 'val', 'Desativado'], ['Ação do timer de sono', 'val', 'Pausar'], ['Adaptação de tela', 'val', 'Automática'], ['Layout da tela inicial', 'val', 'Clima embaixo'], ['Mini-Player nos jogos', 'tog', true], ['Sons das teclas', 'tog', true], ['Idioma', 'go', 'Sistema'], ['Tema', 'go', 'Sistema'], ['Clima e localização', 'go'], ['Transferir via Wi-Fi', 'go'], ['Diagnóstico do sistema', 'go'], ['Backup e restauração', 'go'], ['Rever comandos', 'go'], ['Termos de uso', 'go'], ['Sair', 'danger']]),
+    view: (L) => options(L, 0, [['Brilho da tela', 'step', '80%'], ['Timer de sono', 'val', 'Desativado'], ['Ação do timer de sono', 'val', 'Pausar'], ['Adaptação de tela', 'val', 'Automática'], ['Layout da tela inicial', 'val', 'Clima embaixo'], ['Mini-Player nos jogos', 'tog', true], ['Sons das teclas', 'tog', true], ['Idioma', 'go', 'Sistema'], ['Tema', 'go', 'Sistema'], ['Clima e localização', 'go'], ['Contas e chaves', 'go'], ['Transferir via Wi-Fi', 'go'], ['Diagnóstico do sistema', 'go'], ['Backup e restauração', 'go'], ['Rever comandos', 'go'], ['Termos de uso', 'go'], ['Sair', 'danger']]),
   },
   {
     id: 's10b-opcoes-video', group: 'Opções', name: 'Vídeo', ctl: 'options', hints: ['A', 'LR', 'B'], css: OPT_CSS,

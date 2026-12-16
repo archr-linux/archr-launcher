@@ -1232,7 +1232,7 @@ impl Mockups {
         use ScreenId::*;
         if !matches!(
             id,
-            S30a | S30b | S31a | S31b | S31c | S31d | S31e | S31f | S34a | S34b
+            S30a | S30b | S31a | S31b | S31c | S31d | S31e | S31f | S34a | S34b | S10m
         ) {
             return;
         }

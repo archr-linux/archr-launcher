@@ -7,6 +7,8 @@ pub mod clicks;
 pub mod daemon;
 pub mod fixture;
 pub mod iptv;
+pub mod keys;
+pub mod lan;
 pub mod layout;
 pub mod library;
 pub mod logging;

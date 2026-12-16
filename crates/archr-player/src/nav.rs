@@ -70,6 +70,10 @@ pub enum ScreenId {
     S10j,
     /// Options › Spotify (once Spotify is set up).
     S10k,
+    /// Options › Contas e chaves (the optional service keys) and a
+    /// service's key by the phone (plan 5).
+    S10l,
+    S10m,
     /// Rádio Online (S11a), the same screen while a station connects
     /// (S11b) and its search tab (S11c).
     S11a,
@@ -190,7 +194,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 116] = {
+    pub const ALL: [ScreenId; 118] = {
         use ScreenId::*;
         [
             S00,
@@ -258,6 +262,8 @@ impl ScreenId {
             S10i,
             S10j,
             S10k,
+            S10l,
+            S10m,
             S11a,
             S11b,
             S11c,
@@ -364,6 +370,8 @@ impl ScreenId {
             S10i => "s10i",
             S10j => "s10j",
             S10k => "s10k",
+            S10l => "s10l",
+            S10m => "s10m",
             S11a => "s11a",
             S11b => "s11b",
             S11c => "s11c",
@@ -470,6 +478,8 @@ impl ScreenId {
             S10i => "s10i-opcoes-sobre",
             S10j => "s10j-creditos",
             S10k => "s10k-opcoes-spotify",
+            S10l => "s10l-opcoes-contas",
+            S10m => "s10m-chave",
             S11a => "s11a-radio",
             S11b => "s11b-radio-conectando",
             S11c => "s11c-radio-busca",

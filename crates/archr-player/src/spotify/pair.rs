@@ -8,10 +8,13 @@
 //! and counts; at `MAX_WRONG_PINS` a new PIN is drawn (S31b updates).
 //! The value is handed over in memory only: never logged, never echoed
 //! in an answer, never in an error text; the request buffer is zeroed.
+use crate::keys::{looks_valid, Secret, Service};
+pub use crate::lan::lan_ip;
+use crate::lan::{draw_pin, escape, form_value, listen, same, spaced};
 use archr_ui::i18n::I18n;
 use std::fmt;
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +46,9 @@ pub enum Form {
     SoloistKey,
     /// S33d: the Web API app's Client ID (32 hexadecimal digits).
     ClientId,
+    /// S10m: an optional service key (plan 5), checked by
+    /// `keys::looks_valid`.
+    Service(Service),
 }
 
 /// What `poll` hands the screen.
@@ -52,6 +58,8 @@ pub enum Received {
     Key(String),
     /// The Client ID, lower case; the page is closed.
     ClientId(String),
+    /// A service's key, trimmed; the page is closed.
+    ServiceKey(Service, Secret),
     /// A wrong PIN was posted.
     WrongPin,
     /// `MAX_WRONG_PINS` wrong PINs: this one replaces the PIN ("482 917").
@@ -64,6 +72,7 @@ impl fmt::Debug for Received {
         match self {
             Received::Key(_) => f.write_str("Key(<secret>)"),
             Received::ClientId(_) => f.write_str("ClientId(<secret>)"),
+            Received::ServiceKey(s, _) => write!(f, "ServiceKey({s:?}, <secret>)"),
             Received::WrongPin => f.write_str("WrongPin"),
             Received::NewPin(_) => f.write_str("NewPin(<pin>)"),
         }
@@ -212,53 +221,6 @@ impl Drop for PairServer {
     }
 }
 
-/// The address the default route leaves from: a UDP socket "connected"
-/// to a documentation address (RFC 5737; nothing is sent) reads it from
-/// the routing table.
-pub fn lan_ip() -> io::Result<IpAddr> {
-    let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-    s.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
-    let ip = s.local_addr()?.ip();
-    if ip.is_unspecified() || ip.is_loopback() {
-        return Err(ErrorKind::NetworkUnreachable.into());
-    }
-    Ok(ip)
-}
-
-/// The first port of `ports` free on `ip`.
-fn listen(ip: IpAddr, ports: RangeInclusive<u16>) -> io::Result<TcpListener> {
-    let mut last = io::Error::from(ErrorKind::AddrInUse);
-    for port in ports {
-        match TcpListener::bind((ip, port)) {
-            Ok(l) => return Ok(l),
-            Err(e) if e.kind() == ErrorKind::AddrInUse => last = e,
-            Err(e) => return Err(e),
-        }
-    }
-    Err(last)
-}
-
-/// Six random digits (getrandom, no modulo bias).
-fn draw_pin() -> io::Result<String> {
-    loop {
-        let salt = crate::prefs::new_salt()?;
-        let n = u32::from_le_bytes([salt[0], salt[1], salt[2], salt[3]]);
-        // 4_294_000_000 is a multiple of a million.
-        if n < 4_294_000_000 {
-            return Ok(format!("{:06}", n % 1_000_000));
-        }
-    }
-}
-
-fn spaced(pin: &str) -> String {
-    format!("{} {}", &pin[..3], &pin[3..])
-}
-
-/// Same length, every byte compared.
-fn same(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
-}
-
 /// The page's texts in the system language, HTML-escaped once.
 struct Texts {
     lang: String,
@@ -292,6 +254,14 @@ impl Texts {
                 )),
                 t("label_client_id"),
             ),
+            Form::Service(Service::NewsData) => {
+                (t("title_newsdata"), t("hint_newsdata"), t("label_newsdata"))
+            }
+            Form::Service(Service::ApiFootball) => (
+                t("title_apifootball"),
+                t("hint_apifootball"),
+                t("label_apifootball"),
+            ),
         };
         Self {
             lang: i.language().replace('_', "-"),
@@ -309,21 +279,6 @@ impl Texts {
             login: t("login"),
         }
     }
-}
-
-fn escape(s: &str) -> String {
-    let mut o = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => o.push_str("&amp;"),
-            '<' => o.push_str("&lt;"),
-            '>' => o.push_str("&gt;"),
-            '"' => o.push_str("&quot;"),
-            '\'' => o.push_str("&#39;"),
-            c => o.push(c),
-        }
-    }
-    o
 }
 
 const STYLE: &str = "body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#0b0b0f;color:#f2f2f5}\
@@ -577,6 +532,8 @@ impl Server {
                 .then(|| Received::Key(value.to_owned())),
             Form::ClientId => (value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit()))
                 .then(|| Received::ClientId(value.to_ascii_lowercase())),
+            Form::Service(service) => looks_valid(service, value)
+                .then(|| Received::ServiceKey(service, Secret::new(value.to_owned()))),
         };
         let Some(got) = got else {
             log::info!("spotify pair: value refused (wrong shape)");
@@ -656,32 +613,4 @@ impl Server {
             done: false,
         }
     }
-}
-
-/// `name`'s value in an `application/x-www-form-urlencoded` text.
-fn form_value(text: &str, name: &str) -> Option<String> {
-    text.split('&').find_map(|pair| {
-        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        (decode(k)? == name).then(|| decode(v)).flatten()
-    })
-}
-
-/// `+` is a space, `%XX` a byte; None for broken escapes or bad UTF-8.
-fn decode(s: &str) -> Option<String> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            b'+' => out.push(b' '),
-            b'%' => {
-                let h = s.get(i + 1..i + 3)?;
-                out.push(u8::from_str_radix(h, 16).ok()?);
-                i += 2;
-            }
-            c => out.push(c),
-        }
-        i += 1;
-    }
-    String::from_utf8(out).ok()
 }
