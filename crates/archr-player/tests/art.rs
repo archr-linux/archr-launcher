@@ -211,3 +211,39 @@ fn art_uploads_two_per_poll() {
     assert!(!art.poll(&creator), "nothing left");
     assert!(art.idle());
 }
+
+/// News feeds (g1, ge) serve WebP thumbnails: they draw like JPEG and PNG
+/// (owner's promise, 2026-12-16); a file that only names itself WebP does not.
+#[test]
+fn art_draws_webp_thumbnails() {
+    let t = tempfile::tempdir().unwrap();
+    let (server, net) = setup(t.path());
+    let canvas = Surface::new(8, 8, PixelFormatEnum::RGBA32)
+        .unwrap()
+        .into_canvas()
+        .unwrap();
+    let creator = canvas.texture_creator();
+    let mut art = RemoteArt::new(net);
+    server.put(
+        "https://a.test/thumb.webp",
+        encode(120, 60, image::ImageFormat::WebP),
+    );
+    server.put(
+        "https://a.test/fake.webp",
+        b"RIFF\x00\x00\x00\x00WEBPjunk".to_vec(),
+    );
+    for _ in 0..3 {
+        let _ = art.get("https://a.test/thumb.webp", 64);
+        let _ = art.get("https://a.test/fake.webp", 64);
+        wait_decoded(&art);
+        for _ in 0..8 {
+            art.poll(&creator);
+        }
+    }
+    let q = art
+        .get("https://a.test/thumb.webp", 64)
+        .expect("webp")
+        .query();
+    assert_eq!((q.width, q.height), (64, 32));
+    assert!(art.get("https://a.test/fake.webp", 64).is_none());
+}

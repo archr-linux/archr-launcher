@@ -184,8 +184,11 @@ fn job_key(url: &str, side: u32) -> u64 {
 }
 
 /// JPEG or PNG by its first bytes.
+/// JPEG, PNG or WebP (news feeds send WebP thumbnails).
 fn is_picture(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+    bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
 }
 
 /// A worker's job: fetch (cache first), check, decode at `side`.
