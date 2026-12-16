@@ -260,13 +260,14 @@ fn s10f_footer_has_only_a_and_b() {
         .iter()
         .map(|h| h.0)
         .collect();
-    assert_eq!(hints, [Hint::A, Hint::B]);
+    // L1/R1 walk the sections (owner, 2026-12-16).
+    assert_eq!(hints, [Hint::A, Hint::L1R1, Hint::B]);
     let hints: Vec<Hint> = Options::new(Section::Music)
         .hints()
         .iter()
         .map(|h| h.0)
         .collect();
-    assert_eq!(hints, [Hint::A, Hint::LR, Hint::B]);
+    assert_eq!(hints, [Hint::A, Hint::LR, Hint::L1R1, Hint::B]);
 }
 
 #[test]
@@ -702,11 +703,15 @@ fn s10i_rows_follow_the_mockup() {
     );
     assert_eq!(s.value_of(&cx, Opt::AboutKplayer), "kaiaum01");
     assert_eq!(s.value_of(&cx, Opt::AboutLicence), "GPL-2.0");
-    // Footer A, B (no row has steps).
+    // Footer A, L1/R1, B (no row has steps; L1/R1 walk the sections).
     let hints: Vec<_> = s.hints().iter().map(|h| h.0).collect();
     assert_eq!(
         hints,
-        [archr_player::nav::Hint::A, archr_player::nav::Hint::B]
+        [
+            archr_player::nav::Hint::A,
+            archr_player::nav::Hint::L1R1,
+            archr_player::nav::Hint::B
+        ]
     );
     // The three values do nothing; Créditos opens S10j.
     for _ in 0..3 {
@@ -859,4 +864,32 @@ fn credits_file_names_every_source_with_its_licence() {
     ] {
         assert!(text.contains(needed), "CREDITS lacks {needed:?}");
     }
+}
+
+/// The owner on the console (2026-12-16): the sidebar's sections could not
+/// be reached. L1/R1 walk them in the sidebar's order (wrapping), from any
+/// section, with the focus back on the first row.
+#[test]
+fn l1_r1_walk_the_sidebar_sections() {
+    let (mut cx, _dir) = cx();
+    let mut s = Options::new(Section::General);
+    assert_eq!(s.id(), ScreenId::S10a);
+    let order = [
+        ScreenId::S10b,
+        ScreenId::S10c,
+        ScreenId::S10d,
+        ScreenId::S10e,
+        ScreenId::S10f,
+        ScreenId::S10h,
+        ScreenId::S10i,
+        ScreenId::S10a,
+    ];
+    for want in order {
+        s.input(Button::Down, &mut cx);
+        assert!(matches!(s.input(Button::R, &mut cx), Nav::Stay));
+        assert_eq!(s.id(), want);
+        assert_eq!(s.scroll_focus(), 0, "first row of {want:?}");
+    }
+    s.input(Button::L, &mut cx);
+    assert_eq!(s.id(), ScreenId::S10i, "L1 wraps back");
 }

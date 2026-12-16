@@ -54,7 +54,7 @@ fn profile() -> (tempfile::TempDir, PathBuf, PathBuf) {
     put(&roms, "music/other/Nope.m3u", "x\n");
     put(&roms, "radios/Radios.TXT", "r\n");
     put(&roms, "radios/sub/deeper.m3u", "r\n");
-    put(&roms, "iptv/Canais.m3u8", "c\n");
+    put(&roms, "iptv/Canais.m3u8", "http://h/user/pass/1\n");
     put(&roms, "iptv/.hidden.m3u", "c\n");
     put(&roms, "keys.json", "SECRET-ROMS");
     (d, cfg, roms)
@@ -80,8 +80,11 @@ fn create_has_only_listed_files() {
     }
     // List files only, one level, no hidden ones.
     assert!(n.contains(&"music/playlists/Domingo.m3u".to_owned()));
-    assert!(n.contains(&"radios/Radios.TXT".to_owned()));
-    assert!(n.contains(&"iptv/Canais.m3u8".to_owned()));
+    // The IPTV and radio source lists live with the user's own files.
+    assert!(!n
+        .iter()
+        .any(|x| x.starts_with("radios/") || x.starts_with("iptv/")));
+    assert!(!n.contains(&"iptv-favorites.cfg".to_owned()));
     assert!(!n.iter().any(|x| x.contains("capa.jpg")
         || x.contains("Nope")
         || x.contains("deeper")
@@ -196,7 +199,10 @@ fn files_in(root: &Path) -> Vec<String> {
 
 #[test]
 fn restore_refuses_traversal_and_unlisted() {
-    let bad: [&str; 14] = [
+    let bad: [&str; 17] = [
+        "iptv/Canais.m3u8",
+        "radios/Radios.txt",
+        "iptv-favorites.cfg",
         "../evil.json",
         "../../etc/passwd",
         "/etc/passwd",
@@ -277,7 +283,7 @@ fn restore_caps_entries_and_size() {
     let z = d.path().join("many.zip");
     // 513 list files: one over.
     let names: Vec<String> = (0..backup::MAX_RESTORE_ENTRIES + 1)
-        .map(|i| format!("iptv/l{i}.m3u"))
+        .map(|i| format!("music/playlists/l{i}.m3u"))
         .collect();
     let entries: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
     forge(&z, &entries);
@@ -285,7 +291,7 @@ fn restore_caps_entries_and_size() {
         backup::restore(&z, &cfg, &roms),
         Err(RestoreError::TooMany)
     ));
-    assert!(!roms.join("iptv").exists());
+    assert!(!roms.join("music").exists());
     // Exactly the cap is fine.
     forge(&z, &entries[..backup::MAX_RESTORE_ENTRIES]);
     assert_eq!(
@@ -300,7 +306,8 @@ fn restore_caps_entries_and_size() {
     let o = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
     for i in 0..21 {
-        w.start_file(format!("iptv/z{i}.m3u"), o).unwrap();
+        w.start_file(format!("music/playlists/z{i}.m3u"), o)
+            .unwrap();
         w.write_all(&zeros).unwrap();
     }
     w.finish().unwrap();
@@ -309,7 +316,7 @@ fn restore_caps_entries_and_size() {
         backup::restore(&z, &cfg, &roms),
         Err(RestoreError::TooBig)
     ));
-    assert!(!roms.join("iptv").exists());
+    assert!(!roms.join("music").exists());
     untouched(&cfg);
 }
 
@@ -327,7 +334,7 @@ fn restore_round_trip() {
            "sha256": [8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8]}}}"#,
     );
     let n = backup::restore(&zip, &cfg2, &roms2).unwrap();
-    assert_eq!(n as usize, 9 + 3);
+    assert_eq!(n as usize, BACKUP_FILES.len() + 1);
     for f in BACKUP_FILES {
         if f != "preferences.json" {
             assert_eq!(
@@ -340,7 +347,7 @@ fn restore_round_trip() {
         fs::read_to_string(roms2.join("music/playlists/Domingo.m3u")).unwrap(),
         "a.mp3\n"
     );
-    assert!(roms2.join("radios/Radios.TXT").exists() && roms2.join("iptv/Canais.m3u8").exists());
+    assert!(!roms2.join("radios").exists() && !roms2.join("iptv").exists());
     // The choices came back; the console's own PIN and 18+ state stayed.
     let prefs: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(cfg2.join("preferences.json")).unwrap()).unwrap();
@@ -405,4 +412,71 @@ fn latest_by_name() {
         backup::latest(d.path()).unwrap().file_name().unwrap(),
         "archer-player-20261216-093000.zip"
     );
+}
+
+const LOGINS: [&str; 6] = [
+    "http://xtream.example/user1/pass1/77",
+    "http://u2:p2@radio.example/live",
+    "https://radio.example/stream?token=TOK3",
+    "http://x.example/get.php?username=U4&password=P5",
+    "http://p6@h.example/a",
+    "https://cdn.example/a.mp3?sig=ZZ7",
+];
+
+#[test]
+fn never_contains_credential_urls() {
+    let (d, cfg, roms) = profile();
+    // Favourites and lists full of logins; one clean radio line stays.
+    put(&cfg, "iptv-favorites.cfg", &LOGINS.join("\n"));
+    let mut radios = String::from("Boa\thttps://radio.example/ok\n");
+    // (A login kept in the path cannot be told from a path: index 0 is
+    // only in the lists that are left out whole.)
+    for (i, u) in LOGINS.iter().enumerate().skip(1) {
+        radios.push_str(&format!("Ruim {i}\t{u}\n"));
+    }
+    put(&cfg, "radio-favorites.tsv", &radios);
+    put(
+        &cfg,
+        "radio-panel.json",
+        &format!("{{\"stations\": [\"{}\"]}}", LOGINS[2]),
+    );
+    put(
+        &roms,
+        "music/playlists/Web.m3u",
+        &format!("{}\n", LOGINS[1]),
+    );
+    put(
+        &roms,
+        "music/playlists/Limpa.m3u",
+        "http://ok.example/a.mp3\nlocal.mp3\n",
+    );
+    for l in LOGINS {
+        put(&roms, "iptv/Login.m3u", l);
+        put(&roms, "radios/Login.m3u", l);
+    }
+    let zip = backup::create(&cfg, &roms, &d.path().join("out"), at(1_800_000_000)).unwrap();
+    let mut a = zip::ZipArchive::new(fs::File::open(&zip).unwrap()).unwrap();
+    let mut all = String::new();
+    for i in 0..a.len() {
+        let mut body = String::new();
+        a.by_index(i).unwrap().read_to_string(&mut body).unwrap();
+        all.push_str(&body);
+        all.push('\n');
+    }
+    for secret in [
+        "user1", "pass1", "u2:p2", "TOK3", "U4", "P5", "p6@", "ZZ7", "xtream", "sig=",
+    ] {
+        assert!(!all.contains(secret), "{secret} in the archive");
+    }
+    let n = names(&zip);
+    assert!(!n.contains(&"iptv-favorites.cfg".to_owned()));
+    assert!(
+        !n.contains(&"radio-panel.json".to_owned()),
+        "holds a login URL"
+    );
+    assert!(!n.contains(&"music/playlists/Web.m3u".to_owned()));
+    // What has no login is kept.
+    assert!(n.contains(&"music/playlists/Limpa.m3u".to_owned()));
+    let radio = read(&zip, "radio-favorites.tsv");
+    assert_eq!(radio, "Boa\thttps://radio.example/ok\n");
 }

@@ -1353,7 +1353,7 @@ pub fn run(options: Options) -> Result<i32, String> {
         adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
         adult: Default::default(),
         transfer: crate::transfer::system(),
-        diag: crate::diag::Env::system(mixer, look.sounds_volume),
+        diag: crate::diag::Env::system(mixer),
         spotify: crate::spotify::Env::system(
             &at(root.as_deref(), crate::spotify::ROOT_PATH).join("tmp"),
         ),

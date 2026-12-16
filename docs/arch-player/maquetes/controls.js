@@ -32,7 +32,9 @@ module.exports = {
   musicFolder: { A: 'Tocar', B: 'Subir', X: 'Fila', Y: 'Letras', L1R1: 'Faixa', START: 'Pausar', SELECT: 'Opções' },
   lyrics: { A: 'Pausar', B: 'Voltar', X: 'Fila', UD: 'Rolar', L1R1: 'Faixa', START: 'Pausar', SELECT: 'Opções' },
   viz: { L1R1: 'Visualizador', X: 'Letras', Y: 'Relógio', START: 'Pausar', B: 'Sair' },
-  options: { A: 'Alterar', B: 'Voltar', LR: 'Ajustar', SELECT: 'Fechar', Y: 'Voltar' },
+  // L1/R1 walk the sidebar's sections (owner, 16/12/2026: they could not
+  // be reached on the console).
+  options: { A: 'Alterar', B: 'Voltar', LR: 'Ajustar', L1R1: 'Seção', SELECT: 'Fechar', Y: 'Voltar' },
   picker: { A: 'Aplicar', B: 'Voltar', UD: 'Escolher', LR: 'Ajustar' },
   video: { A: 'Executar', B: 'Sair', X: 'Ocultar', Y: 'Opções', LR: '±10 s', L2R2: '±30 s', L1R1: 'Mídia', UD: 'Linha', START: 'Pausar', SELECT: 'Opções' },
   videoLocked: { X: 'Destravar', SELECT: 'Destravar' },

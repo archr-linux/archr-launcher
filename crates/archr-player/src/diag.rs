@@ -3,8 +3,10 @@
 //! (the screen draws "—"); nothing is ever made up.
 use crate::clicks::ClickOut;
 use crate::prefs::Prefs;
+use std::cell::RefCell;
 use std::net::IpAddr;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 /// The mini-player over games: archr-osd's process and the player's
@@ -135,11 +137,27 @@ pub fn audio_backend(server_name: &str) -> String {
 /// server, as every player of the system reaches it); None when it does
 /// not answer in a second or two. Blocks: call it off the render thread.
 pub fn pulse_server_name() -> Option<String> {
+    with_pulse(|context, into: Rc<RefCell<Option<String>>>| {
+        let op = context.introspect().get_server_info(move |info| {
+            *into.borrow_mut() = info.server_name.as_ref().map(|s| s.to_string());
+        });
+        Box::new(move || op.get_state())
+    })
+    .filter(|n| !n.trim().is_empty())
+}
+
+/// Connects to the default sound server, runs `ask` (which starts one
+/// introspection call filling the cell and returns how to look at its
+/// state) and waits for it, two seconds at most.
+fn with_pulse<T: 'static>(
+    ask: impl FnOnce(
+        &libpulse_binding::context::Context,
+        Rc<RefCell<Option<T>>>,
+    ) -> Box<dyn Fn() -> libpulse_binding::operation::State>,
+) -> Option<T> {
     use libpulse_binding::context::{Context, FlagSet, State};
     use libpulse_binding::mainloop::standard::{IterateResult, Mainloop};
     use libpulse_binding::operation::State as OpState;
-    use std::cell::RefCell;
-    use std::rc::Rc;
     use std::time::{Duration, Instant};
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut mainloop = Mainloop::new()?;
@@ -164,19 +182,16 @@ pub fn pulse_server_name() -> Option<String> {
             return None;
         }
     }
-    let name: Rc<RefCell<Option<String>>> = Rc::default();
-    let into = Rc::clone(&name);
-    let op = context.introspect().get_server_info(move |info| {
-        *into.borrow_mut() = info.server_name.as_ref().map(|s| s.to_string());
-    });
-    while op.get_state() == OpState::Running {
+    let cell: Rc<RefCell<Option<T>>> = Rc::default();
+    let state = ask(&context, Rc::clone(&cell));
+    while state() == OpState::Running {
         if !step(&mut mainloop) {
             break;
         }
     }
     context.disconnect();
-    let found = name.borrow().clone();
-    found.filter(|n| !n.trim().is_empty())
+    let found = cell.borrow_mut().take();
+    found
 }
 
 /// The sound test: one second, stereo, interleaved (left, right): 0.5 s of
@@ -221,6 +236,38 @@ pub fn wav(rate: u32, samples: &[i16]) -> Vec<u8> {
     w
 }
 
+/// The sound server's default output as the volume keys leave it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sink {
+    /// 0-100 (the average of the channels; above 100 is clipped to it).
+    pub volume: u8,
+    pub muted: bool,
+}
+
+/// Reads the sink now (blocks a little: off the render thread).
+pub type SinkSource = Arc<dyn Fn() -> Option<Sink> + Send + Sync>;
+
+/// The default sink's volume and mute through libpulse; None when the
+/// server does not answer.
+pub fn pulse_sink() -> Option<Sink> {
+    use libpulse_binding::volume::Volume;
+    let info = with_pulse(|context, into: Rc<RefCell<Option<Sink>>>| {
+        let op = context
+            .introspect()
+            .get_sink_info_by_name("@DEFAULT_SINK@", move |r| {
+                if let libpulse_binding::callbacks::ListResult::Item(i) = r {
+                    let avg = i.volume.avg().0 as f64 / f64::from(Volume::NORMAL.0);
+                    *into.borrow_mut() = Some(Sink {
+                        volume: (avg * 100.).round().clamp(0., 100.) as u8,
+                        muted: i.mute,
+                    });
+                }
+            });
+        Box::new(move || op.get_state())
+    });
+    info
+}
+
 /// The sample rate of the test's tone: the key sounds' mixer opens at it.
 pub const TONE_RATE: u32 = 44_100;
 /// The tone's length.
@@ -262,17 +309,17 @@ impl ClickOut for Silent {
 pub struct Env {
     pub source: Source,
     pub out: Out,
-    /// The system's volume (0-100) the test plays at.
-    pub volume: u8,
+    /// The sound server's volume and mute, read when the test starts.
+    pub sink: SinkSource,
 }
 
 impl Env {
     /// The console's: the real readers, `out` the mixer.
-    pub fn system(out: Out, volume: u8) -> Self {
+    pub fn system(out: Out) -> Self {
         Env {
             source: Arc::new(read),
             out,
-            volume: volume.min(100),
+            sink: Arc::new(pulse_sink),
         }
     }
 
@@ -281,7 +328,7 @@ impl Env {
         Env {
             source: Arc::new(read),
             out: Arc::new(Mutex::new(Silent)),
-            volume: 0,
+            sink: Arc::new(|| None),
         }
     }
 }

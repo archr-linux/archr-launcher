@@ -4,14 +4,14 @@
 use archr_player::app::Cx;
 use archr_player::backup::BACKUP_DIR;
 use archr_player::clicks::ClickOut;
-use archr_player::diag::{Env, MiniState, Status};
+use archr_player::diag::{Env, MiniState, Sink, Status};
 use archr_player::nav::{Button, ScreenId, Stack};
 use archr_player::screens::diag::{Act, DiagScreen, CONFIG_DIR};
 use archr_player::screens::options::{Opt, Options, Section};
 use archr_player::screens::{self, REGISTERED};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -50,6 +50,8 @@ fn mock_status() -> Status {
 }
 
 struct World {
+    /// The sound server's volume and mute, as the volume keys leave them.
+    sink: Arc<(AtomicU8, std::sync::atomic::AtomicBool)>,
     cx: Cx,
     out: Out,
     reads: Arc<AtomicU32>,
@@ -63,15 +65,23 @@ fn world() -> World {
     let out = Out::default();
     let reads = Arc::new(AtomicU32::new(0));
     let counter = Arc::clone(&reads);
+    let sink = Arc::new((AtomicU8::new(37), std::sync::atomic::AtomicBool::new(false)));
+    let seen = Arc::clone(&sink);
     cx.diag = Env {
         source: Arc::new(move |_, _| {
             counter.fetch_add(1, Ordering::SeqCst);
             mock_status()
         }),
         out: Arc::new(Mutex::new(out.clone())),
-        volume: 37,
+        sink: Arc::new(move || {
+            Some(Sink {
+                volume: seen.0.load(Ordering::SeqCst),
+                muted: seen.1.load(Ordering::SeqCst),
+            })
+        }),
     };
     World {
+        sink,
         cx,
         out,
         reads,
@@ -225,7 +235,9 @@ fn sound_test_plays_at_the_system_volume_and_stops() {
         !log.lock().unwrap().played.is_empty()
     });
     let (file, volume) = log.lock().unwrap().played[0].clone();
-    assert_eq!(volume, 37, "the system's volume, not a fixed one");
+    // The sound server applies the sink's volume; the mixer is at full.
+    assert_eq!(volume, 100);
+    assert_eq!(s.tone_level(), Some(37), "the system's volume read now");
     assert!(file.starts_with(w.cx.runtime_dir()));
     // The file is the one-second stereo tone.
     let wav = fs::read(&file).unwrap();
@@ -383,5 +395,104 @@ fn restore_dialog_names_the_date_of_the_file() {
     assert_eq!(
         s.confirm_title(&w.cx).unwrap(),
         "Restaurar o backup de 16/12/2026?"
+    );
+}
+
+#[test]
+fn sound_test_follows_the_current_system_volume() {
+    let mut w = world();
+    let mut s = DiagScreen::new(&mut w.cx);
+    let log = Arc::clone(&w.out.0);
+    press(&mut s, &mut w.cx, Button::A);
+    wait(&mut s, &mut w.cx, |_, _| {
+        log.lock().unwrap().played.len() == 1
+    });
+    assert_eq!(s.tone_level(), Some(37));
+    press(&mut s, &mut w.cx, Button::A); // stops
+                                         // The volume keys change it between two tests.
+    w.sink.0.store(80, Ordering::SeqCst);
+    press(&mut s, &mut w.cx, Button::A);
+    wait(&mut s, &mut w.cx, |_, _| {
+        log.lock().unwrap().played.len() == 2
+    });
+    assert_eq!(
+        s.tone_level(),
+        Some(80),
+        "read again, not kept from the start"
+    );
+    // Nothing of the key sounds' own volume (it can be 0) is in play: the
+    // mixer level is the same either way.
+    assert!(log.lock().unwrap().played.iter().all(|(_, v)| *v == 100));
+}
+
+#[test]
+fn sound_test_honours_mute_and_a_zero_volume() {
+    for (volume, muted) in [(50u8, true), (0, false)] {
+        let mut w = world();
+        w.sink.0.store(volume, Ordering::SeqCst);
+        w.sink.1.store(muted, Ordering::SeqCst);
+        let mut s = DiagScreen::new(&mut w.cx);
+        press(&mut s, &mut w.cx, Button::A);
+        wait(&mut s, &mut w.cx, |_, cx| cx.toast.is_some());
+        assert_eq!(toast(&w.cx), "O som do sistema está no mudo ou em zero");
+        assert!(w.out.0.lock().unwrap().played.is_empty());
+        assert!(!s.sounding());
+    }
+}
+
+#[test]
+fn b_before_the_worker_starts_still_stops_the_tone() {
+    let mut w = world();
+    let seen = Arc::clone(&w.sink);
+    // A slow system read keeps the worker from playing at once.
+    w.cx.diag.sink = Arc::new(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        Some(Sink {
+            volume: seen.0.load(Ordering::SeqCst),
+            muted: false,
+        })
+    });
+    let mut s = DiagScreen::new(&mut w.cx);
+    press(&mut s, &mut w.cx, Button::A);
+    let nav = {
+        use archr_player::nav::Screen;
+        s.input(Button::B, &mut w.cx)
+    };
+    assert!(matches!(nav, archr_player::nav::Nav::Pop));
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(
+        w.out.0.lock().unwrap().played.is_empty(),
+        "the tone played after the screen was left"
+    );
+}
+
+#[test]
+fn options_backup_opens_s20_on_criar_backup() {
+    let mut w = world();
+    let rows = Options::new(Section::General).rows().to_vec();
+    let at = rows.iter().position(|r| *r == Opt::Backup).unwrap();
+    let mut st = Stack::new(screens::build(ScreenId::S10a, &mut w.cx));
+    for _ in 0..at {
+        st.input(Button::Down, &mut w.cx, &mut |id, cx: &mut Cx| {
+            screens::build(id, cx)
+        });
+    }
+    st.input(Button::A, &mut w.cx, &mut |id, cx: &mut Cx| {
+        screens::build(id, cx)
+    });
+    assert_eq!(st.top_id(), ScreenId::S20);
+    // A creates the backup at once: the toast names the file.
+    st.input(Button::A, &mut w.cx, &mut |id, cx: &mut Cx| {
+        screens::build(id, cx)
+    });
+    let end = Instant::now() + Duration::from_secs(2);
+    while w.cx.toast.is_none() && Instant::now() < end {
+        st.poll(&mut w.cx, &mut |id, cx: &mut Cx| screens::build(id, cx));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        toast(&w.cx).starts_with("Backup criado"),
+        "{}",
+        toast(&w.cx)
     );
 }

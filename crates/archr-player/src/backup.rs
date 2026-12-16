@@ -1,5 +1,5 @@
 //! Backup and restore of the player's own choices (S20, F145): a `.zip` of
-//! the settings files and the list files the user made, under
+//! the settings files and the music playlists the user made, under
 //! [`BACKUP_DIR`].
 //!
 //! No secret goes in: not the service keys, the Tuya tokens, Spotify's
@@ -18,19 +18,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const BACKUP_DIR: &str = "/storage/roms/backups/archer-player";
 /// The files of the player's folder (`/storage/.config/arch-player`).
-pub const BACKUP_FILES: [&str; 9] = [
+pub const BACKUP_FILES: [&str; 8] = [
     "preferences.json",
     "settings.json",
     "favorites.cfg",
-    "iptv-favorites.cfg",
     "radio-favorites.tsv",
     "radio-panel.json",
     "resume.json",
     "weather.json",
     "tuya-panel.json",
 ];
-/// Folders under `/storage/roms`: list files only, one level.
-pub const BACKUP_DIRS: [&str; 3] = ["music/playlists", "radios", "iptv"];
+/// Folders under `/storage/roms`: list files only, one level. The IPTV and
+/// radio source lists (`iptv`, `radios`) and the IPTV favourites are not
+/// here: their URLs often carry the user's login, and the lists live with
+/// the user's own files, copied with them.
+pub const BACKUP_DIRS: [&str; 1] = ["music/playlists"];
 pub const LIST_EXT: [&str; 7] = ["m3u", "m3u8", "pls", "xspf", "asx", "tsv", "txt"];
 /// Never in an archive, by name (none is in [`BACKUP_FILES`]; the check is
 /// the belt over the braces).
@@ -42,6 +44,7 @@ const MAX_ENTRY_BYTES: u64 = 8 * 1024 * 1024;
 const PREFIX: &str = "archer-player-";
 const SUFFIX: &str = ".zip";
 const PREFS: &str = "preferences.json";
+const RADIO_FAVORITES: &str = "radio-favorites.tsv";
 /// The block of `preferences.json` that holds the PIN and the unlock.
 const ADULT: &str = "adult";
 
@@ -134,6 +137,31 @@ fn read_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= limit).then_some(bytes)
 }
 
+/// Whether `text` holds a URL that carries a login: user info
+/// (`user:pass@host`) or a query string (`?token=`, `?username=`). A login
+/// kept in the path (`/user/pass/id`) cannot be told from a path; that is
+/// why the lists that hold such URLs are not part of a backup at all.
+pub fn has_login_url(text: &str) -> bool {
+    text.match_indices("://").any(|(at, _)| {
+        let url: String = text[at + 3..]
+            .chars()
+            .take_while(|c| !c.is_whitespace() && !"\"'<>\\".contains(*c))
+            .collect();
+        let authority = url.split(['/', '?', '#']).next().unwrap_or("");
+        authority.contains('@') || url.contains('?')
+    })
+}
+
+/// `radio-favorites.tsv` without the lines whose URL carries a login.
+fn clean_radio_favorites(bytes: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut out = String::new();
+    for line in text.split_inclusive('\n').filter(|l| !has_login_url(l)) {
+        out.push_str(line);
+    }
+    out.into_bytes()
+}
+
 /// `preferences.json` without the 18+ block (PIN, unlock, attempts), as
 /// JSON; None when it does not read as an object.
 fn prefs_without_adult(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -178,14 +206,18 @@ pub fn create(cfg: &Path, roms: &Path, out: &Path, now: SystemTime) -> io::Resul
         let Some(bytes) = read_file(&cfg.join(name), MAX_ENTRY_BYTES) else {
             continue;
         };
-        let bytes = if name == PREFS {
-            match prefs_without_adult(&bytes) {
+        let bytes = match name {
+            PREFS => match prefs_without_adult(&bytes) {
                 Some(b) => b,
                 None => continue,
-            }
-        } else {
-            bytes
+            },
+            RADIO_FAVORITES => clean_radio_favorites(&bytes),
+            _ => bytes,
         };
+        // A file that holds a login URL stays out whole.
+        if name != RADIO_FAVORITES && has_login_url(&String::from_utf8_lossy(&bytes)) {
+            continue;
+        }
         add(name.to_owned(), bytes);
     }
     for dir in BACKUP_DIRS {
@@ -199,7 +231,9 @@ pub fn create(cfg: &Path, roms: &Path, out: &Path, now: SystemTime) -> io::Resul
             .collect();
         names.sort();
         for name in names {
-            if let Some(bytes) = read_file(&roms.join(dir).join(&name), MAX_ENTRY_BYTES) {
+            if let Some(bytes) = read_file(&roms.join(dir).join(&name), MAX_ENTRY_BYTES)
+                .filter(|b| !has_login_url(&String::from_utf8_lossy(b)))
+            {
                 add(format!("{dir}/{name}"), bytes);
             }
         }

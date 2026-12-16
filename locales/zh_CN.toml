@@ -3352,3 +3352,4 @@
 "player.transfer.paused_title" = "上传已暂停"
 "player.transfer.paused_text" = "PIN 错误次数过多。出于安全考虑，主机已停止接收文件。请退出此界面后重新打开。"
 "player.transfer.page.err_locked" = "请在主机上重新打开此界面"
+"player.diag.sound_muted" = "系统声音已静音或为 0"

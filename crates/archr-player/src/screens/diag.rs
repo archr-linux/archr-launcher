@@ -17,7 +17,9 @@ use crate::screens::ui::{self, Icon, Lead, Row};
 use archr_ui::kit::{Align, Face, Glyph, Style};
 use sdl2::rect::Rect;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The player's folder and the roms folder (under the context's root).
@@ -27,6 +29,8 @@ pub const ROMS: &str = "/storage/roms";
 const LOOK: Duration = Duration::from_millis(80);
 /// The tone's file in the runtime folder.
 const TONE_FILE: &str = "archer-player-tone.wav";
+/// The mixer's own level: the sound server applies the system volume.
+const FULL: u8 = 100;
 /// What an unreadable value shows.
 pub const DASH: &str = "—";
 
@@ -83,6 +87,13 @@ pub struct DiagScreen {
     confirm: Option<(PathBuf, bool)>,
     /// The tone sounds until then.
     tone_until: Option<Instant>,
+    /// Set when the tone is stopped: a worker that has not played yet
+    /// does not.
+    tone_cancel: Arc<AtomicBool>,
+    /// What the tone worker found out (the sink's volume, mute).
+    tone_heard: Option<Receiver<Option<crate::diag::Sink>>>,
+    /// The system volume the last test was started at.
+    level: Option<u8>,
     dirty: bool,
 }
 
@@ -95,10 +106,22 @@ impl DiagScreen {
             focus: 0,
             confirm: None,
             tone_until: None,
+            tone_cancel: Arc::default(),
+            tone_heard: None,
+            level: None,
             dirty: true,
         };
+        if cx.pending == Some(crate::screens::Open::Backup) {
+            cx.pending = None;
+            s.focus = ACTS.iter().position(|a| *a == Act::Backup).unwrap_or(0);
+        }
         s.read(cx);
         s
+    }
+
+    /// The system volume the last sound test was started at.
+    pub fn tone_level(&self) -> Option<u8> {
+        self.level
     }
 
     /// Reads the system again, off the render thread.
@@ -204,26 +227,42 @@ impl DiagScreen {
         .collect()
     }
 
-    /// The sound test: the tone to the key sounds' output at the system's
-    /// volume; pressed again while it sounds, it stops.
+    /// The sound test: the system's volume and mute are read now (off the
+    /// render thread), and the tone goes out through the normal output,
+    /// which the sound server scales to that volume; muted or at zero it is
+    /// not played and the screen says so. Pressed again while it sounds,
+    /// it stops.
     fn tone(&mut self, cx: &mut Cx) {
         if self.sounding() {
             self.quiet(cx);
             return;
         }
-        let out = std::sync::Arc::clone(&cx.diag.out);
-        let (volume, dir) = (cx.diag.volume, cx.runtime_dir());
+        let out = Arc::clone(&cx.diag.out);
+        let sink = Arc::clone(&cx.diag.sink);
+        let dir = cx.runtime_dir();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.tone_cancel = Arc::clone(&cancel);
+        let (tx, rx) = mpsc::channel();
+        self.tone_heard = Some(rx);
         self.tone_until = Some(Instant::now() + Duration::from_secs(diag::TONE_SECS));
         let spawned = std::thread::Builder::new()
             .name("diag-tone".into())
             .spawn(move || {
+                let heard = sink();
+                let _ = tx.send(heard);
+                if heard.is_some_and(|s| s.muted || s.volume == 0) {
+                    return;
+                }
                 let file = dir.join(TONE_FILE);
                 if let Err(e) = write_tone(&file) {
                     log::warn!("Archer Player: sound test: {e}");
                     return;
                 }
                 if let Ok(mut out) = out.lock() {
-                    out.play(&file, volume);
+                    // Stopped (B, the same key) before it got here.
+                    if !cancel.load(Ordering::SeqCst) {
+                        out.play(&file, FULL);
+                    }
                 }
             });
         if let Err(e) = spawned {
@@ -233,7 +272,9 @@ impl DiagScreen {
 
     fn quiet(&mut self, cx: &Cx) {
         self.tone_until = None;
+        // Under the output's lock, so a worker deciding to play sees it.
         if let Ok(mut out) = cx.diag.out.lock() {
+            self.tone_cancel.store(true, Ordering::SeqCst);
             out.quiet();
         }
     }
@@ -466,6 +507,17 @@ impl Screen for DiagScreen {
                 Err(TryRecvError::Disconnected) => self.job = None,
             }
         }
+        if let Some(rx) = &self.tone_heard {
+            if let Ok(heard) = rx.try_recv() {
+                self.tone_heard = None;
+                self.level = heard.map(|s| s.volume);
+                if heard.is_some_and(|s| s.muted || s.volume == 0) {
+                    self.tone_until = None;
+                    cx.say(cx.t("player.diag.sound_muted"));
+                }
+                self.dirty = true;
+            }
+        }
         if self.tone_until.is_some_and(|t| Instant::now() >= t) {
             self.tone_until = None;
         }
@@ -477,7 +529,8 @@ impl Screen for DiagScreen {
     }
 
     fn wake_at(&self) -> Option<Instant> {
-        (self.busy() || self.tone_until.is_some()).then(|| Instant::now() + LOOK)
+        (self.busy() || self.tone_until.is_some() || self.tone_heard.is_some())
+            .then(|| Instant::now() + LOOK)
     }
 
     fn touch(&mut self) {

@@ -208,6 +208,9 @@ pub enum Open {
     Bands(Box<[f32; crate::viz::BANDS]>),
     /// A notice (S03) and the screen it leads to once accepted.
     Then(ScreenId),
+    /// S20 with the focus on "Criar backup" (Options › Backup e
+    /// restauração).
+    Backup,
     /// S12b/S12c with this group of channels (its key).
     IptvGroup(String),
     /// S12g with this address typed.

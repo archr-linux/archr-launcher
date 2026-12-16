@@ -3345,3 +3345,4 @@
 "player.transfer.paused_title" = "Uploads paused"
 "player.transfer.paused_text" = "Too many wrong PINs. For safety the console stopped taking files. Leave this screen and open it again to allow uploads."
 "player.transfer.page.err_locked" = "Reopen the screen on the console"
+"player.diag.sound_muted" = "System sound is muted or at zero"

@@ -349,12 +349,14 @@ pub const SECTIONS: [(&str, Icon, u32); 8] = [
 const HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.change"),
     (Hint::LR, "player.hint.adjust"),
+    (Hint::L1R1, "player.hint.section"),
     (Hint::B, "player.hint.back"),
 ];
 /// S10f's and S10i's footer: no row there has steps (`media.js`, hints A
 /// and B).
 const WEATHER_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.change"),
+    (Hint::L1R1, "player.hint.section"),
     (Hint::B, "player.hint.back"),
 ];
 /// The name keyboard (`controls.js`, `kbfm`).
@@ -607,6 +609,54 @@ impl Options {
         cx.spotify.web.reload();
         cx.say(cx.t("player.spotify.unlinked"));
         Nav::Stay
+    }
+
+    /// The focused row's index (tests).
+    pub fn scroll_focus(&self) -> usize {
+        self.scroll.focus
+    }
+
+    /// The section a sidebar key names.
+    fn section_of(key: &str) -> Option<Section> {
+        Some(match key {
+            k if k == SECTIONS[0].0 => Section::General,
+            k if k == SECTIONS[1].0 => Section::Video,
+            k if k == SECTIONS[2].0 => Section::Music,
+            k if k == SECTIONS[3].0 => Section::Iptv,
+            k if k == SECTIONS[4].0 => Section::Radio,
+            k if k == SECTIONS[5].0 => Section::Weather,
+            k if k == SECTIONS[6].0 => Section::Screensaver,
+            k if k == SECTIONS[7].0 => Section::About,
+            k if k == SPOTIFY_KEY => Section::Spotify,
+            k if k == ACCOUNTS_KEY => Section::Accounts,
+            k if k == NEWS_KEY => Section::News,
+            _ => return None,
+        })
+    }
+
+    /// L1/R1: the previous or next section of the sidebar (wrapping), its
+    /// first row focused. The owner could not reach the sidebar's
+    /// sections on the console (2026-12-16).
+    fn step_section(&mut self, cx: &mut Cx, step: isize) {
+        let all = self.sidebar(cx);
+        if all.is_empty() {
+            return;
+        }
+        let n = all.len() as isize;
+        let at = (self.section_index(cx) as isize + step).rem_euclid(n) as usize;
+        if let Some(section) = Self::section_of(all[at].0) {
+            self.section = section;
+            self.scroll = Scroll::default();
+            self.forget = None;
+            self.unlink = None;
+            self.key_ask = None;
+            if section == Section::News {
+                self.news_n = crate::news::source_names(cx.i18n.language())
+                    .len()
+                    .min(NEWS_ROWS.len());
+            }
+            self.dirty = true;
+        }
     }
 
     /// The section's place in [`Options::sections`].
@@ -1029,8 +1079,13 @@ impl Options {
             Opt::WeatherSettings => return crate::screens::open(ScreenId::S10f),
             Opt::Accounts => return crate::screens::open(ScreenId::S10l),
             Opt::WifiTransfer => return crate::screens::open(ScreenId::S19),
-            // Both rows open S20 (Diagnóstico e backup).
-            Opt::Diagnostics | Opt::Backup => return crate::screens::open(ScreenId::S20),
+            // Both rows open S20 (Diagnóstico e backup); Backup focuses
+            // "Criar backup".
+            Opt::Diagnostics => return crate::screens::open(ScreenId::S20),
+            Opt::Backup => {
+                cx.pending = Some(crate::screens::Open::Backup);
+                return crate::screens::open(ScreenId::S20);
+            }
             // F007: S04 again; any of A, B, X, Y comes back here.
             Opt::Commands => return Nav::Push(ScreenId::S04(0)),
             // The app closes; the daemon keeps music and radio playing
@@ -1833,6 +1888,14 @@ impl Screen for Options {
                 self.change(cx, opt, b)
             }
             Button::B | Button::Y | Button::Select => Nav::Pop,
+            Button::L => {
+                self.step_section(cx, -1);
+                Nav::Stay
+            }
+            Button::R => {
+                self.step_section(cx, 1);
+                Nav::Stay
+            }
             Button::Start => {
                 crate::screens::command(cx, Command::Toggle);
                 Nav::Stay

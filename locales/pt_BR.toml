@@ -3345,3 +3345,4 @@
 "player.transfer.paused_title" = "Envio pausado"
 "player.transfer.paused_text" = "Muitos PINs errados. Por segurança, o console parou de receber arquivos. Saia desta tela e abra de novo para liberar."
 "player.transfer.page.err_locked" = "Reabra a tela no console"
+"player.diag.sound_muted" = "O som do sistema está no mudo ou em zero"
