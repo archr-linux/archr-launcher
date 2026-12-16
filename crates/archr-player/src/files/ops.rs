@@ -100,6 +100,9 @@ pub struct Env {
     /// Free bytes on the file system holding the path.
     pub free: Arc<dyn Fn(&Path) -> io::Result<u64> + Send + Sync>,
     pub seven_zip: PathBuf,
+    /// The device a folder is on (a mount point is a folder whose device
+    /// differs from its parent's). Tests stand in for a real mount here.
+    pub dev: Arc<dyn Fn(&Path, &fs::Metadata) -> u64 + Send + Sync>,
     /// Folders treated as writable and unprotected. Empty in the app; the
     /// tests put their second file system here.
     pub trusted_roots: Vec<PathBuf>,
@@ -112,6 +115,7 @@ impl Default for Env {
         Env {
             free: Arc::new(statvfs_free),
             seven_zip: PathBuf::from(archive::SEVEN_ZIP),
+            dev: Arc::new(|_, m| m.dev()),
             trusted_roots: Vec::new(),
             on_block: None,
         }
@@ -546,6 +550,54 @@ fn cleanup(path: &Path) {
     }
 }
 
+/// A folder whose device differs from its parent's is a mount point.
+fn is_mount(cx: &Cx, p: &Path) -> bool {
+    let (Ok(m), Some(parent)) = (fs::symlink_metadata(p), p.parent()) else {
+        return false;
+    };
+    let Ok(pm) = fs::symlink_metadata(parent) else {
+        return false;
+    };
+    m.is_dir() && (cx.env.dev)(p, &m) != (cx.env.dev)(parent, &pm)
+}
+
+/// Refuses a tree that holds a mount point below its top (nothing may be
+/// removed or moved across file systems), before anything is touched.
+fn no_mounts_inside(cx: &Cx, root: &Path, top: bool) -> R<()> {
+    if cx.ctl.cancel.load(Ordering::Relaxed) {
+        return Err(Stop::Cancel);
+    }
+    let m = ok(fs::symlink_metadata(root), root)?;
+    if !m.is_dir() {
+        return Ok(());
+    }
+    if !top
+        && (cx.env.dev)(root, &m)
+            != (cx.env.dev)(
+                root.parent().unwrap_or(root),
+                &ok(fs::symlink_metadata(root.parent().unwrap_or(root)), root)?,
+            )
+    {
+        return Err(OpError::Io(format!(
+            "{}: another file system is mounted here",
+            root.display()
+        ))
+        .into());
+    }
+    for e in ok(fs::read_dir(root), root)? {
+        let e = ok(e, root)?;
+        no_mounts_inside(cx, &e.path(), false)?;
+    }
+    Ok(())
+}
+
+fn refuse_mounts(cx: &Cx, p: &Path) -> R<()> {
+    if is_mount(cx, p) {
+        return Err(OpError::Protected(p.to_path_buf()).into());
+    }
+    no_mounts_inside(cx, p, true)
+}
+
 fn delete(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
     // Everything is checked before the first thing is removed.
     let mut real = Vec::new();
@@ -554,6 +606,7 @@ fn delete(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
         if !exists(&r) {
             return Err(OpError::NotFound.into());
         }
+        refuse_mounts(cx, &r)?;
         real.push(r);
     }
     let mut nodes = 0u32;
@@ -692,6 +745,9 @@ fn copy_or_move(cx: &mut Cx, from: &[PathBuf], to: &Path, mv: bool) -> R<()> {
         let r = resolve(cx, p, mv)?;
         if !exists(&r) {
             return Err(OpError::NotFound.into());
+        }
+        if mv {
+            refuse_mounts(cx, &r)?;
         }
         srcs.push(r);
     }
@@ -1028,6 +1084,22 @@ fn extract(cx: &mut Cx, archive: &Path, to: &Path, password: Option<&Secret>) ->
         N.fetch_add(1, Ordering::Relaxed)
     ));
     ok(fs::create_dir(&staging), &staging)?;
+    // Zip-slip: the entries are read first and the archive is refused whole
+    // when one would leave the folder or is a link (7z's own guard is not
+    // relied on). A listing that needs a password maps like the extraction.
+    let listed = archive::list_archive_with(&cx.env.seven_zip, &archive, password)
+        .map_err(Stop::Err)
+        .and_then(|entries| {
+            if entries.iter().any(archive::unsafe_entry) {
+                Err(OpError::BadArchive.into())
+            } else {
+                cx.check()
+            }
+        });
+    if let Err(e) = listed {
+        cleanup(&staging);
+        return Err(e);
+    }
     let mut out_arg = OsString::from("-o");
     out_arg.push(&staging);
     let args: Vec<OsString> = vec![
@@ -1035,6 +1107,9 @@ fn extract(cx: &mut Cx, archive: &Path, to: &Path, password: Option<&Secret>) ->
         out_arg,
         "-y".into(),
         "-bd".into(),
+        // No progress or file list on stdout: it is not read for anything.
+        "-bso0".into(),
+        "-bsp0".into(),
         "--".into(),
         archive.clone().into(),
     ];
@@ -1044,9 +1119,12 @@ fn extract(cx: &mut Cx, archive: &Path, to: &Path, password: Option<&Secret>) ->
         password,
         Some(&cx.ctl.cancel),
         64 * 1024,
+        false,
     ) {
         Ok(None) => Err(Stop::Cancel),
-        Ok(Some(Ran { code: 0, .. })) => place(&staging, &final_dir, into_existing),
+        Ok(Some(Ran { code: 0, .. })) => {
+            check_staging(&staging).and_then(|()| place(&staging, &final_dir, into_existing))
+        }
         Ok(Some(ran)) => Err(Stop::Err(archive::fail(&ran))),
         Err(e) => Err(Stop::Err(e)),
     };
@@ -1057,6 +1135,31 @@ fn extract(cx: &mut Cx, archive: &Path, to: &Path, password: Option<&Secret>) ->
         cx.rep.item();
     }
     r
+}
+
+/// What 7z wrote must hold no link and nothing that resolves outside the
+/// staging folder.
+fn check_staging(staging: &Path) -> R<()> {
+    let root = ok(fs::canonicalize(staging), staging)?;
+    fn walk(dir: &Path, root: &Path) -> R<()> {
+        for e in ok(fs::read_dir(dir), dir)? {
+            let e = ok(e, dir)?;
+            let path = e.path();
+            let ft = ok(e.file_type(), &path)?;
+            if ft.is_symlink() {
+                return Err(OpError::BadArchive.into());
+            }
+            let real = ok(fs::canonicalize(&path), &path)?;
+            if !real.starts_with(root) {
+                return Err(OpError::BadArchive.into());
+            }
+            if ft.is_dir() {
+                walk(&path, root)?;
+            }
+        }
+        Ok(())
+    }
+    walk(&root, &root)
 }
 
 /// Moves what 7z wrote into its place, never over an existing name.

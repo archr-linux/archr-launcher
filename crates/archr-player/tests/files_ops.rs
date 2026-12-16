@@ -610,7 +610,7 @@ fn extract_password_only_on_stdin() {
     let seven = fake_7z(
         td.path(),
         &format!(
-            "printf '%s\\n' \"$@\" > {r}/argv\ncat > {r}/stdin\nfor a in \"$@\"; do case \"$a\" in -o*) out=\"${{a#-o}}\";; esac; done\nmkdir -p \"$out/inner\"\necho hi > \"$out/inner/f.txt\"\necho top > \"$out/top.txt\"\nexit 0",
+            "[ \"$1\" = l ] && exit 0\nprintf '%s\\n' \"$@\" > {r}/argv\ncat > {r}/stdin\nfor a in \"$@\"; do case \"$a\" in -o*) out=\"${{a#-o}}\";; esac; done\nmkdir -p \"$out/inner\"\necho hi > \"$out/inner/f.txt\"\necho top > \"$out/top.txt\"\nexit 0",
             r = rec.display()
         ),
     );
@@ -689,7 +689,7 @@ fn wrong_password_maps() {
     let td = tempfile::tempdir().unwrap();
     let seven = fake_7z(
         td.path(),
-        "cat > /dev/null\nmkdir -p \"${2#-o}/partial\"\necho 'ERROR: Wrong password : x' >&2\nexit 2",
+        "cat > /dev/null\n[ \"$1\" = l ] && exit 0\nmkdir -p \"${2#-o}/partial\"\necho 'ERROR: Wrong password : x' >&2\nexit 2",
     );
     write(&td.path().join("w/a.7z"), b"x");
     let mut env = Env::default();
@@ -705,8 +705,13 @@ fn wrong_password_maps() {
     assert_eq!(o, Outcome::NeedsPassword);
     assert_eq!(names(&td.path().join("w"), true), ["a.7z"]);
     // Listing maps the same way.
+    let bad_dir = tempfile::tempdir().unwrap();
+    let bad = fake_7z(
+        bad_dir.path(),
+        "cat > /dev/null\necho 'ERROR: Wrong password : x' >&2\nexit 2",
+    );
     let r = archive::list_archive_with(
-        &env.seven_zip,
+        &bad,
         &td.path().join("w/a.7z"),
         Some(&Secret::new("nope".into())),
     );
@@ -895,4 +900,169 @@ fn job_cancel_before_work_reports_cancelled() {
     );
     assert_eq!(o, Outcome::Cancelled);
     assert!(tree(&dest).is_empty());
+}
+
+fn marker_7z(dir: &Path, listing: &str, extract_body: &str) -> PathBuf {
+    fake_7z(
+        dir,
+        &format!(
+            "if [ \"$1\" = l ]; then\ncat > /dev/null\ncat <<'EOT'\n{listing}\nEOT\nexit 0\nfi\ntouch {m}/extract-ran\nfor a in \"$@\"; do case \"$a\" in -o*) out=\"${{a#-o}}\";; esac; done\n{extract_body}\nexit 0",
+            m = dir.display()
+        ),
+    )
+}
+
+#[test]
+fn extract_survives_large_output() {
+    let td = tempfile::tempdir().unwrap();
+    let seven = fake_7z(
+        td.path(),
+        "[ \"$1\" = l ] && exit 0\nfor a in \"$@\"; do case \"$a\" in -o*) out=\"${a#-o}\";; esac; done\nhead -c 2000000 /dev/zero | tr '\\0' x\necho\nhead -c 200000 /dev/zero | tr '\\0' y >&2\nsleep 0.3\necho hi > \"$out/f.txt\"\nexit 0",
+    );
+    write(&td.path().join("w/a.7z"), b"x");
+    let mut env = Env::default();
+    env.seven_zip = seven;
+    let o = run(
+        &Op::Extract {
+            archive: td.path().join("w/a.7z"),
+            to: td.path().join("w"),
+            password: None,
+        },
+        &env,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
+    assert_eq!(fs::read(td.path().join("w/f.txt")).unwrap(), b"hi\n");
+    // 7z is asked to stay quiet as well.
+}
+
+#[test]
+fn extract_refuses_unsafe_entries_before_extracting() {
+    for (what, listing) in [
+        (
+            "absolute",
+            "Path = /etc/cron.d/x\nSize = 1\nFolder = -\nEncrypted = -\n",
+        ),
+        (
+            "dotdot",
+            "Path = a/../../x\nSize = 1\nFolder = -\nEncrypted = -\n",
+        ),
+        (
+            "dotdot-win",
+            "Path = a\\..\\x\nSize = 1\nFolder = -\nEncrypted = -\n",
+        ),
+        (
+            "symlink-attr",
+            "Path = ln\nSize = 3\nFolder = -\nAttributes = A lrwxrwxrwx\nEncrypted = -\n",
+        ),
+        (
+            "symlink-field",
+            "Path = ln\nSize = 3\nFolder = -\nSymbolic Link = /etc\nEncrypted = -\n",
+        ),
+        (
+            "hardlink",
+            "Path = hl\nSize = 3\nFolder = -\nHard Link = other\nEncrypted = -\n",
+        ),
+    ] {
+        let td = tempfile::tempdir().unwrap();
+        let seven = marker_7z(td.path(), listing, "echo hi > \"$out/f\"");
+        write(&td.path().join("w/a.7z"), b"x");
+        let mut env = Env::default();
+        env.seven_zip = seven;
+        let o = run(
+            &Op::Extract {
+                archive: td.path().join("w/a.7z"),
+                to: td.path().join("w"),
+                password: None,
+            },
+            &env,
+            &Control::new(),
+        );
+        assert_eq!(o, Outcome::Failed(OpError::BadArchive), "{what}: {o:?}");
+        assert!(!td.path().join("extract-ran").exists(), "{what}: 7z x ran");
+        assert_eq!(names(&td.path().join("w"), true), ["a.7z"], "{what}");
+    }
+}
+
+#[test]
+fn extract_refuses_links_found_in_staging() {
+    let td = tempfile::tempdir().unwrap();
+    let safe = "Path = f\nSize = 1\nFolder = -\nEncrypted = -\n";
+    for (what, body) in [
+        ("link", "ln -s /etc \"$out/ln\""),
+        ("nested", "mkdir \"$out/d\"; ln -s ../../x \"$out/d/ln\""),
+        ("dangling", "ln -s nowhere \"$out/ln\""),
+    ] {
+        let seven = marker_7z(td.path(), safe, &format!("echo hi > \"$out/ok\"; {body}"));
+        write(&td.path().join("w/a.7z"), b"x");
+        let mut env = Env::default();
+        env.seven_zip = seven;
+        let o = run(
+            &Op::Extract {
+                archive: td.path().join("w/a.7z"),
+                to: td.path().join("w"),
+                password: None,
+            },
+            &env,
+            &Control::new(),
+        );
+        assert_eq!(o, Outcome::Failed(OpError::BadArchive), "{what}: {o:?}");
+        assert_eq!(names(&td.path().join("w"), true), ["a.7z"], "{what}");
+    }
+}
+
+fn fake_dev(mount: &'static str) -> Env {
+    let mut env = Env::default();
+    env.dev = Arc::new(
+        move |p: &Path, m: &fs::Metadata| {
+            if p.ends_with(mount) {
+                0xDEAD
+            } else {
+                m.dev()
+            }
+        },
+    );
+    env
+}
+
+#[test]
+fn delete_and_move_refuse_mount_points() {
+    let td = tempfile::tempdir().unwrap();
+    write(&td.path().join("usb/game.bin"), b"keep");
+    let env = fake_dev("usb");
+    let o = run(
+        &Op::Delete(vec![td.path().join("usb")]),
+        &env,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(OpError::Protected(_))), "{o:?}");
+    let dest = td.path().join("dest");
+    fs::create_dir(&dest).unwrap();
+    let o = run(
+        &Op::Move {
+            from: vec![td.path().join("usb")],
+            to: dest.clone(),
+        },
+        &env,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(OpError::Protected(_))), "{o:?}");
+    assert_eq!(fs::read(td.path().join("usb/game.bin")).unwrap(), b"keep");
+    assert!(tree(&dest).is_empty());
+}
+
+#[test]
+fn delete_never_crosses_into_another_filesystem() {
+    let td = tempfile::tempdir().unwrap();
+    write(&td.path().join("t/a.txt"), b"a");
+    write(&td.path().join("t/b/b.txt"), b"b");
+    write(&td.path().join("t/usb/game.bin"), b"keep");
+    let before = tree(td.path());
+    let o = run(
+        &Op::Delete(vec![td.path().join("t")]),
+        &fake_dev("usb"),
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(OpError::Io(_))), "{o:?}");
+    assert_eq!(tree(td.path()), before, "nothing may be removed");
 }

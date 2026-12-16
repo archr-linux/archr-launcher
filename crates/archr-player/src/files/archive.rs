@@ -25,6 +25,8 @@ pub struct ArchiveEntry {
     pub size: u64,
     pub dir: bool,
     pub encrypted: bool,
+    /// A symbolic or hard link (never extracted).
+    pub link: bool,
 }
 
 /// What a finished 7z left: exit code and its output (both streams).
@@ -54,6 +56,7 @@ pub(crate) fn run_7z(
     password: Option<&Secret>,
     cancel: Option<&AtomicBool>,
     cap: usize,
+    kill_over: bool,
 ) -> Result<Option<Ran>, OpError> {
     let mut child = Command::new(seven_zip)
         .args(args)
@@ -76,8 +79,12 @@ pub(crate) fn run_7z(
         let _ = stdin.write_all(b"\n");
     }
     let over = Arc::new(AtomicBool::new(false));
-    let t_out = reader(child.stdout.take().unwrap(), cap, over.clone());
-    let t_err = reader(child.stderr.take().unwrap(), MAX_LOG_BYTES, over.clone());
+    let t_out = reader(
+        child.stdout.take().unwrap(),
+        cap,
+        kill_over.then(|| over.clone()),
+    );
+    let t_err = reader(child.stderr.take().unwrap(), MAX_LOG_BYTES, None);
     let mut cancelled = false;
     let status = loop {
         match child.try_wait() {
@@ -112,7 +119,7 @@ pub(crate) fn run_7z(
 fn reader<R: Read + Send + 'static>(
     mut r: R,
     cap: usize,
-    over: Arc<AtomicBool>,
+    over: Option<Arc<AtomicBool>>,
 ) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let (mut buf, mut chunk) = (Vec::new(), [0u8; 16 * 1024]);
@@ -122,8 +129,11 @@ fn reader<R: Read + Send + 'static>(
                 Ok(n) => {
                     let room = cap.saturating_sub(buf.len());
                     buf.extend_from_slice(&chunk[..n.min(room)]);
+                    // The rest is read and dropped; only a listing asks for a kill.
                     if n > room {
-                        over.store(true, Ordering::Relaxed);
+                        if let Some(o) = &over {
+                            o.store(true, Ordering::Relaxed);
+                        }
                     }
                 }
             }
@@ -147,7 +157,7 @@ pub fn list_archive_with(
         .map(Into::into)
         .chain([p.into()])
         .collect();
-    let ran = run_7z(seven_zip, &args, password, None, MAX_LIST_BYTES)?
+    let ran = run_7z(seven_zip, &args, password, None, MAX_LIST_BYTES, true)?
         .ok_or_else(|| OpError::Io("7z stopped".into()))?;
     let entries = parse_listing(&ran.out);
     // Hitting the entry or byte cap kills 7z (a non-zero code): what was
@@ -183,60 +193,59 @@ pub(crate) fn fail(ran: &Ran) -> OpError {
 }
 
 fn parse_listing(text: &str) -> Vec<ArchiveEntry> {
-    let mut out = Vec::new();
+    let mut out: Vec<ArchiveEntry> = Vec::new();
     let mut cur: Option<ArchiveEntry> = None;
-    let mut attrs_dir = false;
-    let push =
-        |cur: &mut Option<ArchiveEntry>, attrs_dir: &mut bool, out: &mut Vec<ArchiveEntry>| {
-            if let Some(mut e) = cur.take() {
-                e.dir |= *attrs_dir;
-                out.push(e);
-            }
-            *attrs_dir = false;
-        };
     for line in text.lines() {
         if out.len() >= MAX_ARCHIVE_ENTRIES {
             break;
         }
         if line.trim().is_empty() {
-            push(&mut cur, &mut attrs_dir, &mut out);
+            out.extend(cur.take());
             continue;
         }
         let Some((k, v)) = line.split_once(" = ") else {
             continue;
         };
+        if k == "Path" {
+            out.extend(cur.take());
+            cur = Some(ArchiveEntry {
+                path: v.to_string(),
+                size: 0,
+                dir: false,
+                encrypted: false,
+                link: false,
+            });
+            continue;
+        }
+        let Some(e) = cur.as_mut() else { continue };
         match k {
-            "Path" => {
-                push(&mut cur, &mut attrs_dir, &mut out);
-                cur = Some(ArchiveEntry {
-                    path: v.to_string(),
-                    size: 0,
-                    dir: false,
-                    encrypted: false,
-                });
+            "Size" => e.size = v.trim().parse().unwrap_or(0),
+            "Folder" => e.dir |= v.trim() == "+",
+            "Encrypted" => e.encrypted = v.trim() == "+",
+            "Attributes" => {
+                e.dir |= v.trim_start().starts_with('D');
+                // The unix mode string ("lrwxrwxrwx") rides in the attributes.
+                e.link |= v
+                    .split_whitespace()
+                    .any(|t| t.len() == 10 && t.starts_with('l'));
             }
-            "Size" => {
-                if let Some(e) = cur.as_mut() {
-                    e.size = v.trim().parse().unwrap_or(0);
-                }
-            }
-            "Folder" => {
-                if let Some(e) = cur.as_mut() {
-                    e.dir = v.trim() == "+";
-                }
-            }
-            "Attributes" => attrs_dir = v.trim_start().starts_with('D'),
-            "Encrypted" => {
-                if let Some(e) = cur.as_mut() {
-                    e.encrypted = v.trim() == "+";
-                }
-            }
+            "Symbolic Link" | "Hard Link" | "Link" => e.link |= !v.trim().is_empty(),
             _ => {}
         }
     }
-    push(&mut cur, &mut attrs_dir, &mut out);
+    out.extend(cur.take());
     out.truncate(MAX_ARCHIVE_ENTRIES);
     out
+}
+
+/// An entry that would write outside the folder it is extracted into, or a
+/// link: such an archive is refused whole.
+pub fn unsafe_entry(e: &ArchiveEntry) -> bool {
+    e.link
+        || e.path.starts_with('/')
+        || e.path.starts_with('\\')
+        || e.path.split(['/', '\\']).any(|c| c == "..")
+        || e.path.as_bytes().get(1) == Some(&b':')
 }
 
 /// "Extract here": the archive's own folder.
