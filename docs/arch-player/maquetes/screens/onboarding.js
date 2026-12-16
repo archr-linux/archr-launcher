@@ -69,7 +69,7 @@ function notice(L, h, { icon, color, title, text, cancel = 'Voltar', ok, okCls =
 const CONTROLS = require('../controls');
 // A few labels say more on this screen than in a footer (the label from
 // controls.js stays first, so the text still contains it).
-const S04_MORE = { 'video.B': 'Sair (para o vídeo e volta)', 'iptvChannel.RIGHT': 'Guia do canal' };
+const S04_MORE = { 'video.B': 'Sair (para o vídeo e volta)', 'iptvChannel.RIGHT': 'Guia do canal', 'spArtist.A': 'Tocar (num álbum: abrir)' };
 const S04_ORDER = ['DPAD', 'UD', 'LR', 'RIGHT', 'A', 'B', 'X', 'Y', 'L1R1', 'L1', 'R1', 'L2R2', 'L2', 'R2', 'L3R3', 'START', 'SELECT'];
 const S04_PAGES = [
   ['Início e menus', [['home', 'Início'], ['options', 'Opções'], ['picker', 'Escolhas (vídeo e timer)'], ['modal', 'Menus'], ['confirm', 'Confirmações']]],
@@ -89,6 +89,7 @@ const S04_PAGES = [
   ['Spotify: tocar', [['spWait', 'Aguardando o app'], ['spMusic', 'Tocando agora'], ['spLib', 'Biblioteca'], ['spList', 'Lista aberta'], ['spSearch', 'Busca']]],
   ['Spotify: avisos', [['spLink', 'Conectar biblioteca'], ['spPremium', 'Sem Premium'], ['spBadKey', 'Chave recusada'], ['spOffline', 'Sem internet'], ['spElsewhere', 'Outro aparelho']]],
   ['Spotify: textos e nome', [['spInfo', 'Saiba mais'], ['spTerms', 'Termos do Spotify'], ['spName', 'Nome no Spotify (teclado)']]],
+  ['Spotify: artistas e recentes', [['spArtist', 'Página do artista'], ['spRecent', 'Tocadas recentemente']]],
 ];
 {
   const placed = new Set();

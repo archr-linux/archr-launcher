@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>s33n-spotify-conectar-sem-rede</title>
+<link rel="stylesheet" href="../tokens.css">
+<script>document.documentElement.classList.add(innerWidth / innerHeight < 1.2 ? 'sq' : 'c')</script>
+<style>
+.spm{display:inline-block;border-radius:50%;border:2rem dashed #FFFFFFB3;flex:none}
+.spat{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;font-weight:700;letter-spacing:-.01em;color:#fff;flex:none;white-space:nowrap}
+.spat.big{gap:10rem;font-size:22rem}
+.spc{border-radius:8rem !important}
+.mos{display:grid;grid-template-columns:1fr 1fr;border-radius:8rem;overflow:hidden;flex:none;box-shadow:0 12rem 30rem #000A}
+.mos .cover{width:100% !important;height:100% !important;border-radius:0;box-shadow:none}
+.r .mos{box-shadow:none}
+.spin{width:22rem;height:22rem;border-radius:50%;border:3rem solid #FFFFFF2E;border-top-color:var(--accent);flex:none}
+.stp{display:flex;align-items:center;justify-content:center;gap:8rem;flex:none;margin-bottom:12rem}
+.stp .st{display:inline-flex;align-items:center;gap:6rem;font-size:15rem;font-weight:600;color:var(--text2);white-space:nowrap}
+.stp .st b{width:22rem;height:22rem;border-radius:50%;background:#FFFFFF1F;display:inline-flex;align-items:center;justify-content:center;font-size:14rem;font-weight:700;flex:none}
+.stp .st.on{color:var(--text)}
+.stp .st.on b{background:var(--accent);color:#fff}
+.stp .st.done b{background:var(--success);color:#fff}
+.stp .sl{width:18rem;height:2rem;border-radius:1rem;background:#FFFFFF29;flex:none}
+.note{display:flex;align-items:center;gap:8rem;font-size:14rem;color:var(--text2)}
+.note svg{font-size:16rem}
+/* With Spotify the library has 8 tabs: each tab loses 4 px of side padding so
+   the capsule and its L1/R1 keys still fit 640 px. */
+.tabs .tb{padding:0 8rem}
+
+.lib{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 196rem;gap:16rem}
+.lib .list{min-height:0}
+.lib .r .cover{border-radius:8rem;box-shadow:none}
+.side{display:flex;flex-direction:column;gap:6rem;min-width:0}
+.side .cover{width:196rem !important;height:196rem !important;border-radius:16rem}
+.side .h2{margin-top:6rem}
+.sq .lib{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.sq .side{order:-1;flex-direction:row;align-items:center;gap:14rem}
+.sq .side .cover{width:120rem !important;height:120rem !important}
+.sq .side .h2{margin-top:0}
+.grid.fit{flex:1}
+
+.emp{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.emp .box{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8rem;max-width:440rem}
+.emp .btn{margin-top:6rem}
+.emp .row-f{justify-content:center}
+
+.spc.rd,.r .cover.rd{border-radius:50% !important}
+.chw{display:flex;align-items:center;gap:8rem;flex:none;margin:0 0 8rem}
+.chips{display:flex;gap:6rem;min-width:0;flex:0 1 auto;overflow:hidden}
+.sq .chw{justify-content:center}
+.chips .ch{height:28rem;padding:0 9rem;flex:none;border-radius:14rem;display:inline-flex;align-items:center;font-size:15rem;font-weight:600;color:var(--text2);background:#FFFFFF12;white-space:nowrap}
+.chips .ch.on{background:var(--text);color:#000}
+.chw .key{height:22rem}
+.lcol{display:flex;flex-direction:column;min-height:0;min-width:0}
+.lcol .list.fit{flex:1}
+.side .cover.spc.rd{border-radius:50% !important}
+.ab .hero > .cover{width:200rem !important;height:200rem !important;box-shadow:0 12rem 30rem #000A}
+.ab .hero .mos{width:200rem !important;height:200rem !important}
+.ab .hero .small{line-height:1.3}
+.sq .ab .hero > .cover,.sq .ab .hero > .mos{width:130rem !important;height:130rem !important;grid-row:span 6}
+.art2{display:flex;flex-direction:column;min-height:0;min-width:0;gap:6rem}
+.art2 .caps{flex:none;margin:0 4rem}
+.art2 .list.fit{flex:1}
+.shelf{display:flex;gap:12rem;flex:none;overflow:hidden}
+.shelf .card{gap:2rem;width:88rem;flex:none;padding:3rem}
+.shelf .ct{font-size:14rem}
+.shelf .cover{width:76rem !important;height:76rem !important;border-radius:8rem;box-shadow:none}
+.whole{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8rem;min-height:0;padding:0 16rem;border-radius:16rem;background:#FFFFFF0A;border:1rem dashed #FFFFFF26}
+.whole .tile-ic{width:52rem;height:52rem;border-radius:50%;background:#FFFFFF1F;color:var(--text2);font-size:26rem}
+.whole .sub{max-width:330rem}
+.lk .wait{display:flex;align-items:center;gap:10rem;font-size:15rem}
+</style></head>
+<body class=""><div class="bg bleed"></div><div class="app"><div class="layer" style="position:absolute;inset:0;display:flex;flex-direction:column"><header class="top"><span class="crumb glass"><svg class="i " viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><span>Início</span></span><span class="ttl nw">Biblioteca</span><div class="status glass"><svg class="i " viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg><span class="nw">14:32</span><span class="bat"><span class="batt"><i style="width:86%"></i></span><span>87%</span></span></div></header><main class="main " style=""><div class="tabwrap"><span class="key">L1</span><div class="tabs glass"><span class="tb"><span>Músicas</span></span><span class="tb"><span>Vídeos</span></span><span class="tb"><span>Artistas</span></span><span class="tb"><span>Álbuns</span></span><span class="tb"><span>Pastas</span></span><span class="tb"><span>Favoritas</span></span><span class="tb on"><span>Spotify</span></span><span class="tb"><svg class="i " viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span></div><span class="key">R1</span></div><div class="emp"><div class="box"><span class="tile-ic" style="width:56rem;height:56rem;border-radius:50%;background:#FFFFFF1F;color:var(--text2);font-size:28rem"><svg class="i " viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></svg></span><span class="h1">Sem rede para o celular</span><span class="sub">Para entrar na sua conta, o console e o celular precisam estar no mesmo Wi-Fi. Conecte o Wi-Fi e tente de novo.</span><span class="spat"><svg class="sp-full" viewBox="0 0 823.46 225.25" style="height:20rem;width:73.12rem;flex:none" role="img" aria-label="Spotify"><path fill="#1ED760" d="m125.52,3.31C65.14.91,14.26,47.91,11.86,108.29c-2.4,60.38,44.61,111.26,104.98,113.66,60.38,2.4,111.26-44.6,113.66-104.98C232.89,56.59,185.89,5.7,125.52,3.31Zm46.18,160.28c-1.36,2.4-4.01,3.6-6.59,3.24-.79-.11-1.58-.37-2.32-.79-14.46-8.23-30.22-13.59-46.84-15.93-16.62-2.34-33.25-1.53-49.42,2.4-3.51.85-7.04-1.3-7.89-4.81-.85-3.51,1.3-7.04,4.81-7.89,17.78-4.32,36.06-5.21,54.32-2.64,18.26,2.57,35.58,8.46,51.49,17.51,3.13,1.79,4.23,5.77,2.45,8.91Zm14.38-28.72c-2.23,4.12-7.39,5.66-11.51,3.43-16.92-9.15-35.24-15.16-54.45-17.86-19.21-2.7-38.47-1.97-57.26,2.16-1.02.22-2.03.26-3.01.12-3.41-.48-6.33-3.02-7.11-6.59-1.01-4.58,1.89-9.11,6.47-10.12,20.77-4.57,42.06-5.38,63.28-2.4,21.21,2.98,41.46,9.62,60.16,19.74,4.13,2.23,5.66,7.38,3.43,11.51Zm15.94-32.38c-2.1,4.04-6.47,6.13-10.73,5.53-1.15-.16-2.28-.52-3.37-1.08-19.7-10.25-40.92-17.02-63.07-20.13-22.15-3.11-44.42-2.45-66.18,1.97-5.66,1.15-11.17-2.51-12.32-8.16-1.15-5.66,2.51-11.17,8.16-12.32,24.1-4.89,48.74-5.62,73.25-2.18,24.51,3.44,47.99,10.94,69.81,22.29,5.12,2.66,7.11,8.97,4.45,14.09Z"/><path fill="#1ED760" d="m318.54,169.81c-18.87,0-35.07-6.53-41.84-13.95-.64-.73-.73-1.13-.73-2.02v-22.09c0-1.05.89-1.45,1.61-.56,8.14,10.16,25.48,18.46,39.67,18.46,11.29,0,18.87-3.06,18.87-13.06,0-5.97-2.82-9.84-18.22-14.19l-8.87-2.5c-20.56-5.8-33.06-12.66-33.06-32.33,0-17.41,16.12-32.73,43.05-32.73,13.22,0,26.36,4.11,33.94,9.76.64.48.89.97.89,1.85v20.08c0,1.37-1.13,1.77-2.18.89-6.13-5.08-17.98-11.93-32.01-11.93s-20.64,6.29-20.64,12.09c0,6.13,4.27,7.82,19.51,12.34l7.58,2.26c23.46,7.01,33.06,16.85,33.06,33.14,0,20.96-17.41,34.51-40.63,34.51Zm164.39-42.09c0-12.82,8.87-22.33,21.37-22.33s21.28,9.51,21.28,22.33-8.87,22.33-21.28,22.33-21.37-9.51-21.37-22.33Zm21.28,42.09c26.04,0,44.18-18.62,44.18-42.09s-18.14-42.09-44.18-42.09-44.1,18.46-44.1,42.09,17.98,42.09,44.1,42.09Zm157.22-89.01v6.77h-13.71c-.73,0-1.13.4-1.13,1.13v16.12c0,.73.4,1.13,1.13,1.13h13.71v60.79c0,.73.4,1.13,1.13,1.13h20.64c.73,0,1.13-.4,1.13-1.13v-60.79h17.66l25.64,55.71-13.79,30.31c-.4.89.08,1.29.89,1.29h22.01c.73,0,1.05-.16,1.37-.89l45.55-103.52c.32-.73-.08-1.29-.89-1.29h-20.64c-.73,0-1.05.16-1.37.89l-20.8,49.99-20.88-49.99c-.32-.73-.64-.89-1.37-.89h-33.38v-5.32c0-8.71,5.89-12.74,13.46-12.74,4.51,0,9.43,2.34,12.9,4.43.81.48,1.37-.08,1.05-.81l-7.26-17.33c-.24-.56-.56-.89-1.13-1.21-3.55-1.85-9.35-3.47-15-3.47-17.09,0-26.93,13.06-26.93,29.67Zm-243,88.52c20.64,0,35.47-17.82,35.47-41.76s-15-41.44-35.64-41.44c-15.32,0-24.19,9.35-29.35,18.7v-16.12c0-.73-.4-1.13-1.13-1.13h-20.24c-.73,0-1.13.4-1.13,1.13v103.44c0,.73.4,1.13,1.13,1.13h20.24c.73,0,1.13-.4,1.13-1.13v-41.36c5.16,9.35,13.87,18.54,29.51,18.54Zm172.21-.32c6.77,0,13.3-1.77,17.17-4.03.56-.32.64-.64.64-1.21v-15.32c0-.81-.4-1.05-1.13-.64-2.34,1.29-5.4,2.34-9.59,2.34-6.61,0-10.8-3.87-10.8-12.42v-31.77h20.16c.73,0,1.13-.4,1.13-1.13v-16.12c0-.73-.4-1.13-1.13-1.13h-20.16v-21.04c0-.89-.56-1.37-1.37-.73l-36.04,28.38c-.48.4-.64.81-.64,1.45v9.19c0,.73.4,1.13,1.13,1.13h14.03v35.15c0,19.03,10.96,27.9,26.61,27.9Zm23.3-105.29c0,7.26,5.64,12.74,13.38,12.74s13.54-5.48,13.54-12.74-5.64-12.74-13.54-12.74-13.38,5.48-13.38,12.74Zm3.14,104.17h20.64c.73,0,1.13-.4,1.13-1.13v-78.04c0-.73-.4-1.13-1.13-1.13h-20.64c-.73,0-1.13.4-1.13,1.13v78.04c0,.73.4,1.13,1.13,1.13Zm-228.65-40.47c3.71-12.42,12.25-21.93,23.86-21.93s18.7,8.38,18.7,22.09-7.66,22.25-18.7,22.25-20.16-10.64-23.86-22.41Z"/><path fill="#1ED760" d="m810.1,92.31c-1.06-1.83-2.53-3.26-4.41-4.3-1.88-1.03-3.98-1.55-6.32-1.55s-4.44.52-6.32,1.55c-1.88,1.04-3.35,2.47-4.41,4.3-1.06,1.83-1.59,3.9-1.59,6.21s.53,4.34,1.59,6.17c1.06,1.83,2.53,3.26,4.41,4.3,1.88,1.04,3.98,1.55,6.32,1.55s4.44-.52,6.32-1.55,3.35-2.47,4.41-4.3c1.06-1.83,1.59-3.88,1.59-6.17s-.53-4.38-1.59-6.21Zm-1.93,11.36c-.86,1.52-2.06,2.7-3.59,3.56-1.53.85-3.27,1.28-5.2,1.28s-3.72-.43-5.25-1.28c-1.53-.85-2.72-2.04-3.57-3.56-.85-1.51-1.27-3.23-1.27-5.15s.42-3.63,1.27-5.13c.85-1.5,2.04-2.68,3.57-3.53,1.53-.85,3.28-1.28,5.25-1.28s3.67.43,5.2,1.28c1.53.85,2.73,2.04,3.59,3.56.86,1.52,1.29,3.23,1.29,5.15s-.43,3.59-1.29,5.11Z"/><path fill="#1ED760" d="m803.56,98.29c.82-.6,1.23-1.4,1.23-2.39s-.4-1.83-1.2-2.43c-.8-.6-1.96-.9-3.48-.9h-5.36v11.2h2.59v-4.45h1.41l3.41,4.45h3.18l-3.73-4.72c.79-.15,1.46-.4,1.96-.77Zm-3.86-.99h-2.36v-2.74h2.45c.73,0,1.29.11,1.68.34.39.23.59.58.59,1.06,0,.45-.21.79-.61,1.01-.41.23-.99.34-1.75.34Z"/></svg></span><span class="btn pri focus"><svg class="i " viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Tentar de novo</span></div></div></main><footer class="foot"><div class="hints glass"><span class="hint" data-btn="A"><span class="btn-g lit">A</span><span>Tentar de novo</span></span><span class="hint" data-btn="B"><span class="btn-g">B</span><span>Voltar</span></span></div></footer></div></div></body></html>

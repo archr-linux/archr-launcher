@@ -89,7 +89,7 @@ module.exports = {
   spDone: { A: 'Continuar', B: 'Fechar' },
   spWait: { B: 'Voltar', X: 'Renomear', Y: 'Biblioteca', SELECT: 'Opções' },
   spMusic: { START: 'Pausar', A: 'Pausar', L1R1: 'Faixa', LR: '±10 s', X: 'Fila', Y: 'Biblioteca', B: 'Voltar', SELECT: 'Opções' },
-  spLib: { A: 'Abrir', B: 'Voltar', X: 'Player', Y: 'Buscar', L1R1: 'Abas', START: 'Pausar', SELECT: 'Opções' },
+  spLib: { A: 'Abrir', B: 'Voltar', X: 'Player', Y: 'Buscar', L1R1: 'Abas', L2R2: 'Seção', START: 'Pausar', SELECT: 'Opções' },
   spList: { A: 'Tocar', B: 'Voltar', X: 'Player', Y: 'Aleatório', L1R1: 'Abas', START: 'Pausar', SELECT: 'Opções' },
   spSearch: { A: 'Digitar', B: 'Voltar', X: 'Apagar', R1: 'Limpar', START: 'Buscar', DPAD: 'Mover' },
   spLink: { A: 'Novo PIN', B: 'Agora não', L1R1: 'Abas' },
@@ -102,4 +102,11 @@ module.exports = {
   spInfo: { A: 'Configurar', B: 'Fechar' },
   spTerms: { B: 'Voltar' },
   spName: { A: 'Digitar', B: 'Voltar', X: 'Apagar', START: 'Salvar', DPAD: 'Mover' },
+  // Account player round (11/12/2026, s33e-s33n). spLib gained L2/R2 "Seção"
+  // (Playlists, Álbuns, Artistas, Recentes inside the Spotify tab). The artist
+  // page: A plays from the focused song or opens the focused album (Down from
+  // the songs reaches the shelf), Y shuffles the songs. Recentes: A plays.
+  // Albums and playlists opened use spList; S33d's states use spLink/spOffline.
+  spArtist: { A: 'Tocar', B: 'Voltar', X: 'Player', Y: 'Aleatório', DPAD: 'Navegar', START: 'Pausar', SELECT: 'Opções' },
+  spRecent: { A: 'Tocar', B: 'Voltar', X: 'Player', Y: 'Buscar', L1R1: 'Abas', L2R2: 'Seção', START: 'Pausar', SELECT: 'Opções' },
 };

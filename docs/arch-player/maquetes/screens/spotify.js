@@ -158,6 +158,81 @@ const plRow = (L, [t, s, keys], i, focus) => L.row({ t, s, lead: mos(L, keys, 40
 const likedRow = (L, focus) => L.row({ t: 'Músicas curtidas', s: '248 músicas', lead: `<span class="tile-ic" style="width:40rem;height:40rem;border-radius:6rem;background:linear-gradient(140deg,#5E5CE6,#BF5AF2 60%,#FF375F)">${L.I('heart')}</span>`, focus, chev: true });
 const trRow = (L, [k, t, a, d], i, focus, extra = {}) => L.row({ t, s: a, lead: L.cover(k, 40, 40, 'spc'), v: d, focus: i === focus, ...extra });
 
+
+// ---------- S33e-S33n: the account player (owner, 2026-12-11) ----------
+// Spotify in the Arch Player is a full player with the user's account: browse
+// and play everything on the console. Names, titles and pictures below are
+// neutral placeholders (no real artist, album or cover art). Facts from the
+// Web API as of February 2026 (developer.spotify.com, "February 2026
+// changes"): artist `followers`/`popularity` and the artist's top tracks are
+// gone, followed playlists list no tracks, search returns 10 per type; saved
+// albums (/me/albums), followed artists (/me/following) and recently played
+// (/me/player/recently-played) remain. The official logo (variant a,
+// approved 11/12) marks every Spotify screen.
+const LOGO = () => `<span class="spat">${BRAND.full(20, BRAND.GREEN)}</span>`;
+const ARTISTS = [
+  ['ceu', 'Lua Serena', '9 lançamentos'],
+  ['tabua', 'Banda Maré Alta', '6 lançamentos'],
+  ['fatal', 'Nina Vento', '4 lançamentos'],
+  ['peixe', 'Quarteto Aurora', '12 lançamentos'],
+  ['baiana', 'Os Ladrilhos', '7 lançamentos'],
+  ['anavitoria', 'Clara Brisa', '3 lançamentos'],
+  ['racional', 'Trio Areia', '5 lançamentos'],
+  ['refazenda', 'Rio Vermelho', '8 lançamentos'],
+];
+const ALBUMS = [
+  ['peixe', 'Horizonte Baixo', 'Quarteto Aurora', '2023'],
+  ['caju', 'Fruta do Quintal', 'Clara Brisa', '2021'],
+  ['tabua', 'Maré de Março', 'Banda Maré Alta', '2019'],
+  ['luz', 'Noite Clara', 'Lua Serena', '2024'],
+  ['transa', 'Linha Torta', 'Os Ladrilhos', '2018'],
+  ['clube', 'Esquina Azul', 'Trio Areia', '2022'],
+  ['milcoisas', 'Varal', 'Nina Vento', '2020'],
+];
+const FTRACKS = [
+  ['luz', 'Farol do Morro', 'Lua Serena', '3:48'],
+  ['caju', 'Quintal de Domingo', 'Clara Brisa', '4:05'],
+  ['tabua', 'Vento Sul', 'Banda Maré Alta', '3:12'],
+  ['peixe', 'Horizonte Baixo', 'Quarteto Aurora', '5:01'],
+  ['transa', 'Ladrilho Solto', 'Os Ladrilhos', '2:58'],
+  ['milcoisas', 'Roupa no Varal', 'Nina Vento', '3:33'],
+  ['clube', 'Esquina Azul', 'Trio Areia', '4:21'],
+  ['refazenda', 'Correnteza', 'Rio Vermelho', '3:40'],
+  ['ceu', 'Lua de Papel', 'Lua Serena', '3:27'],
+];
+const SP2_CSS = `
+.spc.rd,.r .cover.rd{border-radius:50% !important}
+.chw{display:flex;align-items:center;gap:8rem;flex:none;margin:0 0 8rem}
+.chips{display:flex;gap:6rem;min-width:0;flex:0 1 auto;overflow:hidden}
+.sq .chw{justify-content:center}
+.chips .ch{height:28rem;padding:0 9rem;flex:none;border-radius:14rem;display:inline-flex;align-items:center;font-size:15rem;font-weight:600;color:var(--text2);background:#FFFFFF12;white-space:nowrap}
+.chips .ch.on{background:var(--text);color:#000}
+.chw .key{height:22rem}
+.lcol{display:flex;flex-direction:column;min-height:0;min-width:0}
+.lcol .list.fit{flex:1}
+.side .cover.spc.rd{border-radius:50% !important}
+.ab .hero > .cover{width:200rem !important;height:200rem !important;box-shadow:0 12rem 30rem #000A}
+.ab .hero .mos{width:200rem !important;height:200rem !important}
+.ab .hero .small{line-height:1.3}
+.sq .ab .hero > .cover,.sq .ab .hero > .mos{width:130rem !important;height:130rem !important;grid-row:span 6}
+.art2{display:flex;flex-direction:column;min-height:0;min-width:0;gap:6rem}
+.art2 .caps{flex:none;margin:0 4rem}
+.art2 .list.fit{flex:1}
+.shelf{display:flex;gap:12rem;flex:none;overflow:hidden}
+.shelf .card{gap:2rem;width:88rem;flex:none;padding:3rem}
+.shelf .ct{font-size:14rem}
+.shelf .cover{width:76rem !important;height:76rem !important;border-radius:8rem;box-shadow:none}
+.whole{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8rem;min-height:0;padding:0 16rem;border-radius:16rem;background:#FFFFFF0A;border:1rem dashed #FFFFFF26}
+.whole .tile-ic{width:52rem;height:52rem;border-radius:50%;background:#FFFFFF1F;color:var(--text2);font-size:26rem}
+.whole .sub{max-width:330rem}
+.lk .wait{display:flex;align-items:center;gap:10rem;font-size:15rem}
+`;
+const chips = (on) => `<div class="chw"><span class="key">L2</span><div class="chips">${['Playlists', 'Álbuns', 'Artistas', 'Recentes'].map((c, i) => `<span class="ch${i === on ? ' on' : ''}">${c}</span>`).join('')}</div><span class="key">R2</span></div>`;
+function libSection(L, on, rows, side) {
+  return `${tabsSp(L)}<div class="lib"><div class="lcol">${chips(on)}<div class="list fit">${rows}</div></div><div class="side">${side}</div></div>`;
+}
+const sideCard = (art, t, s, extra = '') => `${art}<div class="col-f" style="gap:3rem;min-width:0"><span class="h2 ell">${t}</span><span class="sub ell">${s}</span>${extra}${LOGO()}</div>`;
+
 // ---------- S34 errors ----------
 const ERR_CSS = SETUP_CSS + KEY_CSS + ENTRY_CSS;
 function keyQrBody(L, { pin = '482 917', wait = true } = {}) {
@@ -360,6 +435,83 @@ module.exports = [
     view: (L) => ({
       crumb: 'Início', title: 'Biblioteca',
       body: `${tabsSp(L)}<div class="lk">${qr(160, 31)}<div class="in"><span class="h1">Ver playlists e buscar aqui</span><span class="sub">Opcional. Use o Client ID do seu app no developer.spotify.com e entre na sua conta pelo celular.</span><div class="group">${L.row({ t: 'Endereço', ic: 'link', v: '<span class="mono">192.168.3.14:8080</span>' })}${L.row({ t: 'PIN', ic: 'key-round', v: '<span class="mono">305 664</span>', focus: true })}</div><span class="note">${L.I('clock')}O Spotify pede para entrar de novo a cada 6 meses.</span></div></div>`,
+    }),
+  },
+  // ---------- S33e-S33n: the account player (mock-up round of 11/12) ----------
+  {
+    id: 's33e-spotify-artista', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Página do artista (da busca, de uma música ou de Artistas)', ctl: 'spArtist', hints: ['A', 'Y', 'X', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS,
+    view: (L) => ({
+      crumb: 'Spotify', title: '',
+      body: `<div class="ab"><div class="hero">${L.cover('ceu', 200, 200, 'spc rd')}<span class="h1 ell">Lua Serena</span><span class="sub">Artista · 9 lançamentos</span>${LOGO()}<div class="acts"><span class="btn pri">${L.I('play')}Tocar</span><span class="btn round">${L.I('shuffle')}</span></div></div><div class="art2"><span class="caps">Músicas</span><div class="list fit">${[['luz', 'Farol do Morro', 'Noite Clara', '3:48'], ['ceu', 'Lua de Papel', 'Noite Clara', '3:27'], ['peixe', 'Maré Mansa', 'Agosto', '4:10'], ['milcoisas', 'Janela Aberta', 'Agosto', '3:02'], ['fatal', 'Último Bonde', 'Bonde', '2:49']].map((t, i) => trRow(L, t, i, 0)).join('')}</div><span class="caps">Álbuns e singles</span><div class="shelf">${[['luz', 'Noite Clara', '2024'], ['peixe', 'Agosto', '2022'], ['fatal', 'Bonde', 'Single'], ['ceu', 'Primeira', '2019']].map(([k, t, y]) => `<div class="card">${L.cover(k, 10, 10, 'spc')}<span class="ct ell">${t}</span><span class="cs ell">${y}</span></div>`).join('')}</div></div></div>`,
+    }),
+  },
+  {
+    id: 's33f-spotify-album', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Álbum aberto', ctl: 'spList', hints: ['A', 'Y', 'X', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS,
+    view: (L) => {
+      const t = [['Horizonte Baixo', '5:01'], ['Linha d’Água', '3:44'], ['Barco de Papel', '4:18'], ['Neblina', '3:09'], ['Cais Vazio', '4:36'], ['Ressaca', '2:57'], ['Areia Fina', '3:51'], ['Volta', '4:02']];
+      return {
+        crumb: 'Spotify', title: '',
+        body: `<div class="ab"><div class="hero">${L.cover('peixe', 200, 200, 'spc')}<span class="h1 ell">Horizonte Baixo</span><span class="sub ell">Quarteto Aurora</span><span class="small">Álbum · 2023 · 11 músicas, 44 min</span>${LOGO()}<div class="acts"><span class="btn pri">${L.I('play')}Tocar</span><span class="btn round">${L.I('shuffle')}</span></div></div><div class="list fit">${t.map(([n, d], i) => L.row({ t: n, num: i + 1, v: d, focus: i === 2, playing: i === 0, trail: i === 0 ? L.eqBars(3) : '' })).join('')}</div></div>`,
+      };
+    },
+  },
+  {
+    id: 's33g-spotify-biblioteca-playlists', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Biblioteca: seção Playlists (S33a com as seções L2/R2)', ctl: 'spLib', hints: ['A', 'L2R2', 'Y', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS, np: true,
+    view: (L) => ({
+      crumb: 'Início', title: 'Biblioteca', np: ['luz', 'Farol do Morro'],
+      body: libSection(L, 0, likedRow(L, false) + PLAYLISTS.map((p, i) => plRow(L, p, i, 0)).join(''), sideCard(mos(L, PLAYLISTS[0][2], 196), PLAYLISTS[0][0], `Playlist · ${PLAYLISTS[0][1]}`)),
+    }),
+  },
+  {
+    id: 's33h-spotify-albuns', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Biblioteca: Álbuns salvos', ctl: 'spLib', hints: ['A', 'L2R2', 'Y', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS, np: true,
+    view: (L) => ({
+      crumb: 'Início', title: 'Biblioteca', np: ['luz', 'Farol do Morro'],
+      body: libSection(L, 1, ALBUMS.map(([k, t, a, y], i) => L.row({ t, s: `${a} · ${y}`, lead: L.cover(k, 40, 40, 'spc'), focus: i === 0, chev: true })).join(''), sideCard(L.cover('peixe', 196, 196, 'spc'), 'Horizonte Baixo', 'Álbum · Quarteto Aurora', '<span class="small">2023 · 11 músicas</span>')),
+    }),
+  },
+  {
+    id: 's33i-spotify-artistas', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Biblioteca: Artistas seguidos', ctl: 'spLib', hints: ['A', 'L2R2', 'Y', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS, np: true,
+    view: (L) => ({
+      crumb: 'Início', title: 'Biblioteca', np: ['luz', 'Farol do Morro'],
+      body: libSection(L, 2, ARTISTS.map(([k, t, n], i) => L.row({ t, s: `Artista · ${n}`, lead: L.cover(k, 40, 40, 'spc rd'), focus: i === 0, chev: true })).join(''), sideCard(L.cover('ceu', 196, 196, 'spc rd'), 'Lua Serena', 'Artista · 9 lançamentos')),
+    }),
+  },
+  {
+    id: 's33j-spotify-recentes', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Biblioteca: Tocadas recentemente', ctl: 'spRecent', hints: ['A', 'L2R2', 'Y', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS, np: true,
+    view: (L) => {
+      const when = ['agora', 'há 4 min', 'há 9 min', 'há 1 h', 'ontem', 'ontem', 'há 2 dias'];
+      return {
+        crumb: 'Início', title: 'Biblioteca', np: ['luz', 'Farol do Morro'],
+        body: libSection(L, 3, FTRACKS.slice(0, 7).map(([k, t, a], i) => L.row({ t, s: `${a} · ${when[i]}`, lead: L.cover(k, 40, 40, 'spc'), v: FTRACKS[i][3], focus: i === 1, playing: i === 0 })).join(''), sideCard(L.cover('caju', 196, 196, 'spc'), 'Quintal de Domingo', 'Clara Brisa', '<span class="small">Tocada há 4 min</span><span class="small">de Viagem de carro</span>')),
+      };
+    },
+  },
+  {
+    id: 's33k-spotify-playlist-seguida', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Playlist seguida (de outra pessoa): toca inteira, sem lista de músicas', ctl: 'spList', hints: ['A', 'Y', 'X', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS,
+    view: (L) => ({
+      crumb: 'Spotify', title: '',
+      body: `<div class="ab"><div class="hero">${L.cover('portas', 200, 200, 'spc')}<span class="h1 ell">Sábado de Manhã</span><span class="sub ell">Playlist de Rádio Aurora</span><span class="small">Para acordar devagar, com café e janela aberta.</span>${LOGO()}<div class="acts"><span class="btn pri focus">${L.I('play')}Tocar</span><span class="btn round">${L.I('shuffle')}</span></div></div><div class="whole"><span class="tile-ic">${L.I('list-music')}</span><span class="h2">Esta playlist toca inteira</span><span class="sub">O Spotify só mostra as músicas das playlists criadas por você. As outras tocam do começo ou em ordem aleatória.</span></div></div>`,
+    }),
+  },
+  {
+    id: 's33l-spotify-playlist', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Playlist sua aberta (layout de S33b com a imagem da playlist)', ctl: 'spList', hints: ['A', 'Y', 'X', 'B'], css: SP_CSS + SLIB_CSS + SP2_CSS,
+    view: (L) => ({
+      crumb: 'Spotify', title: '',
+      body: `<div class="ab"><div class="hero">${mos(L, PLAYLISTS[0][2], 200)}<span class="h1 ell">Viagem de carro</span><span class="sub">Sua playlist · 64 músicas</span>${LOGO()}<div class="acts"><span class="btn pri">${L.I('play')}Tocar</span><span class="btn round">${L.I('shuffle')}</span></div></div><div class="list fit">${FTRACKS.map((t, i) => trRow(L, t, i, 1, i === 0 ? { playing: true, trail: L.eqBars(3) } : {})).join('')}</div></div>`,
+    }),
+  },
+  {
+    id: 's33m-spotify-conectar-aguardando', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Conectar a conta: Client ID recebido, esperando o login no celular', ctl: 'spLink', hints: ['B'], css: SP_CSS + SLIB_CSS + QR_CSS + SP2_CSS, noFocus: true,
+    view: (L) => ({
+      crumb: 'Início', title: 'Biblioteca',
+      body: `${tabsSp(L)}<div class="lk">${qr(160, 31)}<div class="in"><span class="h1">Conecte sua conta do Spotify</span><span class="sub">Use o Client ID do seu app no developer.spotify.com e entre na sua conta pelo celular.</span><div class="group">${L.row({ t: 'Client ID', ic: 'circle-check', v: '<span class="ok">recebido</span>' })}${L.row({ t: 'Login no Spotify', ic: 'smartphone', v: 'no celular' })}</div><span class="wait"><span class="spin"></span><span>Entre na sua conta do Spotify no celular</span></span><span class="note">${L.I('clock')}O código vale por 10 minutos.</span></div></div>`,
+    }),
+  },
+  {
+    id: 's33n-spotify-conectar-sem-rede', group: 'Spotify: player com a conta (proposta 11/12)', name: 'Conectar a conta: sem rede para o celular', ctl: 'spOffline', hints: ['A', 'B'], css: SP_CSS + LIB_CSS + ENTRY_CSS + SP2_CSS,
+    view: (L) => ({
+      crumb: 'Início', title: 'Biblioteca',
+      body: `${tabsSp(L)}<div class="emp"><div class="box"><span class="tile-ic" style="width:56rem;height:56rem;border-radius:50%;background:#FFFFFF1F;color:var(--text2);font-size:28rem">${L.I('wifi-off')}</span><span class="h1">Sem rede para o celular</span><span class="sub">Para entrar na sua conta, o console e o celular precisam estar no mesmo Wi-Fi. Conecte o Wi-Fi e tente de novo.</span>${LOGO()}<span class="btn pri focus">${L.I('refresh-cw')}Tentar de novo</span></div></div>`,
     }),
   },
   // ---------- S34 errors and states ----------
