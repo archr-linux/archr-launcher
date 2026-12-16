@@ -24,10 +24,11 @@ use std::{
 };
 
 pub const TOPIC: &str = "archr-launcher-module";
-/// Every hop must stay on these: the API, and release downloads with their
-/// redirects.
+/// Every hop must stay on these: the API, the store catalogue
+/// (github::INDEX), and release downloads with their redirects.
 pub const HOSTS: &[&str] = &[
     "api.github.com",
+    "raw.githubusercontent.com",
     "github.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",

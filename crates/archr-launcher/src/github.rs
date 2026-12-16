@@ -1,6 +1,12 @@
 //! What the theme and module stores share: GitHub calls with an hour of
 //! cache, pictures checked as images, and a tarball unpacker that writes
 //! regular files only. Every call blocks; store lanes run them.
+//!
+//! API answers come first from the project's catalogue (`INDEX`), rebuilt
+//! every hour by archr-repo's store-index workflow with its own quota:
+//! unauthenticated, GitHub allows a console 60 calls an hour, shared with
+//! everyone behind the same address (carrier-grade NAT). An answer the
+//! catalogue lacks is asked of GitHub, as before.
 use archr_io::{atomic_publish, read_bytes, Symlinks};
 use archr_scraper::{image_ext, Curl, Http};
 use serde_json::Value;
@@ -9,11 +15,16 @@ use std::{
     io::{self, Read},
     os::unix::fs::OpenOptionsExt,
     path::{Component, Path, PathBuf},
-    sync::atomic::AtomicBool,
+    sync::{atomic::AtomicBool, Arc, Mutex},
     time::{Duration, SystemTime},
 };
 
 pub const API: &str = "https://api.github.com";
+/// The catalogue of API answers, keyed by the URL this file builds; `null`
+/// is a 404.
+pub const INDEX: &str = "https://raw.githubusercontent.com/archr-linux/archr-repo/store/index.json";
+const INDEX_LIMIT: u64 = 16 << 20;
+type Answers = Arc<serde_json::Map<String, Value>>;
 /// The stores look for updates of what they installed at most this often
 /// on their own, recorded in `LOOKED` (the START menu's badges).
 pub const LOOK_EVERY: Duration = Duration::from_secs(24 * 3600);
@@ -67,6 +78,8 @@ pub struct GitHub {
     /// Raised to stop the download under way (a store's B); shared, since
     /// the downloading thread is busy until it returns.
     pub cancel: std::sync::Arc<AtomicBool>,
+    /// The catalogue as last fetched (empty when it could not be), and when.
+    index: Mutex<Option<(SystemTime, Answers)>>,
 }
 impl GitHub {
     pub fn new(http: Box<dyn Http>, cache: PathBuf) -> Self {
@@ -74,6 +87,49 @@ impl GitHub {
             http,
             cache,
             cancel: std::sync::Arc::new(AtomicBool::new(false)),
+            index: Mutex::new(None),
+        }
+    }
+    /// The catalogue, fetched at most once an hour unless `refresh`; a
+    /// failure counts as an empty one for that hour.
+    fn index(&self, refresh: bool) -> Answers {
+        let mut slot = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, answers)) = slot.as_ref() {
+            if !refresh && at.elapsed().is_ok_and(|age| age < FRESH) {
+                return answers.clone();
+            }
+        }
+        let answers: Answers = Arc::new(
+            match self
+                .http
+                .get_watched(INDEX, INDEX_LIMIT, &self.cancel, &mut |_| {})
+            {
+                Ok(reply) if reply.status == 200 => serde_json::from_slice::<Value>(&reply.body)
+                    .ok()
+                    .and_then(|json| match json {
+                        Value::Object(mut top) if top.get("version") == Some(&Value::from(1)) => {
+                            match top.remove("answers") {
+                                Some(Value::Object(answers)) => Some(answers),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+                _ => serde_json::Map::new(),
+            },
+        );
+        *slot = Some((SystemTime::now(), answers.clone()));
+        answers
+    }
+    /// The catalogue's answer for an API `url`: the body, empty for a 404.
+    fn indexed(&self, url: &str, refresh: bool) -> Option<Vec<u8>> {
+        if !url.starts_with(API) {
+            return None;
+        }
+        match self.index(refresh).get(url)? {
+            Value::Null => Some(Vec::new()),
+            answer => serde_json::to_vec(answer).ok(),
         }
     }
     /// The system `curl`, hardened as for the scraper, held to `hosts`.
@@ -125,6 +181,10 @@ impl GitHub {
             .is_some_and(|(_, at)| at.elapsed().is_ok_and(|age| age < FRESH));
         if fresh && !refresh {
             return (saved, None);
+        }
+        if let Some(body) = self.indexed(url, refresh) {
+            self.keep(&path, &body);
+            return (Some((body, SystemTime::now())), None);
         }
         match self.get(url, JSON_LIMIT) {
             Ok(body) => {

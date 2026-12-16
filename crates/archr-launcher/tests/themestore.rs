@@ -667,3 +667,80 @@ fn installed_themes_learn_of_updates_from_what_was_kept_and_once_a_day_from_gith
     assert_eq!(rx.try_iter().count(), 1);
     assert_eq!(fake.asked.lock().unwrap().len(), asked);
 }
+
+/// The project's catalogue of store answers (archr-repo, "store" branch).
+const INDEX: &str = "https://raw.githubusercontent.com/archr-linux/archr-repo/store/index.json";
+const NEON_SEARCH_ITEM: &str = r#"{"name":"neon","owner":{"login":"kaio-dev"},"stargazers_count":214,
+    "default_branch":"main","pushed_at":"2026-10-12T10:00:00Z"}"#;
+
+#[test]
+fn the_catalogue_answers_without_spending_api_calls() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    fake.answer(
+        INDEX,
+        200,
+        format!(
+            r#"{{"version":1,"answers":{{"{SEARCH_STARS}":{{"items":[{NEON_SEARCH_ITEM}]}}}}}}"#
+        ),
+    );
+    let store = shop(root.path(), &fake);
+    let Reply::Listed { cards, problem, .. } = store.list(Tab::Popular, false) else {
+        panic!("not a list");
+    };
+    assert_eq!(cards, [card()]);
+    assert!(problem.is_none());
+    assert_eq!(fake.asked(SEARCH_STARS), 0, "the API is not asked");
+    assert_eq!(fake.asked(INDEX), 1);
+}
+
+#[test]
+fn an_answer_the_catalogue_lacks_is_asked_of_github() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    fake.answer(INDEX, 200, r#"{"version":1,"answers":{}}"#);
+    fake.answer(
+        SEARCH_STARS,
+        200,
+        format!(r#"{{"items":[{NEON_SEARCH_ITEM}]}}"#),
+    );
+    let store = shop(root.path(), &fake);
+    let Reply::Listed { cards, .. } = store.list(Tab::Popular, false) else {
+        panic!("not a list");
+    };
+    assert_eq!(cards, [card()]);
+    assert_eq!(fake.asked(SEARCH_STARS), 1);
+}
+
+#[test]
+fn a_missing_catalogue_is_asked_for_once_an_hour() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default(); // the catalogue is a 404
+    fake.answer(
+        SEARCH_STARS,
+        200,
+        format!(r#"{{"items":[{NEON_SEARCH_ITEM}]}}"#),
+    );
+    let store = shop(root.path(), &fake);
+    store.list(Tab::Popular, false);
+    store.list(Tab::Recent, false);
+    let _ = store.detail(&card());
+    assert_eq!(fake.asked(INDEX), 1);
+    assert_eq!(fake.asked(SEARCH_STARS), 1, "GitHub answers, as before");
+}
+
+#[test]
+fn a_null_in_the_catalogue_is_github_saying_404() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let release = format!("{REPO}/releases/latest");
+    fake.answer(
+        INDEX,
+        200,
+        format!(r#"{{"version":1,"answers":{{"{release}":null}}}}"#),
+    );
+    let store = shop(root.path(), &fake);
+    let _ = store.detail(&card());
+    assert_eq!(fake.asked(&release), 0, "no release: the branch is used");
+    assert_eq!(fake.asked(&format!("{REPO}/git/trees/main?recursive=1")), 1);
+}
