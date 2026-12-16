@@ -1022,7 +1022,7 @@
 "updates.step_extract" = "Preparar a atualização"
 "updates.card_rule" = "A atualização pelo cartão não pode ser cancelada"
 "updates.failed_offline_invalid" = "Arquivo de atualização inválido"
-"updates.why_offline_invalid" = "O arquivo em roms/update está danificado ou não foi assinado pelo ArcherOS. Copie de novo."
+"updates.why_offline_invalid" = "O arquivo em roms/update está danificado ou sem assinatura do ArcherOS. Copie de novo."
 "updates.failed_offline_old" = "Não é uma atualização mais nova"
 "updates.why_offline_old" = "O arquivo do cartão não é mais novo que este sistema."
 "updates.failed_offline_incomplete" = "Grave a imagem nova"

@@ -1023,7 +1023,7 @@
 "updates.step_extract" = "Update vorbereiten"
 "updates.card_rule" = "Ein Update von der Karte kann nicht abgebrochen werden"
 "updates.failed_offline_invalid" = "Ungültige Update-Datei"
-"updates.why_offline_invalid" = "Die Datei in roms/update ist beschädigt oder nicht von ArcherOS signiert. Kopiere sie erneut."
+"updates.why_offline_invalid" = "Die Datei in roms/update ist beschädigt oder nicht von ArcherOS signiert. Kopiere sie neu."
 "updates.failed_offline_old" = "Kein neueres Update"
 "updates.why_offline_old" = "Die Datei auf der Karte ist nicht neuer als dieses System."
 "updates.failed_offline_incomplete" = "Neues Image schreiben"
