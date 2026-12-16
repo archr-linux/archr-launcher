@@ -702,3 +702,12 @@ fn get_queue_asks_for_the_shown_length() {
     assert_eq!(v["command"], "get_queue");
     assert_eq!(v["limit"], MAX_QUEUE_SHOWN as u64);
 }
+
+/// Before Soloist reports a volume the snapshot shows unity, the same 100
+/// as mpv's (Soloist is started at 100: `-i 100`).
+#[test]
+fn volume_before_any_report_is_unity_like_mpv() {
+    let b = Bridge::new();
+    assert_eq!(b.volume(), 100);
+    assert_eq!(b.snapshot(T).volume, Snapshot::default().volume);
+}

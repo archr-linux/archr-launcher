@@ -66,8 +66,11 @@ pub const ELSEWHERE_DEBOUNCE: Duration = Duration::from_secs(2);
 pub const CRASHES_SHOWN: usize = 4;
 /// Soloist's exit code when its build expired.
 pub const EXIT_EXPIRED: i32 = 10;
-/// The volume Soloist starts with until it reports one (its default).
-pub const START_VOLUME: u8 = 40;
+/// The volume Soloist starts with, every start: 100 is unity gain, like
+/// mpv's 100, so at the console's maximum Spotify is as loud as the rest
+/// (the volume keys set the system sink). Soloist's own default is 40;
+/// a lower volume the phone set is not carried into the next start.
+pub const START_VOLUME: u8 = 100;
 /// Soloist's cache cap in MB (`-z`; its minimum).
 pub const CACHE_MB: u32 = 100;
 /// A failed renewal is tried again after this long (on its own: renewal
@@ -650,7 +653,7 @@ impl Supervisor {
             }
         }
         let _ = std::fs::remove_file(data.join("ws.port"));
-        let volume = self.bridge.volume();
+        let volume = START_VOLUME;
         let key = install::read_key(&self.root);
         let mut cmd = std::process::Command::new(binary(&self.root));
         cmd.arg("-n")
