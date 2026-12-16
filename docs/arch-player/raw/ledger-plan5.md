@@ -265,3 +265,6 @@
 - Task 18: S18 doing: stays `doing` after the console steps; the Tuya flow is built and tested on hand-made fixtures only, the owner has no Smart Life account; close it from users' feedback after the release (teste.md 'Plano 5' marks its rows).
 - Task 18: S19 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
 - Task 18: S20 doing: waits for console evidence (Task 18 steps 3-5: .14 and .16 and the owner's checklist 'Plano 5' in teste.md); built and tested on the PC.
+- Final fix wave (0.17.21): I3 the daemon ends a Casa Smart link when the client that started it leaves (same cancel as B on S18d; the state returns to its pre-link value, no further polling).
+- Final fix wave (0.17.21): extraction compares the listing's total unpacked size plus SPACE_MARGIN with the free space of the destination (Env.free) and refuses with NoSpace before 7z x runs.
+- Final fix wave (0.17.21): run::check refuses a non-.sh program without an execute bit (the start script skips it), S16k is offered only when run::runnable, else A toasts player.files.run_noexec ("sem permissão de execução", six locales).
