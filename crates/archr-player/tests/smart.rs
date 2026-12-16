@@ -285,7 +285,7 @@ fn optimistic_state_reverts_on_failure() {
     s.poll(&mut cx);
     assert_eq!(s.rows()[0].on, Some(true), "back as it was");
     let t = toast(&cx);
-    assert!(t.contains("Enviar relatório"), "{t}");
+    assert!(t.contains("relatório"), "{t}");
     // The daemon's state is brought back to Ready (a second failure is
     // then a change the app sees).
     assert_eq!(sent(&cx), vec![Command::TuyaList { refresh: false }]);
@@ -303,7 +303,7 @@ fn optimistic_state_reverts_on_failure() {
         ),
     );
     s.poll(&mut cx);
-    assert!(toast(&cx).contains("Enviar relatório"));
+    assert!(toast(&cx).contains("relatório"));
     assert!(sent(&cx).is_empty());
 }
 
@@ -819,7 +819,12 @@ fn region_is_said_on_the_screen() {
         ),
     );
     assert!(matches!(s.poll(&mut cx), Nav::Stay));
-    assert_eq!(s.message(&cx).as_deref(), Some("Região não suportada"));
+    let m = s.message(&cx).unwrap();
+    assert!(m.starts_with("Região não suportada"), "{m}");
+    assert!(
+        m.contains("FN + L1 + R1") && m.contains("Sistema › Diagnóstico"),
+        "{m}"
+    );
 }
 
 #[test]
@@ -839,9 +844,9 @@ fn failures_name_the_step_and_point_to_the_report() {
     assert!(matches!(s.poll(&mut cx), Nav::Stay));
     let on_screen = s.message(&cx).unwrap();
     assert!(on_screen.contains("QR"), "{on_screen}");
-    assert!(on_screen.contains("Enviar relatório"), "{on_screen}");
+    assert!(on_screen.contains("FN + L1 + R1"), "{on_screen}");
     let t = toast(&cx);
-    assert!(t.contains("QR") && t.contains("Enviar relatório"), "{t}");
+    assert!(t.contains("QR") && t.contains("relatório"), "{t}");
     // The QR was shown and the confirmation failed: another step.
     let (mut cx, _dir) = world(TuyaState::NotLinked);
     let mut s = qr_page(&mut cx);
@@ -867,7 +872,7 @@ fn failures_name_the_step_and_point_to_the_report() {
     s.poll(&mut cx);
     let on_screen = s.message(&cx).unwrap();
     assert!(on_screen.contains("Smart Life"), "{on_screen}");
-    assert!(on_screen.contains("Enviar relatório"), "{on_screen}");
+    assert!(on_screen.contains("FN + L1 + R1"), "{on_screen}");
     // The grid: the list's step.
     let (mut cx, _dir) = world(TuyaState::Ready);
     let mut g = grid(&mut cx);
@@ -882,7 +887,77 @@ fn failures_name_the_step_and_point_to_the_report() {
     );
     g.poll(&mut cx);
     let t = toast(&cx);
-    assert!(t.contains("Enviar relatório"), "{t}");
+    assert!(t.contains("relatório"), "{t}");
+    // With no devices the screen itself carries the guidance.
+    let m = g.fail_message(&cx).unwrap();
+    assert!(
+        m.contains("lista de dispositivos") && m.contains("FN + L1 + R1"),
+        "{m}"
+    );
+}
+
+#[test]
+fn the_grid_keeps_the_guidance_on_screen_with_devices() {
+    let (mut cx, _dir) = world(TuyaState::Ready);
+    let mut g = grid(&mut cx);
+    assert_eq!(g.fail_message(&cx), None);
+    say(
+        &mut cx,
+        tuya(
+            TuyaState::Failed {
+                error: TuyaFail::Network,
+            },
+            rows(),
+        ),
+    );
+    g.poll(&mut cx);
+    assert_eq!(g.rows().len(), 5, "the devices stay");
+    let m = g.fail_message(&cx).unwrap();
+    assert!(
+        m.contains("sem conexão") && m.contains("Sistema › Diagnóstico"),
+        "{m}"
+    );
+    // Y asks again: the old failure is not kept.
+    g.input(Button::Y, &mut cx);
+    assert_eq!(g.fail_message(&cx), None);
+}
+
+#[test]
+fn region_and_refused_code_have_their_own_cause_on_the_grid() {
+    for (error, want) in [
+        (TuyaFail::Region, "região"),
+        (TuyaFail::BadUserCode, "código do usuário"),
+    ] {
+        let (mut cx, _dir) = world(TuyaState::Ready);
+        let mut g = grid(&mut cx);
+        say(&mut cx, tuya(TuyaState::Failed { error }, Vec::new()));
+        g.poll(&mut cx);
+        let m = g.fail_message(&cx).unwrap();
+        assert!(m.contains(want), "{m}");
+        assert!(!m.contains("recusou"), "{m}");
+        assert!(m.contains("FN + L1 + R1"), "{m}");
+    }
+}
+
+#[test]
+fn device_hints_name_only_what_a_does() {
+    let (mut cx, _dir) = world(TuyaState::Ready);
+    let mut s = device(&mut cx, "luz-sala");
+    focus_row(&mut s, &mut cx, "Brilho");
+    assert!(!s
+        .hints()
+        .iter()
+        .any(|(h, _)| *h == archr_player::nav::Hint::A));
+    focus_row(&mut s, &mut cx, "Ligada");
+    assert!(s
+        .hints()
+        .iter()
+        .any(|(h, _)| *h == archr_player::nav::Hint::A));
+    // L1/R1 are not asked of this page.
+    cx.daemon = DaemonLink::recording();
+    focus_row(&mut s, &mut cx, "Brilho");
+    s.input(Button::R, &mut cx);
+    assert!(sent(&cx).is_empty());
 }
 
 #[test]

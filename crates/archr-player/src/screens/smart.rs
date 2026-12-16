@@ -75,6 +75,11 @@ const DEVICE_HINTS: &[(Hint, &str)] = &[
     (Hint::LR, "player.hint.adjust"),
     (Hint::B, "player.hint.back"),
 ];
+/// A does nothing on the sliders and the temperature: not named there.
+const DEVICE_ADJUST_HINTS: &[(Hint, &str)] = &[
+    (Hint::LR, "player.hint.adjust"),
+    (Hint::B, "player.hint.back"),
+];
 const CODE_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.type"),
     (Hint::X, "player.hint.erase"),
@@ -194,8 +199,8 @@ fn cause_key(e: TuyaFail) -> &'static str {
     match e {
         TuyaFail::Network => "player.smart.cause_network",
         TuyaFail::Format => "player.smart.cause_format",
-        // Region and the code are said by their own words; the rest is
-        // Tuya refusing.
+        TuyaFail::Region => "player.smart.cause_region",
+        TuyaFail::BadUserCode => "player.smart.cause_code",
         _ => "player.smart.cause_api",
     }
 }
@@ -206,11 +211,20 @@ fn fail_toast(cx: &Cx, step: Step) -> String {
         .format("player.smart.fail_toast", &[("step", &cx.t(step.key()))])
 }
 
-/// The words a screen keeps for a failure: step, cause, the report.
+/// How to send a report (the daemon's log is part of it).
+fn guide(cx: &Cx) -> String {
+    cx.t("player.smart.report_guide")
+}
+
+/// The words a screen keeps for a failure: step, cause, how to report.
 fn fail_screen(cx: &Cx, step: Step, e: TuyaFail) -> String {
     cx.i18n.format(
         "player.smart.fail_screen",
-        &[("step", &cx.t(step.key())), ("cause", &cx.t(cause_key(e)))],
+        &[
+            ("step", &cx.t(step.key())),
+            ("cause", &cx.t(cause_key(e))),
+            ("guide", &guide(cx)),
+        ],
     )
 }
 
@@ -385,6 +399,9 @@ pub struct SmartScreen {
     filter: usize,
     scroll: Scroll,
     dev_focus: usize,
+    /// The words of the last failure, kept on screen (the toast points
+    /// here) until the list is asked again.
+    fail: Option<String>,
     /// "Sair da conta?" is open, its action focused.
     asking: Option<bool>,
     /// A command is on its way: the daemon's answer is about it.
@@ -421,6 +438,7 @@ impl SmartScreen {
             filter: 0,
             scroll: Scroll::default(),
             dev_focus: 0,
+            fail: None,
             asking: None,
             after_set: false,
             sent_at: None,
@@ -494,6 +512,11 @@ impl SmartScreen {
     pub fn row(&self) -> Option<&TuyaRow> {
         let id = self.device.as_deref()?;
         self.rows.iter().find(|r| r.id == id)
+    }
+
+    /// The failure's words, with how to send a report.
+    pub fn fail_message(&self, _cx: &Cx) -> Option<&str> {
+        self.fail.as_deref()
     }
 
     pub fn asking(&self) -> bool {
@@ -575,6 +598,9 @@ impl SmartScreen {
                 } else {
                     Step::List
                 };
+                if let TuyaState::Failed { error } = &now.state {
+                    self.fail = Some(fail_screen(cx, step, *error));
+                }
                 cx.say(fail_toast(cx, step));
                 if self.after_set {
                     // The daemon says Failed until it publishes again; ask
@@ -584,7 +610,8 @@ impl SmartScreen {
                 self.after_set = false;
             }
             TuyaState::Ready => self.after_set = false,
-            TuyaState::Loading | TuyaState::Linking { .. } => {}
+            TuyaState::Loading => self.fail = None,
+            TuyaState::Linking { .. } => {}
         }
         self.keep_in_range();
         Nav::Stay
@@ -753,7 +780,10 @@ impl SmartScreen {
                     None => Nav::Stay,
                 };
             }
-            Button::Y => self.ask_list(cx, true),
+            Button::Y => {
+                self.fail = None;
+                self.ask_list(cx, true);
+            }
             Button::B => return Nav::Pop,
             _ => {}
         }
@@ -765,8 +795,8 @@ impl SmartScreen {
         match b {
             Button::Up => self.dev_focus = (self.dev_focus + n - 1) % n,
             Button::Down => self.dev_focus = (self.dev_focus + 1) % n,
-            Button::Left | Button::L => self.adjust(cx, -1, false),
-            Button::Right | Button::R => self.adjust(cx, 1, false),
+            Button::Left => self.adjust(cx, -1, false),
+            Button::Right => self.adjust(cx, 1, false),
             Button::A => self.adjust(cx, 1, true),
             Button::B => return Nav::Pop,
             _ => {}
@@ -833,6 +863,8 @@ impl Screen for SmartScreen {
                 self.rows = seen.rows.clone();
             }
             self.dirty = true;
+            // No answer at all: the cause is the connection.
+            self.fail = Some(fail_screen(cx, Step::Command, TuyaFail::Network));
             cx.say(fail_toast(cx, Step::Command));
         }
         nav
@@ -858,7 +890,13 @@ impl Screen for SmartScreen {
         if self.asking.is_some() {
             ui::ASK_HINTS
         } else if self.id == ScreenId::S18b {
-            DEVICE_HINTS
+            match self
+                .row()
+                .and_then(|r| dev_rows(r).get(self.dev_focus).copied())
+            {
+                Some(DevRow::Bright | DevRow::Color | DevRow::Temp) => DEVICE_ADJUST_HINTS,
+                _ => DEVICE_HINTS,
+            }
         } else {
             GRID_HINTS
         }
@@ -969,7 +1007,10 @@ impl SmartScreen {
                     cx,
                     (top, bottom),
                     &cx.t("player.smart.fail_title"),
-                    &fail_screen(cx, Step::List, *error),
+                    &self
+                        .fail
+                        .clone()
+                        .unwrap_or_else(|| fail_screen(cx, Step::List, *error)),
                 ),
                 Some(TuyaState::Ready) if self.rows.is_empty() => Self::draw_message(
                     f,
@@ -983,6 +1024,24 @@ impl SmartScreen {
                 }
                 _ => Self::draw_message(f, cx, (top, bottom), &cx.t("player.smart.loading"), ""),
             };
+        }
+        // A failure with the devices still there: its words (and how to
+        // send a report) under the grid.
+        let mut bottom = bottom;
+        if let Some(text) = self.fail.clone() {
+            let st = style(Face::Regular, m.small_px, cx.theme.warning);
+            let body = lines(f, &text, st, m.w as i32 - 2 * m.pad, 3);
+            let pitch = line_h(st.size) as i32;
+            bottom -= pitch * body.len() as i32 + m.px(6.);
+            draw_lines(
+                f,
+                &body,
+                st,
+                (m.pad, bottom + m.px(4.)),
+                m.w as i32 - 2 * m.pad,
+                pitch,
+                Align::Left,
+            )?;
         }
         let cols = Self::grid_cols(cx);
         let square = m.class == Class::Square;
@@ -1405,7 +1464,7 @@ impl SmartLink {
                 info(cx).map(|i| i.user_code.clone()).unwrap_or_default()
             }
         };
-        let mut s = SmartLink {
+        SmartLink {
             id,
             kb: Keyboard::new(
                 Mode::UserCode,
@@ -1423,8 +1482,7 @@ impl SmartLink {
             spin_from: Instant::now(),
             frame: 0,
             dirty: true,
-        };
-        s
+        }
     }
 
     /// The code: what is typed (S18c), or what is being linked (S18d).
@@ -1449,7 +1507,10 @@ impl SmartLink {
     /// failed step and where to send the diagnosis.
     pub fn message(&self, cx: &Cx) -> Option<String> {
         match self.wait {
-            Wait::Region => Some(cx.t("player.smart.region")),
+            Wait::Region => Some(
+                cx.i18n
+                    .format("player.smart.region_screen", &[("guide", &guide(cx))]),
+            ),
             Wait::Failed(step, e) => Some(fail_screen(cx, step, e)),
             _ => None,
         }
