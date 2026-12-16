@@ -303,6 +303,10 @@ pub enum ScoresError {
     Season,
     Network,
     Format,
+    /// An API-Football detail failed for the key, the quota or the season
+    /// and ESPN cannot stand in (its event ids differ): the screen reloads
+    /// the day, which falls back to ESPN.
+    ReloadDay,
 }
 
 impl ScoresError {
@@ -625,7 +629,8 @@ pub fn detail(
             trim_details(cache);
             Ok(d)
         }
-        Err(e) if e.is_provider_fault() => Err(e),
+        // ESPN has other event ids: the screen reloads the day instead.
+        Err(e) if e.is_provider_fault() => Err(ScoresError::ReloadDay),
         Err(e) => match kept {
             Some((d, _)) => Ok(d),
             None => Err(e),

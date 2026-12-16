@@ -903,3 +903,83 @@ fn chips_filter_by_status_and_region() {
     assert_eq!(count(Filter::Brazil), 3);
     assert_eq!(count(Filter::Europe), 2);
 }
+
+// ---- fix round 1 ----
+
+/// Sets `flag` once the first request has been answered.
+struct CancelsAfterFirst {
+    inner: Arc<Web>,
+    flag: Arc<AtomicBool>,
+}
+
+impl KeyedHttp for CancelsAfterFirst {
+    fn send(&self, req: &Req, cancel: &AtomicBool) -> Result<Resp, NetError> {
+        let r = self.inner.send(req, cancel);
+        self.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        r
+    }
+}
+
+#[test]
+fn cancelled_day_is_an_error_and_never_cached() {
+    let web = espn_web();
+    let flag = Arc::new(AtomicBool::new(false));
+    let espn = Espn::new(Arc::new(CancelsAfterFirst {
+        inner: web.clone(),
+        flag: flag.clone(),
+    }));
+    let cache = dir();
+    let cancel = &*flag;
+    let r = scores::day(&espn, &espn, cache.path(), TZ, false, cancel);
+    assert!(r.is_err(), "a partial day must not be Ok");
+    let files = std::fs::read_dir(cache.path())
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(files, 0, "nothing cached");
+}
+
+#[test]
+fn apifootball_detail_failure_says_reload_the_day() {
+    for body in [
+        br#"{"errors":{"requests":"limit"},"response":[]}"#.to_vec(),
+        br#"{"errors":{"token":"bad"},"response":[]}"#.to_vec(),
+        br#"{"errors":{"plan":"season"},"response":[]}"#.to_vec(),
+    ] {
+        let web = espn_web();
+        web.put(&format!("{APIF}/fixtures?id=1001"), body);
+        let api = apif_of(&web);
+        let espn = espn_of(&web);
+        let cache = dir();
+        let id = MatchId {
+            provider: Provider::ApiFootball,
+            league: 0,
+            id: 1001,
+        };
+        let e = scores::detail(&api, &espn, cache.path(), &id, false, &NEVER).unwrap_err();
+        assert_eq!(e, ScoresError::ReloadDay);
+        assert!(
+            web.urls().iter().all(|u| u.starts_with(APIF)),
+            "ESPN is not asked"
+        );
+    }
+}
+
+#[test]
+fn quota_floor_is_inclusive() {
+    for (left, blocked) in [("5", true), ("6", false)] {
+        let web = Web::new();
+        web.put_with(
+            &format!("{APIF}/fixtures?date="),
+            200,
+            &[("x-ratelimit-requests-remaining", left)],
+            fixture("apifootball/day.json"),
+        );
+        let api = apif_of(&web);
+        let espn = espn_of(&web);
+        let cache = dir();
+        scores::day(&api, &espn, cache.path(), TZ, false, &NEVER).unwrap();
+        age_cache(cache.path(), "scores-day-", Duration::from_secs(3600));
+        scores::day(&api, &espn, cache.path(), TZ, false, &NEVER).unwrap();
+        assert_eq!(web.count(), if blocked { 1 } else { 2 }, "left {left}");
+    }
+}

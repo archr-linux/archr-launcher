@@ -106,6 +106,10 @@ impl ScoresSource for Espn {
                 });
             }
         });
+        // Cancelled part-way: a partial day is not a day (and is never cached).
+        if cancel.load(Ordering::Relaxed) {
+            return Err(ScoresError::Network);
+        }
         let mut answers = answers.into_inner().unwrap_or_else(|e| e.into_inner());
         answers.sort_by_key(|(i, _)| *i);
         let mut matches = Vec::new();
