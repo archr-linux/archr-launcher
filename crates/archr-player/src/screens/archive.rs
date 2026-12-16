@@ -182,6 +182,9 @@ pub struct ArchiveScreen {
     tree: Tree,
     /// The folder inside the archive (empty at the root).
     cwd: Vec<String>,
+    /// `cwd` joined with "/", kept when the folder changes: the draw reads
+    /// it for every row of every frame and must not build the string again.
+    cwd_key: String,
     scroll: Scroll,
     /// The size of the archive on disk (the path bar's pill).
     size: u64,
@@ -237,6 +240,7 @@ impl ArchiveScreen {
             state: State::Loading,
             tree: Tree::default(),
             cwd: Vec::new(),
+            cwd_key: String::new(),
             scroll: Scroll::default(),
             size: 0,
             modal: Modal::None,
@@ -264,7 +268,7 @@ impl ArchiveScreen {
 
     /// The folder inside the archive, "" at the root.
     pub fn cwd(&self) -> String {
-        self.cwd.join("/")
+        self.cwd_key.clone()
     }
 
     /// Why the archive could not be listed.
@@ -330,7 +334,7 @@ impl ArchiveScreen {
     // ---- listing ----
 
     fn lines(&self) -> &[Node] {
-        self.tree.lines(&self.cwd.join("/"))
+        self.tree.lines(&self.cwd_key)
     }
 
     fn jobs(&mut self) -> &Jobs<Listed> {
@@ -360,6 +364,7 @@ impl ArchiveScreen {
             Ok(tree) => {
                 self.tree = tree;
                 self.cwd.clear();
+                self.cwd_key.clear();
                 self.scroll = Scroll::default();
                 self.state = State::Ready;
             }
@@ -415,6 +420,7 @@ impl ArchiveScreen {
                 };
                 if node.dir {
                     self.cwd.push(node.name);
+                    self.cwd_key = self.cwd.join("/");
                     self.scroll = Scroll::default();
                 } else {
                     // A file inside is not opened alone: what can be done
@@ -433,6 +439,7 @@ impl ArchiveScreen {
         let Some(came) = self.cwd.pop() else {
             return Nav::Pop;
         };
+        self.cwd_key = self.cwd.join("/");
         self.scroll = Scroll::default();
         if let Some(at) = self.lines().iter().position(|n| n.name == came) {
             self.scroll.focus = at;
@@ -632,7 +639,7 @@ impl ArchiveScreen {
         let first = self.scroll.view(len, 1, rows);
         let mut y = top;
         for n in (first..len).take(rows) {
-            let node = &self.tree.lines(&self.cwd.join("/"))[n];
+            let node = &self.tree.lines(&self.cwd_key)[n];
             let kind = if node.dir {
                 Kind::Dir
             } else {

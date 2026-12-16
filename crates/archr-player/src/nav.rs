@@ -119,7 +119,8 @@ pub enum ScreenId {
     /// Arquivos (plan 5, Tasks 10 and 11; the folder's screen's id follows
     /// its modal): the folder (S16a), a compressed file's tree (S16b), a
     /// media list's items (S16d), the actions (S16f), delete's question (S16g), the
-    /// name keyboard (S16h), the progress (S16i) and the shortcuts (S16j).
+    /// name keyboard (S16h), the progress (S16i), the shortcuts (S16j) and the
+    /// question of running a script or program (S16k, Task 12).
     S16a,
     S16b,
     S16d,
@@ -128,6 +129,7 @@ pub enum ScreenId {
     S16h,
     S16i,
     S16j,
+    S16k,
     /// The screensaver (F024).
     S17,
     S21,
@@ -223,7 +225,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 135] = {
+    pub const ALL: [ScreenId; 136] = {
         use ScreenId::*;
         [
             S00,
@@ -325,6 +327,7 @@ impl ScreenId {
             S16h,
             S16i,
             S16j,
+            S16k,
             S17,
             S21,
             S21c,
@@ -450,6 +453,7 @@ impl ScreenId {
             S16h => "s16h",
             S16i => "s16i",
             S16j => "s16j",
+            S16k => "s16k",
             S17 => "s17",
             S21 => "s21",
             S21c => "s21c",
@@ -575,6 +579,7 @@ impl ScreenId {
             S16h => "s16h-teclado",
             S16i => "s16i-progresso",
             S16j => "s16j-atalhos",
+            S16k => "s16k-executar",
             S17 => "s17-protetor",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",

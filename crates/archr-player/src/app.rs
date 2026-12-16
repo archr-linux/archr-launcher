@@ -340,6 +340,8 @@ pub struct Cx {
     /// archive extracted): the folder lists itself again when it is back
     /// on top.
     pub files_changed: bool,
+    /// The code the app exits with (0; Arquivos' S16k sets `EXIT_RUN`).
+    pub exit_code: i32,
     /// The day and hour screens show; None is now (captures fix the
     /// mock-ups' Monday 8 December, 14:32).
     pub clock: Option<Moment>,
@@ -415,6 +417,7 @@ impl Cx {
             radio_tab: RadioTab::Regional,
             radio_reload: false,
             files_changed: false,
+            exit_code: 0,
             clock: None,
             iptv_favorites: IptvFavorites::default(),
             iptv_tab: IptvTab::Channels,
@@ -450,6 +453,18 @@ impl Cx {
     /// A system path under `root` (`/storage/roms/music` on the console).
     pub fn at(&self, path: &str) -> PathBuf {
         at(self.root.as_deref(), path)
+    }
+
+    /// Where the runtime files go (`$XDG_RUNTIME_DIR`, as the start script
+    /// reads it; a test's root has its own `run`).
+    pub fn runtime_dir(&self) -> PathBuf {
+        match &self.root {
+            Some(root) => root.join("run"),
+            None => std::env::var_os("XDG_RUNTIME_DIR")
+                .map(PathBuf::from)
+                .filter(|d| d.is_absolute())
+                .unwrap_or_else(|| PathBuf::from("/var/run/0-runtime-dir")),
+        }
     }
 
     /// Writes [`Cx::settings`] (called when a value changes, never per
@@ -893,6 +908,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             radio_tab: RadioTab::Regional,
             radio_reload: false,
             files_changed: false,
+            exit_code: 0,
             clock: None,
             iptv_favorites: IptvFavorites::default(),
             iptv_tab: IptvTab::Channels,
@@ -1167,7 +1183,7 @@ pub fn set_view(canvas: &mut Canvas<Window>, view: Option<(Rect, &Metrics)>, cle
 }
 
 /// Opens the window and runs until B on the root (or the session closes it).
-pub fn run(options: Options) -> Result<(), String> {
+pub fn run(options: Options) -> Result<i32, String> {
     // The pad must reach the app while mpv's window is on top.
     std::env::set_var("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
     std::env::set_var("SDL_VIDEO_WAYLAND_WMCLASS", APP_ID);
@@ -1311,6 +1327,7 @@ pub fn run(options: Options) -> Result<(), String> {
         radio_tab: RadioTab::Regional,
         radio_reload: false,
         files_changed: false,
+        exit_code: 0,
         clock: None,
         iptv_favorites: IptvFavorites::load(&at(root.as_deref(), iptv_favorites::PATH)),
         iptv_tab: IptvTab::Channels,
@@ -1418,7 +1435,7 @@ pub fn run(options: Options) -> Result<(), String> {
         let mut trigger = None;
         if let Some(event) = idle_wait(&mut pump, timeout) {
             match &event {
-                Event::Quit { .. } => return Ok(()),
+                Event::Quit { .. } => return Ok(cx.exit_code),
                 Event::JoyDeviceAdded { .. } | Event::JoyDeviceRemoved { .. } => {
                     controllers.refresh();
                     repeat.clear();
@@ -1438,7 +1455,7 @@ pub fn run(options: Options) -> Result<(), String> {
         if let Some(button) = pressed {
             clicks.press(button, &cx);
             if !stack.input(button, &mut cx, &mut build) {
-                return Ok(());
+                return Ok(cx.exit_code);
             }
         }
         // Adaptação de tela changed (Options › Geral): the next frame is
@@ -1458,12 +1475,12 @@ pub fn run(options: Options) -> Result<(), String> {
         }
         if let Some(t) = trigger {
             if !stack.trigger(t, &mut cx, &mut build) {
-                return Ok(());
+                return Ok(cx.exit_code);
             }
         }
         // Background work of the top screen (a lookup it asked for).
         if !stack.poll(&mut cx, &mut build) {
-            return Ok(());
+            return Ok(cx.exit_code);
         }
         if let Some(snapshot) = cx.daemon.drain() {
             cx.now_playing = Some(snapshot);

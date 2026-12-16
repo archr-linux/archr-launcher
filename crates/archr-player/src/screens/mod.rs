@@ -149,6 +149,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S16h,
     ScreenId::S16i,
     ScreenId::S16j,
+    ScreenId::S16k,
     ScreenId::S17,
     ScreenId::S21,
     ScreenId::S21c,
@@ -356,7 +357,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S15a | S15b | S15c => Box::new(weather::WeatherScreen::open(cx, id)),
         S16b => Box::new(archive::ArchiveScreen::open(cx)),
         S16d => Box::new(medialist::MediaListScreen::open(cx)),
-        S16a | S16f | S16g | S16h | S16i | S16j => Box::new(files::FilesScreen::open(cx, id)),
+        S16a | S16f | S16g | S16h | S16i | S16j | S16k => Box::new(files::FilesScreen::open(cx, id)),
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
     }

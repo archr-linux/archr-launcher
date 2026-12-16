@@ -29,6 +29,29 @@ pub const SWITCH_FILE: &str = "/storage/.config/arch-player/preferences.json";
 /// The largest file read (Archer Player's own cap, `prefs::PREFS_LIMIT`).
 const SWITCH_LIMIT: u64 = 64 * 1024;
 
+/// The flag Archer Player's start script touches while it runs a program
+/// "sem Mini-Player" from Arquivos (F133, S16k): the file is in the runtime
+/// folder and the script removes it when the program ends (a trap, so also
+/// when it crashes).
+pub const MINI_OFF_FILE: &str = "archer-player-mini-off";
+/// Where the start script keeps its files when `$XDG_RUNTIME_DIR` is not set.
+const RUNTIME_FALLBACK: &str = "/var/run/0-runtime-dir";
+
+/// The runtime folder the flag lives in (`$XDG_RUNTIME_DIR`, as the start
+/// script reads it).
+pub fn runtime_dir() -> std::path::PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|d| d.is_absolute())
+        .unwrap_or_else(|| RUNTIME_FALLBACK.into())
+}
+
+/// The flag file exists: L3+R3 opens nothing and the chord stays the game's.
+/// Read at each chord (one `lstat`), so it needs no restart.
+pub fn mini_suppressed(runtime: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(runtime.join(MINI_OFF_FILE)).is_ok_and(|m| m.is_file())
+}
+
 /// Whether L3+R3 may open the card: read at each chord (a stat and a small
 /// read), so the switch needs no restart. On unless the file says
 /// `"mini_player": false` (owner's decision 4): a missing, garbled or
@@ -372,6 +395,8 @@ pub struct Controller<D: Device, L: Link> {
     switch: std::path::PathBuf,
     /// Archer Player's stations for the Radio panel, read at each L3+R3.
     radio_file: std::path::PathBuf,
+    /// Where the "sem Mini-Player" flag is looked for ([`mini_suppressed`]).
+    runtime: std::path::PathBuf,
 }
 
 impl<D: Device, L: Link> Controller<D, L> {
@@ -391,6 +416,7 @@ impl<D: Device, L: Link> Controller<D, L> {
             cover_side: cover_side((640, 480)),
             switch: SWITCH_FILE.into(),
             radio_file: radio_panel::PANEL_FILE.into(),
+            runtime: runtime_dir(),
         }
     }
 
@@ -403,6 +429,12 @@ impl<D: Device, L: Link> Controller<D, L> {
     #[cfg(test)]
     pub fn set_switch(&mut self, path: std::path::PathBuf) {
         self.switch = path;
+    }
+
+    /// Where the "sem Mini-Player" flag is looked for.
+    #[cfg(test)]
+    pub fn set_runtime(&mut self, path: std::path::PathBuf) {
+        self.runtime = path;
     }
 
     /// Where the Radio panel's stations are read from.
@@ -464,8 +496,9 @@ impl<D: Device, L: Link> Controller<D, L> {
     }
 
     fn open(&mut self, now: Instant) {
-        // Off in Archer Player's Options: the chord stays the game's.
-        if !mini_enabled(&self.switch) {
+        // Off in Archer Player's Options, or a program run "sem Mini-Player"
+        // from Arquivos: the chord stays the game's.
+        if mini_suppressed(&self.runtime) || !mini_enabled(&self.switch) {
             return;
         }
         let mut link = match (self.connect)() {
@@ -2606,5 +2639,31 @@ pub(crate) mod tests {
         r.ctl.set_switch(missing);
         r.ctl.handle(&[PadKey::L3R3], Instant::now());
         assert!(r.ctl.is_open());
+    }
+
+    #[test]
+    fn flag_suppresses_l3r3() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!mini_suppressed(dir.path()));
+        // The flag the start script touches for "sem Mini-Player".
+        std::fs::write(dir.path().join(MINI_OFF_FILE), "").unwrap();
+        assert!(mini_suppressed(dir.path()));
+        assert_eq!(MINI_OFF_FILE, "archer-player-mini-off");
+        let mut r = rig();
+        r.ctl.set_runtime(dir.path().to_path_buf());
+        r.ctl.handle(&[PadKey::L3R3], Instant::now());
+        assert!(
+            !r.ctl.is_open(),
+            "the flag is up: the chord stays the game's"
+        );
+        assert!(r.log.borrow().is_empty(), "no grab");
+        // The program ended and the script took the flag away: no restart.
+        std::fs::remove_file(dir.path().join(MINI_OFF_FILE)).unwrap();
+        r.ctl.handle(&[PadKey::L3R3], Instant::now());
+        assert!(r.ctl.is_open());
+        // A folder of that name is not the flag.
+        let other = tempfile::tempdir().unwrap();
+        std::fs::create_dir(other.path().join(MINI_OFF_FILE)).unwrap();
+        assert!(!mini_suppressed(other.path()));
     }
 }

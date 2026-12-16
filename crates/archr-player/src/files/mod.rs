@@ -4,6 +4,7 @@
 
 pub mod archive;
 pub mod ops;
+pub mod run;
 
 use crate::library::scan;
 use std::cmp::Ordering;

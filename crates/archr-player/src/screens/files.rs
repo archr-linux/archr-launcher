@@ -2,7 +2,7 @@
 //! (S16a) and its modals, one screen whose id follows the modal
 //! (`maquetes/screens/tools.js`, s16a, s16f-s16j): the actions (S16f),
 //! delete's question (S16g), the name keyboard (S16h), the progress (S16i)
-//! and the shortcuts (S16j).
+//! the shortcuts (S16j) and the question of running a script (S16k).
 //!
 //! Nothing here touches the disk on the render thread: a folder is listed
 //! (and its subfolders counted) on a [`Jobs`] worker and every change is an
@@ -13,7 +13,7 @@
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style, white};
 use crate::files::ops::{Env, Job, Op, OpError, Outcome, Progress};
-use crate::files::{self, Entry, Kind};
+use crate::files::{self, run, Entry, Kind};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId, Trigger};
 use crate::net::Jobs;
 use crate::screens::iptv::tpx;
@@ -238,6 +238,43 @@ enum Modal {
         rows: Vec<(String, PathBuf)>,
         scroll: Scroll,
     },
+    /// S16k: the script or program A was pressed on (F133).
+    Run {
+        path: PathBuf,
+        scroll: Scroll,
+    },
+}
+
+/// S16k's lines: with the Mini-Player (the default), without it, Cancelar.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RunChoice {
+    WithMini,
+    WithoutMini,
+    Cancel,
+}
+
+impl RunChoice {
+    const ALL: [RunChoice; 3] = [
+        RunChoice::WithMini,
+        RunChoice::WithoutMini,
+        RunChoice::Cancel,
+    ];
+
+    fn icon(self) -> Icon {
+        match self {
+            RunChoice::WithMini => Icon::Glyph(Glyph::Play),
+            RunChoice::WithoutMini => Icon::Svg(icons::TERMINAL),
+            RunChoice::Cancel => Icon::Glyph(Glyph::Close),
+        }
+    }
+
+    fn label_key(self) -> &'static str {
+        match self {
+            RunChoice::WithMini => "player.files.run_with_mini",
+            RunChoice::WithoutMini => "player.files.run_without_mini",
+            RunChoice::Cancel => "player.files.run_cancel",
+        }
+    }
 }
 
 /// A running engine job.
@@ -408,6 +445,14 @@ impl FilesScreen {
             .iter()
             .map(|&a| (cx.t(a.label_key(self.hidden)), self.enabled(a).is_none()))
             .collect()
+    }
+
+    /// S16k's three lines.
+    pub fn run_menu(&self, cx: &Cx) -> Vec<String> {
+        match &self.modal {
+            Modal::Run { .. } => RunChoice::ALL.iter().map(|c| cx.t(c.label_key())).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Delete's question: its title and the names.
@@ -583,8 +628,18 @@ impl FilesScreen {
                 return screens::open(ScreenId::S16d);
             }
             Kind::Audio | Kind::Video => return self.play_here(cx),
-            // Scripts open with Task 12.
-            Kind::Script | Kind::Exec => cx.say(cx.t("player.soon")),
+            // S16k asks how (F133). Only what the listing of this manager
+            // shows, under its root, is ever offered to run.
+            Kind::Script | Kind::Exec => {
+                let path = item.entry.path.clone();
+                if path.starts_with(&self.root) {
+                    self.menu_top.set(0);
+                    self.modal = Modal::Run {
+                        path,
+                        scroll: Scroll::default(),
+                    };
+                }
+            }
             // No viewer or editor here (owner, 2026-12-16): what it can
             // do is in the actions.
             Kind::Pdf | Kind::Text | Kind::Image | Kind::Other => self.open_actions(),
@@ -919,6 +974,47 @@ impl FilesScreen {
             Some(path) => self.start(Op::Rename { from: path, name }, Work::Rename, Some(target)),
             None => self.start(Op::Mkdir(target.clone()), Work::Mkdir, Some(target)),
         }
+    }
+
+    fn input_run(&mut self, b: Button, cx: &mut Cx) -> Nav {
+        let Modal::Run { path, scroll } = &mut self.modal else {
+            return Nav::Stay;
+        };
+        match b {
+            Button::Up => {
+                scroll.step(RunChoice::ALL.len(), -1);
+            }
+            Button::Down => {
+                scroll.step(RunChoice::ALL.len(), 1);
+            }
+            Button::B => self.modal = Modal::None,
+            Button::A => {
+                let choice = RunChoice::ALL[scroll.focus];
+                let path = path.clone();
+                self.modal = Modal::None;
+                if choice == RunChoice::Cancel {
+                    return Nav::Stay;
+                }
+                let req = run::RunRequest {
+                    path,
+                    mini: choice == RunChoice::WithMini,
+                };
+                match run::request(&req, &cx.runtime_dir()) {
+                    Ok(()) => {
+                        // The start script runs it; music and radio keep
+                        // playing in the daemon.
+                        cx.exit_code = run::EXIT_RUN;
+                        return Nav::Exit;
+                    }
+                    Err(e) => {
+                        log::warn!("Arquivos: run {}: {e}", req.path.display());
+                        cx.say(cx.t("player.files.run_error"));
+                    }
+                }
+            }
+            _ => {}
+        }
+        Nav::Stay
     }
 
     fn input_shortcuts(&mut self, b: Button) {
@@ -1284,6 +1380,32 @@ impl FilesScreen {
         draw_menu(f, cx, (&title, &sub), &lines, focus, &self.menu_top)
     }
 
+    /// s16k: the script's name and "Script · 1 KB", then the three lines.
+    fn draw_run(&self, f: &mut Frame, cx: &Cx, path: &Path, focus: usize) -> Result<(), String> {
+        let name = name_of(path);
+        let (kind, size) = self
+            .items
+            .iter()
+            .find(|i| i.entry.path == path)
+            .map_or((Kind::Script, 0), |i| (i.entry.kind, i.entry.size));
+        let kind = cx.t(if kind == Kind::Exec {
+            "player.files.run_kind_exec"
+        } else {
+            "player.files.run_kind_script"
+        });
+        let sub = format!("{kind} · {}", size_text(cx, size));
+        let lines: Vec<MenuLine> = RunChoice::ALL
+            .iter()
+            .map(|&c| MenuLine {
+                label: cx.t(c.label_key()),
+                icon: c.icon(),
+                danger: false,
+                dim: false,
+            })
+            .collect();
+        draw_menu_w(f, cx, (&name, &sub), &lines, focus, &self.menu_top, 320.)
+    }
+
     fn draw_shortcuts(
         &self,
         f: &mut Frame,
@@ -1421,10 +1543,23 @@ pub(crate) fn draw_menu(
     focus: usize,
     menu_top: &Cell<usize>,
 ) -> Result<(), String> {
+    draw_menu_w(f, cx, head, lines, focus, menu_top, 280.)
+}
+
+/// [`draw_menu`] with the card `width` css px wide (s16k's is 320).
+pub(crate) fn draw_menu_w(
+    f: &mut Frame,
+    cx: &Cx,
+    head: (&str, &str),
+    lines: &[MenuLine],
+    focus: usize,
+    menu_top: &Cell<usize>,
+    width: f32,
+) -> Result<(), String> {
     let m = &cx.m;
     let s = m.scale;
     f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
-    let w = m.px(280.).min(m.w as i32 - 2 * m.pad);
+    let w = m.px(width).min(m.w as i32 - 2 * m.pad);
     let top = if m.class == crate::layout::Class::Square {
         m.px(70.)
     } else {
@@ -1898,6 +2033,7 @@ impl Screen for FilesScreen {
             Modal::Delete { .. } => ScreenId::S16g,
             Modal::Name { .. } => ScreenId::S16h,
             Modal::Shortcuts { .. } => ScreenId::S16j,
+            Modal::Run { .. } => ScreenId::S16k,
         }
     }
 
@@ -1931,6 +2067,7 @@ impl Screen for FilesScreen {
             Modal::Delete { .. } => self.input_delete(b),
             Modal::Name { .. } => self.input_name(b, cx),
             Modal::Shortcuts { .. } => self.input_shortcuts(b),
+            Modal::Run { .. } => return self.input_run(b, cx),
         }
         Nav::Stay
     }
@@ -1961,6 +2098,7 @@ impl Screen for FilesScreen {
                 Modal::Delete { paths, ok } => self.draw_delete(f, cx, paths, *ok),
                 Modal::Name { kb, what } => self.draw_name(f, cx, kb, what),
                 Modal::Shortcuts { rows, scroll } => self.draw_shortcuts(f, cx, rows, scroll.focus),
+                Modal::Run { path, scroll } => self.draw_run(f, cx, path, scroll.focus),
             }
         };
         result?;
@@ -1977,7 +2115,7 @@ impl Screen for FilesScreen {
         }
         match self.modal {
             Modal::None => FILES_HINTS,
-            Modal::Actions(_) | Modal::Shortcuts { .. } => MENU_HINTS,
+            Modal::Actions(_) | Modal::Shortcuts { .. } | Modal::Run { .. } => MENU_HINTS,
             Modal::Delete { .. } => DELETE_HINTS,
             Modal::Name { .. } => NAME_HINTS,
         }

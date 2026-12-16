@@ -140,11 +140,17 @@ fn main_() -> Result<(), String> {
             Some((kind, path))
         }
     };
-    app::run(Options {
+    let code = app::run(Options {
         screen: start,
         window: wanted,
         open,
-    })
+    })?;
+    // Arquivos' "executar" leaves with archr_player::files::run::EXIT_RUN:
+    // the start script reads the request and runs it.
+    if code != 0 {
+        std::process::exit(code);
+    }
+    Ok(())
 }
 
 fn main() {

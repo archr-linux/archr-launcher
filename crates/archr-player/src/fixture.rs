@@ -3076,6 +3076,15 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S16d => &[Button::Down],
         // S16j: L1, the shortcuts.
         ScreenId::S16j => &[Button::L],
+        // S16k: A on abrir-videos.sh (the fifth line: the four folders, then
+        // the files by name).
+        ScreenId::S16k => &[
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::A,
+        ],
         // S32c: Salvar (the bottom row's last key).
         // S33a, s33g: the first playlist (Viagem de carro); s33j: Quintal
         // de Domingo; s33l: the second song.
