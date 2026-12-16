@@ -26,7 +26,3 @@ https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_5000.m3u8
 # DW English (Deutsche Welle): published on https://www.dw.com/en/live-tv/channel-english
 #EXTINF:-1 tvg-id="DW.de@English" group-title="Notícias",DW English
 https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8
-
-# NASA TV (NASA's public channel): published on https://www.nasa.gov/nasatv/
-#EXTINF:-1 group-title="Ciência",NASA TV
-https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8

@@ -576,12 +576,13 @@ fn favorites_cap_128_round_trip() {
 }
 
 /// Hosts reviewed for the built-in list: each broadcaster's own.
-const REVIEWED_HOSTS: [&str; 5] = [
+/// NASA TV left on 2026-12-16: its stream answers 404 "Stream not found"
+/// (NASA moved to NASA+, with no public stream address).
+const REVIEWED_HOSTS: [&str; 4] = [
     "stream3.camara.leg.br",
     "player-tvcultura.stream.uol.com.br",
     "live.france24.com",
     "dwamdstream102.akamaized.net",
-    "ntv1.akamaized.net",
 ];
 
 #[test]
@@ -595,8 +596,8 @@ fn builtin_list_has_only_reviewed_hosts() {
         .collect();
     assert_eq!(
         urls.len(),
-        7,
-        "TV Câmara, TV Cultura, Rádio Câmara, France 24 EN/FR, DW, NASA TV"
+        6,
+        "TV Câmara, TV Cultura, Rádio Câmara, France 24 EN/FR, DW"
     );
     for url in &urls {
         assert!(url.starts_with("https://"), "{url}");
@@ -630,7 +631,7 @@ fn builtin_list_has_only_reviewed_hosts() {
         }
     }
     let chs = builtin(&path);
-    assert_eq!(chs.len(), 7);
+    assert_eq!(chs.len(), 6);
     assert!(chs.iter().all(|c| c.source == Source::Official && !c.adult));
     assert!(builtin(Path::new("/nonexistent/oficiais.m3u")).is_empty());
 }
