@@ -570,7 +570,7 @@ impl View<'_, '_, '_> {
             let edge: Vec<Option<Point>> = (0..BINS)
                 .map(|bin| {
                     let angle = (bin as f32 + 0.5) * std::f32::consts::TAU / BINS as f32;
-                    let d = reach[bin].min(1.04) * r;
+                    let d = reach[bin] * r;
                     (reach[bin] > 0.05).then(|| {
                         self.point((center.0 + d * angle.cos(), center.1 + d * angle.sin()))
                     })
@@ -595,8 +595,7 @@ impl View<'_, '_, '_> {
             sketch.draw(&mut self.ui.canvas)?;
             self.circle(center, 4., theme.background, Some(theme.dim_text))?;
             let (dx, dy) = position(&cal.now, &cal.rest, stick);
-            let d = dx.hypot(dy).max(1.);
-            let dot = (center.0 + dx / d * r, center.1 + dy / d * r);
+            let dot = (center.0 + dx * r, center.1 + dy * r);
             self.circle(dot, 6., theme.highlight_bg, None)?;
             let below = top + 12. + svg + 6.;
             let name = self.tr(if stick == 0 { "pad.left" } else { "pad.right" });
