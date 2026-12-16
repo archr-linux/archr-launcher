@@ -378,6 +378,9 @@ pub struct Cx {
     /// Wi-Fi Transfer's page (S19): the console's LAN server, a fake in
     /// tests and captures.
     pub transfer: crate::transfer::StartTransfer,
+    /// What Diagnóstico (S20) reaches outside the app: the system's
+    /// readers and the sound output of its test.
+    pub diag: crate::diag::Env,
     /// The user's own service keys (NewsData, API-Football): both optional,
     /// `keys.json` (0600); never printed.
     pub keys: crate::keys::Keys,
@@ -434,6 +437,7 @@ impl Cx {
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
             transfer: crate::transfer::offline(),
+            diag: crate::diag::Env::offline(),
             keys: crate::keys::Keys::default(),
             news_http: Arc::new(crate::news::NoKeyed),
             news_cache: Default::default(),
@@ -926,6 +930,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
             transfer: crate::transfer::offline(),
+            diag: crate::diag::Env::offline(),
             keys: crate::keys::Keys::default(),
             news_http: Arc::new(crate::news::NoKeyed),
             news_cache: Default::default(),
@@ -1236,11 +1241,14 @@ pub fn run(options: Options) -> Result<i32, String> {
     let base_theme = look.theme.clone();
     // Sons das teclas (F156): the theme's, on their own thread. Declared
     // after `sdl`, so it is dropped (the output closed) before SDL_Quit.
+    // The same output carries Diagnóstico's sound test (one SDL_mixer
+    // thread, one open device); the last owner dropped closes it.
+    let mixer: crate::diag::Out = Arc::new(std::sync::Mutex::new(crate::clicks::Mixer::new()));
     let mut clicks = crate::clicks::KeySounds::new(
         std::mem::take(&mut look.sounds),
         look.sounds_on,
         look.sounds_volume,
-        Box::new(crate::clicks::Mixer::new()),
+        Box::new(crate::diag::Shared(Arc::clone(&mixer))),
     );
     let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
     let creator = canvas.texture_creator();
@@ -1345,6 +1353,7 @@ pub fn run(options: Options) -> Result<i32, String> {
         adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
         adult: Default::default(),
         transfer: crate::transfer::system(),
+        diag: crate::diag::Env::system(mixer, look.sounds_volume),
         spotify: crate::spotify::Env::system(
             &at(root.as_deref(), crate::spotify::ROOT_PATH).join("tmp"),
         ),

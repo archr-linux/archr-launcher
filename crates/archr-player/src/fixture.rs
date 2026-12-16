@@ -1826,6 +1826,18 @@ impl Mockups {
                 Ok(Box::new(MockTransfer { sent: false }) as Box<dyn crate::transfer::Transfer>)
             });
         }
+        if id == ScreenId::S20 {
+            // The mock-up's console (`tools.js`, s20).
+            cx.diag.source = std::sync::Arc::new(|_, _| crate::diag::Status {
+                mini: crate::diag::MiniState::Active,
+                audio: Some("PipeWire".into()),
+                wifi: Some(("Casa".into(), [192, 168, 3, 14].into())),
+                battery: Some((87, Some(3.98))),
+                cpu: Some((1296, Some(52.))),
+                brightness: Some(80),
+                free: Some(((21.4 * f64::from(1u32 << 30)) as u64, 58 << 30)),
+            });
+        }
     }
 
     /// The Spotify screens (S30a-S34b): the mock-ups' key page (address,

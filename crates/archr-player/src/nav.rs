@@ -135,6 +135,9 @@ pub enum ScreenId {
     /// Wi-Fi Transfer (plan 5, Task 13; F026, F143): the page on the LAN
     /// with its QR and PIN, and what came.
     S19,
+    /// Diagnóstico e backup (plan 5, Task 14; F027, F144, F145): what the
+    /// system reports, the sound test, the backup and its restore.
+    S20,
     S21,
     /// S10c's name keyboard asking "Substituir a playlist?" (S21c of the
     /// mock-ups): no screen of its own, only a capture.
@@ -228,7 +231,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 137] = {
+    pub const ALL: [ScreenId; 138] = {
         use ScreenId::*;
         [
             S00,
@@ -333,6 +336,7 @@ impl ScreenId {
             S16k,
             S17,
             S19,
+            S20,
             S21,
             S21c,
             S22,
@@ -460,6 +464,7 @@ impl ScreenId {
             S16k => "s16k",
             S17 => "s17",
             S19 => "s19",
+            S20 => "s20",
             S21 => "s21",
             S21c => "s21c",
             S22 => "s22",
@@ -587,6 +592,7 @@ impl ScreenId {
             S16k => "s16k-executar",
             S17 => "s17-protetor",
             S19 => "s19-wifi-transfer",
+            S20 => "s20-diagnostico",
             S21 => "s21-playlists",
             S21c => "s21c-substituir-playlist",
             S22 => "s22-pin",

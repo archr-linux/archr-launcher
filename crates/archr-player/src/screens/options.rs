@@ -1029,8 +1029,8 @@ impl Options {
             Opt::WeatherSettings => return crate::screens::open(ScreenId::S10f),
             Opt::Accounts => return crate::screens::open(ScreenId::S10l),
             Opt::WifiTransfer => return crate::screens::open(ScreenId::S19),
-            // Phase 6 (S20).
-            Opt::Diagnostics | Opt::Backup => cx.say(cx.t("player.soon")),
+            // Both rows open S20 (Diagnóstico e backup).
+            Opt::Diagnostics | Opt::Backup => return crate::screens::open(ScreenId::S20),
             // F007: S04 again; any of A, B, X, Y comes back here.
             Opt::Commands => return Nav::Push(ScreenId::S04(0)),
             // The app closes; the daemon keeps music and radio playing

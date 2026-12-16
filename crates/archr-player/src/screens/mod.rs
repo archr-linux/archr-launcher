@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub mod adult;
 pub mod archive;
 pub mod commands;
+pub mod diag;
 pub mod empty;
 pub mod files;
 mod folders;
@@ -153,6 +154,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S16k,
     ScreenId::S17,
     ScreenId::S19,
+    ScreenId::S20,
     ScreenId::S21,
     ScreenId::S21c,
     ScreenId::S22,
@@ -332,6 +334,7 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S10h => options::Options::open(cx, options::Section::Screensaver),
         S17 => Box::new(screensaver::Screensaver::new(cx)),
         S19 => Box::new(transfer::TransferScreen::new(cx)),
+        S20 => Box::new(diag::DiagScreen::new(cx)),
         S10i => options::Options::open(cx, options::Section::About),
         S10j => Box::new(text_page::TextPage::credits(cx)),
         S21 => Box::new(playlists::Playlists::new(cx)),
