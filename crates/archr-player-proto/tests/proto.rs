@@ -153,9 +153,11 @@ fn snapshot_live_has_no_dur() {
         variant: None,
         variant_now: None,
         tuya: None,
+        daemon: Some("0.17.24".into()),
     };
     let line = encode(&Event::State(snap.clone()));
     assert!(line.contains(r#""dur":null"#), "{line}");
+    assert!(line.contains(r#""daemon":"0.17.24""#), "{line}");
     assert!(!line.contains("stopped"), "{line}");
     match decode_event(&line).unwrap() {
         Event::State(s) => assert_eq!(s, snap),
@@ -186,6 +188,7 @@ fn snapshot_from_older_daemon_decodes_without_tracks() {
             assert_eq!(s.video, None);
             assert!(s.tracks.is_empty());
             assert_eq!(s.dur, Some(60.0));
+            assert_eq!(s.daemon, None, "an older daemon says no version");
         }
         e => panic!("{e:?}"),
     }

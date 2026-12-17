@@ -16,3 +16,4 @@ pub mod spotify;
 pub mod state;
 pub mod tracks;
 pub mod tuya;
+pub mod upgrade;

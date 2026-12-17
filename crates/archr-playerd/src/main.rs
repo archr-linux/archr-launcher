@@ -7,12 +7,14 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
-        None => serve(),
-        Some("send") if args.len() == 2 => send(&args[1]),
+        // serve() returns only with an error or for an update: its file
+        // was replaced and it is idle; the unit restarts it on this code.
+        None => serve().map(|()| ExitCode::from(archr_playerd::upgrade::EXIT_UPGRADED)),
+        Some("send") if args.len() == 2 => send(&args[1]).map(|()| ExitCode::SUCCESS),
         _ => Err("usage: archr-playerd [send JSON]".into()),
     };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(e) => {
             eprintln!("archr-playerd: {e}");
             ExitCode::FAILURE

@@ -155,6 +155,15 @@ The daemon speaks Tuya's device-sharing protocol (the one Home Assistant's `tuya
   (`{"height":720,"bitrate":4061313}`, `bitrate` when known, never a
   `path`); the user's pick (absent = Automática); the one playing (mpv's
   selected track for HLS). See "Radio and streams".
+- `daemon` (absent from daemons before 0.17.24): the running daemon's
+  version. An update replaces the files and systemd keeps the old daemon:
+  the app compares it with its own and, once per run and only while
+  nothing is in use (nothing plays or is open, no radio waiting), runs
+  `systemctl restart --no-block archr-playerd` and reconnects. The
+  daemon itself, its file replaced (`/proc/self/exe` "(deleted)", looked
+  at every 5 s), exits with 75 once idle (nothing plays, no radio
+  waiting, no subscribed client); the unit restarts it on that code
+  (`RestartForceExitStatus=75`, `SuccessExitStatus=75`), the new file.
 
 ## Events
 

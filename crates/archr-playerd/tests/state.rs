@@ -1694,3 +1694,41 @@ fn a_live_channel_that_ends_clean_is_tried_again_a_film_ends() {
     pl.tick(t0 + Duration::from_millis(100));
     assert_eq!(opens(&e, TV2), 1, "{:?}", e.calls());
 }
+
+/// An update replaces the daemon's file; systemd keeps the old one
+/// running. The snapshot says which version runs, so the app can tell.
+#[test]
+fn the_snapshot_says_which_daemon_runs() {
+    let (_, _, pl, _) = player("daemon-version");
+    assert_eq!(
+        pl.snapshot().daemon.as_deref(),
+        Some(env!("CARGO_PKG_VERSION"))
+    );
+}
+
+/// Its file replaced by an update, the daemon restarts itself (the
+/// server exits with `upgrade::EXIT_UPGRADED`, systemd starts the new
+/// one) only once it is idle: nothing plays, no radio waits for the
+/// network, the app is closed.
+#[test]
+fn a_replaced_daemon_restarts_only_when_idle_and_the_app_is_closed() {
+    let (e, _, mut pl, t0) = player("daemon-replaced");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    assert!(!pl.restart_due(false), "not replaced: never");
+    pl.set_app_connected(true);
+    assert!(!pl.restart_due(true), "the app is open");
+    pl.set_app_connected(false);
+    assert!(pl.restart_due(true), "idle and closed");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), at(0)));
+    assert!(!pl.restart_due(true), "music plays");
+    ok(pl.handle(C1, Command::Pause, at(100)));
+    assert!(pl.restart_due(true), "paused with the app closed: idle");
+    // A radio waiting for the network is still chosen.
+    give_up_quick_tries(&e, &mut pl, at(1_000));
+    drop_stream(&e);
+    pl.tick(at(22_000));
+    assert!(!pl.snapshot().playing);
+    assert!(!pl.restart_due(true), "a radio waits for the network");
+    ok(pl.handle(C1, Command::Stop, at(23_000)));
+    assert!(pl.restart_due(true));
+}

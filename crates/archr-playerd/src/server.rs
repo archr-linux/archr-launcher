@@ -50,8 +50,12 @@ fn with_id(reply: Reply, id: u64) -> Reply {
     }
 }
 
+/// Serves until an error, or until the daemon's file was replaced by an
+/// update and it is idle (`Player::restart_due`): then Ok, and main exits
+/// with `upgrade::EXIT_UPGRADED` for systemd to start the new file.
 pub fn serve<E: Engine, P: Power>(path: &Path, mut player: Player<E, P>) -> io::Result<()> {
     let listener = bind(path)?;
+    let mut exe_checked = Instant::now();
     let mut conns: Vec<Conn> = Vec::with_capacity(MAX_CLIENTS);
     let mut fds: Vec<libc::pollfd> = Vec::with_capacity(MAX_CLIENTS + 1);
     let mut events: Vec<Event> = Vec::new();
@@ -138,6 +142,15 @@ pub fn serve<E: Engine, P: Power>(path: &Path, mut player: Player<E, P>) -> io::
 
         player.set_app_connected(conns.iter().any(|c| c.subscribed && !c.dead));
         events.extend(player.tick(now));
+        if now.duration_since(exe_checked) >= crate::upgrade::CHECK_EVERY {
+            exe_checked = now;
+            if player.restart_due(crate::upgrade::exe_replaced()) {
+                log::info!("replaced by an update and idle: restarting into the new file");
+                player.save_before_exit(now);
+                let _ = std::fs::remove_file(path);
+                return Ok(());
+            }
+        }
         conns.retain_mut(|c| {
             if c.dead {
                 events.extend(player.client_gone(c.id));

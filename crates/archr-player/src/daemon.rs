@@ -3,11 +3,39 @@
 //! events thread that subscribes, hands events over a channel and, while
 //! the daemon is away, tries again every 2 s. Nothing here panics when the
 //! daemon is missing; `connected()` is false and the screens say so.
-use archr_player_proto::{Client, Command, Event, Item, Reply, Snapshot};
+use archr_player_proto::{Client, Command, Event, Item, Kind, Reply, Snapshot};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// This app's version; a daemon of another one (`Snapshot::daemon`, None
+/// from daemons before 0.17.24) is the old one an update left running.
+pub const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The daemon in `snap` is another version than `own` and nothing of it
+/// is in use (nothing plays; nothing is open, not even paused or a radio
+/// waiting for the network): it may be restarted now without cutting
+/// anything.
+pub fn needs_restart(own: &str, snap: &Snapshot) -> bool {
+    let in_use = snap.playing
+        || snap.reconnect.is_some()
+        || (snap.item.is_some() && !snap.stopped && snap.kind != Some(Kind::Spotify));
+    snap.daemon.as_deref() != Some(own) && !in_use
+}
+
+/// Asks systemd to restart the daemon (the app runs as root on the
+/// console); the events thread reconnects by itself within `RETRY`.
+pub fn restart_daemon() {
+    match std::process::Command::new("systemctl")
+        .args(["restart", "--no-block", "archr-playerd"])
+        .status()
+    {
+        Ok(s) if s.success() => log::info!("Archer Player: restarting the older archr-playerd"),
+        Ok(s) => log::warn!("Archer Player: systemctl restart archr-playerd: {s}"),
+        Err(e) => log::warn!("Archer Player: systemctl: {e}"),
+    }
+}
 
 /// Between two attempts to reach the daemon.
 pub const RETRY: Duration = Duration::from_secs(2);
@@ -35,6 +63,8 @@ pub struct DaemonLink {
     ended: bool,
     /// Commands kept instead of sent ([`DaemonLink::recording`]).
     log: Option<Vec<Command>>,
+    /// The restart of an older daemon was asked (once per app run).
+    restart_asked: bool,
 }
 
 impl DaemonLink {
@@ -65,6 +95,7 @@ impl DaemonLink {
             error: None,
             ended: false,
             log: None,
+            restart_asked: false,
         }
     }
 
@@ -81,6 +112,7 @@ impl DaemonLink {
             error: None,
             ended: false,
             log: None,
+            restart_asked: false,
         }
     }
 
@@ -185,6 +217,21 @@ impl DaemonLink {
     /// The daemon said nothing is left to play (`Event::Ended`), once.
     pub fn take_ended(&mut self) -> bool {
         std::mem::take(&mut self.ended)
+    }
+
+    /// True once, when the daemon heard is another version than this app
+    /// and idle ([`needs_restart`]): the caller restarts it
+    /// ([`restart_daemon`]). Never again in this run, whatever comes back.
+    pub fn take_restart(&mut self) -> bool {
+        if self.restart_asked {
+            return false;
+        }
+        let due = self
+            .state
+            .as_ref()
+            .is_some_and(|s| needs_restart(OWN_VERSION, s));
+        self.restart_asked = due;
+        due
     }
 
     /// The last error event (a file that would not play), once.

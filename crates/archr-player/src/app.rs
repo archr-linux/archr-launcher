@@ -1505,6 +1505,11 @@ pub fn run(options: Options) -> Result<i32, String> {
         if let Some(snapshot) = cx.daemon.drain() {
             cx.now_playing = Some(snapshot);
             stack.top().playback(&cx);
+            // An update left the older daemon running: restarted once,
+            // while nothing of it is in use.
+            if cx.daemon.take_restart() {
+                crate::daemon::restart_daemon();
+            }
         }
         if cx.daemon.connected() != connected {
             connected = cx.daemon.connected();

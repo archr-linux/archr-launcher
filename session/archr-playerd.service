@@ -24,6 +24,11 @@ ExecStart=/usr/bin/archr-playerd
 WorkingDirectory=/storage
 Restart=on-failure
 RestartSec=1
+# An update replaced the binary: the old daemon exits with 75 once idle
+# (nothing plays, the app closed) and is started again, now the new file.
+# Not a failure, and restarted even without a daemon-reload.
+SuccessExitStatus=75
+RestartForceExitStatus=75
 MemoryMax=256M
 
 [Install]

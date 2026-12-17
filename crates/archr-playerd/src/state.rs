@@ -57,6 +57,8 @@ impl Power for Systemctl {
 /// The lowest level set back after the pocket mode: archr-levels'
 /// legible minimum (the app's BRIGHTNESS_MIN).
 pub const BACKLIGHT_MIN: u8 = 10;
+/// This daemon's version, in every snapshot (`Snapshot::daemon`).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 const IDLE_RELEASE: Duration = Duration::from_secs(120);
@@ -256,7 +258,10 @@ impl<E: Engine, P: Power> Player<E, P> {
             resume,
             sleep: Sleep::default(),
             queue: None,
-            snap: Snapshot::default(),
+            snap: Snapshot {
+                daemon: Some(VERSION.into()),
+                ..Snapshot::default()
+            },
             owner: None,
             pocket: None,
             open: false,
@@ -280,7 +285,10 @@ impl<E: Engine, P: Power> Player<E, P> {
             spotify: None,
             spot_source: false,
             spot_was_playing: false,
-            spot_view: Snapshot::default(),
+            spot_view: Snapshot {
+                daemon: Some(VERSION.into()),
+                ..Snapshot::default()
+            },
             app_connected: false,
             link_owner: None,
             tuya: None,
@@ -363,6 +371,27 @@ impl<E: Engine, P: Power> Player<E, P> {
         self.app_connected = on;
     }
 
+    /// Before the daemon leaves for its update: what was open keeps its
+    /// resume position.
+    pub fn save_before_exit(&mut self, now: Instant) {
+        if self.open {
+            self.save_resume(now);
+        }
+    }
+
+    /// With its file replaced by an update (`exe_replaced`), the daemon
+    /// may restart into the new one now: nothing plays (Spotify neither),
+    /// no radio waits for the network and the app is closed. Until then
+    /// it keeps serving; the server asks again later.
+    pub fn restart_due(&self, exe_replaced: bool) -> bool {
+        exe_replaced
+            && !self.app_connected
+            && !self.snapshot().playing
+            && self.waiting.is_none()
+            && self.retry_at.is_none()
+            && !self.spotify.as_ref().is_some_and(Supervisor::playing)
+    }
+
     /// Soloist's socket, for the server's poll(2).
     pub fn spotify_fd(&self) -> Option<std::os::fd::RawFd> {
         self.spotify.as_ref().and_then(Supervisor::fd)
@@ -391,6 +420,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             view.sleep_left = self.snap.sleep_left;
             view.eq = self.snap.eq.clone();
             view.tuya = self.snap.tuya.clone();
+            view.daemon = self.snap.daemon.clone();
             if view != self.spot_view {
                 self.spot_view = view;
             }

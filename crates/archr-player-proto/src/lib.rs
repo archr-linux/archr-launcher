@@ -708,6 +708,11 @@ pub struct Snapshot {
     /// from older daemons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tuya: Option<TuyaInfo>,
+    /// The running daemon's version ("0.17.24"); absent from older
+    /// daemons. An update replaces the files and systemd keeps the old
+    /// daemon: the app compares it with its own and asks for a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon: Option<String>,
 }
 
 impl Default for Snapshot {
@@ -737,6 +742,7 @@ impl Default for Snapshot {
             variant: None,
             variant_now: None,
             tuya: None,
+            daemon: None,
         }
     }
 }
