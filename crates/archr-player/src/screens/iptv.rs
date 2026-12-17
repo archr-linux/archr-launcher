@@ -527,6 +527,9 @@ pub struct IptvScreen {
     /// The open +18 tab's content (S12i, S12j).
     browser: adult::AdultBrowser,
     dirty: bool,
+    /// The seconds of the PIN's closing the locked tab shows (it counts
+    /// down: redrawn when they change).
+    block_shown: Option<u64>,
 }
 
 impl IptvScreen {
@@ -583,6 +586,7 @@ impl IptvScreen {
             ask_pin: false,
             browser: adult::AdultBrowser::new(),
             dirty: true,
+            block_shown: None,
         };
         s.view = s.view_of(cx, s.tab);
         s.ask_pin = s.tab == Tab::Source(IptvTab::Adult);
@@ -2475,14 +2479,13 @@ impl IptvScreen {
     /// The locked +18 tab (s12h): its lock, a title, the text, one button.
     fn draw_state(&self, f: &mut Frame, cx: &Cx, top: i32) -> Result<(), String> {
         let bottom = cx.m.h as i32 - cx.m.foot_h;
-        let (icon, tint, title, hint, button) = (
+        let (icon, tint, title, button) = (
             icons::LOCK,
             cx.theme.danger,
             "player.iptv.adult_locked",
-            "player.iptv.adult_locked_hint",
             cx.t("player.iptv.unlock"),
         );
-        let lines = [(cx.t(hint), false)];
+        let lines = [(locked_hint(cx), false)];
         state_panel(
             f,
             cx,
@@ -2508,6 +2511,18 @@ impl IptvScreen {
         };
         let hint = hint.map(|k| cx.t(k));
         ui::empty(f, cx, area, &cx.t(title), hint.as_deref())
+    }
+}
+
+/// The locked +18 tab's line (S12h): who it is for or, while the PIN is
+/// closed after three wrong ones, the time left (a toast lasts 2.5 s; A on
+/// Desbloquear says it again).
+pub fn locked_hint(cx: &Cx) -> String {
+    match cx.prefs.adult.blocked_for(crate::prefs::now_secs()) {
+        Some(secs) => cx
+            .i18n
+            .format("player.pin.blocked", &[("secs", &secs.to_string())]),
+        None => cx.t("player.iptv.adult_locked_hint"),
     }
 }
 
@@ -2779,6 +2794,13 @@ impl Screen for IptvScreen {
     fn poll(&mut self, cx: &mut Cx) -> Nav {
         self.take_results(cx);
         self.sync_adult(cx);
+        if self.view == View::Locked {
+            let left = cx.prefs.adult.blocked_for(crate::prefs::now_secs());
+            if left != self.block_shown {
+                self.block_shown = left;
+                self.dirty = true;
+            }
+        }
         // Options › IPTV: another source, or what it asked for.
         let wanted = cx.iptv_tab;
         match self.tab {

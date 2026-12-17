@@ -682,3 +682,65 @@ fn no_adult_in_capture_fixtures() {
         );
     }
 }
+
+/// While the PIN is closed (30 s after three wrong ones), A on
+/// "Desbloquear" says so with the time left, on the tab and in Options.
+#[test]
+fn a_on_unlock_while_closed_says_the_time_left() {
+    let right = [Left, Left, Right, Right];
+    let wrong = [Up, Up, Up, Up];
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    cx.prefs.adult = AdultPrefs {
+        unlocked: true,
+        declared_18: true,
+        declared_at: Some(1),
+        pin: Some(hash_pin(&right, [9; 16])),
+        pin_on_open: true,
+        ..AdultPrefs::default()
+    };
+    cx.save_prefs();
+    let mut stack = stack_on(ScreenId::S12a, &mut cx);
+    press(&mut stack, &mut cx, Button::L);
+    press(&mut stack, &mut cx, Button::L);
+    assert_eq!(stack.top_id(), ScreenId::S22);
+    for _ in 0..3 {
+        enter(&mut stack, &mut cx, wrong);
+    }
+    assert_eq!(stack.top_id(), ScreenId::S12h);
+    // The first toast went; A on Desbloquear says it again.
+    cx.toast = None;
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S12h);
+    let said = toast(&cx);
+    assert!(
+        said.contains("30") || said.contains("29"),
+        "the time left: {said:?}"
+    );
+    // A toast lasts 2.5 s: the tab itself says it for as long as it lasts.
+    let line = archr_player::screens::iptv::locked_hint(&cx);
+    assert!(
+        line.contains("Tente de novo em 30 s") || line.contains("Tente de novo em 29 s"),
+        "{line:?}"
+    );
+    cx.prefs.adult.pin_blocked_until = 0;
+    assert_eq!(
+        archr_player::screens::iptv::locked_hint(&cx),
+        "Disponível para maiores de 18 anos."
+    );
+    cx.prefs.adult.pin_blocked_until = archr_player::prefs::now_secs() + 30;
+    // The same from Options › IPTV › Seção +18, locked by hand.
+    adult::lock(&mut cx);
+    cx.prefs.adult.pin_blocked_until = archr_player::prefs::now_secs() + 20;
+    cx.toast = None;
+    let mut stack = stack_on(ScreenId::S10d, &mut cx);
+    let rows = Options::new(Section::Iptv).rows().to_vec();
+    let at = rows.iter().position(|o| *o == Opt::AdultSection).unwrap();
+    for _ in 0..at {
+        press(&mut stack, &mut cx, Button::Down);
+    }
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S10d);
+    let said = toast(&cx);
+    assert!(said.contains("20") || said.contains("19"), "{said:?}");
+}
