@@ -708,7 +708,10 @@ fn whatsnew_is_this_versions() {
         assert!(keys.contains(&key), "{key} in {keys:?}");
     }
     let before = news_for("0.17.23").expect("0.17.23 stays");
-    assert!(before.items.iter().any(|(_, k)| k == "player.news.radio_back"));
+    assert!(before
+        .items
+        .iter()
+        .any(|(_, k)| k == "player.news.radio_back"));
     let before = news_for("0.17.22").expect("0.17.22 stays");
     assert_eq!(before.date, "2026-12-16");
     assert!(before.items.iter().any(|(_, k)| k == "player.news.radio"));
