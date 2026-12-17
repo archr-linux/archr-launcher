@@ -2916,6 +2916,7 @@
 "player.news.subtitles_above" = "字幕位于整个进度条上方"
 "player.news.mini_language" = "迷你播放器提示使用你的语言"
 "player.news.footer_fit" = "底部提示在所有语言下都能完整显示"
+"player.news.native_app" = "从应用中打开 Archer Player"
 "player.news.integration" = "Archer Player 现已集成到 ArcherOS 中"
 "player.news.radio_live" = "直播电台重新连接同一电台，不会跳过"
 "player.news.engine_update" = "更新后播放器核心会自动重新启动"

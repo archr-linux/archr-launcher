@@ -11,6 +11,18 @@ use std::{path::PathBuf, sync::Arc};
 
 /// Carousel rows of apps: `@app:<module id>`.
 pub const PREFIX: &str = "@app:";
+/// Reserved id: a module id cannot contain a colon.
+pub const PLAYER: &str = ":archer-player";
+
+pub(crate) fn open(id: &str) -> crate::state::Outcome {
+    use crate::state::Outcome;
+    if id == PLAYER {
+        Outcome::ArcherPlayer
+    } else {
+        Outcome::Module(crate::modules::Request::OpenApp(id.to_owned()))
+    }
+}
+
 /// Items one screen holds, and one `screen.show` or `append` brings.
 pub const ITEMS: usize = 1000;
 pub const PAGE: usize = 50;

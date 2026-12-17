@@ -2909,6 +2909,7 @@
 "player.news.subtitles_above" = "Legendas acima de toda a barra de progresso"
 "player.news.mini_language" = "Avisos do Mini-Player no seu idioma"
 "player.news.footer_fit" = "Dicas do rodapé cabem em todos os idiomas"
+"player.news.native_app" = "Abra o Archer Player direto em Apps"
 "player.news.integration" = "O Archer Player agora faz parte do ArcherOS"
 "player.news.radio_live" = "A rádio ao vivo reconecta na mesma estação, sem pular"
 "player.news.engine_update" = "O motor do player reinicia sozinho depois de uma atualização"

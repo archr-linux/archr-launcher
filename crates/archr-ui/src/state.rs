@@ -185,6 +185,7 @@ pub enum Outcome {
     ToggleWifi,
     ToggleBluetooth,
     Moonlight,
+    ArcherPlayer,
     MoonlightStream(crate::moonlight::Stream),
     Launch {
         system: String,
@@ -1305,9 +1306,7 @@ impl App {
                             return Outcome::Moonlight;
                         }
                         if let Some(module) = crate::apps::module_of(system) {
-                            return Outcome::Module(crate::modules::Request::OpenApp(
-                                module.to_owned(),
-                            ));
+                            return crate::apps::open(module);
                         }
                         self.enter(Screen::games(system.clone()));
                     }

@@ -15,6 +15,25 @@ use archr_index::{
 use archr_ui::{i18n::Message, startup::StartupTrace, startup_phase};
 use std::collections::HashMap;
 
+const PLAYER: &str = "/usr/bin/start_archplayer.sh";
+
+/// The native player lives alongside module apps, even without a ROM or a
+/// module host. Module refreshes must preserve its row.
+pub fn app_rows(paths: &Paths, mut modules: Vec<archr_ui::apps::Row>) -> Vec<archr_ui::apps::Row> {
+    use archr_ui::apps;
+    if paths.at(PLAYER).is_file() {
+        modules.insert(0, apps::Row {
+            key: apps::row(apps::PLAYER),
+            name: "Archer Player".into(),
+            subtitle: String::new(),
+            summary: String::new(),
+            icon: Some(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg>"#.into()),
+            art: None,
+        });
+    }
+    modules
+}
+
 pub struct Library {
     pub paths: Paths,
     pub ready: bool,
@@ -26,7 +45,7 @@ pub struct Library {
     pub tune: crate::modules::Tune,
     /// The save state the next launch starts from.
     pub entry: Option<crate::saves::Entry>,
-    /// The carousel rows of the open-able apps (API 4), from the modules.
+    /// The native player and the active module apps (API 4).
     pub apps: Vec<archr_ui::apps::Row>,
     moonlight_available: bool,
     overview: Overview,
@@ -121,6 +140,7 @@ impl Library {
         crate::moonlight::collection(&mut overview, moonlight_available);
         Self {
             moonlight_available,
+            apps: app_rows(&paths, Vec::new()),
             paths,
             ready: false,
             counts_known,
@@ -129,7 +149,6 @@ impl Library {
             write_failed: false,
             tune: Default::default(),
             entry: None,
-            apps: Vec::new(),
             overview,
             definitions,
             games: HashMap::new(),
@@ -611,6 +630,16 @@ impl Library {
                 self.compat
                     .insert((system.clone(), rom.clone()), value.clone());
                 self.save_game(system, rom, vec![(COMPAT, value)], "error.compat_save")?;
+            }
+            Outcome::ArcherPlayer => {
+                let start = self.paths.at(PLAYER);
+                if !start.is_file() {
+                    return Err("error.operation".into());
+                }
+                let command = crate::handoff::quote(start.to_str().ok_or("error.operation")?);
+                self.flush_store()?;
+                write_next(&self.paths.run, &command).map_err(|error| error.to_string())?;
+                return Ok(true);
             }
             Outcome::MoonlightStream(stream) => {
                 let command = crate::moonlight::stream_command(&self.paths, &stream)?;

@@ -2909,6 +2909,7 @@
 "player.news.subtitles_above" = "Subtitles sit above the whole progress bar"
 "player.news.mini_language" = "Mini-Player messages in your language"
 "player.news.footer_fit" = "Footer hints fit in every language"
+"player.news.native_app" = "Open Archer Player directly from Apps"
 "player.news.integration" = "Archer Player is now part of ArcherOS"
 "player.news.radio_live" = "Live radio reconnects to the same station, never skips"
 "player.news.engine_update" = "The player's engine restarts by itself after an update"

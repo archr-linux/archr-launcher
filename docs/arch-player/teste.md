@@ -1,3 +1,5 @@
+> Historical test builds only. Since 0.18.3, open **Archer Player** from Apps or its carousel entry. The music and mplayer systems open selected files in the same player. The native package replaces GMU, retains mpv and needs no Ports script.
+
 # Arch Player: test edition (plans 2 and 3)
 
 For the owner and testers. Nothing here reaches users: the package is

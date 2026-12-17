@@ -733,7 +733,7 @@ fn run(
                     }
                     // App rows and the Modules row come and go: the cursor
                     // stays on its row.
-                    let apps = view.apps();
+                    let apps = archr_launcher::library::app_rows(&paths, view.apps());
                     let listed = view.listed_games();
                     if library.apps != apps || library.modules() != listed.as_slice() {
                         let row = app.rows(&library).get(app.cursor).cloned();
@@ -1931,7 +1931,9 @@ fn run(
             // No module runs while a game has the screen.
             let game = match &outcome {
                 Some(Outcome::Launch { system, game }) => Some((system.clone(), *game)),
-                Some(Outcome::Netplay(_) | Outcome::MoonlightStream(_)) => Some((String::new(), 0)),
+                Some(Outcome::ArcherPlayer | Outcome::Netplay(_) | Outcome::MoonlightStream(_)) => {
+                    Some((String::new(), 0))
+                }
                 _ => None,
             };
             // No preview outlives the launcher's screen, nor an app.

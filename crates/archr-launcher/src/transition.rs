@@ -137,6 +137,7 @@ pub fn is_terminal(outcome: &Outcome) -> bool {
         outcome,
         Outcome::Launch { .. }
             | Outcome::Netplay(_)
+            | Outcome::ArcherPlayer
             | Outcome::MoonlightStream(_)
             | Outcome::Action(_)
     )
@@ -144,6 +145,9 @@ pub fn is_terminal(outcome: &Outcome) -> bool {
 fn message(outcome: Option<&Outcome>, data: &dyn DataSource, catalog: &I18n) -> Option<String> {
     Some(match outcome {
         None => catalog.text("notice.closing"),
+        Some(Outcome::ArcherPlayer) => {
+            catalog.format("notice.opening", &[("game", "Archer Player")])
+        }
         Some(Outcome::MoonlightStream(stream)) => {
             catalog.format("notice.opening", &[("game", &stream.app)])
         }

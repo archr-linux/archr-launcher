@@ -733,3 +733,48 @@ fn an_old_core_saved_alone_launches_under_its_own_emulator_after_the_default_mov
         Some(("retroarch".into(), "flycast2021".into()))
     );
 }
+
+#[test]
+fn archer_player_is_a_native_app_on_the_carousel_and_the_apps_shelf() {
+    use archr_ui::{
+        layout::{ShelfKind, Tab},
+        state::{Button, Screen},
+        Theme,
+    };
+    let (_dir, paths) = fixture();
+    assert!(Library::initial(paths.clone()).apps.is_empty());
+    let start = paths.at("/usr/bin/start_archplayer.sh");
+    fs::create_dir_all(start.parent().unwrap()).unwrap();
+    fs::write(&start, "#!/bin/bash\n").unwrap();
+    let mut library = ready(&paths, None);
+    let [player] = library.apps.as_slice() else {
+        panic!("missing native app")
+    };
+    assert_eq!(player.name, "Archer Player");
+    assert!(player.icon.as_deref().unwrap().contains("<svg"));
+    let mut app = App::new(5);
+    app.cursor = App::system_rows(&library)
+        .iter()
+        .position(|r| r == &player.key)
+        .unwrap();
+    let open = app.handle(Button::A, &library);
+    let theme = Theme::parse(&toml::from_str("[view.lista]\nhome = true").unwrap());
+    app.set_view(&theme.view("lista"));
+    let shelf = app
+        .shelves(Tab::Home, &library)
+        .iter()
+        .position(|s| s.kind == ShelfKind::Apps)
+        .unwrap();
+    app.screen = Screen::Home {
+        tab: Tab::Home,
+        shelf,
+        item: 0,
+    };
+    assert_eq!(app.handle(Button::A, &library), open);
+    assert!(library.handle(open, "").unwrap());
+    assert_eq!(
+        fs::read_to_string(paths.run.join("next")).unwrap(),
+        format!("game '{}'\n", start.display())
+    );
+    assert_eq!(library.collection_len("@recent"), 0);
+}

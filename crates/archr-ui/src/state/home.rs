@@ -331,9 +331,7 @@ impl App {
             }
             (Button::A, Item::Game { system, game }) => Outcome::Launch { system, game },
             (Button::A, Item::App(row)) => match crate::apps::module_of(&row) {
-                Some(module) => {
-                    Outcome::Module(crate::modules::Request::OpenApp(module.to_owned()))
-                }
+                Some(module) => crate::apps::open(module),
                 None => Outcome::None,
             },
             (Button::X, Item::Game { system, game }) => Outcome::ToggleFavorite { system, game },
