@@ -166,14 +166,20 @@ fn nothing_runs_while_locked() {
     assert!(!asked.is_empty());
     assert!(asked.iter().all(|u| allowed(u)), "{asked:?}");
     assert_eq!(s.adult_items().len(), 4);
-    // Locked from elsewhere: the tab ends at S12h, its list dropped, and
-    // nothing more is asked.
+    // Locked from elsewhere: the source goes back to Canais (Options ›
+    // IPTV › Fonte is never left on the locked section, the tab follows
+    // it), its list dropped, and nothing more is asked.
     gate::lock(&mut cx);
     let before = calls.lock().unwrap().len();
     let _ = s.poll(&mut cx);
     s.input(Button::Y, &mut cx);
     settle_screen(&mut s, &mut cx);
-    assert_eq!(s.view(), View::Locked);
+    assert_eq!(cx.iptv_tab, IptvTab::Channels);
+    assert!(
+        !matches!(s.view(), View::AdultOpen | View::Locked),
+        "{:?}",
+        s.view()
+    );
     assert!(s.adult_items().is_empty());
     assert_eq!(calls.lock().unwrap().len(), before);
 }
