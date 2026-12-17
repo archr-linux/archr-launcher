@@ -50,7 +50,7 @@ impl RadioFilter {
 /// The largest file read (64 stations take a few KiB).
 const PANEL_LIMIT: u64 = 256 * 1024;
 /// A tile with no colour in the file (the mock-up's grey).
-const NO_TINT: [u8; 3] = [0x48, 0x48, 0x4A];
+pub const NO_TINT: [u8; 3] = [0x48, 0x48, 0x4A];
 /// The longest text kept from a field (the card ellipsizes anyway).
 const FIELD_MAX: usize = 256;
 
@@ -95,6 +95,53 @@ fn playable(url: &str) -> bool {
         && !url
             .chars()
             .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '\\'))
+}
+
+/// The letters of a station the file does not list (Archer Player's
+/// `screens::radio::monogram`): a word in capitals of two to four letters
+/// ("USP"; not FM or AM), else the initials of its first two words
+/// ("Antena 1" A1, "BandNews FM" BN), else the first three letters of its
+/// only word.
+pub fn monogram(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| c.is_whitespace() || c == '-' || c == '/')
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .collect();
+    let acronym = words.iter().find(|w| {
+        let n = w.chars().count();
+        (2..=4).contains(&n)
+            && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit())
+            && w.chars().any(char::is_alphabetic)
+            && !matches!(**w, "FM" | "AM")
+    });
+    if let Some(a) = acronym {
+        return (*a).to_owned();
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for w in &words {
+        let mut part = String::new();
+        let mut lower = false;
+        for c in w.chars().filter(|c| c.is_alphanumeric()) {
+            if c.is_uppercase() && lower {
+                parts.push(std::mem::take(&mut part));
+            }
+            lower = c.is_lowercase();
+            part.push(c);
+        }
+        if !part.is_empty() {
+            parts.push(part);
+        }
+    }
+    let first = |s: &String| s.chars().next().into_iter().flat_map(char::to_uppercase);
+    match parts.len() {
+        0 => String::new(),
+        1 => parts[0]
+            .chars()
+            .take(3)
+            .flat_map(char::to_uppercase)
+            .collect(),
+        _ => parts.iter().take(2).flat_map(first).collect(),
+    }
 }
 
 /// "#RRGGBB", else the grey tile.
@@ -159,6 +206,11 @@ impl RadioPanel {
             row: 0,
             stations,
         })
+    }
+
+    /// The station of `url`, whatever chip is lit.
+    pub fn station(&self, url: &str) -> Option<&PanelStation> {
+        self.stations.iter().find(|s| s.url == url)
     }
 
     /// The stations the chip lets through, in the file's order.

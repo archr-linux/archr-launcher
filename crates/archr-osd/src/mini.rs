@@ -162,6 +162,8 @@ impl Mini {
     /// panel closes on its own when there is nothing left to show.
     pub fn set_snapshot(&mut self, s: Snapshot, now: Instant) {
         self.snapshot = Some(s);
+        // A radio has fewer rows than music: the focus stays on one.
+        self.row = self.row.min(self.rows().len().saturating_sub(1));
         self.tuya.sync(self.snapshot.as_ref(), now);
         if self.panel == Panel::Tuya
             && TuyaPanel::info(self.snapshot.as_ref()).is_some()
@@ -211,12 +213,42 @@ impl Mini {
         MiniAction::Panel(Panel::Radio)
     }
 
-    /// The Player panel's rows shown now.
+    /// A radio or another live stream plays: no queue to repeat or
+    /// shuffle, a logo in place of a cover.
+    pub fn live(&self) -> bool {
+        self.snapshot.as_ref().is_some_and(|s| {
+            matches!(
+                s.kind,
+                Some(archr_player_proto::Kind::Radio | archr_player_proto::Kind::Stream)
+            )
+        })
+    }
+
+    /// The Player panel's rows shown now (live: no Aleatório, Repetir).
     pub fn rows(&self) -> Vec<MiniRow> {
+        let live = self.live();
         ORDER
             .into_iter()
             .filter(|&r| !matches!(r, MiniRow::RadioMenu | MiniRow::TuyaMenu) || self.provided(r))
+            .filter(|&r| !(live && matches!(r, MiniRow::Shuffle | MiniRow::Repeat)))
             .collect()
+    }
+
+    /// What plays live, as s24b's tile: the station's letters and colour
+    /// from Archer Player's panel file, else letters made from its name
+    /// on the grey tile.
+    fn logo(&self) -> Option<(String, [u8; 3])> {
+        if !self.live() {
+            return None;
+        }
+        let item = self.snapshot.as_ref()?.item.as_ref()?;
+        if let Some(st) = self.radio.as_ref().and_then(|r| r.station(&item.path)) {
+            if !st.mono.is_empty() {
+                return Some((st.mono.clone(), st.tint));
+            }
+        }
+        let name = item.title.as_deref().unwrap_or(&item.path);
+        Some((radio_panel::monogram(name), radio_panel::NO_TINT))
     }
 
     /// The tabs: Player, then the panels a provider registered.
@@ -841,6 +873,9 @@ pub struct View {
     pub hints: Vec<(Glyph, String)>,
     /// The cover, when there is one; else the music icon.
     pub cover: Option<Cover>,
+    /// A live stream's logo (s24b's tile: its letters and colour), drawn
+    /// in the cover box when there is no cover.
+    pub logo: Option<(String, [u8; 3])>,
     /// The Radio panel's body (s24b) in place of the Player's.
     pub radio: Option<RadioView>,
     /// The Casa panel's body (s24c) in place of the Player's.
@@ -1023,6 +1058,7 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
                 .as_ref()
                 .is_some_and(|item| item.path == c.path)
         }),
+        logo: mini.logo(),
         radio: radio.as_ref().map(|(r, _)| r.clone()),
         tuya: tuya.as_ref().map(|t| t.0.clone()),
         spotify,
@@ -1210,6 +1246,41 @@ fn icon_at(out: &mut sk::Pixmap, svg: &str, color: [u8; 3], size: f32, (x, y): (
 /// own translucent surface stays lighter by the same ratio.
 fn mini_alpha(card: u8) -> u8 {
     (u16::from(card) * 0xCC / 240).min(255) as u8
+}
+
+/// A live stream's logo in the cover box: s24b's tile grown to the box
+/// (the station's colour, a faint inner edge, its letters in white).
+fn logo_tile(
+    out: &mut sk::Pixmap,
+    assets: &Assets,
+    mono: &str,
+    tint: [u8; 3],
+    (x, y, w, h): (f32, f32, f32, f32),
+    s: f32,
+) {
+    card::rounded(out, (x, y, w, h), 16.0 * s, &card::paint(tint, 255));
+    stroke(
+        out,
+        (x + s / 2.0, y + s / 2.0, w - s, h - s),
+        15.5 * s,
+        WHITE,
+        0x1F,
+        s,
+    );
+    let Some((_, semibold)) = assets.fonts() else {
+        return;
+    };
+    let px = 48.0 * s;
+    let mono = ellipsize(semibold, px, mono, w - 24.0 * s);
+    let mw = card::width(semibold, px, &mono);
+    card::text(
+        out,
+        semibold,
+        px,
+        (x + (w - mw) / 2.0, baseline(y, h, px)),
+        WHITE,
+        &mono,
+    );
 }
 
 /// The side the cover is decoded at on a `width` x `height` output: the
@@ -1408,6 +1479,8 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
         let col = 180.0 * s;
         if view.spotify {
             spotify_cover(&mut out, view.cover.as_ref(), p.accent, (ix, by), s, square);
+        } else if let (None, Some((mono, tint))) = (&view.cover, &view.logo) {
+            logo_tile(&mut out, assets, mono, *tint, (ix, by, col, cover_h), s);
         } else if let Some(cover) = &view.cover {
             // The thumbnail filling the box, cut on the long side.
             let (pw, ph) = (cover.pixmap.width() as f32, cover.pixmap.height() as f32);
@@ -2456,6 +2529,81 @@ pub(crate) mod tests {
         assert_eq!(hints, ["OK", "Volume", "Faixa", "Ocultar"]);
         let idle = view(&Mini::new(None), &status(), &a);
         assert_eq!((idle.title.as_str(), idle.times), ("Nada tocando", None));
+    }
+
+    /// A station playing (RELATORIO4 bug 5, mp10).
+    fn radio_playing(url: &str, name: &str) -> Snapshot {
+        Snapshot {
+            kind: Some(archr_player_proto::Kind::Radio),
+            playing: true,
+            item: Some(Item {
+                path: url.into(),
+                title: Some(name.into()),
+                artist: None,
+                album: None,
+                headers: Vec::new(),
+                variants: Vec::new(),
+            }),
+            pos: 19.0,
+            dur: None,
+            volume: 100,
+            repeat: Repeat::All,
+            ..Snapshot::default()
+        }
+    }
+
+    /// RELATORIO4 bug 5 (mp10): with the radio (or a live stream) the
+    /// Player panel showed "Repetir: Fila", Aleatório and the music
+    /// cover. A live stream has no queue to repeat or shuffle: those rows
+    /// go, and the cover box shows the station's logo as s24b draws it
+    /// (its letters on its colour).
+    #[test]
+    fn radio_card_has_no_queue_rows_and_shows_the_station_logo() {
+        let a = assets("pt_BR");
+        let (_dir, path) = crate::radio_panel::tests::file(crate::radio_panel::tests::S24B);
+        let mut m = Mini::new(Some(radio_playing(
+            "https://a1.example.com/live",
+            "Antena 1",
+        )));
+        m.radio = RadioPanel::load(&path);
+        let v = view(&m, &status(), &a);
+        let labels: Vec<&str> = v.rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Pausar", "Volume", "Próxima", "Anterior", "Rádio", "Ocultar"]
+        );
+        assert_eq!(v.logo, Some(("A1".to_owned(), [0x1F, 0x6F, 0xEB])));
+        // Drawn: the box in the station's colour, no music icon.
+        let blue = render(&v, &a, (640, 480))
+            .pixels()
+            .iter()
+            .filter(|p| (p.red(), p.green(), p.blue()) == (0x1F, 0x6F, 0xEB))
+            .count();
+        assert!(
+            blue > 10_000,
+            "the logo tile fills the cover box ({blue} px)"
+        );
+        if let Some(dir) = std::env::var_os("ARCHR_OSD_CAPTURE_DIR") {
+            for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+                render(&v, &a, (w, h))
+                    .save_png(
+                        std::path::Path::new(&dir).join(format!("s24a-mini-radio-{w}x{h}.png")),
+                    )
+                    .unwrap();
+            }
+        }
+        // A station the panel file does not list: its letters on grey.
+        let m = Mini::new(Some(radio_playing(
+            "https://other.example.com/x",
+            "Smooth Jazz Lounge",
+        )));
+        let v = view(&m, &status(), &a);
+        assert_eq!(v.logo, Some(("SJ".to_owned(), [0x48, 0x48, 0x4A])));
+        assert!(!v.rows.iter().any(|r| r.label == "Repetir"));
+        // Music keeps them, and its cover box.
+        let v = view(&Mini::new(Some(playing())), &status(), &a);
+        assert_eq!(v.logo, None);
+        assert!(v.rows.iter().any(|r| r.label == "Repetir"));
     }
 
     #[test]
