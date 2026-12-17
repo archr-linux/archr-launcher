@@ -2929,6 +2929,7 @@
 "player.news.subtitles_above" = "Untertitel über der ganzen Fortschrittsleiste"
 "player.news.mini_language" = "Mini-Player-Hinweise in deiner Sprache"
 "player.news.footer_fit" = "Fußzeilen-Hinweise passen in allen Sprachen"
+"player.news.modules_start" = "Module starten auch bei langsamer Systemantwort"
 "player.news.offline" = "Offline-Erfolge in RetroArch im Casual-Modus"
 "player.news.native_app" = "Archer Player direkt aus Apps öffnen"
 "player.news.integration" = "Archer Player ist jetzt Teil von ArcherOS"

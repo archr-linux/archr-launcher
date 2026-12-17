@@ -58,8 +58,7 @@ pub trait Executor: Send + Sync {
 pub struct Systemd {
     pub run: PathBuf,
     pub ctl: PathBuf,
-    /// Whether systemd was built with seccomp: asked once, on the first
-    /// module start (a module thread, never the drawing one).
+    /// Only conclusive results survive a module start. Probes run on a module thread.
     seccomp: OnceLock<bool>,
 }
 impl Systemd {
@@ -71,8 +70,15 @@ impl Systemd {
         }
     }
     pub fn seccomp(&self) -> bool {
+        if let Some(&value) = self.seccomp.get() {
+            return value;
+        }
+        let answer = probe(&self.ctl).or_else(|| property_probe(&self.run));
+        let Some(found) = answer else {
+            // Keep the filter for this start, and retry on the next one.
+            return true;
+        };
         *self.seccomp.get_or_init(|| {
-            let found = probe(&self.ctl);
             if !found {
                 log::warn!("systemd has no seccomp: modules run without a system call filter");
             }
@@ -80,43 +86,89 @@ impl Systemd {
         })
     }
 }
-/// `systemctl --version`, within one second in all: false only when it answered
-/// well and said `-SECCOMP`. In doubt the filter stays.
-fn probe(ctl: &Path) -> bool {
-    let child = Command::new(ctl)
-        .arg("--version")
+
+/// Bound both the wait and the pipe read, including a pipe held open by a grandchild.
+fn probe_output(command: &mut Command, diagnostic: bool, limit: Duration) -> Option<(i32, String)> {
+    let deadline = Instant::now() + limit;
+    let mut child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else {
-        return true;
+        .stdout(if diagnostic {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
+        .stderr(if diagnostic {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .spawn()
+        .ok()?;
+    let mut pipe: Box<dyn Read + Send> = if diagnostic {
+        Box::new(child.stderr.take()?)
+    } else {
+        Box::new(child.stdout.take()?)
     };
-    let Some(mut stdout) = child.stdout.take() else {
-        return true;
-    };
-    // Read aside: a pipe kept open by something it started never holds
-    // this thread.
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut text = String::new();
-        let _ = (&mut stdout).take(64 << 10).read_to_string(&mut text);
-        let _ = tx.send(text);
+        if matches!(
+            (&mut pipe).take(65537).read_to_string(&mut text),
+            Ok(0..=65536)
+        ) {
+            let _ = tx.send(text);
+        }
     });
-    // One second for both the exit and the output.
-    let deadline = Instant::now() + Duration::from_secs(1);
-    let Some(code) = wait_for(child, Duration::from_secs(1)) else {
-        return true;
-    };
-    let left = deadline.saturating_duration_since(Instant::now());
-    let text = rx.recv_timeout(left).unwrap_or_default();
+    let code = wait_for(child, deadline.saturating_duration_since(Instant::now()))?;
+    let text = rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .ok()?;
+    Some((code, text))
+}
+
+fn probe(ctl: &Path) -> Option<bool> {
+    let (code, text) = probe_output(
+        Command::new(ctl).arg("--version"),
+        false,
+        Duration::from_secs(3),
+    )?;
     seccomp(Some(code), &text)
 }
-/// A systemd built with seccomp (`+SECCOMP`), from what `systemctl
-/// --version` exited with and wrote: only a clean exit with `-SECCOMP`
-/// turns the filter off.
-pub fn seccomp(code: Option<i32>, version: &str) -> bool {
-    !(code == Some(0) && version.split_whitespace().any(|f| f == "-SECCOMP"))
+
+fn seccomp(code: Option<i32>, version: &str) -> Option<bool> {
+    if code != Some(0) {
+        return None;
+    }
+    let has = |flag| version.split_whitespace().any(|f| f == flag);
+    match (has("+SECCOMP"), has("-SECCOMP")) {
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
+    }
+}
+
+/// Only trust systemd-run's own diagnostic. A module can write arbitrary
+/// stderr under --pipe, so try the property with a fixed no-op first.
+/// The real module, including a one-shot with side effects, starts only once.
+fn property_probe(run: &Path) -> Option<bool> {
+    let (code, text) = probe_output(
+        Command::new(run).env_clear().env("LC_ALL", "C").args([
+            "--quiet",
+            "--wait",
+            "--collect",
+            "-p",
+            "SystemCallFilter=@system-service",
+            "--",
+            "/usr/bin/true",
+        ]),
+        true,
+        Duration::from_secs(1),
+    )?;
+    match code {
+        0 => Some(true),
+        1 if text.trim() == "Failed to start transient service unit: Cannot set property SystemCallFilter, or unknown property." => Some(false),
+        _ => None,
+    }
 }
 impl Executor for Systemd {
     fn command(&self, plan: &Plan) -> Command {
@@ -572,20 +624,16 @@ mod tests {
             );
         }
         let built = "systemd 255 (255.8)\n+PAM -AUDIT -SELINUX +SECCOMP +GCRYPT -GNUTLS\n";
-        assert!(super::seccomp(Some(0), built));
+        assert_eq!(super::seccomp(Some(0), built), Some(true));
         let device =
             "systemd 255 (255.8)\n-PAM -AUDIT -SELINUX -APPARMOR -IMA -SMACK -SECCOMP +GCRYPT\n";
-        assert!(!super::seccomp(Some(0), device));
-        assert!(
-            super::seccomp(Some(1), device),
-            "a failed run: keep the filter"
-        );
-        assert!(super::seccomp(None, device), "timed out: keep the filter");
-        assert!(super::seccomp(Some(0), ""), "unknown: keep the filter");
+        assert_eq!(super::seccomp(Some(0), device), Some(false));
+        assert_eq!(super::seccomp(Some(1), device), None);
+        assert_eq!(super::seccomp(None, device), None);
+        assert_eq!(super::seccomp(Some(0), ""), None);
     }
 
-    /// The probe reads a real `systemctl`'s exit and output, within a
-    /// second, and keeps the filter unless both say no seccomp.
+    /// A timeout, failure or ambiguous output must not poison the next start.
     #[test]
     fn the_seccomp_probe_needs_a_clean_answer() {
         use std::os::unix::fs::PermissionsExt;
@@ -599,11 +647,60 @@ mod tests {
         let none = "echo 'systemd 255' && echo '-PAM -SECCOMP +GCRYPT'";
         assert!(!ctl("none", none).seccomp());
         assert!(ctl("built", "echo '+PAM +SECCOMP'").seccomp());
-        assert!(ctl("failed", &format!("{none}; exit 2")).seccomp());
+        for body in [
+            format!("{none}; exit 2"),
+            "echo systemd".into(),
+            "echo '+SECCOMP -SECCOMP'".into(),
+        ] {
+            let failed = ctl("failed", &body);
+            assert!(failed.seccomp());
+            assert_eq!(failed.seccomp.get(), None);
+        }
+        assert!(!ctl("busy", &format!("sleep 2; {none}")).seccomp());
+        let slow = ctl("slow", &format!("sleep 6; {none}"));
         let started = Instant::now();
-        assert!(ctl("slow", &format!("sleep 5; {none}")).seccomp());
-        assert!(started.elapsed() < Duration::from_secs(3), "a short wait");
+        assert!(slow.seccomp());
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(slow.seccomp.get(), None);
+        ctl("slow", none);
+        assert!(!slow.seccomp());
+        ctl("slow", "exit 1");
+        assert!(!slow.seccomp(), "cache a clean answer");
         assert!(Systemd::new("/x".into(), "/nonexistent".into()).seccomp());
+    }
+
+    #[test]
+    fn seccomp_unknown_checks_the_property_without_starting_a_module_twice() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let run = dir.path().join("systemd-run");
+        let plan = Plan {
+            argv: vec!["/untrusted-program".into()],
+            ..Plan::default()
+        };
+        for (reason, filtered) in [
+            (
+                "Cannot set property SystemCallFilter, or unknown property.",
+                false,
+            ),
+            ("Cannot set property User, or unknown property.", true),
+            ("Permission denied", true),
+        ] {
+            std::fs::write(&run, format!("#!/bin/sh\ncase \"$*\" in *untrusted*) exit 2;; esac\necho 'Failed to start transient service unit: {reason}' >&2\nexit 1\n")).unwrap();
+            std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let systemd = Systemd::new(run.clone(), "/nonexistent".into());
+            let cmd = systemd.command(&plan);
+            assert_eq!(
+                cmd.get_args()
+                    .any(|s| s == "SystemCallFilter=@system-service"),
+                filtered
+            );
+            assert_eq!(
+                systemd.seccomp.get().copied(),
+                if filtered { None } else { Some(false) }
+            );
+            assert!(cmd.get_args().any(|s| s == "NoNewPrivileges=yes"));
+        }
     }
 
     #[test]

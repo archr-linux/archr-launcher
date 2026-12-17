@@ -25,6 +25,11 @@ fn scripts_are_single_owners_and_runtime_only_operations_publish_after_success()
     let (dir, backend) = fixture();
     script(&dir, "suspendmode", "case \"$(/bin/cat \"$ARCHR_LAUNCHER_ROOT/storage/.config/system/configs/system.cfg\")\" in *system.suspendmode=off*) printf 'system.suspendmode=mem\n' > \"$ARCHR_LAUNCHER_ROOT/storage/.config/system/configs/system.cfg\";; *) exit 23;; esac");
     assert_eq!(backend.apply(Id::Suspend, "mem").unwrap(), "mem");
+    assert!(
+        fs::read_to_string(dir.path().join("storage/.config/system/configs/system.cfg"))
+            .unwrap()
+            .contains("system.suspend.auto=0")
+    );
     // archr-levels owns both levels and saves them itself, once they settle.
     script(
         &dir,
@@ -132,7 +137,9 @@ fn the_experimental_real_sleep_is_saved_and_the_quirk_decides_the_modes() {
     assert!(backend.apply(Id::SuspendKernel, "2").is_err());
     assert_eq!(backend.apply(Id::SuspendKernel, "1").unwrap(), "1");
     let cfg = fs::read_to_string(dir.path().join("storage/.config/system/configs/system.cfg"));
-    assert!(cfg.unwrap().contains("system.suspend.experimental=1"));
+    let cfg = cfg.unwrap();
+    assert!(cfg.contains("system.suspend.experimental=1"));
+    assert!(cfg.contains("system.suspend.auto=0"));
     // The quirk, on, writes "true": the kernel's states are offered.
     quirk("true");
     let state = backend.load().unwrap();

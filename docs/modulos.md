@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 4
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.18.5), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.18.6), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -282,8 +282,10 @@ hoje na imagem:
 **Filtro de chamadas do sistema:** `SystemCallFilter=@system-service`,
 `SystemCallArchitectures=native` e `RestrictAddressFamilies` (só `AF_UNIX`, ou
 `AF_UNIX`/`AF_INET`/`AF_INET6` com `net`) dependem de seccomp. O launcher
-pergunta uma vez ao `systemctl --version` e só os passa quando o systemd tem
-`+SECCOMP`. **O systemd da imagem do ArcherOS hoje é compilado sem seccomp**:
+consulta `systemctl --version` por até três segundos. Se a resposta for
+inconclusiva, testa a propriedade em uma unidade com `true` antes de iniciar o
+módulo. Só guarda respostas conclusivas. Na dúvida mantém os filtros e tenta
+de novo no próximo início. **O systemd da imagem do ArcherOS hoje é compilado sem seccomp**:
 esses três ficam de fora, e `LockPersonality`, `RestrictNamespaces` e
 `RestrictSUIDSGID` são aceitos mas não têm efeito. O isolamento real é o da
 lista acima.

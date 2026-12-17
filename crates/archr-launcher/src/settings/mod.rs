@@ -220,7 +220,15 @@ impl Backend {
         if !matches!(value, "0" | "1") {
             return Err("Invalid setting value".into());
         }
-        self.save(Id::SuspendKernel, value)?;
+        SystemCfg::set_many_and_save(
+            &self.paths.config,
+            &self.paths.lock,
+            &[
+                (Id::SuspendKernel.key(), value),
+                ("system.suspend.auto", "0"),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
         let quirk = ". /etc/profile; \
             q=/usr/lib/autostart/quirks/devices/$QUIRK_DEVICE/030-suspend_mode; \
             [ -e \"$q\" ] || q=/usr/lib/autostart/quirks/platforms/$HW_DEVICE/030-suspend_mode; \
@@ -423,6 +431,15 @@ impl Backend {
                     "{name}: successful exit without persisting {}={value}",
                     id.key()
                 ));
+            }
+            if id == Id::Suspend {
+                SystemCfg::set_and_save(
+                    &self.paths.config,
+                    &self.paths.lock,
+                    "system.suspend.auto",
+                    "0",
+                )
+                .map_err(|e| e.to_string())?;
             }
             return Ok(value.into());
         }
