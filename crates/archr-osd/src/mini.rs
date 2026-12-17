@@ -433,6 +433,13 @@ pub struct Controller<D: Device, L: Link> {
     radio_file: std::path::PathBuf,
     /// Where the "sem Mini-Player" flag is looked for ([`mini_suppressed`]).
     runtime: std::path::PathBuf,
+    /// Whether the RetroArch running opens its menu on L3+R3 too, read at
+    /// each chord ([`crate::retroarch::probe`]).
+    ra_probe: Box<dyn FnMut() -> Option<crate::retroarch::MenuCombo>>,
+    /// Toggles RetroArch's menu through its command port.
+    ra_toggle: Box<dyn FnMut(u16)>,
+    /// The toggle due after the chord that opened the card: when, where.
+    ra_due: Option<(Instant, u16)>,
 }
 
 impl<D: Device, L: Link> Controller<D, L> {
@@ -453,7 +460,21 @@ impl<D: Device, L: Link> Controller<D, L> {
             switch: SWITCH_FILE.into(),
             radio_file: radio_panel::PANEL_FILE.into(),
             runtime: runtime_dir(),
+            ra_probe: Box::new(crate::retroarch::probe),
+            ra_toggle: Box::new(crate::retroarch::toggle_menu),
+            ra_due: None,
         }
+    }
+
+    /// How RetroArch's own L3+R3 is found and its menu toggled.
+    #[cfg(test)]
+    pub fn set_retroarch(
+        &mut self,
+        probe: Box<dyn FnMut() -> Option<crate::retroarch::MenuCombo>>,
+        toggle: Box<dyn FnMut(u16)>,
+    ) {
+        self.ra_probe = probe;
+        self.ra_toggle = toggle;
     }
 
     /// The cover's size on the card (the output's, `cover_side`).
@@ -573,6 +594,21 @@ impl<D: Device, L: Link> Controller<D, L> {
         self.ask_cover();
         self.status = (self.read_status)();
         (self.last_input, self.refreshed, self.dirty) = (now, now, true);
+        // RetroArch saw the chord too and opened its own menu: toggled
+        // back after it, when RetroArch takes commands.
+        self.ra_due = match (self.ra_probe)() {
+            Some(crate::retroarch::MenuCombo { port: Some(port) }) => {
+                Some((now + crate::retroarch::AFTER, port))
+            }
+            Some(_) => {
+                eprintln!(
+                    "archr-osd: mini-player: RetroArch opens its menu on L3+R3 too \
+                     (input_menu_toggle_gamepad_combo = \"2\", network commands off)"
+                );
+                None
+            }
+            None => None,
+        };
         eprintln!("archr-osd: mini-player open, pads grab");
         if let Err(e) = self.pads.grab(true) {
             self.close(&format!("grab failed: {e}"));
@@ -581,6 +617,7 @@ impl<D: Device, L: Link> Controller<D, L> {
 
     /// Takes the card away and releases the pads; safe to call at any time.
     pub fn close(&mut self, why: &str) {
+        self.toggle_retroarch(None);
         self.thumbs.stop();
         let was_open = self.mini.take().is_some();
         self.link = None;
@@ -660,8 +697,27 @@ impl<D: Device, L: Link> Controller<D, L> {
     }
 
     /// Time-driven closing and refreshing; how long the loop may sleep.
+    /// The RetroArch menu toggle due after the chord: sent once it is due
+    /// (`now`) and the chord's keys are up, or at once (None: the card
+    /// closes).
+    fn toggle_retroarch(&mut self, now: Option<Instant>) {
+        if let Some((at, port)) = self.ra_due {
+            // Timed: only once the chord's keys are up (the pads grabbed),
+            // or RetroArch would take it for the same press.
+            let due = match now {
+                Some(now) => now >= at && self.pads.grabbed(),
+                None => true,
+            };
+            if due {
+                self.ra_due = None;
+                (self.ra_toggle)(port);
+            }
+        }
+    }
+
     pub fn tick(&mut self, now: Instant) -> Option<Duration> {
         self.mini.as_ref()?;
+        self.toggle_retroarch(Some(now));
         if now.saturating_duration_since(self.last_input) >= IDLE {
             self.close("no key for 30 s");
             return None;
@@ -678,6 +734,9 @@ impl<D: Device, L: Link> Controller<D, L> {
             .min(REFRESH.saturating_sub(now.saturating_duration_since(self.refreshed)));
         if self.thumbs.pending() {
             next = next.min(COVER_POLL);
+        }
+        if let Some((at, _)) = self.ra_due {
+            next = next.min(at.saturating_duration_since(now));
         }
         if let Some((_, at)) = mini.toast {
             let age = now.saturating_duration_since(at);
@@ -2970,6 +3029,50 @@ pub(crate) mod tests {
                 assert!(!want.is_empty(), "{language}: {key} missing");
                 assert_eq!(shown, want, "{language}: {error}");
             }
+        }
+    }
+
+    /// Over a RetroArch that opens its menu on L3+R3 and takes network
+    /// commands, the OSD toggles that menu back once, after the chord (the
+    /// game under the card, not RetroArch's menu); over one that does not
+    /// open it, nothing is sent.
+    #[test]
+    fn retroarch_menu_opened_by_the_chord_is_toggled_back() {
+        use crate::retroarch::MenuCombo;
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let mut r = rig();
+        let s = sent.clone();
+        r.ctl.set_retroarch(
+            Box::new(|| Some(MenuCombo { port: Some(55355) })),
+            Box::new(move |p| s.borrow_mut().push(p)),
+        );
+        let now = Instant::now();
+        open(&mut r, now);
+        r.ctl.tick(now + Duration::from_millis(50));
+        assert!(sent.borrow().is_empty(), "not while RetroArch may see it");
+        r.ctl.tick(now + crate::retroarch::AFTER);
+        assert_eq!(*sent.borrow(), [55355]);
+        r.ctl.tick(now + Duration::from_secs(2));
+        r.ctl.close("test");
+        assert_eq!(*sent.borrow(), [55355], "once");
+        // Closed before the toggle was due: it goes at the close.
+        sent.borrow_mut().clear();
+        open(&mut r, now);
+        r.ctl.close("test");
+        assert_eq!(*sent.borrow(), [55355]);
+        // No conflict, or commands off: nothing.
+        for probe in [None, Some(MenuCombo { port: None })] {
+            sent.borrow_mut().clear();
+            let mut r = rig();
+            let s = sent.clone();
+            r.ctl.set_retroarch(
+                Box::new(move || probe),
+                Box::new(move |p| s.borrow_mut().push(p)),
+            );
+            open(&mut r, now);
+            r.ctl.tick(now + Duration::from_secs(2));
+            r.ctl.close("test");
+            assert!(sent.borrow().is_empty());
         }
     }
 }

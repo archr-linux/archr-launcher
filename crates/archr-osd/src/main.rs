@@ -19,6 +19,7 @@ mod player_link;
 mod prepare;
 mod proto;
 mod radio_panel;
+mod retroarch;
 mod support;
 mod tuya_panel;
 
