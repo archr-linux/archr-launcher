@@ -2219,6 +2219,7 @@
 "player.audio.channels" = { one = "{count} canal", other = "{count} canais" }
 "player.crumb.playing" = "Tocando"
 "player.hint.visualizer" = "Visualizador"
+"player.hint.visuals" = "Visual"
 "player.hint.clock" = "Relógio"
 "player.hint.exit" = "Sair"
 "player.viz.bars" = "Barras e Ondas"

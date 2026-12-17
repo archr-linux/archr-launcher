@@ -3,7 +3,7 @@
 //! disk.
 use archr_player::app::Cx;
 use archr_player::daemon::DaemonLink;
-use archr_player::nav::{Button, Nav, Screen, Trigger};
+use archr_player::nav::{Button, Hint, Nav, Screen, ScreenId, Trigger};
 use archr_player::screens::music::{MusicScreen, MusicTab};
 use archr_player_proto::{Command, Event, Item, Kind, Snapshot};
 use std::path::{Path, PathBuf};
@@ -435,4 +435,34 @@ fn down_reaches_shuffle_and_repeat() {
         Some(Command::Toggle),
         "A on the bar still pauses"
     );
+}
+
+/// The visualizer (S08e) is reached from the player: R2, free outside the
+/// queue (where L2/R2 move the item), opens it; S08a's footer says so.
+/// It was built but nothing led to it (walk on the .10, step 12).
+#[test]
+fn r2_opens_the_visualizer_and_the_footer_says_so() {
+    for tab in [MusicTab::NowPlaying, MusicTab::Lyrics, MusicTab::Folder] {
+        let mut cx = cx_playing(Path::new("/m/a/1.mp3"), 10., 3);
+        let mut s = MusicScreen::new(&mut cx, tab);
+        assert!(
+            matches!(s.trigger(Trigger::R2, &mut cx), Nav::Push(ScreenId::S08e)),
+            "R2 on {tab:?}"
+        );
+        assert!(cx.daemon.sent().is_empty(), "nothing sent on {tab:?}");
+    }
+    let mut cx = cx_playing(Path::new("/m/a/1.mp3"), 10., 3);
+    let s = MusicScreen::new(&mut cx, MusicTab::NowPlaying);
+    assert!(
+        s.hints()
+            .iter()
+            .any(|h| *h == (Hint::R2, "player.hint.visuals")),
+        "{:?}",
+        s.hints()
+    );
+    // In the queue R2 still moves the item.
+    let mut cx = cx_playing(Path::new("/m/a/1.mp3"), 10., 3);
+    let mut s = MusicScreen::new(&mut cx, MusicTab::Queue);
+    s.input(Button::Down, &mut cx);
+    assert!(matches!(s.trigger(Trigger::R2, &mut cx), Nav::Stay));
 }

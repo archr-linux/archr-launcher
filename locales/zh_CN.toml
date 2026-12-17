@@ -2226,6 +2226,7 @@
 "player.audio.channels" = { other = "{count} 声道" }
 "player.crumb.playing" = "正在播放"
 "player.hint.visualizer" = "可视化"
+"player.hint.visuals" = "可视化"
 "player.hint.clock" = "时钟"
 "player.hint.exit" = "退出"
 "player.viz.bars" = "条形与波浪"

@@ -2219,6 +2219,7 @@
 "player.audio.channels" = { one = "{count} канал", few = "{count} канала", many = "{count} каналов", other = "{count} канала" }
 "player.crumb.playing" = "Сейчас играет"
 "player.hint.visualizer" = "Визуализация"
+"player.hint.visuals" = "Визуал"
 "player.hint.clock" = "Часы"
 "player.hint.exit" = "Выход"
 "player.viz.bars" = "Полосы и волны"

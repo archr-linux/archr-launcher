@@ -64,12 +64,15 @@ impl MusicTab {
     }
 }
 
-/// `controls.js`, `music` (the mock-up's five).
+/// `controls.js`, `music`: the mock-up's five and R2 to the visualizer.
 const HINTS_NOW: &[(Hint, &str)] = &[
     (Hint::Start, "player.hint.pause"),
     (Hint::L1R1, "player.hint.track"),
     (Hint::X, "player.hint.queue_folder"),
     (Hint::Y, "player.hint.lyrics"),
+    // The way to S08e: R2 is free outside the queue (owner's walk on the
+    // .10, step 12: the visualizer was built but nothing led to it).
+    (Hint::R2, "player.hint.visuals"),
     (Hint::B, "player.hint.back"),
 ];
 /// `controls.js`, `lyrics`.
@@ -849,6 +852,8 @@ impl Screen for MusicScreen {
         if self.tab == MusicTab::Queue {
             self.dirty = true;
             self.queue.shift(cx, if t == Trigger::L2 { -1 } else { 1 });
+        } else if t == Trigger::R2 {
+            return screens::open(ScreenId::S08e);
         }
         Nav::Stay
     }

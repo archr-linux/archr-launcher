@@ -605,7 +605,7 @@ fn js_hint(button: &str) -> Hint {
 #[test]
 fn s04_follows_controls_js() {
     let js = controls_js();
-    assert_eq!(js.len(), 388, "controls.js read whole");
+    assert_eq!(js.len(), 389, "controls.js read whole");
     assert_eq!(PAGES.len(), 18);
     let i18n = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
     let all = commands::entries(&i18n);

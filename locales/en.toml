@@ -2219,6 +2219,7 @@
 "player.audio.channels" = { one = "{count} channel", other = "{count} channels" }
 "player.crumb.playing" = "Now Playing"
 "player.hint.visualizer" = "Visualizer"
+"player.hint.visuals" = "Visuals"
 "player.hint.clock" = "Clock"
 "player.hint.exit" = "Exit"
 "player.viz.bars" = "Bars and Waves"

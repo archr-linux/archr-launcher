@@ -554,6 +554,7 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                     (Hint::X, "player.hint.queue_folder"),
                     (Hint::Y, "player.hint.lyrics"),
                     (Hint::L1R1, "player.hint.track"),
+                    (Hint::R2, "player.hint.visuals"),
                     (Hint::Start, "player.hint.pause"),
                     (Hint::Select, "player.hint.options"),
                 ],

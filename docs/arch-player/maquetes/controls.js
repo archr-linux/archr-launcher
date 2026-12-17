@@ -27,7 +27,8 @@ module.exports = {
   libraryOpen: { A: 'Abrir', B: 'Voltar', X: 'Player', Y: 'Atualizar', L1R1: 'Abas', SELECT: 'Opções' },
   folder: { A: 'Abrir', B: 'Subir', X: 'Player', Y: 'Atualizar', L1R1: 'Abas', SELECT: 'Opções' },
   search: { A: 'Digitar', B: 'Voltar', X: 'Apagar', R1: 'Limpar', DPAD: 'Mover' },
-  music: { START: 'Pausar', L1R1: 'Faixa', LR: '±10 s', X: 'Fila/Pasta', Y: 'Letras', B: 'Voltar', SELECT: 'Opções', A: 'Pausar' },
+  // R2 opens the visualizer (S08e): nothing led to it (walk on the .10, 16/12/2026).
+  music: { START: 'Pausar', L1R1: 'Faixa', LR: '±10 s', X: 'Fila/Pasta', Y: 'Letras', R2: 'Visual', B: 'Voltar', SELECT: 'Opções', A: 'Pausar' },
   musicQueue: { A: 'Tocar', B: 'Voltar', X: 'Pasta', Y: 'Remover', L2R2: 'Mover', L1R1: 'Faixa', START: 'Pausar', SELECT: 'Opções' },
   musicFolder: { A: 'Tocar', B: 'Subir', X: 'Fila', Y: 'Letras', L1R1: 'Faixa', START: 'Pausar', SELECT: 'Opções' },
   lyrics: { A: 'Pausar', B: 'Voltar', X: 'Fila', UD: 'Rolar', L1R1: 'Faixa', START: 'Pausar', SELECT: 'Opções' },

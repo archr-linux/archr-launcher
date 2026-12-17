@@ -295,7 +295,7 @@ module.exports = [
   },
   // ---------- S08 music ----------
   {
-    id: 's08a-tocando', group: 'Reprodutor de música', name: 'Tocando agora', ctl: 'music', hints: ['START', 'L1R1', 'X', 'Y', 'B'], css: PLAYER_CSS,
+    id: 's08a-tocando', group: 'Reprodutor de música', name: 'Tocando agora', ctl: 'music', hints: ['START', 'L1R1', 'X', 'Y', 'R2', 'B'], css: PLAYER_CSS + '.foot .hints{gap:9rem}',
     view: (L) => ({
       crumb: 'Biblioteca', title: '', bg: L.wash('elis'),
       body: `<div class="pl"><div class="art">${L.cover('elis', 236)}</div><div class="info"><span class="caps">Elis & Tom · 1974</span><span class="lt ell">Águas de Março</span><span class="sub ell" style="font-size:17rem">Elis Regina e Tom Jobim</span><div class="meta"><span class="pill">FLAC</span><span class="pill">44,1 kHz</span><span class="pill">16 bit</span><span class="pill">Estéreo</span></div><div class="col-f" style="gap:6rem;margin-top:8rem">${L.bar(38)}<div class="times"><span>1:21</span><span>-2:11</span></div></div>${TRANS(L)}<div class="vol">${L.I('volume-2')}${L.bar(70)}</div></div></div>`,
