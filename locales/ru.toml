@@ -775,7 +775,7 @@
 "settings.cheevos_account" = "Аккаунт"
 "settings.cheevos_account_detail" = "Логин и пароль retroachievements.org"
 "settings.ra_offline" = "Офлайн-достижения (Casual)"
-"settings.ra_prepare" = "Запустите каждую игру один раз с интернетом."
+"settings.ra_prepare" = "Первый запуск игры — с интернетом."
 "settings.ra_casual" = "Только в режиме Casual"
 "settings.ra_retry" = "Повторить"
 "settings.ra_last_game" = "Последняя игра"

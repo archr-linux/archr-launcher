@@ -1566,6 +1566,26 @@ fn capture_achievements() {
     let shelf = Shelf::new();
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
         ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        if pilot {
+            // Long labels can otherwise silently turn into "Unavailable".
+            let mut view = View {
+                ui: &mut ui,
+                theme: &theme,
+            };
+            for (key, width, size, face) in [
+                ("settings.ra_prepare", 276., 12., Face::Regular),
+                ("settings.ra_ready", 183., 13., Face::Semibold),
+                ("settings.ra_suspended", 183., 13., Face::Semibold),
+                ("settings.ra_pending", 174., 13., Face::Semibold),
+                ("settings.ra_not_ready", 183., 13., Face::Semibold),
+            ] {
+                let expected = view.tr(key);
+                let (lines, _, _) = view
+                    .fit((0., 0., width, 18.), &expected, size, face)
+                    .unwrap();
+                assert_eq!(lines.join(" "), expected, "{language} {key}");
+            }
+        }
         for (name, state) in cheevos_pages() {
             if pilot {
                 if !matches!(name, "offline" | "hardcore" | "desativado") {
