@@ -138,6 +138,11 @@ pub fn lock(cx: &mut Cx) {
         }
     }
     cx.adult.clear();
+    // Options › IPTV › Fonte (and the IPTV screen, which follows it) is
+    // never left on the section just locked: back to the default source.
+    if cx.iptv_tab == crate::screens::iptv::IptvTab::Adult {
+        cx.iptv_tab = crate::screens::iptv::IptvTab::Channels;
+    }
     cx.save_prefs();
     cx.say(cx.t("player.iptv.adult_locked"));
 }

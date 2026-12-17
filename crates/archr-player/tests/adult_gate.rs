@@ -744,3 +744,39 @@ fn a_on_unlock_while_closed_says_the_time_left() {
     let said = toast(&cx);
     assert!(said.contains("20") || said.contains("19"), "{said:?}");
 }
+
+/// Options › IPTV › Fonte on "+18", then Seção +18 locked: the source
+/// goes back to the default (Canais), never left on the locked section.
+#[test]
+fn locking_takes_the_source_off_the_adult_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    cx.prefs.adult = AdultPrefs {
+        unlocked: true,
+        declared_18: true,
+        declared_at: Some(1),
+        ..AdultPrefs::default()
+    };
+    cx.iptv_tab = IptvTab::Adult;
+    let o = Options::new(Section::Iptv);
+    assert_eq!(o.value_of(&cx, Opt::IptvSource), "+18");
+    let mut stack = stack_on(ScreenId::S10d, &mut cx);
+    let rows = Options::new(Section::Iptv).rows().to_vec();
+    let at = rows.iter().position(|o| *o == Opt::AdultSection).unwrap();
+    for _ in 0..at {
+        press(&mut stack, &mut cx, Button::Down);
+    }
+    press(&mut stack, &mut cx, Button::A);
+    assert!(!adult_visible(&cx));
+    assert_eq!(cx.iptv_tab, IptvTab::Channels);
+    assert_eq!(
+        Options::new(Section::Iptv).value_of(&cx, Opt::IptvSource),
+        "Canais"
+    );
+    // Another source stays as it was.
+    cx.prefs.adult.unlocked = true;
+    cx.prefs.adult.declared_18 = true;
+    cx.iptv_tab = IptvTab::Movies;
+    adult::lock(&mut cx);
+    assert_eq!(cx.iptv_tab, IptvTab::Movies);
+}
