@@ -417,8 +417,10 @@ impl RadioScreen {
         if cx.radio_tab != RadioTab::Mine {
             s.spawn_mine(cx);
         }
-        s.load(cx, cx.radio_tab, false);
-        cx.radio_reload = false;
+        // "Atualizar estações" from Options opened elsewhere (the home)
+        // opens the radio asking the directory again.
+        let refresh = std::mem::take(&mut cx.radio_reload);
+        s.load(cx, cx.radio_tab, refresh);
         if let Some(query) = search {
             s.tab = Tab::Search;
             s.kb = Keyboard::new(Mode::Search, query);

@@ -651,6 +651,20 @@ impl ScreenId {
     }
 
     /// The video player's screens (S09a-S09i).
+    /// IPTV's screen, whichever view it shows.
+    pub fn iptv(self) -> bool {
+        use ScreenId::*;
+        matches!(
+            self,
+            S12a | S12b | S12c | S12d | S12e | S12f | S12g | S12h | S12i | S12j | S12k | S12l
+        )
+    }
+
+    /// Rádio Online, whichever tab it shows.
+    pub fn radio(self) -> bool {
+        matches!(self, ScreenId::S11a | ScreenId::S11b | ScreenId::S11c)
+    }
+
     pub fn video(self) -> bool {
         use ScreenId::*;
         matches!(
@@ -850,6 +864,8 @@ impl Stack {
             }
             Nav::Exit => return false,
         }
+        let n = self.screens.len();
+        cx.under = (n > 1).then(|| self.screens[n - 2].id());
         true
     }
 }

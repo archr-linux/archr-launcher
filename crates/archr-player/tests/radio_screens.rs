@@ -577,8 +577,33 @@ fn s10e_rows_follow_the_mockup() {
     s.input(Button::Down, &mut cx);
     s.input(Button::Down, &mut cx);
     assert_eq!(s.focused(), Opt::RadioRefresh);
+    // Options over the radio (the stack says what is under it).
+    cx.under = Some(ScreenId::S11a);
     assert!(matches!(s.input(Button::A, &mut cx), Nav::Pop));
     assert!(cx.radio_reload);
+}
+
+/// RELATORIO4 bug 2 ("Atualizar estações" has the same design): Options
+/// opened from the home has no radio under it; the row opens the radio in
+/// Options' place, which asks the directory again, and leaves no request
+/// behind for a later radio.
+#[test]
+fn radio_refresh_from_the_home_opens_the_radio() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    cx.prefs.notice_radio = NOTICE_VERSION;
+    let mut build = |id, cx: &mut Cx| screens::build(id, cx);
+    let mut stack = stack_on(ScreenId::S06a, &mut cx);
+    stack.apply(Nav::Push(ScreenId::S10e), &mut cx, &mut build);
+    let mut s = Options::new(Section::Radio);
+    while s.focused() != Opt::RadioRefresh {
+        s.input(Button::Down, &mut cx);
+        stack.input(Button::Down, &mut cx, &mut build);
+    }
+    assert!(stack.input(Button::A, &mut cx, &mut build));
+    assert_eq!(stack.top_id(), ScreenId::S11a);
+    assert_eq!(stack.depth(), 2);
+    assert!(!cx.radio_reload, "the new radio screen took the request");
 }
 
 #[test]

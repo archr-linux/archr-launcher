@@ -715,6 +715,8 @@ fn s10d_rows_follow_the_mockup() {
     // The IPTV screen under it follows.
     cx.iptv_tab = IptvTab::Mine;
     let mut iptv = IptvScreen::new(&mut cx);
+    // Options over IPTV (the stack says what is under it).
+    cx.under = Some(ScreenId::S12a);
     cx.iptv_tab = IptvTab::Channels;
     let _ = iptv.poll(&mut cx);
     assert_eq!(iptv.tab(), Tab::Source(IptvTab::Channels));
@@ -753,6 +755,57 @@ fn s10d_rows_follow_the_mockup() {
         iptv.input(Button::Select, &mut cx),
         Nav::Push(ScreenId::S10d)
     ));
+}
+
+/// RELATORIO4 bug 2: Options opened from the home (SELECT there, then the
+/// IPTV section) has no IPTV screen under it. "Pesquisar canais",
+/// "Atualizar listas e guia" and "Adicionar lista M3U" used to pop back to
+/// the home and do nothing; they open IPTV in Options' place, at the
+/// point asked, and B there goes back to the home.
+#[test]
+fn iptv_options_from_the_home_open_iptv_where_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let remote = Remote::new();
+    let mut cx = cx_in(dir.path(), &remote);
+    let mut build = |id, cx: &mut Cx| screens::build(id, cx);
+    // (row index, the IPTV screen it should end on)
+    for (row, want) in [
+        (0, ScreenId::S12k),
+        (3, ScreenId::S12a),
+        (4, ScreenId::S12g),
+    ] {
+        cx.iptv_tab = IptvTab::Channels;
+        let mut stack = stack_on(ScreenId::S06a, &mut cx);
+        stack.apply(Nav::Push(ScreenId::S10d), &mut cx, &mut build);
+        assert_eq!(stack.top_id(), ScreenId::S10d);
+        for _ in 0..row {
+            stack.input(Button::Down, &mut cx, &mut build);
+        }
+        assert!(stack.input(Button::A, &mut cx, &mut build));
+        let _ = stack.poll(&mut cx, &mut build);
+        assert_eq!(stack.top_id(), want, "row {row}");
+        assert_eq!(stack.depth(), 2, "row {row}: IPTV in Options' place");
+        assert_eq!(cx.iptv_request, None, "row {row}: the request was done");
+        // B goes back to the home.
+        while stack.depth() > 1 {
+            stack.input(Button::B, &mut cx, &mut build);
+        }
+        assert_eq!(stack.top_id(), ScreenId::S06a);
+    }
+    // The IPTV notice not accepted yet: it comes first, then IPTV does
+    // what was asked.
+    cx.prefs.notice_iptv = 0;
+    let mut stack = stack_on(ScreenId::S06a, &mut cx);
+    stack.apply(Nav::Push(ScreenId::S10d), &mut cx, &mut build);
+    for _ in 0..4 {
+        stack.input(Button::Down, &mut cx, &mut build);
+    }
+    stack.input(Button::A, &mut cx, &mut build);
+    assert_eq!(stack.top_id(), ScreenId::S03b);
+    stack.input(Button::A, &mut cx, &mut build);
+    let _ = stack.poll(&mut cx, &mut build);
+    assert_eq!(stack.top_id(), ScreenId::S12g);
+    assert_eq!(cx.iptv_request, None);
 }
 
 #[test]

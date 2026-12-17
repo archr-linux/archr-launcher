@@ -352,6 +352,10 @@ pub struct Cx {
     /// What Options › IPTV asked of the IPTV screen under it, done when
     /// that screen is back on top.
     pub iptv_request: Option<IptvRequest>,
+    /// The screen right under the top one, as the stack last left it
+    /// (None: the top is the root). Options looks at it to tell whether
+    /// the IPTV or radio screen it asks something of is there to do it.
+    pub under: Option<ScreenId>,
     /// The channels the live player (S09f) steps through with L1/R1 and
     /// shows the logo of: the list a channel was watched from.
     pub iptv_live: Vec<Channel>,
@@ -431,6 +435,7 @@ impl Cx {
             iptv_favorites: IptvFavorites::default(),
             iptv_tab: IptvTab::Channels,
             iptv_request: None,
+            under: None,
             iptv_live: Vec::new(),
             iptv_guide: None,
             iptv_now: None,
@@ -930,6 +935,7 @@ pub fn capture_all_in(jobs: &[Job], language: &str) -> Result<Vec<Vec<TextBox>>,
             iptv_favorites: IptvFavorites::default(),
             iptv_tab: IptvTab::Channels,
             iptv_request: None,
+            under: None,
             iptv_live: Vec::new(),
             iptv_guide: None,
             iptv_now: None,
@@ -1355,6 +1361,7 @@ pub fn run(options: Options) -> Result<i32, String> {
         iptv_favorites: IptvFavorites::load(&at(root.as_deref(), iptv_favorites::PATH)),
         iptv_tab: IptvTab::Channels,
         iptv_request: None,
+        under: None,
         iptv_live: Vec::new(),
         iptv_guide: None,
         iptv_now: None,

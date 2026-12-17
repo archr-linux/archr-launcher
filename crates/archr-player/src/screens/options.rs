@@ -39,6 +39,7 @@ use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
 use crate::screens::iptv::IptvRequest;
+use crate::screens::notices::Notice;
 use crate::screens::pickers::{eq_name, sleep_label};
 use crate::screens::screensaver as saver;
 use crate::screens::ui::{self, Icon, Row, Scroll, Trail};
@@ -421,6 +422,16 @@ pub struct Options {
     /// Its answer has not come yet.
     looking: bool,
     dirty: bool,
+}
+
+/// `target` (the radio or IPTV) in Options' place, behind its notice when
+/// that text was never accepted: B there goes back to what Options was
+/// opened from.
+fn in_place(cx: &mut Cx, notice: Notice, target: ScreenId) -> Nav {
+    match crate::screens::notices::gate(cx, notice, target) {
+        Nav::Push(id) => Nav::Replace(id),
+        other => other,
+    }
 }
 
 /// S10b (`Section::Video`) or S10c (`Section::Music`).
@@ -1117,19 +1128,29 @@ impl Options {
             Opt::Pocket => self.pocket_on(cx),
             Opt::Resume => return self.resume(cx),
             Opt::RadioFavorite => self.favorite_station(cx),
-            // Back to the radio, which asks the directory again.
+            // Back to the radio, which asks the directory again; opened
+            // from elsewhere (the home), the radio opens in Options'
+            // place and asks it as it starts.
             Opt::RadioRefresh => {
                 cx.radio_reload = true;
-                return Nav::Pop;
+                if cx.under.is_some_and(ScreenId::radio) {
+                    return Nav::Pop;
+                }
+                return in_place(cx, Notice::Radio, ScreenId::S11a);
             }
-            // Back to IPTV, which does what was asked.
+            // Back to IPTV, which does what was asked; opened from
+            // elsewhere (the home), IPTV opens in Options' place and does
+            // it there.
             Opt::IptvSearch | Opt::IptvRefresh | Opt::IptvAddList => {
                 cx.iptv_request = Some(match opt {
                     Opt::IptvSearch => IptvRequest::Search,
                     Opt::IptvRefresh => IptvRequest::Refresh,
                     _ => IptvRequest::AddList,
                 });
-                return Nav::Pop;
+                if cx.under.is_some_and(ScreenId::iptv) {
+                    return Nav::Pop;
+                }
+                return in_place(cx, Notice::Iptv, ScreenId::S12a);
             }
             Opt::IptvClearSearch => {
                 cx.iptv_request = Some(IptvRequest::ClearSearch);
