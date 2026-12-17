@@ -350,9 +350,11 @@ fn lock_ignores_all_but_x_and_select() {
 #[test]
 fn controls_hide_after_3_s_unless_paused() {
     assert_eq!(HIDE_AFTER, Duration::from_secs(3));
-    let now = Instant::now();
     let mut cx = cx_video(true);
     let mut s = video(&mut cx);
+    // After the screen is made: its own clock started then (a busy test
+    // run took over 100 ms to make it).
+    let now = Instant::now();
     assert_eq!(s.layer(&cx, now), Some(true), "shown when it opens");
     assert!(s.wake_at().is_some(), "the loop wakes to hide them");
     let later = now + HIDE_AFTER + Duration::from_millis(100);
@@ -754,4 +756,30 @@ fn only_the_focused_line_is_lit() {
     s.input(Button::Up, &mut cx);
     assert!(s.progress_focused());
     assert_eq!(s.dock_lit(), None);
+}
+
+/// F074/F146: the dock's brightness is the system's, the same level
+/// Opções sets (archr-levels keeps it in system.cfg: owner's decision on
+/// the second walk, item 6). Its first step starts from the backlight as
+/// it is (129 of 255, level 73: 73 -> 80), not from the copy in
+/// settings.json (80 -> 100), before archr-levels answers.
+#[test]
+fn dock_brightness_steps_from_the_systems_level() {
+    let mut cx = cx_video(true);
+    let dir = tempfile::tempdir().unwrap();
+    cx.root = Some(dir.path().to_path_buf());
+    let bl = dir.path().join("sys/class/backlight/backlight");
+    std::fs::create_dir_all(&bl).unwrap();
+    std::fs::write(bl.join("max_brightness"), "255\n").unwrap();
+    std::fs::write(bl.join("brightness"), "129\n").unwrap();
+    cx.settings.brightness = 80;
+    let mut s = video(&mut cx);
+    to_dock(&mut s, &mut cx, Action::Brightness);
+    s.input(Button::A, &mut cx);
+    let ran = cx.tools.ran().to_vec();
+    assert!(
+        ran.iter()
+            .any(|c| c == &["archr-levels", "brightness", "80"]),
+        "{ran:?}"
+    );
 }

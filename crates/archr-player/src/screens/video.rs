@@ -653,10 +653,13 @@ impl VideoScreen {
         Nav::Stay
     }
 
-    /// F074: +20 %, from 100 back to 20.
+    /// F074: +20 %, from 100 back to 20. It is the system's brightness,
+    /// the one Opções sets (F146): archr-levels keeps it in system.cfg.
+    /// Until archr-levels answers, the backlight as it is says where it
+    /// stands (settings.json's copy can be stale).
     fn brightness(&mut self, cx: &mut Cx) {
         let now = match self.level.load(Ordering::Acquire) {
-            0 => cx.settings.brightness,
+            0 => archr_ui::sysinfo::backlight_level(&cx.at("/")).unwrap_or(cx.settings.brightness),
             v => v,
         };
         let step = BRIGHTNESS_DOCK_STEP;
