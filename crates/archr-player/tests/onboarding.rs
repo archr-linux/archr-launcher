@@ -675,8 +675,8 @@ fn s04_weather_search_card_has_only_controls_js_bindings() {
 }
 
 /// Novidades says this build's version (the workspace's, as the launcher
-/// and archr-osd) and its date, and what the second walk on the .10 fixed
-/// (0.17.23); 0.17.22's entry, phases 5 and 6, stays for the record. It
+/// and archr-osd) and its date, and what the third walk on the .10 fixed
+/// (0.17.24); 0.17.23's and 0.17.22's entries stay for the record. It
 /// said "Archer Player 0.1.0 · 11 de dezembro de 2026" in 0.17.21 (walk on
 /// the .10, step 39).
 #[test]
@@ -694,19 +694,21 @@ fn whatsnew_is_this_versions() {
         VERSION, workspace,
         "the player's version is the workspace's"
     );
-    assert_eq!(VERSION, "0.17.23");
+    assert_eq!(VERSION, "0.17.24");
     let news = news_for(VERSION).expect("novidades.toml has this version");
     assert_eq!(news.date, "2026-12-17");
     let keys: Vec<&str> = news.items.iter().map(|(_, k)| k.as_str()).collect();
     for key in [
-        "player.news.track_end",
-        "player.news.radio_back",
-        "player.news.subtitles_above",
-        "player.news.mini_language",
-        "player.news.footer_fit",
+        "player.news.radio_live",
+        "player.news.engine_update",
+        "player.news.mini_texts",
+        "player.news.adult_source",
+        "player.news.adult_gate",
     ] {
         assert!(keys.contains(&key), "{key} in {keys:?}");
     }
+    let before = news_for("0.17.23").expect("0.17.23 stays");
+    assert!(before.items.iter().any(|(_, k)| k == "player.news.radio_back"));
     let before = news_for("0.17.22").expect("0.17.22 stays");
     assert_eq!(before.date, "2026-12-16");
     assert!(before.items.iter().any(|(_, k)| k == "player.news.radio"));
