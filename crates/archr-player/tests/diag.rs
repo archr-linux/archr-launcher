@@ -51,7 +51,8 @@ fn fields_from_fake_tree() {
     let (mhz, temp) = s.cpu.unwrap();
     assert_eq!(mhz, 1296);
     assert!((temp.unwrap() - 52.0).abs() < 0.001);
-    assert_eq!(s.brightness, Some(80));
+    // 204 of 255: archr-levels' level 90 (80 % of the raw range).
+    assert_eq!(s.brightness, Some(90));
     // The roms folder exists in the tree: the file system holding it.
     let (free, total) = s.free.unwrap();
     assert!(total > 0 && free <= total);
@@ -167,4 +168,26 @@ fn wav_header_matches_the_samples() {
     );
     assert_eq!(u16::from_le_bytes(w[22..24].try_into().unwrap()), 2);
     assert_eq!(u32::from_le_bytes(w[24..28].try_into().unwrap()), 44_100);
+}
+
+/// Diagnóstico's brightness is the system's level, the one the launcher's
+/// settings, the OSD and Opções show (archr-levels: a 2.2 gamma above 5 %),
+/// not the raw backlight's percent: 129 of 255 is 73, not 51.
+#[test]
+fn brightness_is_the_systems_level() {
+    let root = tempfile::tempdir().unwrap();
+    put(
+        root.path(),
+        "sys/class/backlight/backlight/max_brightness",
+        "255\n",
+    );
+    put(
+        root.path(),
+        "sys/class/backlight/backlight/brightness",
+        "129\n",
+    );
+    assert_eq!(
+        diag::read(root.path(), &Prefs::default()).brightness,
+        Some(73)
+    );
 }

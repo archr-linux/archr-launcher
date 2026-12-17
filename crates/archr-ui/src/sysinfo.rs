@@ -58,6 +58,29 @@ pub fn cpu_temp_c(root: &Path) -> Option<f32> {
 
 /// The first backlight (by name) as a percentage, rounded, at most 100.
 pub fn backlight_percent(root: &Path) -> Option<u8> {
+    let (now, max) = backlight_raw(root)?;
+    Some(((now.min(max) * 100 + max / 2) / max) as u8)
+}
+
+/// The first backlight's level as the system shows it (the launcher's
+/// settings, the OSD): archr-levels sets `raw = max * (5 % + 95 % * x^2.2)`
+/// for a level `5 + 95 * x`, so every step looks the same size. This is
+/// that curve backwards, rounded; 5 at or below the legible minimum.
+pub fn backlight_level(root: &Path) -> Option<u8> {
+    const MIN: f64 = 5.;
+    const GAMMA: f64 = 2.2;
+    let (now, max) = backlight_raw(root)?;
+    let f = now.min(max) as f64 / max as f64;
+    let x = ((f - MIN / 100.) / (1. - MIN / 100.)).max(0.);
+    Some(
+        (MIN + (100. - MIN) * x.powf(1. / GAMMA))
+            .round()
+            .clamp(MIN, 100.) as u8,
+    )
+}
+
+/// The first backlight (by name): its brightness and max_brightness (> 0).
+fn backlight_raw(root: &Path) -> Option<(u64, u64)> {
     let mut names: Vec<_> = std::fs::read_dir(root.join("sys/class/backlight"))
         .ok()?
         .filter_map(Result::ok)
@@ -67,7 +90,7 @@ pub fn backlight_percent(root: &Path) -> Option<u8> {
     let dir = names.into_iter().next()?;
     let max = number(&dir.join("max_brightness")).filter(|m| *m > 0)?;
     let now = number(&dir.join("brightness"))?;
-    Some(((now.min(max) * 100 + max / 2) / max) as u8)
+    Some((now, max))
 }
 
 /// The battery's voltage in volts (`voltage_now` is in microvolts).

@@ -2,8 +2,8 @@
 //! player's diagnostics: every reader takes the root, so the tests build
 //! a fake `/sys` in a temp dir.
 use archr_ui::sysinfo::{
-    backlight_percent, battery_volts, cpu_mhz, cpu_temp_c, default_interface, filesystem_free,
-    filesystem_usage,
+    backlight_level, backlight_percent, battery_volts, cpu_mhz, cpu_temp_c, default_interface,
+    filesystem_free, filesystem_usage,
 };
 use std::{fs, path::Path};
 
@@ -73,10 +73,32 @@ fn backlight_percent_rounds() {
     assert_eq!(backlight_percent(root.path()), None);
 }
 
+/// archr-levels' curve backwards: 129 of 255 is the level 73 its
+/// `brightness 73` set; the ends are 5 and 100.
+#[test]
+fn backlight_level_is_archr_levels_scale() {
+    let root = tempfile::tempdir().unwrap();
+    put(
+        root.path(),
+        "sys/class/backlight/panel/max_brightness",
+        "255\n",
+    );
+    // At the bottom one raw step holds several levels (13 is 5 to 9).
+    for (raw, level) in [(129, 73), (255, 100), (12, 5), (0, 5), (204, 90)] {
+        put(
+            root.path(),
+            "sys/class/backlight/panel/brightness",
+            &format!("{raw}\n"),
+        );
+        assert_eq!(backlight_level(root.path()), Some(level), "raw {raw}");
+    }
+}
+
 #[test]
 fn no_backlight_is_none() {
     let root = tempfile::tempdir().unwrap();
     assert_eq!(backlight_percent(root.path()), None);
+    assert_eq!(backlight_level(root.path()), None);
     fs::create_dir_all(root.path().join("sys/class/backlight")).unwrap();
     assert_eq!(backlight_percent(root.path()), None);
 }

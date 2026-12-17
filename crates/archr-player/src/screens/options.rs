@@ -452,9 +452,14 @@ impl Options {
 
     /// The screen, asking the system for the backlight level it shows.
     pub fn open(cx: &mut Cx, section: Section) -> Box<dyn Screen> {
+        Box::new(Self::asking(cx, section))
+    }
+
+    /// [`Options::open`]'s screen itself.
+    pub fn asking(cx: &mut Cx, section: Section) -> Self {
         let mut s = Self::new(section);
         s.ask_level(cx);
-        Box::new(s)
+        s
     }
 
     /// S10n for the language of `cx`: a row per source it reads, NewsData
@@ -726,12 +731,18 @@ impl Options {
     fn ask_level(&mut self, cx: &mut Cx) {
         if !self.asked_level {
             self.asked_level = true;
+            // What the backlight is at now, on the system's scale, until
+            // archr-levels answers (settings.json's copy can be stale).
+            if let Some(v) = archr_ui::sysinfo::backlight_level(&cx.at("/")) {
+                self.level.store(v, Ordering::Release);
+            }
             cx.tools
                 .read_then(&[LEVELS, "brightness"], &self.level, &[]);
         }
     }
 
-    /// The backlight level shown: the system's, or the last one set here.
+    /// The backlight level shown: the system's (archr-levels' answer, the
+    /// backlight read at open before it), or the last one set here.
     fn brightness(&self, cx: &Cx) -> u8 {
         match self.level.load(Ordering::Acquire) {
             0 => cx.settings.brightness,

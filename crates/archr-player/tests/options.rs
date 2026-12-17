@@ -902,3 +902,19 @@ fn l1_r1_walk_the_sidebar_sections() {
     s.input(Button::L, &mut cx);
     assert_eq!(s.id(), ScreenId::S10i, "L1 wraps back");
 }
+
+/// Brilho shows the system's level from the start: the backlight at 129 of
+/// 255 is archr-levels' 73 (its 2.2 gamma above 5 %), not the 80 kept in
+/// settings.json, before `archr-levels brightness` answers (walk on the
+/// .10, step 63: Opções and Diagnóstico disagreed).
+#[test]
+fn brightness_row_shows_the_systems_level_at_once() {
+    let (mut cx, dir) = cx();
+    let bl = dir.path().join("sys/class/backlight/backlight");
+    std::fs::create_dir_all(&bl).unwrap();
+    std::fs::write(bl.join("max_brightness"), "255\n").unwrap();
+    std::fs::write(bl.join("brightness"), "129\n").unwrap();
+    cx.settings.brightness = 80;
+    let s = Options::asking(&mut cx, Section::General);
+    assert_eq!(s.value_of(&cx, Opt::Brightness), "73%");
+}

@@ -113,7 +113,7 @@ pub fn read(root: &Path, prefs: &Prefs) -> Status {
         wifi,
         battery,
         cpu,
-        brightness: sysinfo::backlight_percent(root),
+        brightness: sysinfo::backlight_level(root),
         free: sysinfo::filesystem_free(&root.join(ROMS)),
     }
 }
