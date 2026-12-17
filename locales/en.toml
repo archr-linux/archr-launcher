@@ -177,6 +177,8 @@
 "settings.uptime" = "Uptime {value}"
 
 # Network, netplay, keyboard and scraping settings
+"settings.internal_wifi" = "Internal Wi-Fi adapter"
+"settings.internal_wifi_detail" = "Turn off to free the USB/OTG port."
 "settings.wifi" = "Wi-Fi"
 "settings.hidden" = "Hidden network…"
 "settings.services" = "Network services"

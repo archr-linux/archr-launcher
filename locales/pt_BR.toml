@@ -177,6 +177,8 @@
 "settings.uptime" = "Ligado há {value}"
 
 # Network, netplay, keyboard and scraping settings
+"settings.internal_wifi" = "Adaptador Wi-Fi interno"
+"settings.internal_wifi_detail" = "Desligue para liberar a porta USB/OTG."
 "settings.wifi" = "Wi-Fi"
 "settings.hidden" = "Rede oculta…"
 "settings.services" = "Serviços de rede"

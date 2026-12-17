@@ -1143,6 +1143,7 @@ impl Worker {
                     state.host = loaded.host;
                     state.usb_busy = loaded.usb_busy;
                     state.usb_internal = loaded.usb_internal;
+                    state.internal_wifi_available = loaded.internal_wifi_available;
                     state.usb = loaded.usb;
                     state.info = loaded.info;
                     state.error = loaded.error;
@@ -1177,6 +1178,12 @@ impl Worker {
                     state.values.insert(Id::Suspend, mode);
                 }
                 Reply::Set(id, result) => {
+                    if id == Id::InternalWifi && result.is_ok() {
+                        self.switched();
+                        state.networks.clear();
+                        state.access_ip.clear();
+                        state.scanned = None;
+                    }
                     if id == Id::WifiSwitch {
                         self.switched();
                     }

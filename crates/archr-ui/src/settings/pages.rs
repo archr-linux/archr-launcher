@@ -13,6 +13,12 @@ pub const BLUETOOTH: &[Row] = &[row(Id::BtSwitch, "settings.bluetooth", Kind::To
 /// Network: the pages first, then access from the computer and the cable.
 pub const NETWORK: &[Row] = &[
     row(Id::WifiLink, "settings.wifi", Kind::Action),
+    described(
+        Id::InternalWifi,
+        "settings.internal_wifi",
+        "settings.internal_wifi_detail",
+    )
+    .kind(Kind::Toggle),
     row(Id::BluetoothLink, "settings.bluetooth", Kind::Action),
     row(Id::UsbAdaptersLink, "usb.title", Kind::Action),
     described(Id::Samba, "settings.samba", "settings.samba_detail")
@@ -902,6 +908,31 @@ mod tests {
         state.cursor = state.row_of(Id::WifiLink);
         state.handle(Button::A);
         assert_eq!(state.wifi_rows(), 2);
+    }
+    #[test]
+    fn internal_wifi_only_appears_when_the_adapter_is_addressable() {
+        let mut state = Settings {
+            loading: false,
+            ..Default::default()
+        };
+        state.open(Page::Network);
+        assert!(!state
+            .visible_rows()
+            .iter()
+            .any(|r| r.id == Id::InternalWifi));
+        state.internal_wifi_available = true;
+        assert_eq!(state.visible_rows()[1].id, Id::InternalWifi);
+        assert_eq!(state.value(Id::InternalWifi), "1");
+        state.cursor = 1;
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::InternalWifi, "0".into())
+        );
+        state.settle(Id::InternalWifi, Ok("0".into()));
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::InternalWifi, "1".into())
+        );
     }
     #[test]
     fn the_hub_says_what_each_page_holds() {

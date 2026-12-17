@@ -279,6 +279,19 @@ impl Backend {
             .map(|(code, name)| (code.into(), name.trim().into()))
             .collect()
     }
+    fn load_internal_wifi(&self, state: &mut Settings) {
+        let status = self.command("wifictl", &["internal", "status"]);
+        let value = match status.as_deref() {
+            Ok("on") => "1",
+            Ok("off") => "0",
+            _ => {
+                state.internal_wifi_available = false;
+                return;
+            }
+        };
+        state.internal_wifi_available = true;
+        state.values.insert(Id::InternalWifi, value.into());
+    }
     pub(super) fn load_pages(&self, cfg: &SystemCfg, state: &mut Settings) {
         for page in [
             Page::Wifi,
@@ -308,6 +321,7 @@ impl Backend {
         state.usb = self.usb();
         let compat = if state.usb.compat { "1" } else { "0" };
         state.values.insert(Id::UsbCompat, compat.into());
+        self.load_internal_wifi(state);
         state.usb_busy = self.usb_busy();
         state.usb_internal = state.usb_busy && self.usb_internal_wifi();
         state.access_ip = self.address();
@@ -398,6 +412,7 @@ impl Backend {
         if !matches!(
             id,
             Id::WifiSwitch
+                | Id::InternalWifi
                 | Id::BtSwitch
                 | Id::Ssh
                 | Id::Samba
@@ -463,6 +478,15 @@ impl Backend {
                 Id::Ssh | Id::Samba | Id::Http => self.service(id, value),
                 // archr-bluetooth persists its own key.
                 Id::BtSwitch => self.bt_switch(value == "1").map(|()| value.into()),
+                // The system helper persists the USB identity and switch together.
+                Id::InternalWifi => {
+                    self.command(
+                        "wifictl",
+                        &["internal", if value == "1" { "on" } else { "off" }],
+                    )
+                    .map_err(wifi_error)?;
+                    Ok(value.into())
+                }
                 Id::WifiSwitch => {
                     self.command(
                         "wifictl",
@@ -867,6 +891,32 @@ mod tests {
             Backend::new(paths).connect(&"x".repeat(33), ""),
             Err("settings.wifi_connect_failed".into())
         );
+    }
+    #[test]
+    fn internal_wifi_keeps_the_toggle_after_deauthorization() {
+        let (root, paths) = fixture("wifi.enabled=1\nwifi.ssid=Casa\n");
+        recorder(&root, &paths, "wifictl", "echo off");
+        let backend = Backend::new(paths.clone());
+        let mut state = Settings::default();
+        backend.load_internal_wifi(&mut state);
+        assert!(state.internal_wifi_available);
+        assert_eq!(state.value(Id::InternalWifi), "0");
+        assert_eq!(
+            backend.apply_page(Id::InternalWifi, "1"),
+            Some(Ok("1".into()))
+        );
+        assert_eq!(
+            calls(&root),
+            "wifictl internal status\nwifictl internal on\n"
+        );
+        assert_eq!(
+            fs::read_to_string(&paths.config).unwrap(),
+            "wifi.enabled=1\nwifi.ssid=Casa\n"
+        );
+        recorder(&root, &paths, "wifictl", "exit 1");
+        backend.load_internal_wifi(&mut state);
+        assert!(!state.internal_wifi_available);
+        assert!(backend.apply_page(Id::InternalWifi, "0").unwrap().is_err());
     }
     #[test]
     fn enabling_wifi_leaves_the_rejoin_to_the_wifi_lane_but_netplay_stays_detached() {

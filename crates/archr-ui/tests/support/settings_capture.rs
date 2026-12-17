@@ -5251,3 +5251,73 @@ fn capture_remote() {
         }
     }
 }
+
+#[test]
+#[ignore = "manual capture, ARCHR_INTERNAL_WIFI_CAPTURE_DIR required"]
+fn capture_internal_wifi() {
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let output = std::path::PathBuf::from(
+        std::env::var_os("ARCHR_INTERNAL_WIFI_CAPTURE_DIR").expect("capture directory"),
+    );
+    let ttf;
+    let creator;
+    let mut ui = Ui::new(capture_size().0, capture_size().1, true).unwrap();
+    ttf = sdl2::ttf::init().unwrap();
+    creator = ui.canvas.texture_creator();
+    let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let theme = Theme::load(&themes.join("default"));
+    let theme = Theme::load_over(&themes.join("ellegance"), &theme);
+    let theme = theme.fitted(capture_size().0, capture_size().1);
+    ui.theme_dir = Some(themes.join("ellegance"));
+    ui.configure(&ttf, &creator, &theme, None).unwrap();
+    {
+        ui.set_motion(crate::motion::Motion::Off);
+        let mut status = crate::status::Status::new(None, Instant::now());
+        status.clock = "14:32".into();
+        status.battery = Some(crate::status::Battery {
+            percent: 87,
+            charging: false,
+        });
+        ui.status = Some(status);
+    }
+    let save = |ui: &mut Ui, name: String| {
+        let pixels = ui
+            .canvas
+            .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+            .unwrap();
+        image::save_buffer(
+            output.join(name),
+            &pixels,
+            capture_size().0,
+            capture_size().1,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    };
+    ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+    for (value, name) in [("1", "ligado"), ("0", "desativado")] {
+        let mut state = ready();
+        state.internal_wifi_available = true;
+        state.open(Page::Network);
+        state.values.insert(Id::InternalWifi, value.into());
+        state.values.insert(Id::Samba, "1".into());
+        state.host = "archeros".into();
+        state.cursor = state.row_of(Id::InternalWifi);
+        ui.status.as_mut().unwrap().wifi = if value == "1" {
+            state.networks.push(network("Casa", "psk", 80, true));
+            crate::status::Radio::Connected
+        } else {
+            state.access_ip.clear();
+            crate::status::Radio::Off
+        };
+        ui.switches.clear();
+        ui.snap_animations();
+        ui.canvas.set_draw_color(color(theme.background));
+        ui.canvas.clear();
+        ui.settings_page(&state, &theme).unwrap();
+        save(
+            &mut ui,
+            format!("{name}-{}x{}.png", capture_size().0, capture_size().1),
+        );
+    }
+}

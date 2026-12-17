@@ -329,6 +329,7 @@ pub enum Id {
     KeyboardLayout,
     KeyboardVariant,
     WifiSwitch,
+    InternalWifi,
     BtSwitch,
     Hidden,
     Ssh,
@@ -670,6 +671,7 @@ impl Id {
             // archr-keyboard owns both keyboard keys.
             Self::KeyboardLayout => ("system.kblayout", "us"),
             Self::KeyboardVariant => ("system.kbvariant", ""),
+            Self::InternalWifi => ("wifi.internal.enabled", "1"),
             Self::WifiSwitch => ("wifi.enabled", "0"),
             // archr-bluetooth owns this key.
             Self::BtSwitch => ("controllers.bluetooth.enabled", "0"),
@@ -1029,6 +1031,7 @@ impl Id {
             | Self::SaveSyncExit
             | Self::SaveSyncStates
             | Self::Turbo
+            | Self::InternalWifi
             | Self::WifiSwitch
             | Self::BtSwitch
             | Self::Ssh
@@ -1545,6 +1548,7 @@ pub struct Settings {
     /// That device is a hub soldered to the board with the Wi-Fi adapter on
     /// it (R45H): the port can never leave host mode on this console.
     pub usb_internal: bool,
+    pub internal_wifi_available: bool,
     pub usb: network::Usb,
     pub scrape: Scrape,
     pub cheevos: cheevos::Cheevos,
@@ -1660,6 +1664,7 @@ impl Default for Settings {
             host: String::new(),
             usb_busy: false,
             usb_internal: false,
+            internal_wifi_available: false,
             usb: network::Usb::default(),
             scrape: Scrape::default(),
             cheevos: cheevos::Cheevos::default(),
@@ -1788,7 +1793,15 @@ impl Settings {
     /// The Network hub's links: what each page holds now, before its "›".
     fn network_link(&self, id: Id, catalog: &crate::i18n::I18n) -> Option<String> {
         Some(match id {
-            Id::WifiLink if self.value(Id::WifiSwitch) != "1" => catalog.text("settings.off"),
+            Id::WifiLink
+                if self.value(Id::WifiSwitch) != "1"
+                    || (self.internal_wifi_available
+                        && self.value(Id::InternalWifi) == "0"
+                        && self.access_ip.is_empty()
+                        && self.networks.is_empty()) =>
+            {
+                catalog.text("settings.off")
+            }
             Id::WifiLink => match self.networks.iter().find(|n| n.connected) {
                 Some(network) => network.ssid.clone(),
                 None if !self.access_ip.is_empty() => catalog.text("settings.connected"),
@@ -2185,6 +2198,7 @@ impl Settings {
             .rows()
             .iter()
             .filter(|row| match row.id {
+                Id::InternalWifi => self.internal_wifi_available,
                 Id::NetplayHost
                 | Id::NetplayPort
                 | Id::Relay

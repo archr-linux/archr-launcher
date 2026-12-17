@@ -177,6 +177,8 @@
 "settings.uptime" = "已运行 {value}"
 
 # 网络、联机、键盘及刮削
+"settings.internal_wifi" = "内置 Wi-Fi 适配器"
+"settings.internal_wifi_detail" = "关闭以释放 USB/OTG 端口。"
 "settings.wifi" = "Wi-Fi"
 "settings.hidden" = "隐藏网络…"
 "settings.services" = "网络服务"

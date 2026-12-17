@@ -177,6 +177,8 @@
 "settings.uptime" = "Время работы {value}"
 
 # Network, netplay, keyboard and scraping settings
+"settings.internal_wifi" = "Встроенный адаптер Wi-Fi"
+"settings.internal_wifi_detail" = "Выключите, чтобы освободить порт USB/OTG."
 "settings.wifi" = "Wi-Fi"
 "settings.hidden" = "Скрытая сеть…"
 "settings.services" = "Сетевые службы"

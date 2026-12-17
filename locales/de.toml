@@ -177,6 +177,8 @@
 "settings.uptime" = "Laufzeit {value}"
 
 # Netzwerk, Netplay, Tastatur und Scraping
+"settings.internal_wifi" = "Interner WLAN-Adapter"
+"settings.internal_wifi_detail" = "Ausschalten, um den USB/OTG-Port freizugeben."
 "settings.wifi" = "WLAN"
 "settings.hidden" = "Verstecktes Netzwerk…"
 "settings.services" = "Netzwerkdienste"
