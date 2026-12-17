@@ -279,18 +279,32 @@ impl Backend {
             .map(|(code, name)| (code.into(), name.trim().into()))
             .collect()
     }
-    fn load_internal_wifi(&self, state: &mut Settings) {
-        let status = self.command("wifictl", &["internal", "status"]);
-        let value = match status.as_deref() {
-            Ok("on") => "1",
-            Ok("off") => "0",
-            _ => {
-                state.internal_wifi_available = false;
-                return;
-            }
-        };
-        state.internal_wifi_available = true;
-        state.values.insert(Id::InternalWifi, value.into());
+    pub(super) fn internal_wifi(&self) -> Option<&'static str> {
+        match self
+            .command_with_timeout("wifictl", &["internal", "status"], Duration::from_secs(2))
+            .as_deref()
+        {
+            Ok("on") => Some("1"),
+            Ok("off") => Some("0"),
+            _ => None,
+        }
+    }
+    pub(super) fn update_internal_wifi(state: &mut Settings, value: Option<&str>) {
+        if state.pending == Some(Id::InternalWifi) {
+            return;
+        }
+        // A hotplug can insert or remove the row above the current selection.
+        let focus = (state.page() == Page::Network
+            && state.internal_wifi_available != value.is_some())
+        .then(|| state.visible_rows().get(state.cursor).map(|row| row.id))
+        .flatten();
+        state.internal_wifi_available = value.is_some();
+        if let Some(value) = value {
+            state.values.insert(Id::InternalWifi, value.into());
+        }
+        if let Some(id) = focus {
+            state.cursor = state.row_of(id);
+        }
     }
     pub(super) fn load_pages(&self, cfg: &SystemCfg, state: &mut Settings) {
         for page in [
@@ -321,7 +335,7 @@ impl Backend {
         state.usb = self.usb();
         let compat = if state.usb.compat { "1" } else { "0" };
         state.values.insert(Id::UsbCompat, compat.into());
-        self.load_internal_wifi(state);
+        Self::update_internal_wifi(state, self.internal_wifi());
         state.usb_busy = self.usb_busy();
         state.usb_internal = state.usb_busy && self.usb_internal_wifi();
         state.access_ip = self.address();
@@ -898,7 +912,7 @@ mod tests {
         recorder(&root, &paths, "wifictl", "echo off");
         let backend = Backend::new(paths.clone());
         let mut state = Settings::default();
-        backend.load_internal_wifi(&mut state);
+        Backend::update_internal_wifi(&mut state, backend.internal_wifi());
         assert!(state.internal_wifi_available);
         assert_eq!(state.value(Id::InternalWifi), "0");
         assert_eq!(
@@ -914,7 +928,7 @@ mod tests {
             "wifi.enabled=1\nwifi.ssid=Casa\n"
         );
         recorder(&root, &paths, "wifictl", "exit 1");
-        backend.load_internal_wifi(&mut state);
+        Backend::update_internal_wifi(&mut state, backend.internal_wifi());
         assert!(!state.internal_wifi_available);
         assert!(backend.apply_page(Id::InternalWifi, "0").unwrap().is_err());
     }

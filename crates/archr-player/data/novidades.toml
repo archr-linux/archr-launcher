@@ -9,6 +9,25 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
+version = "0.18.7"
+date = "2026-12-17"
+items = [
+  ["wifi", "player.news.internal_wifi"],
+  ["gauge", "player.news.modules_start"],
+  ["wifi", "player.news.offline"],
+  ["house", "player.news.native_app"],
+  ["library", "player.news.integration"],
+  ["tv", "player.news.options_home"],
+  ["radio", "player.news.live_logo"],
+  ["gamepad-2", "player.news.mini"],
+  ["radio", "player.news.radio_live"],
+  ["gauge", "player.news.engine_update"],
+  ["gamepad-2", "player.news.mini_texts"],
+  ["tv", "player.news.adult_source"],
+  ["tv", "player.news.adult_gate"],
+]
+
+[[version]]
 version = "0.18.6"
 date = "2026-12-17"
 items = [

@@ -20,6 +20,7 @@ pub struct Runtime {
     worker: Option<Worker>,
     next_info: Instant,
     next_scan: Instant,
+    next_internal_wifi: Instant,
     next_offline: Instant,
     next_bt_scan: Instant,
     /// Seconds shown in the Wi-Fi footer, redrawn as they change.
@@ -61,6 +62,7 @@ impl Runtime {
             worker: None,
             next_info: Instant::now(),
             next_scan: Instant::now(),
+            next_internal_wifi: Instant::now(),
             next_offline: Instant::now(),
             next_bt_scan: Instant::now(),
             scan_age: 0,
@@ -325,6 +327,9 @@ impl Runtime {
         let effect = self.state.handle(button);
         let outcome = self.apply(effect);
         let page = self.state.page();
+        if before != page && page == Page::Network {
+            self.next_internal_wifi = Instant::now();
+        }
         if before != page && matches!(page, Page::Wifi | Page::Network) && before != Page::Wifi {
             self.next_scan = Instant::now();
         }
@@ -401,6 +406,7 @@ impl Runtime {
             Effect::Scan => {
                 let now = Instant::now();
                 (self.next_scan, self.next_bt_scan) = (now, now);
+                self.next_internal_wifi = now;
             }
             Effect::Bluetooth(action, addr) => self.send(Work::Bt(action, addr)),
             Effect::Connect(ssid, password) => self.send(Work::Connect(ssid, password)),
@@ -614,6 +620,17 @@ impl Runtime {
         {
             self.next_offline = now + Duration::from_secs(10);
             self.send(Work::Offline(false));
+        }
+        // Read the hardware switch independently of the saved radio setting.
+        if self.active
+            && !self.closing
+            && self.state.page() == Page::Network
+            && now >= self.next_internal_wifi
+            && !self.busy()
+            && self.state.pending.is_none()
+        {
+            self.next_internal_wifi = now + Duration::from_secs(5);
+            self.send(Work::InternalWifi);
         }
         // The Network hub shows the network joined, as the list does.
         let wifi = self.active
@@ -850,6 +867,46 @@ mod tests {
             .iter()
             .map(|n| n.ssid.as_str())
             .collect()
+    }
+    #[test]
+    fn network_rereads_the_internal_adapter_after_an_external_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(dir.path().into()));
+        let cmd = paths.at("/usr/bin/wifictl");
+        fs::create_dir_all(cmd.parent().unwrap()).unwrap();
+        fs::write(&cmd, "#!/bin/sh\n[ \"$*\" = 'internal status' ] || exit 1\n/bin/cat \"$ARCHR_LAUNCHER_ROOT/status\"\n").unwrap();
+        fs::set_permissions(&cmd, fs::Permissions::from_mode(0o755)).unwrap();
+        let status = dir.path().join("status");
+        fs::write(&status, "on\n").unwrap();
+        let mut runtime = Runtime::new(paths);
+        runtime.active = true;
+        runtime.state.loading = false;
+        runtime.state.values.insert(Id::WifiSwitch, "0".into());
+        runtime.state.internal_wifi_available = true;
+        runtime.state.values.insert(Id::InternalWifi, "0".into());
+        runtime.state.open(Page::Network);
+        runtime.state.open(Page::Wifi);
+        runtime.handle(Button::B);
+        assert_eq!(runtime.state.page(), Page::Network);
+        wait(&mut runtime, "re-enter", |r| {
+            r.state.value(Id::InternalWifi) == "1"
+        });
+        fs::write(&status, "off\n").unwrap();
+        runtime.apply(Effect::Scan);
+        wait(&mut runtime, "refresh", |r| {
+            r.state.value(Id::InternalWifi) == "0"
+        });
+        runtime.state.cursor = runtime.state.row_of(Id::BluetoothLink);
+        fs::write(&status, "").unwrap();
+        runtime.apply(Effect::Scan);
+        wait(&mut runtime, "removed", |r| {
+            !r.state.internal_wifi_available
+        });
+        assert_eq!(
+            runtime.state.cursor,
+            runtime.state.row_of(Id::BluetoothLink)
+        );
+        assert_eq!(runtime.state.value(Id::WifiSwitch), "0");
     }
     #[test]
     fn a_scan_requested_during_a_scan_runs_when_it_ends() {

@@ -509,6 +509,7 @@ pub(super) enum Work {
     Info,
     /// `usbgadget status`, polled while Services shows a network USB mode.
     Usb,
+    InternalWifi,
     Scan,
     BtScan,
     Bt(archr_ui::settings::bluetooth::Action, String),
@@ -578,6 +579,7 @@ enum Reply {
     LiveLevel(Id, levels::Reading),
     Info(Information),
     Usb(archr_ui::settings::network::Usb),
+    InternalWifi(Option<&'static str>),
     Scan(
         u64,
         Result<(Vec<archr_ui::settings::network::Network>, String), String>,
@@ -833,6 +835,7 @@ impl Worker {
                         Work::Level(id, level) => Reply::Level(id, backend.level(id, level)),
                         Work::Info => Reply::Info(backend.refresh_info()),
                         Work::Usb => Reply::Usb(backend.usb()),
+                        Work::InternalWifi => Reply::InternalWifi(backend.internal_wifi()),
                         Work::Scan | Work::BtScan => unreachable!("scans have their own lane"),
                         Work::Bt(action, addr) => Reply::Bt(backend.bt_act(action, &addr)),
                         Work::Connect(..)
@@ -1289,6 +1292,7 @@ impl Worker {
                     state.info = info;
                 }
                 Reply::Usb(usb) => state.usb = usb,
+                Reply::InternalWifi(value) => Backend::update_internal_wifi(state, value),
                 Reply::Store(reply) => state.store_reply(reply),
                 Reply::Theme(loaded) => {
                     let (theme, dir) = *loaded;
