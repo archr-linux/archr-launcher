@@ -67,6 +67,14 @@ const IDLE_RELEASE: Duration = Duration::from_secs(120);
 const RELEASE_AFTER: Duration = Duration::from_secs(5);
 /// At most 4 position events per second.
 const POS_EVERY: Duration = Duration::from_millis(250);
+/// A file that plays with its position standing still this long is over:
+/// mpv held it at the end without END_FILE (a FLAC whose stated length
+/// lied, on the .10). Never the length: what mpv says is the length can
+/// be wrong either way.
+const STALL: Duration = Duration::from_secs(6);
+/// Ticks further apart than this (the console slept) restart the stall
+/// clock instead of counting the gap.
+const TICK_GAP: Duration = Duration::from_secs(2);
 pub const SPEED_MIN: f32 = 0.5;
 pub const SPEED_MAX: f32 = 2.0;
 /// The longest stream title kept, in characters (F088).
@@ -198,6 +206,10 @@ pub struct Player<E: Engine, P: Power> {
     /// The position moved since the last resume save.
     dirty: bool,
     last_pos_event: Option<Instant>,
+    /// When the open file's position last moved while it played; None
+    /// until it gives a first position (STALL).
+    moved_at: Option<Instant>,
+    last_tick: Option<Instant>,
     /// When to give back what the last closed file left (follow-up n).
     release_at: Option<Instant>,
     /// When a dropped radio or stream gets its next try (F089).
@@ -248,6 +260,8 @@ impl<E: Engine, P: Power> Player<E, P> {
             last_save: now,
             dirty: false,
             last_pos_event: None,
+            moved_at: None,
+            last_tick: None,
             release_at: None,
             reconnect: Policy::default(),
             retry_at: None,
@@ -832,6 +846,9 @@ impl<E: Engine, P: Power> Player<E, P> {
                             self.changed = true;
                         }
                     }
+                    if pos != self.snap.pos || self.moved_at.is_none() {
+                        self.moved_at = Some(now);
+                    }
                     if pos != self.snap.pos || dur != self.snap.dur {
                         self.snap.pos = pos;
                         self.snap.dur = dur;
@@ -892,6 +909,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                 EngineEvent::Idle => {}
             }
         }
+        self.check_stall(now);
         if self.open && online(self.snap.kind) {
             let title = self.engine.stream_title().as_deref().and_then(clean_title);
             if title != self.snap.stream_title {
@@ -977,6 +995,35 @@ impl<E: Engine, P: Power> Player<E, P> {
         std::mem::take(&mut self.pending)
     }
 
+    /// A local file that plays with its position standing still for
+    /// STALL is over (mpv's end that never came).
+    fn check_stall(&mut self, now: Instant) {
+        let gap = self
+            .last_tick
+            .is_some_and(|t| now.saturating_duration_since(t) > TICK_GAP);
+        self.last_tick = Some(now);
+        if !self.open || online(self.snap.kind) {
+            self.moved_at = None;
+            return;
+        }
+        let Some(moved) = self.moved_at else {
+            return;
+        };
+        if !self.snap.playing || gap {
+            // Paused, or the clock jumped: the wait starts again.
+            self.moved_at = Some(now);
+            return;
+        }
+        if now.saturating_duration_since(moved) >= STALL {
+            log::warn!(
+                "position stood still at {:.2} s: taken as the end",
+                self.snap.pos
+            );
+            self.moved_at = None;
+            self.end_of_file(None, now);
+        }
+    }
+
     fn end_of_file(&mut self, error: Option<String>, now: Instant) {
         // A live radio or stream that ends or fails dropped; one with a
         // length (a film) that reaches its end is over.
@@ -1049,6 +1096,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.snap.reconnect = None;
                     self.retry_at = None;
                     self.reconnect = Policy::default();
+                    self.moved_at = None;
                     self.changed = true;
                     return;
                 }

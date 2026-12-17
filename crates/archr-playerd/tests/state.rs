@@ -1249,3 +1249,125 @@ fn subtitles_are_lifted_while_the_controls_show() {
     let r = pl.handle(C1, Command::SubLift { permille: 1001 }, now);
     assert!(matches!(r, Reply::Err { .. }), "{r:?}");
 }
+
+/// A track whose length lies (a FLAC said 60 s and played 78.25, on the .10)
+/// and whose end mpv never reported: once its position stands still while
+/// it plays, the queue goes on. The length is never compared.
+fn stall(e: &FakeEngine, pl: &mut Player<FakeEngine, CountPower>, t0: Instant) -> Instant {
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    e.push(EngineEvent::Position {
+        pos: 70.0,
+        dur: Some(60.0),
+    });
+    pl.tick(at(100));
+    e.push(EngineEvent::Position {
+        pos: 78.25,
+        dur: Some(60.0),
+    });
+    pl.tick(at(200));
+    // The daemon ticks while it plays (TICK_PLAYING_MS); nothing moves.
+    let mut ms = 200;
+    while ms < 10_000 {
+        ms += 100;
+        pl.tick(at(ms));
+    }
+    at(ms)
+}
+
+#[test]
+fn a_track_past_its_stated_length_moves_on_when_it_stands_still() {
+    let (e, _, mut pl, t0) = player("stall");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), t0));
+    stall(&e, &mut pl, t0);
+    assert_eq!(opens(&e, "/m/b.flac"), 1, "{:?}", e.calls());
+    assert_eq!(pl.snapshot().index, 1);
+    assert!(pl.snapshot().playing);
+}
+
+#[test]
+fn a_stalled_track_follows_shuffle_and_repeat() {
+    // Shuffle: the other track of two.
+    let (e, _, mut pl, t0) = player("stall-shuffle");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), t0));
+    ok(pl.handle(C1, Command::SetShuffle { on: true }, t0));
+    stall(&e, &mut pl, t0);
+    assert_eq!(opens(&e, "/m/b.flac"), 1, "{:?}", e.calls());
+    // Repeat one: the same track again.
+    let (e, _, mut pl, t0) = player("stall-repeat-one");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), t0));
+    ok(pl.handle(
+        C1,
+        Command::SetRepeat {
+            mode: archr_player_proto::Repeat::One,
+        },
+        t0,
+    ));
+    stall(&e, &mut pl, t0);
+    assert_eq!(opens(&e, "/m/a.flac"), 2, "{:?}", e.calls());
+    assert_eq!(opens(&e, "/m/b.flac"), 0);
+    // Repeat all on the last track: back to the first.
+    let (e, _, mut pl, t0) = player("stall-repeat-all");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), t0));
+    ok(pl.handle(
+        C1,
+        Command::SetRepeat {
+            mode: archr_player_proto::Repeat::All,
+        },
+        t0,
+    ));
+    stall(&e, &mut pl, t0);
+    assert_eq!(opens(&e, "/m/a.flac"), 2, "{:?}", e.calls());
+    // Repeat off on the last track: the queue is over.
+    let (e, _, mut pl, t0) = player("stall-last");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac"]), t0));
+    stall(&e, &mut pl, t0);
+    assert_eq!(opens(&e, "/m/a.flac"), 1);
+    assert!(!pl.snapshot().playing);
+}
+
+#[test]
+fn a_normal_track_ends_on_mpv_end_not_on_its_length() {
+    let (e, _, mut pl, t0) = player("normal-end");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), t0));
+    // At its stated length and still going: not over yet.
+    e.push(EngineEvent::Position {
+        pos: 60.0,
+        dur: Some(60.0),
+    });
+    pl.tick(at(100));
+    pl.tick(at(1_000));
+    assert_eq!(opens(&e, "/m/b.flac"), 0);
+    // mpv's end of file: the next one.
+    e.push(EngineEvent::EndOfFile { error: None });
+    pl.tick(at(1_100));
+    assert_eq!(opens(&e, "/m/b.flac"), 1);
+}
+
+#[test]
+fn a_paused_or_unstarted_track_is_never_taken_for_stalled() {
+    let (e, _, mut pl, t0) = player("stall-paused");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), t0));
+    // Nothing decoded yet (a slow card): no position, no skip.
+    for ms in (100..=20_000).step_by(100) {
+        pl.tick(at(ms));
+    }
+    assert_eq!(opens(&e, "/m/b.flac"), 0);
+    e.push(EngineEvent::Position {
+        pos: 10.0,
+        dur: Some(60.0),
+    });
+    pl.tick(at(20_100));
+    ok(pl.handle(C1, Command::Pause, at(20_200)));
+    for ms in (20_300..=60_000).step_by(100) {
+        pl.tick(at(ms));
+    }
+    ok(pl.handle(C1, Command::Play, at(60_100)));
+    pl.tick(at(60_200));
+    pl.tick(at(61_000));
+    assert_eq!(opens(&e, "/m/b.flac"), 0, "{:?}", e.calls());
+    // A gap in the ticks (the console slept): no skip either.
+    pl.tick(at(200_000));
+    assert_eq!(opens(&e, "/m/b.flac"), 0, "{:?}", e.calls());
+}

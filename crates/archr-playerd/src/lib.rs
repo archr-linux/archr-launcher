@@ -1,5 +1,6 @@
 //! archr-playerd: the Archer Player playback daemon.
 
+pub mod ending;
 pub mod engine;
 pub mod eq;
 pub mod gpu;

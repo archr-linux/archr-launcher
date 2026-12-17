@@ -3,6 +3,7 @@
 
 mod ffi;
 
+use crate::ending::Ending;
 use crate::engine::{Engine, EngineEvent, OverlaySpec};
 use archr_player_proto::{Aspect, AudioInfo, Item, Kind, Track};
 use std::ffi::{c_void, CStr, CString};
@@ -83,6 +84,8 @@ pub struct Mpv {
     media_title: Option<String>,
     /// The open item's path or URL.
     url: String,
+    /// Whether the file opened has ended (END_FILE or a bare IDLE).
+    ending: Ending,
 }
 
 fn cstr(s: &str) -> Result<CString, String> {
@@ -123,6 +126,7 @@ impl Mpv {
             icy_title: None,
             media_title: None,
             url: String::new(),
+            ending: Ending::default(),
         }
     }
 
@@ -373,6 +377,7 @@ impl Engine for Mpv {
         if self.command(&["loadfile", &item.path, "replace"]) < 0 {
             return Err(format!("{}: could not be opened", item.path));
         }
+        self.ending.opened();
         Ok(())
     }
 
@@ -382,6 +387,7 @@ impl Engine for Mpv {
 
     fn stop(&mut self) {
         self.video_open = false;
+        self.ending.stopped();
         self.command(&["stop"]);
     }
 
@@ -509,16 +515,15 @@ impl Engine for Mpv {
                 ffi::MPV_EVENT_END_FILE if !e.data.is_null() => {
                     // SAFETY: END_FILE carries an mpv_event_end_file.
                     let end = unsafe { &*(e.data as *const ffi::mpv_event_end_file) };
-                    match end.reason {
-                        ffi::MPV_END_FILE_REASON_EOF => {
-                            out.push(EngineEvent::EndOfFile { error: None })
+                    let ended = match end.reason {
+                        ffi::MPV_END_FILE_REASON_EOF => self.ending.end_file(None),
+                        ffi::MPV_END_FILE_REASON_ERROR => {
+                            self.ending.end_file(Some(err_text(end.error)))
                         }
-                        ffi::MPV_END_FILE_REASON_ERROR => out.push(EngineEvent::EndOfFile {
-                            error: Some(err_text(end.error)),
-                        }),
                         // Stop, quit, redirect: we asked for it.
-                        _ => {}
-                    }
+                        _ => None,
+                    };
+                    out.extend(ended);
                 }
                 ffi::MPV_EVENT_HOOK if !e.data.is_null() => {
                     // SAFETY: HOOK carries an mpv_event_hook.
@@ -545,7 +550,17 @@ impl Engine for Mpv {
                     out.push(EngineEvent::Preloaded);
                     break;
                 }
-                ffi::MPV_EVENT_IDLE => out.push(EngineEvent::Idle),
+                ffi::MPV_EVENT_IDLE => {
+                    // An IDLE with no END_FILE before it still ends the
+                    // file (a length that lies); not one queued by a stop
+                    // when a new file is already loaded.
+                    let has_entry = self
+                        .get_string("playlist-pos")
+                        .and_then(|p| p.parse::<i64>().ok())
+                        .is_some_and(|p| p >= 0);
+                    out.extend(self.ending.idle(has_entry));
+                    out.push(EngineEvent::Idle);
+                }
                 ffi::MPV_EVENT_SHUTDOWN => {
                     self.shutdown();
                     break;
@@ -583,6 +598,7 @@ impl Engine for Mpv {
         }
         self.hook = None;
         self.video_open = false;
+        self.ending.stopped();
     }
 
     fn release_memory(&mut self) {
