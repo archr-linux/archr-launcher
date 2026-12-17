@@ -114,6 +114,14 @@ impl Games {
         let Some(system) = self.current() else {
             return false;
         };
+        // The libretro Azahar core has no GL renderer. Its host checks
+        // the Vulkan device before launch, including on the Arm driver.
+        if id == Id::GraphicsBackend
+            && state.value(Id::Emulator) == "retroarch"
+            && state.value(Id::Core) == "azahar"
+        {
+            return false;
+        }
         if id == Id::NpuUpscale {
             return state.npu_systems.contains(&system.name);
         }
@@ -413,6 +421,25 @@ mod tests {
             state.handle(Button::R),
             Effect::Set(Id::MangohudGame, "0".into())
         );
+    }
+    #[test]
+    fn azahar_hides_the_renderer_even_with_a_saved_gles_setting() {
+        let mut state = state();
+        state.games.systems.push(GameSystem {
+            name: "3ds".into(),
+            cores: vec![pair("retroarch", "azahar", true, &[Id::Autosave])],
+            saved: BTreeMap::from([(Id::GraphicsBackend, "opengl".into())]),
+            ..GameSystem::default()
+        });
+        for vulkan_supported in [false, true] {
+            state.vulkan_supported = vulkan_supported;
+            state.focus_system("3ds");
+            assert_eq!(state.value(Id::Core), "azahar");
+            assert!(!ids(&state).contains(&Id::GraphicsBackend));
+            assert!(ids(&state).contains(&Id::Autosave));
+            state.focus_system("snes");
+            assert!(ids(&state).contains(&Id::GraphicsBackend));
+        }
     }
     #[test]
     fn the_renderer_offers_vulkan_only_on_panfrost() {
