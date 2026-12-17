@@ -511,6 +511,7 @@ pub(super) enum Work {
     CheevosKey(String),
     /// The account card's points; its own lane, like the radio scans.
     CheevosProfile,
+    Offline(bool),
     Scrape,
     Theme(String),
     /// The Appearance choices as system.cfg entries, the theme's options too.
@@ -577,6 +578,7 @@ enum Reply {
     CheevosLogout(Result<(), String>),
     ScraperLogout(Result<(), String>),
     CheevosKey(Result<Option<archr_cheevos::Summary>, String>),
+    Offline(archr_ui::settings::cheevos::Offline),
     CheevosProfile(Result<(archr_ui::settings::cheevos::Profile, bool), archr_cheevos::Error>),
     Scrape(Result<(archr_scraper::Job, Vec<String>), String>),
     Theme(Box<(archr_ui::Theme, Option<std::path::PathBuf>)>),
@@ -831,6 +833,7 @@ impl Worker {
                         Work::CheevosLogin(user, password) => {
                             Reply::CheevosLogin(backend.cheevos_login(&user, &password))
                         }
+                        Work::Offline(retry) => Reply::Offline(backend.offline_status(retry)),
                         Work::CheevosLogout => Reply::CheevosLogout(backend.cheevos_logout()),
                         Work::ScraperLogout => Reply::ScraperLogout(backend.scraper_logout()),
                         Work::CheevosKey(key) => Reply::CheevosKey(backend.cheevos_key(&key)),
@@ -1412,7 +1415,9 @@ impl Worker {
                     state.cheevos.verifying = false;
                     match result {
                         Ok((user, profile)) => {
+                            state.cheevos.offline = Default::default();
                             state.cheevos.user = user;
+                            let _ = self.send(Work::Offline(false));
                             state.cheevos.draft.clear();
                             state.cheevos.profile = Some(profile);
                             state.cheevos.expired = false;
@@ -1430,6 +1435,14 @@ impl Worker {
                             state.scrape.threads = 0;
                         }
                         Err(error) => state.fail(None, error),
+                    }
+                }
+                Reply::Offline(status) => {
+                    state.cheevos.retrying = false;
+                    if status.user.eq_ignore_ascii_case(&state.cheevos.user)
+                        || status.error == "service"
+                    {
+                        state.cheevos.offline = status;
                     }
                 }
                 Reply::CheevosLogout(result) => {

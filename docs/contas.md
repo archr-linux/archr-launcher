@@ -34,20 +34,32 @@ system.cfg por `config_read`. Nenhum dos dois vê o arquivo da chave.
   (o nome do usuário fica no system.cfg). O ScreenScraper não tem saída: um
   login novo só substitui o salvo depois que o serviço o aceita.
 
+## Conquistas offline no RetroArch
+
+O modo Casual offline começa desligado. Entre na conta, habilite a opção e
+mantenha o Wi-Fi durante a primeira partida de cada jogo. Espere o painel
+indicar que o último jogo está pronto antes de jogar sem rede. O painel usa
+o cache local mesmo sem chave web. Só os pontos confirmados pelo site entram
+nos totais. Os placares e o modo Encore ficam desativados nessas partidas.
+
+O Hardcore usa o servidor oficial. Ativá-lo suspende o modo offline e mantém
+a preferência anterior. Desligar a opção ou sair da conta também pausa a fila.
+Cada conta tem um banco privado em
+`/storage/.local/share/raofflineproxy/<conta>/`. Volte à mesma conta em modo
+Casual para retomar o envio. **Tentar de novo** pede nova verificação da rede
+e respeita os limites do site. Se o token vencer, entre novamente.
+
 ## Backup e restauração (backuptool)
 
-- O backup inclui o system.cfg, portanto o usuário e o token do
-  RetroAchievements vão para `/storage/roms/backup/*.zip`, sem criptografia.
-- `scraper.toml` e `cheevos-web-key` não entram no backup.
-- A restauração sobrescreve o system.cfg com o do zip: o login do
-  RetroAchievements volta a ser o daquele backup (ou some, se o backup foi
-  feito desconectado). Se o token antigo não valer mais, a página pede a senha.
-  O login do ScreenScraper e a chave da API ficam como estavam.
+- Novos backups incluem o nome de usuário e as preferências. O sistema
+  remove o token e a senha do RetroAchievements, mesmo com Wi-Fi incluído.
+  Depois de restaurar, entre novamente. Trate ZIPs antigos como privados.
+- A fila, a chave de integridade, `scraper.toml` e `cheevos-web-key`
+  ficam fora do ZIP. A restauração preserva a fila local.
 
 ## Restauração de fábrica
 
-`factoryreset ALL` apaga todo o `/storage` exceto ROMs e a pasta de
-atualização: os três arquivos somem e as duas contas precisam ser conectadas
-de novo. Os outros modos (`retroarch`, `standalone`, `audio`…) não tocam
-nesses arquivos; o `setsettings.sh` reescreve o token no `retroarch.cfg` a
-cada jogo a partir do system.cfg.
+A restauração completa apaga os dados locais em `/storage`, inclusive a
+fila. Antes dela, confirme o envio das conquistas no site. Ao iniciar um
+jogo, o sistema passa as opções pelo arquivo temporário do RetroArch.
+Em modo offline, o emulador recebe apenas uma credencial local temporária.

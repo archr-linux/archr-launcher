@@ -509,6 +509,7 @@ const CONFIG_KEYS: &[&str] = &[
     "global.retroachievements",
     "global.retroachievements.encore",
     "global.retroachievements.hardcore",
+    "global.retroachievements.offline",
     "global.retroachievements.password",
     "global.retroachievements.richpresence",
     "global.retroachievements.screenshot",

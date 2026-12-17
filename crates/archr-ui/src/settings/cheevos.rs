@@ -25,6 +25,13 @@ pub const CHEEVOS: &[Row] = &[
         "settings.cheevos_hardcore_detail",
     )
     .kind(Kind::Toggle),
+    described(
+        Id::CheevosOffline,
+        "settings.ra_offline",
+        "settings.ra_prepare",
+    )
+    .kind(Kind::Toggle),
+    row(Id::CheevosRetry, "settings.ra_retry", Kind::Action),
     row(Id::CheevosVerbose, "settings.cheevos_verbose", Kind::Toggle),
     described(
         Id::CheevosEncore,
@@ -58,8 +65,23 @@ pub struct Profile {
     pub last_game: String,
 }
 
+/// Public status only. The local service owns credentials and the queue.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct Offline {
+    pub user: String,
+    pub game: String,
+    pub ready: bool,
+    pub pending: u64,
+    pub sync_time: String,
+    pub today: bool,
+    pub error: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Cheevos {
+    pub offline: Offline,
+    pub retrying: bool,
     /// The signed-in user (a token is saved); empty when signed out.
     pub user: String,
     /// User name typed for a sign-in that has not been answered yet.
@@ -76,10 +98,16 @@ pub struct Cheevos {
 }
 
 impl Settings {
+    pub fn offline_active(&self) -> bool {
+        self.value(Id::CheevosOffline) == "1"
+            && self.value(Id::CheevosHardcore) != "1"
+            && self.value(Id::Cheevos) == "1"
+            && !self.cheevos.user.is_empty()
+    }
     pub(super) fn cheevos_visible(&self, id: Id) -> bool {
         let signed_in = !self.cheevos.user.is_empty();
         match id {
-            Id::CheevosAccount => !signed_in || self.cheevos.expired,
+            Id::CheevosRetry => self.offline_active(),
             Id::CheevosWebKey | Id::CheevosLogout => signed_in,
             Id::CheevosWebKeyRemove => signed_in && self.cheevos.web_key,
             _ => true,
@@ -90,7 +118,13 @@ impl Settings {
             return Some(Effect::None);
         }
         match id {
-            Id::CheevosAccount if self.cheevos.expired => {
+            Id::CheevosRetry => {
+                self.cheevos.retrying = true;
+                Some(Effect::CheevosRetry)
+            }
+            // Reauthenticate the same account. Switching still requires logout
+            // so the previous web key is never used for a different user.
+            Id::CheevosAccount if !self.cheevos.user.is_empty() => {
                 self.cheevos.draft = self.cheevos.user.clone();
                 self.open_keyboard(Id::CheevosPassword, Mode::Secret, String::new());
                 Some(Effect::None)
@@ -176,12 +210,12 @@ mod tests {
     fn a_signed_in_page_offers_signing_out_instead() {
         let mut state = page();
         state.cheevos.user = "douglas".into();
-        assert!(!ids(&state).contains(&Id::CheevosAccount));
+        assert!(ids(&state).contains(&Id::CheevosAccount));
         state.cursor = ids(&state).len() - 1;
         assert_eq!(state.handle(Button::A), Effect::CheevosLogout);
         assert!(state.cheevos.verifying);
-        state.cursor = 2;
-        assert_eq!(state.visible_rows()[2].id, Id::CheevosHardcore);
+        state.cursor = 3;
+        assert_eq!(state.visible_rows()[3].id, Id::CheevosHardcore);
         assert_eq!(
             state.handle(Button::R),
             Effect::None,
@@ -197,14 +231,14 @@ mod tests {
     fn the_web_key_is_typed_in_secret_never_shown_and_removable() {
         let mut state = page();
         state.cheevos.user = "douglas".into();
-        assert_eq!(ids(&state)[1], Id::CheevosWebKey);
+        assert_eq!(ids(&state)[2], Id::CheevosWebKey);
         assert!(!ids(&state).contains(&Id::CheevosWebKeyRemove));
-        let row = state.visible_rows()[1];
+        let row = state.visible_rows()[2];
         assert_eq!(
             state.subtitle(&row).as_deref(),
             Some("settings.cheevos_web_key_missing")
         );
-        state.cursor = 1;
+        state.cursor = 2;
         state.handle(Button::A);
         let keyboard = state.keyboard.as_ref().unwrap();
         assert_eq!((keyboard.mode, keyboard.text()), (Mode::Secret, ""));
@@ -224,8 +258,8 @@ mod tests {
             state.subtitle(&row).as_deref(),
             Some("settings.cheevos_web_key_refused")
         );
-        assert_eq!(ids(&state)[2], Id::CheevosWebKeyRemove);
-        state.cursor = 2;
+        assert_eq!(ids(&state)[3], Id::CheevosWebKeyRemove);
+        state.cursor = 3;
         assert_eq!(state.handle(Button::A), Effect::CheevosKey(String::new()));
     }
     #[test]
@@ -256,5 +290,42 @@ mod tests {
         );
         assert_eq!(Id::CheevosEncore.key(), "global.retroachievements.encore");
         assert_eq!(Id::CheevosSound.default_value(), "none");
+    }
+
+    #[test]
+    fn offline_is_opt_in_and_hardcore_suspends_without_forgetting() {
+        let mut state = page();
+        state.cheevos.user = "Archer".into();
+        state.values.insert(Id::Cheevos, "1".into());
+        assert_eq!(Id::CheevosOffline.key(), "global.retroachievements.offline");
+        assert_eq!(state.value(Id::CheevosOffline), "0");
+        assert!(!ids(&state).contains(&Id::CheevosRetry));
+        state.cursor = ids(&state)
+            .iter()
+            .position(|id| *id == Id::CheevosOffline)
+            .unwrap();
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::CheevosOffline, "1".into())
+        );
+        state.settle(Id::CheevosOffline, Ok("1".into()));
+        state.cheevos.offline.pending = 2;
+        state.values.insert(Id::CheevosHardcore, "1".into());
+        assert!(state.disabled(Id::CheevosOffline));
+        assert_eq!(
+            state
+                .subtitle(&state.visible_rows()[state.cursor])
+                .as_deref(),
+            Some("settings.ra_casual")
+        );
+        for b in [Button::A, Button::L, Button::R] {
+            assert_eq!(state.handle(b), Effect::None);
+        }
+        assert!(!ids(&state).contains(&Id::CheevosRetry));
+        state.values.insert(Id::CheevosHardcore, "0".into());
+        assert_eq!(state.value(Id::CheevosOffline), "1");
+        assert_eq!(state.cheevos.offline.pending, 2);
+        state.cursor += 1;
+        assert_eq!(state.handle(Button::A), Effect::CheevosRetry);
     }
 }

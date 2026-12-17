@@ -454,6 +454,8 @@ pub enum Id {
     CheevosWebKey,
     CheevosWebKeyRemove,
     CheevosHardcore,
+    CheevosOffline,
+    CheevosRetry,
     CheevosVerbose,
     CheevosEncore,
     CheevosRichPresence,
@@ -747,6 +749,7 @@ impl Id {
             // setsettings.sh hands these to RetroArch at every launch.
             Self::Cheevos => ("global.retroachievements", "0"),
             Self::CheevosHardcore => ("global.retroachievements.hardcore", "0"),
+            Self::CheevosOffline => ("global.retroachievements.offline", "0"),
             Self::CheevosVerbose => ("global.retroachievements.verbose", "0"),
             Self::CheevosEncore => ("global.retroachievements.encore", "0"),
             Self::CheevosRichPresence => ("global.retroachievements.richpresence", "0"),
@@ -809,6 +812,7 @@ impl Id {
             | Self::CheevosPassword
             | Self::CheevosWebKey
             | Self::CheevosWebKeyRemove
+            | Self::CheevosRetry
             | Self::CheevosLogout
             | Self::UpdateInstall
             | Self::UpdateCheck
@@ -1048,6 +1052,7 @@ impl Id {
             | Self::Mangohud
             | Self::MangohudShow
             | Self::Cheevos
+            | Self::CheevosOffline
             | Self::CheevosHardcore
             | Self::CheevosVerbose
             | Self::CheevosEncore
@@ -1353,6 +1358,7 @@ pub enum Effect {
     Login(String, String),
     /// RetroAchievements sign-in: user and password.
     CheevosLogin(String, String),
+    CheevosRetry,
     CheevosLogout,
     /// Forget the saved ScreenScraper login.
     ScraperLogout,
@@ -1427,6 +1433,7 @@ impl std::fmt::Debug for Effect {
             Self::Bluetooth(action, addr) => write!(f, "Bluetooth({action:?}, {addr:?})"),
             Self::Login(user, _) => write!(f, "Login({user:?}, <hidden>)"),
             Self::CheevosLogin(user, _) => write!(f, "CheevosLogin({user:?}, <hidden>)"),
+            Self::CheevosRetry => write!(f, "CheevosRetry"),
             Self::CheevosLogout => write!(f, "CheevosLogout"),
             Self::ScraperLogout => write!(f, "ScraperLogout"),
             Self::CheevosKey(_) => write!(f, "CheevosKey(<hidden>)"),
@@ -2095,6 +2102,9 @@ impl Settings {
             Id::CheevosAccount | Id::CheevosWebKey if self.cheevos.verifying => {
                 "settings.verifying".into()
             }
+            Id::CheevosOffline if self.value(Id::CheevosHardcore) == "1" => {
+                "settings.ra_casual".into()
+            }
             Id::CheevosAccount if self.cheevos.expired => "settings.cheevos_expired".into(),
             Id::CheevosWebKey if !self.cheevos.web_key => "settings.cheevos_web_key_missing".into(),
             Id::CheevosWebKey if self.cheevos.key_refused => {
@@ -2199,6 +2209,7 @@ impl Settings {
                 id @ (Id::CheevosAccount
                 | Id::CheevosWebKey
                 | Id::CheevosWebKeyRemove
+                | Id::CheevosRetry
                 | Id::CheevosLogout) => self.cheevos_visible(id),
                 id if savesync::IDS.contains(&id) => self.savesync_visible(id),
                 Id::ThemeOption(n) => self.option_shown(n),
@@ -2273,6 +2284,8 @@ impl Settings {
             | Id::MangohudFps => !self.mangohud_supported,
             // Without panfrost every choice runs GLES: nothing to pick.
             Id::GraphicsBackend => !self.vulkan_supported,
+            Id::CheevosOffline => self.cheevos.verifying || self.value(Id::CheevosHardcore) == "1",
+            Id::CheevosRetry => self.cheevos.verifying || self.cheevos.retrying,
             Id::Cheevos
             | Id::CheevosAccount
             | Id::CheevosHardcore
@@ -2517,6 +2530,11 @@ impl Settings {
                         &[(Key('A'), "hint.open"), (Key('B'), "hint.back")]
                     }
                     Kind::Action => &[(Key('A'), "hint.choose"), (Key('B'), "hint.back")],
+                    Kind::Toggle if self.page() == Page::Achievements => &[
+                        (Key('A'), "settings.change"),
+                        (Key('↕'), "player.hint.navigate"),
+                        (Key('B'), "hint.back"),
+                    ],
                     Kind::Toggle => &[
                         (Pair('L', 'R'), "settings.change"),
                         (Key('A'), "hint.choose"),

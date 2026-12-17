@@ -689,6 +689,7 @@ impl Settings {
             id @ (Id::CheevosAccount
             | Id::CheevosWebKey
             | Id::CheevosWebKeyRemove
+            | Id::CheevosRetry
             | Id::CheevosLogout) => return self.cheevos_activate(id),
             Id::RootPassword => self.open_keyboard(Id::RootPassword, Mode::Secret, String::new()),
             Id::DateTime => self.open_datetime(),

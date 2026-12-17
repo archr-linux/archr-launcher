@@ -202,6 +202,7 @@ fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
                 Page::LauncherControls if row.id == Id::ButtonsRestore => 36.,
                 Page::LauncherControls | Page::Hotkeys if row.subtitle.is_none() => 38.,
                 Page::Hotkeys => 44.,
+                Page::Achievements if row.subtitle.is_some() => 48.,
                 Page::Updates if row.subtitle.is_some() => 44.,
                 Page::RaImport => 35.,
                 Page::Updates => 40.,
@@ -219,7 +220,12 @@ fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
                 searching: None,
                 trail: 0.,
             };
-            top += height + ROW_GAP;
+            top += height
+                + if page == Page::Achievements {
+                    0.
+                } else {
+                    ROW_GAP
+                };
             if matches!(row.id, Id::UnifiedCard | Id::StorageCard | Id::SecondCard) {
                 top += CARD_METER;
             }
@@ -805,6 +811,7 @@ impl View<'_, '_, '_> {
                 self.tr(&state.label(row))
             }
             Page::Root => self.tr("settings.title"),
+            Page::Achievements => self.tr("settings.cheevos"),
             // Loja-tema: "Aparência / Loja de temas / <theme>".
             Page::StoreTheme => {
                 trail.extend(page.parent().iter().map(|key| self.tr(key)));
@@ -922,7 +929,12 @@ impl View<'_, '_, '_> {
     /// (pages laid out to the footer keep the title beside the capsule).
     fn title_below(&self, state: &Settings) -> bool {
         let look = self.look();
-        look.sidebar && look.title_below && !matches!(state.page(), Page::Root | Page::Keyboard)
+        look.sidebar
+            && look.title_below
+            && !matches!(
+                state.page(),
+                Page::Root | Page::Keyboard | Page::Achievements
+            )
     }
     /// "‹ Parent" in its capsule, and the page's title large on the line
     /// under it, aligned with the rows' text.
@@ -1778,11 +1790,16 @@ impl View<'_, '_, '_> {
             .canvas
             .set_clip_rect(self.rect((16., top, right - 16., self.view_bottom() - top)));
         let result = (|| {
-            if self.look().inset {
+            if self.look().inset && state.page() != Page::Achievements {
                 self.groups(positions, offset, (top, right))?;
             }
             for (n, position) in positions.iter().enumerate() {
                 let y = position.top - offset;
+                if state.page() == Page::Achievements
+                    && (y < top || y + position.height > self.view_bottom())
+                {
+                    continue;
+                }
                 if position.end() - offset < top
                     || position.selected_top() - offset >= self.view_bottom()
                 {
@@ -1813,6 +1830,14 @@ impl View<'_, '_, '_> {
             Ok(())
         })();
         self.ui.canvas.set_clip_rect(None);
+        if state.page() == Page::Achievements && bottom > self.view_bottom() {
+            let span = self.view_bottom() - top - 8.;
+            let scale = span / (bottom - top);
+            self.capsule(
+                (right + 4., top + 4. + offset * scale, 3., span * scale),
+                faded(self.theme.muted, 0.38),
+            )?;
+        }
         result
     }
     /// Sections and variable-height rows share one geometry with scrolling.
@@ -1937,6 +1962,7 @@ impl View<'_, '_, '_> {
                     text => text,
                 }
             }
+            Id::CheevosWebKey if !state.cheevos.web_key && !state.cheevos.verifying => None,
             _ => state.subtitle(row).map(|text| self.tr(&text)),
         };
         let expand = subtitle.is_none()
@@ -2101,6 +2127,31 @@ impl View<'_, '_, '_> {
         // The palette stays while a colour applies: the LEDs are the preview.
         if busy && kind != Kind::Toggle && id != Id::LedsColor {
             return self.busy_dots((x, y, w, h), selected);
+        }
+        if id == Id::CheevosRetry && state.cheevos.retrying {
+            return self.busy_dots((x, y, w, h), selected);
+        }
+        if matches!(
+            id,
+            Id::CheevosRetry | Id::CheevosAccount | Id::CheevosWebKey
+        ) {
+            let glyph = if id == Id::CheevosRetry {
+                Glyph::RefreshCw
+            } else {
+                Glyph::ChevronRight
+            };
+            return self.ui.icon(
+                glyph,
+                self.rect((x + w - 16., y + h / 2. - 8., 16., 16.)),
+                self.ink(selected),
+            );
+        }
+        if id == Id::CheevosOffline && state.value(Id::CheevosHardcore) == "1" {
+            self.capsule(
+                (x + w - 40., y + h / 2. - 12., 40., 24.),
+                mix(self.theme.background, self.theme.text, 0.09),
+            )?;
+            return self.capsule((x + w - 38., y + h / 2. - 10., 20., 20.), self.theme.muted);
         }
         if let Some(chosen) = state.savesync_radio(id) {
             return self.savesync_radio(chosen, selected, (x, y, w, h));

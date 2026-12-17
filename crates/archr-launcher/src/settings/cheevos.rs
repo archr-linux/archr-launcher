@@ -9,7 +9,7 @@
 use super::*;
 use archr_cheevos::{Account, Client, Error, Summary};
 use archr_io::{publish_private, read_utf8, remove_durable, Symlinks::Reject};
-use archr_ui::settings::cheevos::Profile;
+use archr_ui::settings::cheevos::{Offline, Profile};
 
 pub const USER: &str = "global.retroachievements.username";
 pub const TOKEN: &str = "global.retroachievements.token";
@@ -103,9 +103,32 @@ impl Backend {
         }
         state.options.insert(Id::CheevosSound, sounds);
     }
+    fn reconcile_offline(&self) {
+        if self.paths.at("/usr/bin/archr-ra-offline").is_file() {
+            let _ = self.command("archr-ra-offline", &["reconcile"]);
+        }
+    }
+
+    pub(super) fn offline_status(&self, retry: bool) -> Offline {
+        let failed = retry && self.command("archr-ra-offline", &["retry"]).is_err();
+        let mut status: Offline = self
+            .command_with_timeout("archr-ra-offline", &["status"], Duration::from_secs(4))
+            .ok()
+            .and_then(|data| serde_json::from_str(&data).ok())
+            .unwrap_or_else(|| Offline {
+                error: "service".into(),
+                ..Default::default()
+            });
+        if failed && status.error.is_empty() {
+            status.error = "service".into();
+        }
+        status
+    }
+
     pub(super) fn apply_cheevos(&self, id: Id, value: &str) -> Option<Result<String, String>> {
         let valid = match id {
             Id::Cheevos
+            | Id::CheevosOffline
             | Id::CheevosHardcore
             | Id::CheevosVerbose
             | Id::CheevosEncore
@@ -115,7 +138,12 @@ impl Backend {
             _ => return None,
         };
         Some(if valid {
-            self.save(id, value).map(|()| value.into())
+            self.save(id, value).map(|()| {
+                if matches!(id, Id::Cheevos | Id::CheevosHardcore | Id::CheevosOffline) {
+                    self.reconcile_offline();
+                }
+                value.into()
+            })
         } else {
             Err("Invalid option".into())
         })
@@ -158,6 +186,7 @@ impl Backend {
             ],
         )
         .map_err(|e| e.to_string())?;
+        self.reconcile_offline();
         let (summary, _) = self.summary(client, &account.user);
         Ok((account.user.clone(), profile(&account, summary)))
     }
@@ -173,7 +202,9 @@ impl Backend {
                     &[(TOKEN, ""), (PASSWORD, "")],
                 )
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        self.reconcile_offline();
+        Ok(())
     }
     /// Checks a web API key with the service and saves it only once it is
     /// accepted (`Some`: the card's extras); an empty key removes it (`None`).
@@ -493,5 +524,34 @@ mod tests {
         fs::write(&elsewhere, "planted").unwrap();
         std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
         assert_eq!(backend.web_key(), None);
+    }
+
+    #[test]
+    fn offline_helper_exposes_only_the_matching_queue_and_retries_explicitly() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, backend) = backend();
+        let helper = backend.paths.at("/usr/bin/archr-ra-offline");
+        fs::create_dir_all(helper.parent().unwrap()).unwrap();
+        fs::write(&helper, r#"#!/bin/sh
+case "$1" in
+ status) echo '{"user":"Archer","ready":true,"game":"Test","pending":2,"sync_time":"13:48","today":true}' ;;
+ retry|reconcile) echo "$1" >>"$0.calls" ;;
+ *) exit 1 ;;
+esac
+"#).unwrap();
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(backend
+            .apply_cheevos(Id::CheevosOffline, "1")
+            .unwrap()
+            .is_ok());
+        let status = backend.offline_status(true);
+        assert!(status.ready && status.today);
+        assert_eq!(status.user, "Archer");
+        assert_eq!(status.pending, 2);
+        assert_eq!(status.sync_time, "13:48");
+        assert_eq!(
+            fs::read_to_string(helper.with_extension("calls")).unwrap(),
+            "reconcile\nretry\n"
+        );
     }
 }

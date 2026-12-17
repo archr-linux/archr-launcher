@@ -51,6 +51,7 @@ glyphs! {
     Trash => "trash-2", Image => "image", Alert => "triangle-alert",
     Usb => "usb", ArrowLeftRight => "arrow-left-right", ArrowRight => "arrow-right",
     CircleCheck => "circle-check",
+    RefreshCw => "refresh-cw",
     CircleX => "circle-x", CircleDashed => "circle-dashed", CircleAlert => "circle-alert",
     Info => "info",
     FolderOpen => "folder-open", Folder => "folder", Search => "search", Store => "store", Bluetooth => "bluetooth",

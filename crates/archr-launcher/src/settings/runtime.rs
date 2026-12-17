@@ -20,6 +20,7 @@ pub struct Runtime {
     worker: Option<Worker>,
     next_info: Instant,
     next_scan: Instant,
+    next_offline: Instant,
     next_bt_scan: Instant,
     /// Seconds shown in the Wi-Fi footer, redrawn as they change.
     scan_age: u64,
@@ -60,6 +61,7 @@ impl Runtime {
             worker: None,
             next_info: Instant::now(),
             next_scan: Instant::now(),
+            next_offline: Instant::now(),
             next_bt_scan: Instant::now(),
             scan_age: 0,
             job: None,
@@ -333,6 +335,7 @@ impl Runtime {
             && self.state.page() == Page::Achievements
             && !self.state.cheevos.user.is_empty()
         {
+            self.next_offline = Instant::now();
             self.send(Work::CheevosProfile);
         }
         outcome
@@ -367,7 +370,12 @@ impl Runtime {
                 }
                 self.send(Work::Game(system, id, value));
             }
-            Effect::Set(id, value) => self.send(Work::Set(id, value)),
+            Effect::Set(id, value) => {
+                if matches!(id, Id::CheevosOffline | Id::Cheevos | Id::CheevosHardcore) {
+                    self.next_offline = Instant::now();
+                }
+                self.send(Work::Set(id, value));
+            }
             Effect::Picture(gamma, saturation, temperature) => {
                 self.send(Work::Set(Id::Gamma, gamma));
                 self.send(Work::Set(Id::Saturation, saturation));
@@ -400,6 +408,10 @@ impl Runtime {
             Effect::Forget(ssid) => self.send(Work::Forget(ssid)),
             Effect::Login(user, password) => self.send(Work::Login(user, password)),
             Effect::CheevosLogin(user, password) => self.send(Work::CheevosLogin(user, password)),
+            Effect::CheevosRetry => {
+                self.next_offline = Instant::now() + Duration::from_secs(2);
+                self.send(Work::Offline(true));
+            }
             Effect::CheevosLogout => self.send(Work::CheevosLogout),
             Effect::ScraperLogout => self.send(Work::ScraperLogout),
             Effect::CheevosKey(key) => self.send(Work::CheevosKey(key)),
@@ -593,6 +605,16 @@ impl Runtime {
             dirty = true;
         }
         let now = Instant::now();
+        if self.active
+            && !self.closing
+            && self.state.page() == Page::Achievements
+            && !self.state.cheevos.user.is_empty()
+            && now >= self.next_offline
+            && !self.state.cheevos.retrying
+        {
+            self.next_offline = now + Duration::from_secs(10);
+            self.send(Work::Offline(false));
+        }
         // The Network hub shows the network joined, as the list does.
         let wifi = self.active
             && matches!(self.state.page(), Page::Wifi | Page::Network)

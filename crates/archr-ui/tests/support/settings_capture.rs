@@ -1400,23 +1400,53 @@ fn cheevos_pages() -> Vec<(&'static str, Settings)> {
         profile.since = "2021".into();
         profile.last_game = "Super Mario World".into();
     }
-    keyed.cursor = 1;
+    keyed.cursor = 2;
     let mut refused = signed_in.clone();
     refused.cheevos.web_key = true;
     refused.cheevos.key_refused = true;
-    refused.cursor = 1;
+    refused.cursor = 2;
     let mut key_keyboard = signed_in.clone();
-    key_keyboard.cursor = 1;
+    key_keyboard.cursor = 2;
     key_keyboard.handle(Button::A);
     for button in [Button::A; 8] {
         key_keyboard.handle(button);
     }
     let mut expired = keyed.clone();
     expired.cheevos.expired = true;
+    let mut offline = signed_in.clone();
+    offline.cheevos.user = "Archer".into();
+    offline.cheevos.profile = Some(crate::settings::cheevos::Profile {
+        points: 1420,
+        softcore: 860,
+        since: "2024".into(),
+        last_game: "Super Mario World".into(),
+    });
+    offline.cheevos.offline = crate::settings::cheevos::Offline {
+        user: "Archer".into(),
+        game: "Super Mario World".into(),
+        ready: true,
+        pending: 2,
+        sync_time: "13:48".into(),
+        today: true,
+        ..Default::default()
+    };
+    offline.values.insert(Id::CheevosHardcore, "0".into());
+    offline.values.insert(Id::CheevosOffline, "1".into());
+    offline.values.insert(Id::CheevosRichPresence, "1".into());
+    offline.cursor = 4;
+    let mut hardcore = offline.clone();
+    hardcore.values.insert(Id::CheevosHardcore, "1".into());
+    hardcore.cursor = 3;
+    let mut disabled = offline.clone();
+    disabled.values.insert(Id::CheevosOffline, "0".into());
+    disabled.cheevos.offline = Default::default();
     vec![
+        ("offline", offline),
+        ("hardcore", hardcore),
+        ("desativado", disabled),
         ("conquistas-chave-ausente", {
             let mut s = signed_in.clone();
-            s.cursor = 1;
+            s.cursor = 2;
             s
         }),
         ("conquistas-chave-informada", keyed),
@@ -1445,10 +1475,26 @@ fn capture_achievements() {
     ttf = sdl2::ttf::init().unwrap();
     creator = ui.canvas.texture_creator();
     let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let pilot = std::env::var_os("ARCHR_CHEEVOS_PILOT").is_some();
     let theme = Theme::load(&themes.join("default"));
+    let theme = if pilot {
+        Theme::load_over(&themes.join("ellegance"), &theme)
+    } else {
+        theme
+    };
     let theme = theme.fitted(capture_size().0, capture_size().1);
-    ui.theme_dir = Some(themes.join("default"));
+    ui.theme_dir = Some(themes.join(if pilot { "ellegance" } else { "default" }));
     ui.configure(&ttf, &creator, &theme, None).unwrap();
+    if pilot {
+        ui.set_motion(crate::motion::Motion::Off);
+        let mut status = crate::status::Status::new(None, Instant::now());
+        status.clock = "14:32".into();
+        status.battery = Some(crate::status::Battery {
+            percent: 87,
+            charging: false,
+        });
+        ui.status = Some(status);
+    }
     let save = |ui: &mut Ui, name: String| {
         let pixels = ui
             .canvas
@@ -1521,6 +1567,16 @@ fn capture_achievements() {
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
         ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in cheevos_pages() {
+            if pilot {
+                if !matches!(name, "offline" | "hardcore" | "desativado") {
+                    continue;
+                }
+                ui.status.as_mut().unwrap().wifi = if name == "offline" {
+                    crate::status::Radio::On
+                } else {
+                    crate::status::Radio::Connected
+                };
+            }
             // Each state is a fresh page, not a switch flipped on the last one.
             ui.switches.clear();
             ui.snap_animations();
@@ -1528,6 +1584,9 @@ fn capture_achievements() {
             ui.canvas.clear();
             ui.settings_page(&state, &theme).unwrap();
             save(&mut ui, format!("{name}-{language}.png"));
+        }
+        if pilot {
+            continue;
         }
         // The game screen (RA-jogo) and the game menu that opens it.
         let mut app = crate::state::App::new(1);
