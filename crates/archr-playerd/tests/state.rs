@@ -1473,3 +1473,51 @@ fn pause_while_waiting_for_the_network_stops_the_tries() {
     ok(pl.handle(C1, Command::Play, at(200_000)));
     assert_eq!(opens(&e, RADIO), n + 1);
 }
+
+/// A video that will not open after one that played: what the snapshot
+/// shows is the one that failed (its name, no size, no tracks), never the
+/// one before ("quebrado · MKV · 640×360" over a file of junk, on the .10).
+#[test]
+fn a_video_that_fails_to_open_does_not_show_the_one_before() {
+    let (e, _, mut pl, t0) = player("video-fails");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Video, &["/v/quebrado.mkv"]), t0));
+    e.push(tracks_event());
+    e.push(EngineEvent::Position {
+        pos: 4.0,
+        dur: Some(181.0),
+    });
+    pl.tick(at(10));
+    e.push(EngineEvent::EndOfFile { error: None });
+    pl.tick(at(20));
+    e.fail("/v/lixo.mkv");
+    let _ = pl.handle(C1, load(Kind::Video, &["/v/lixo.mkv"]), at(30));
+    let ev = pl.tick(at(40));
+    let s = pl.snapshot();
+    assert_eq!(
+        s.item.as_ref().map(|i| i.path.as_str()),
+        Some("/v/lixo.mkv"),
+        "{s:?}"
+    );
+    assert_eq!(s.video, None);
+    assert!(s.tracks.is_empty());
+    assert_eq!(s.dur, None);
+    assert_eq!(s.pos, 0.0);
+    assert!(ev.contains(&Event::Ended), "{ev:?}");
+    // It failed later, from mpv: the same.
+    let (e, _, mut pl, t0) = player("video-fails-late");
+    ok(pl.handle(C1, load(Kind::Video, &["/v/quebrado.mkv"]), t0));
+    e.push(tracks_event());
+    pl.tick(at(10));
+    ok(pl.handle(C1, load(Kind::Video, &["/v/lixo.mkv"]), at(30)));
+    e.push(EngineEvent::EndOfFile {
+        error: Some("unrecognized file format".into()),
+    });
+    pl.tick(at(40));
+    let s = pl.snapshot();
+    assert_eq!(
+        s.item.as_ref().map(|i| i.path.as_str()),
+        Some("/v/lixo.mkv")
+    );
+    assert_eq!(s.video, None);
+}

@@ -1113,6 +1113,20 @@ impl<E: Engine, P: Power> Player<E, P> {
                     return;
                 }
                 Err(message) => {
+                    // What the snapshot shows is the item that failed,
+                    // never what played before it.
+                    self.snap.index = i;
+                    self.snap.item = Some(item.clone());
+                    self.snap.pos = 0.0;
+                    self.snap.dur = None;
+                    self.snap.audio = None;
+                    self.snap.video = None;
+                    self.snap.tracks.clear();
+                    self.snap.variants.clear();
+                    self.snap.variant = None;
+                    self.snap.variant_now = None;
+                    self.snap.stream_title = None;
+                    self.changed = true;
                     self.pending.push(Event::Error { message });
                     q.mark_missing(i);
                     // by_user: repeat-one must not retry the missing item.
