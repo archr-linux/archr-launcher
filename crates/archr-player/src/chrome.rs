@@ -543,16 +543,17 @@ pub fn footer_with(
     let first = style(Face::Regular, m.hint_px, cx.theme.text);
     let rest = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
     let labels: Vec<String> = hints.iter().map(|(_, key)| cx.t(key)).collect();
-    let (gap, inner) = (m.px(12.), m.px(6.));
     let mut parts = Vec::with_capacity(hints.len());
-    let mut w = m.px(6.) + m.px(12.);
+    let mut fixed = m.px(6.) + m.px(12.);
     for (i, ((hint, _), text)) in hints.iter().zip(&labels).enumerate() {
         let gw = glyph_w(f, cx, *hint);
         let tw = f.measure(text, if i == 0 { first } else { rest }) as i32;
         parts.push((gw, tw));
-        w += gw + inner + tw + if i > 0 { gap } else { 0 };
+        fixed += gw + tw;
     }
     let right = m.w as i32 - m.px(12.);
+    let (gap, inner) = hint_gaps(m, hints.len(), fixed, right - m.px(12.));
+    let w = fixed + hints.len() as i32 * inner + hints.len().saturating_sub(1) as i32 * gap;
     let left = right - w;
     if let Some(item) = chip_item(cx).filter(|_| chip) {
         now_playing(f, cx, item, mid, left - m.px(8.))?;
@@ -577,6 +578,25 @@ pub fn footer_with(
         x += tw;
     }
     Ok(())
+}
+
+/// The space between two hints and between a key and its label: the
+/// mock-ups' 12 and 6 px, closed up to 4 and 3 when the labels of a
+/// longer language would leave `room` ("Pause" went off the left edge in
+/// German at 640x480).
+fn hint_gaps(m: &crate::layout::Metrics, n: usize, fixed: i32, room: i32) -> (i32, i32) {
+    let (gap, inner) = (m.px(12.), m.px(6.));
+    let (n, between) = (n as i32, n.saturating_sub(1) as i32);
+    if fixed + n * inner + between * gap <= room {
+        return (gap, inner);
+    }
+    let (min_gap, min_inner) = (m.px(4.), m.px(3.));
+    let spare = room - fixed - n * min_inner - between * min_gap;
+    let extra = (gap - min_gap + inner - min_inner).max(1);
+    // What is left is shared out in the mock-ups' proportion.
+    let k = (spare.max(0) as f32 / (between + n).max(1) as f32).min(extra as f32);
+    let share = |lo: i32, hi: i32| (lo + (k * (hi - lo) as f32 / extra as f32) as i32).min(hi);
+    (share(min_gap, gap), share(min_inner, inner))
 }
 
 /// What the footer's chip shows: the open item, playing or paused; none

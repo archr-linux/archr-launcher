@@ -856,6 +856,11 @@ fn fixture_status() -> Status {
 /// Draws each job's screen off-screen (SDL's dummy driver, software
 /// renderer) with fixture data, writes its PNG and returns the texts drawn.
 pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
+    capture_all_in(jobs, Look::mockups().i18n.language())
+}
+
+/// [`capture_all`] with the texts of `language` (`pt_BR`, `de`, ...).
+pub fn capture_all_in(jobs: &[Job], language: &str) -> Result<Vec<Vec<TextBox>>, String> {
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -895,7 +900,7 @@ pub fn capture_all(jobs: &[Job]) -> Result<Vec<Vec<TextBox>>, String> {
             ((look.theme.border_width * metrics(job.w, job.h).scale).round() as u32).max(1),
         );
         let mut cx = Cx {
-            i18n: I18n::load(Path::new("/nonexistent"), Some(look.i18n.language()), None),
+            i18n: I18n::load(Path::new("/nonexistent"), Some(language), None),
             theme: look.theme.fitted(job.w, job.h),
             m: metrics(job.w, job.h),
             screen_h: job.h,

@@ -2198,7 +2198,7 @@
 "player.toast.playlist_empty" = "Die Liste enthält keine Lieder auf diesem Gerät"
 "player.hint.pause" = "Pause"
 "player.hint.track" = "Titel"
-"player.hint.queue_folder" = "Warteschlange/Ordner"
+"player.hint.queue_folder" = "Liste/Ordner"
 "player.hint.lyrics" = "Songtext"
 "player.hint.queue" = "Warteschlange"
 "player.hint.folder" = "Ordner"
