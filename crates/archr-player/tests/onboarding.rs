@@ -673,3 +673,39 @@ fn s04_weather_search_card_has_only_controls_js_bindings() {
         assert!(card.contains(h), "{h:?}");
     }
 }
+
+/// Novidades says this build's version (the workspace's, as the launcher
+/// and archr-osd) and its date, and what phases 5 and 6 brought; it said
+/// "Archer Player 0.1.0 · 11 de dezembro de 2026" in 0.17.21 (walk on the
+/// .10, step 39).
+#[test]
+fn whatsnew_is_this_versions() {
+    let cargo =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml"))
+            .unwrap();
+    let workspace = cargo
+        .lines()
+        .skip_while(|l| l.trim() != "[workspace.package]")
+        .find_map(|l| l.trim().strip_prefix("version = "))
+        .map(|v| v.trim_matches('"').to_owned())
+        .unwrap();
+    assert_eq!(
+        VERSION, workspace,
+        "the player's version is the workspace's"
+    );
+    let news = news_for(VERSION).expect("novidades.toml has this version");
+    assert_eq!(news.date, "2026-12-16");
+    let keys: Vec<&str> = news.items.iter().map(|(_, k)| k.as_str()).collect();
+    for key in [
+        "player.news.radio",
+        "player.news.iptv_vod",
+        "player.news.news_scores",
+        "player.news.weather",
+        "player.news.files",
+        "player.news.transfer",
+        "player.news.smart",
+        "player.news.diag",
+    ] {
+        assert!(keys.contains(&key), "{key} in {keys:?}");
+    }
+}

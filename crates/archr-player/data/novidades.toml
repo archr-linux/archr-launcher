@@ -4,8 +4,23 @@
 # binary; a version with no entry shows nothing.
 #
 # items: [icon, catalog key]. Icons: library, mic-vocal, audio-lines, tv,
-# gamepad-2, palette (onboarding.rs, news_icon). The texts live in
+# gamepad-2, palette, radio, newspaper, cloud-sun, folder, wifi, house,
+# gauge (onboarding.rs, news_icon). The texts live in
 # locales/*.toml under player.news., in all six languages.
+
+[[version]]
+version = "0.17.22"
+date = "2026-12-16"
+items = [
+  ["radio", "player.news.radio"],
+  ["tv", "player.news.iptv_vod"],
+  ["newspaper", "player.news.news_scores"],
+  ["cloud-sun", "player.news.weather"],
+  ["folder", "player.news.files"],
+  ["wifi", "player.news.transfer"],
+  ["house", "player.news.smart"],
+  ["gauge", "player.news.diag"],
+]
 
 [[version]]
 version = "0.1.0"

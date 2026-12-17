@@ -788,6 +788,12 @@ pub fn news_icon(name: &str) -> Option<(&'static str, u32)> {
         "radio" => (icons::RADIO, 0xFF9F0A),
         "gamepad-2" => (icons::GAMEPAD_2, 0x30D158),
         "palette" => (icons::PALETTE, 0xFF9F0A),
+        "newspaper" => (icons::NEWSPAPER, 0xFF453A),
+        "cloud-sun" => (icons::CLOUD_SUN, 0x0A84FF),
+        "folder" => (icons::FOLDER, 0xFF9F0A),
+        "wifi" => (icons::WIFI, 0x30B0C7),
+        "house" => (icons::HOUSE, 0x30D158),
+        "gauge" => (icons::GAUGE, 0x5E5CE6),
         _ => return None,
     })
 }
