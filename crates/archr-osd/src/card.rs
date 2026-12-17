@@ -19,6 +19,19 @@ const LOADER: &str = include_str!("../../../themes/default/icons/loader-circle.s
 const CHECK: &str = include_str!("../../../themes/default/icons/circle-check.svg");
 const FAILED: &str = include_str!("../../../themes/default/icons/circle-x.svg");
 
+mod catalogs {
+    include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
+}
+
+/// The OSD's own texts in `language` (a catalog's name: "pt_BR", "de"),
+/// built in from the repository's catalogs (build.rs).
+fn built_in(language: &str) -> Option<&'static [(&'static str, &'static str)]> {
+    catalogs::CATALOGS
+        .iter()
+        .find(|(name, _)| *name == language)
+        .map(|(_, keys)| *keys)
+}
+
 /// The launcher's installed fonts and the language's catalog.
 pub struct Assets {
     regular: Option<FontArc>,
@@ -42,19 +55,37 @@ impl Assets {
             .find_map(|l| l.strip_prefix("system.language=").map(str::to_owned))
             .unwrap_or_default();
         let base = language.split('_').next().unwrap_or("en").to_owned();
-        let text = [language, base, "en".into()]
-            .iter()
-            .find_map(|name| {
-                std::fs::read_to_string(share.join("locales").join(format!("{name}.toml"))).ok()
-            })
-            .and_then(|source| toml::from_str::<toml::Table>(&source).ok())
-            .map(|table| {
-                table
-                    .into_iter()
-                    .filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_owned())))
-                    .collect()
-            })
-            .unwrap_or_default();
+        // The built-in texts (English under the base under the language),
+        // then the installed catalog: the first of the language, its base
+        // and English, as before. It wins over the built-in ones unless it
+        // is a fallback further down than they are (an English file under a
+        // built-in Portuguese only fills gaps). An older launcher's
+        // catalog lacks the player's keys: those stay translated.
+        let chain = [language, base, "en".into()];
+        let mut text: HashMap<String, String> = HashMap::new();
+        for name in chain.iter().rev() {
+            for (k, v) in built_in(name).unwrap_or_default() {
+                text.insert((*k).to_owned(), (*v).to_owned());
+            }
+        }
+        let own = chain.iter().position(|n| built_in(n).is_some());
+        let file = chain.iter().enumerate().find_map(|(i, name)| {
+            let path = share.join("locales").join(format!("{name}.toml"));
+            std::fs::read_to_string(path).ok().map(|s| (i, s))
+        });
+        if let Some((at, source)) = file {
+            let wins = own.is_none_or(|own| at <= own);
+            if let Ok(table) = toml::from_str::<toml::Table>(&source) {
+                for (k, v) in table {
+                    let Some(v) = v.as_str() else { continue };
+                    if wins {
+                        text.insert(k, v.to_owned());
+                    } else {
+                        text.entry(k).or_insert_with(|| v.to_owned());
+                    }
+                }
+            }
+        }
         let mut assets = Self {
             regular: None,
             semibold: None,
@@ -665,6 +696,57 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("archr-osd-card-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A share folder whose catalog is an older launcher's: none of the
+    /// player's keys (the .10's 11/12 locales), one osd key of its own.
+    fn old_launcher(language: &str, catalog: Option<&str>) -> Assets {
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = tempfile_dir().join(format!("old-{n}"));
+        std::fs::create_dir_all(dir.join("locales")).unwrap();
+        if let Some(catalog) = catalog {
+            std::fs::write(
+                dir.join("locales").join(format!("{language}.toml")),
+                catalog,
+            )
+            .unwrap();
+        }
+        let config = dir.join("system.cfg");
+        std::fs::write(&config, format!("system.language={language}\n")).unwrap();
+        Assets::load(&dir, &config)
+    }
+
+    #[test]
+    fn the_mini_player_speaks_the_language_with_an_older_launchers_catalog() {
+        let old = "\"osd.battery_title\" = \"Bateria do catálogo\"\n";
+        let a = old_launcher("pt_BR", Some(old));
+        assert_eq!(a.tr("player.mini.pause", "Pause", &[]), "Pausar");
+        assert_eq!(a.tr("player.mini.radio", "Radio", &[]), "Rádio");
+        assert_eq!(
+            a.tr("player.mini.end_of_queue", "End of queue", &[]),
+            "Fim da fila"
+        );
+        // The installed catalog still wins for what it has.
+        assert_eq!(
+            a.tr("osd.battery_title", "Battery", &[]),
+            "Bateria do catálogo"
+        );
+        // No catalog at all: the built-in one, never raw English.
+        let a = old_launcher("ru_RU", None);
+        assert_eq!(a.tr("player.mini.pause", "Pause", &[]), "Пауза");
+        let a = old_launcher("de_DE", Some(""));
+        assert_eq!(
+            a.tr("player.mini.repeat_off", "Off", &[]),
+            crate::card::tests::catalog_value("de", "player.mini.repeat_off")
+        );
+    }
+
+    pub(crate) fn catalog_value(language: &str, key: &str) -> String {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales/");
+        let source = std::fs::read_to_string(format!("{path}{language}.toml")).unwrap();
+        let table = toml::from_str::<toml::Table>(&source).unwrap();
+        table[key].as_str().unwrap().to_owned()
     }
 
     #[test]
