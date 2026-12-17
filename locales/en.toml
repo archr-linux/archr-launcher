@@ -3259,6 +3259,7 @@
 "player.files.cancelled" = "Cancelled"
 "player.files.err_protected" = "Protected folder: {name}"
 "player.files.err_into_itself" = "A folder cannot go inside itself"
+"player.files.err_into_itself_named" = "Folder {name} cannot go inside itself"
 "player.files.err_no_space" = "Not enough space at the destination"
 "player.files.err_not_found" = "The item is gone"
 "player.files.err_name" = "Invalid name, or it already exists"

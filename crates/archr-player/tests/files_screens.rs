@@ -873,3 +873,57 @@ fn a_running_job_holds_the_screen_and_leaving_cancels_it_clean() {
         "the source stays"
     );
 }
+
+/// A clipboard holding the folder that is open (and other items): pasting
+/// there refuses that folder with a clear toast and pastes the rest; nothing
+/// goes into itself (walk on the .10, step 58: nothing was pasted and
+/// nothing was said).
+#[test]
+fn paste_into_a_copied_folder_refuses_it_and_pastes_the_rest() {
+    for (action, done) in [("Copiar", "Copiado"), ("Mover", "Movido")] {
+        let (dir, mut cx) = world();
+        let mut s = open(&mut cx, &dir);
+        focus_on(&mut s, &mut cx, "alpha");
+        press(&mut s, &mut cx, Button::Y);
+        focus_on(&mut s, &mut cx, "notes.txt");
+        press(&mut s, &mut cx, Button::Y);
+        do_action(&mut s, &mut cx, action);
+        focus_on(&mut s, &mut cx, "alpha");
+        press(&mut s, &mut cx, Button::A);
+        assert_eq!(s.dir(), roms(&dir).join("alpha"));
+        cx.toast = None;
+        assert!(matches!(s.input(Button::R, &mut cx), Nav::Stay));
+        settle(&mut s, &mut cx);
+        let said = toast(&cx).unwrap_or_default();
+        assert!(
+            said.contains("alpha") && said.contains("dentro dela mesma"),
+            "{action}: the refusal is told: {said:?}"
+        );
+        assert!(
+            roms(&dir).join("alpha/notes.txt").is_file(),
+            "{action}: the other item is pasted ({done})"
+        );
+        assert!(
+            !roms(&dir).join("alpha/alpha").exists(),
+            "{action}: nothing into itself"
+        );
+        assert!(roms(&dir).join("alpha/inside.txt").is_file());
+        assert_eq!(s.names(), ["inside.txt", "notes.txt"]);
+    }
+}
+
+/// Only the open folder in the clipboard: refused, nothing runs.
+#[test]
+fn paste_of_only_the_open_folder_says_why() {
+    let (dir, mut cx) = world();
+    let mut s = open(&mut cx, &dir);
+    focus_on(&mut s, &mut cx, "alpha");
+    do_action(&mut s, &mut cx, "Copiar");
+    press(&mut s, &mut cx, Button::A);
+    cx.toast = None;
+    s.input(Button::R, &mut cx);
+    settle(&mut s, &mut cx);
+    let said = toast(&cx).unwrap_or_default();
+    assert!(said.contains("dentro dela mesma"), "{said:?}");
+    assert_eq!(s.names(), ["inside.txt"]);
+}

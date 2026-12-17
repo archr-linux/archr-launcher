@@ -3259,6 +3259,7 @@
 "player.files.cancelled" = "Отменено"
 "player.files.err_protected" = "Защищённая папка: {name}"
 "player.files.err_into_itself" = "Папку нельзя поместить в саму себя"
+"player.files.err_into_itself_named" = "Папку {name} нельзя поместить в саму себя"
 "player.files.err_no_space" = "Недостаточно места"
 "player.files.err_not_found" = "Элемент больше не существует"
 "player.files.err_name" = "Недопустимое имя или оно уже есть"

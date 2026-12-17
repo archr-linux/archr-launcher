@@ -3259,6 +3259,7 @@
 "player.files.cancelled" = "Cancelado"
 "player.files.err_protected" = "Pasta protegida: {name}"
 "player.files.err_into_itself" = "Uma pasta não pode ir para dentro dela mesma"
+"player.files.err_into_itself_named" = "Pasta {name} não pode ir para dentro dela mesma"
 "player.files.err_no_space" = "Sem espaço no destino"
 "player.files.err_not_found" = "O item não existe mais"
 "player.files.err_name" = "Nome inválido ou já existe"

@@ -3259,6 +3259,7 @@
 "player.files.cancelled" = "Abgebrochen"
 "player.files.err_protected" = "Geschützter Ordner: {name}"
 "player.files.err_into_itself" = "Ein Ordner kann nicht in sich selbst liegen"
+"player.files.err_into_itself_named" = "Ordner {name} kann nicht in sich selbst liegen"
 "player.files.err_no_space" = "Nicht genug Platz am Ziel"
 "player.files.err_not_found" = "Das Element ist nicht mehr da"
 "player.files.err_name" = "Ungültiger Name oder schon vorhanden"

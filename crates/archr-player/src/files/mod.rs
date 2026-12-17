@@ -251,6 +251,20 @@ pub fn lexical(p: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
+/// `src` is a folder (not a link to one) and `dest` is it or lies below it:
+/// copying or moving `src` into `dest` would put it inside itself. Paths
+/// compare resolved (links followed) when they exist, by text otherwise.
+pub fn into_itself(src: &Path, dest: &Path) -> bool {
+    if !fs::symlink_metadata(src).is_ok_and(|m| m.is_dir()) {
+        return false;
+    }
+    let real = |p: &Path| fs::canonicalize(p).ok().or_else(|| lexical(p));
+    match (real(src), real(dest)) {
+        (Some(s), Some(d)) => d.starts_with(&s),
+        _ => false,
+    }
+}
+
 /// A folder the manager never deletes, renames or moves, nor anything under
 /// the system trees. A path that is not absolute counts as protected.
 pub fn protected(p: &Path) -> bool {

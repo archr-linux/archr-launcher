@@ -3266,6 +3266,7 @@
 "player.files.cancelled" = "已取消"
 "player.files.err_protected" = "受保护的文件夹：{name}"
 "player.files.err_into_itself" = "文件夹不能放进自己里面"
+"player.files.err_into_itself_named" = "文件夹 {name} 不能放进自己里面"
 "player.files.err_no_space" = "目标空间不足"
 "player.files.err_not_found" = "项目已不存在"
 "player.files.err_name" = "名称无效或已存在"

@@ -298,6 +298,8 @@ pub struct FilesScreen {
     scroll: Scroll,
     marks: HashSet<PathBuf>,
     clip: Option<Clip>,
+    /// Names of the paste under way left out (a folder into itself).
+    refused: Vec<String>,
     hidden: bool,
     modal: Modal,
     running: Option<Running>,
@@ -339,6 +341,7 @@ impl FilesScreen {
             scroll: Scroll::default(),
             marks: HashSet::new(),
             clip: None,
+            refused: Vec::new(),
             hidden: false,
             modal: Modal::None,
             running: None,
@@ -844,8 +847,22 @@ impl FilesScreen {
                 let Some(clip) = self.clip.as_ref() else {
                     return;
                 };
-                let (from, cut) = (clip.paths.clone(), clip.cut);
                 let to = self.dir.clone();
+                // A folder of the clipboard that is the open one, or holds
+                // it, cannot go there: it is left out and named, the rest
+                // is pasted (the engine refuses the whole job otherwise).
+                let (from, refused): (Vec<PathBuf>, Vec<PathBuf>) = clip
+                    .paths
+                    .iter()
+                    .cloned()
+                    .partition(|p| !files::into_itself(p, &to));
+                let cut = clip.cut;
+                self.refused = refused.iter().map(|p| name_of(p)).collect();
+                if from.is_empty() {
+                    cx.say(self.refused_text(cx));
+                    self.refused.clear();
+                    return;
+                }
                 let (op, work) = if cut {
                     (Op::Move { from, to }, Work::Move)
                 } else {
@@ -1066,13 +1083,26 @@ impl FilesScreen {
         }
     }
 
+    /// "Pasta alpha não pode ir para dentro dela mesma".
+    fn refused_text(&self, cx: &Cx) -> String {
+        cx.i18n.format(
+            "player.files.err_into_itself_named",
+            &[("name", &self.refused.join(", "))],
+        )
+    }
+
     fn finish(&mut self, cx: &mut Cx, outcome: Outcome) {
         let Some(run) = self.running.take() else {
             return;
         };
         match outcome {
             Outcome::Done { .. } => {
-                cx.say(cx.t(run.work.done_key()));
+                if self.refused.is_empty() {
+                    cx.say(cx.t(run.work.done_key()));
+                } else {
+                    // The rest is on screen; what was left out is told.
+                    cx.say(self.refused_text(cx));
+                }
                 self.marks.clear();
                 if run.work == Work::Move {
                     self.clip = None;
@@ -1082,6 +1112,7 @@ impl FilesScreen {
             Outcome::Failed(e) => cx.say(error_text(cx, &e)),
             Outcome::NeedsPassword => cx.say(cx.t("player.files.err_password")),
         }
+        self.refused.clear();
         self.want = run.focus;
         self.keep = Some(self.scroll.focus);
         self.list();

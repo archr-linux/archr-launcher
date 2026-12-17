@@ -3259,6 +3259,7 @@
 "player.files.cancelled" = "Cancelado"
 "player.files.err_protected" = "Carpeta protegida: {name}"
 "player.files.err_into_itself" = "Una carpeta no puede ir dentro de sí misma"
+"player.files.err_into_itself_named" = "La carpeta {name} no puede ir dentro de sí misma"
 "player.files.err_no_space" = "No hay espacio en el destino"
 "player.files.err_not_found" = "El elemento ya no existe"
 "player.files.err_name" = "Nombre no válido o ya existe"
