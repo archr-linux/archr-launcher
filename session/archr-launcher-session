@@ -26,10 +26,21 @@ if [ "${1-}" != --profile-loaded ]; then
     exec /usr/bin/bash -c '
         . "$1"
         locale=$(get_setting system.language)
-        if [ ! -x "$4" ]; then
+        generate=0
+        if [ -x "$4" ]; then
+            if [ -z "$locale" ] || [ -e "$6/$locale.UTF-8/LC_NAME" ]; then
+                # Avoid loading the profile twice. A locale that disappeared
+                # since the check must still be generated off the UI path.
+                "$4" --no-generate --language "$locale" >/dev/null || case $? in
+                    3) generate=1 ;;
+                    *) echo "archr-launcher-session: $4 failed" >&2 ;;
+                esac
+            else
+                generate=1
+            fi
+        fi
+        if [ "$generate" = 0 ]; then
             :
-        elif [ -z "$locale" ] || [ -e "$6/$locale.UTF-8/LC_NAME" ]; then
-            "$4" >/dev/null || echo "archr-launcher-session: $4 failed" >&2
         elif command -v systemd-run >/dev/null 2>&1; then
             # Own unit: survives session restarts; its fixed name keeps a
             # single instance (a second start fails while one is active).
@@ -225,8 +236,11 @@ done
 if command -v archr-keyboard >/dev/null 2>&1; then
     keyboard=$(archr-keyboard get 2>/dev/null || :)
     layout=${keyboard%% *}
-    variant=${keyboard#* }
-    if [ -n "$layout" ]; then
+    variant=${keyboard#"$layout"}
+    variant=${variant# }
+    # Sway already uses US without a variant. Restore other layouts before
+    # SDL can process the first key or change the layout from Settings.
+    if [ -n "$layout" ] && { [ "$layout" != us ] || [ -n "$variant" ]; }; then
         # One transaction; clear the variant before the layout changes.
         sway_input="input * xkb_variant \"\"; input * xkb_layout $layout"
         [ -n "$variant" ] && sway_input="$sway_input; input * xkb_variant $variant"
