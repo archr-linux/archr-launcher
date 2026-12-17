@@ -1598,7 +1598,11 @@ impl Screen for VideoScreen {
 /// subtitles go above it while they show.
 pub fn controls_lift(cx: &Cx) -> u16 {
     let m = &cx.m;
-    let top = VideoScreen::dock_rect(cx).y() - m.px(44.);
+    // The progress line as draw_progress lays it out: the times under the
+    // bar, the focused bar's knob, then a little air.
+    let times_top = VideoScreen::dock_rect(cx).y() - m.px(10.) - line_h(tpx(m, 15.)) as i32;
+    let knob_top = times_top - m.px(6.) - m.px(6.) / 2 - m.px(16.) / 2;
+    let top = knob_top - m.px(6.);
     let h = m.h.max(1) as i32;
     (((h - top).clamp(0, h) * 1000) / h) as u16
 }

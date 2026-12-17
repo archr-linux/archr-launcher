@@ -429,9 +429,22 @@ impl Engine for Mpv {
     }
 
     fn set_sub_margin(&mut self, permille: u16) {
-        // sub-margin-y counts in a 720-line frame (sub-scale-by-window);
-        // 22 is mpv's own.
-        let margin = 22 + u32::from(permille) * 720 / 1000;
+        // sub-margin-y counts in a 720-line frame of the video as shown,
+        // not of the window (a letterboxed video lifted the line too
+        // little: it sat on the progress bar).
+        let num = |m: &mut Self, p: &str| {
+            m.get_string(p)
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.)
+        };
+        let window = num(self, "osd-dimensions/h").map(|h| h.round() as u32);
+        let bars = num(self, "osd-dimensions/mt").unwrap_or(0.)
+            + num(self, "osd-dimensions/mb").unwrap_or(0.);
+        let video = window.map(|h| (f64::from(h) - bars).round().max(0.) as u32);
+        let margin = match window {
+            Some(h) if h > 0 => crate::engine::sub_margin_y(permille, h, video),
+            _ => crate::engine::sub_margin_y(permille, 720, None),
+        };
         self.set_prop("sub-margin-y", &margin.to_string());
     }
 

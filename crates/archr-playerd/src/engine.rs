@@ -42,6 +42,18 @@ pub enum EngineEvent {
     Idle,
 }
 
+/// mpv's `sub-margin-y` for subtitles lifted by `permille` of a
+/// `window_h`-line window: mpv counts it in pixels of a 720-line frame of
+/// the video as shown (`video_h` lines; a 640x360 video letterboxed in
+/// 640x480 shows 360), above its own 22. Without the video's height, the
+/// window's.
+pub fn sub_margin_y(permille: u16, window_h: u32, video_h: Option<u32>) -> u32 {
+    let window_h = window_h.max(1);
+    let video_h = video_h.filter(|h| *h > 0).unwrap_or(window_h);
+    let up = u64::from(permille) * u64::from(window_h) * 720;
+    22 + (up / (1000 * u64::from(video_h))) as u32
+}
+
 pub trait Engine {
     fn open(&mut self, item: &Item, kind: Kind, at: f64) -> Result<(), String>;
     fn set_pause(&mut self, pause: bool);

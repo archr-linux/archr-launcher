@@ -783,3 +783,45 @@ fn dock_brightness_steps_from_the_systems_level() {
         "{ran:?}"
     );
 }
+
+/// Spec (video controls): with the controls up the subtitles go above all
+/// of them, the progress line with its knob included (walk on the .10,
+/// step 15, u3: the line sat on the bar). The lifted edge is above the
+/// knob drawn over the times, at the three sizes.
+#[test]
+fn subtitles_lift_above_the_whole_progress_line() {
+    use archr_player::app::{capture_all, Fixture, Job};
+    use archr_player::screens::video::controls_lift;
+    for (w, h) in [(640, 480), (720, 720), (1024, 768)] {
+        let out = std::env::temp_dir().join(format!("archr-lift-{}-{w}.png", std::process::id()));
+        let job = Job {
+            id: ScreenId::S09a,
+            w,
+            h,
+            out: out.clone(),
+            fixture: Fixture::Mockups,
+        };
+        let boxes = capture_all(&[job]).unwrap().remove(0);
+        let _ = std::fs::remove_file(&out);
+        let cx = Cx::fixture(w, h);
+        let m = &cx.m;
+        // The times under the bar: "12:08" and "-23:31" and the like.
+        let is_time = |t: &str| {
+            let t = t.trim_start_matches('-');
+            t.contains(':') && t.chars().all(|c| c.is_ascii_digit() || c == ':')
+        };
+        let times_top = boxes
+            .iter()
+            .filter(|b| is_time(&b.text) && b.rect.y() > h as i32 / 2)
+            .map(|b| b.rect.y())
+            .min()
+            .expect("the times");
+        // The bar is 9 px above them, its focused knob 16 px across.
+        let knob_top = times_top - m.px(9.) - m.px(8.);
+        let edge = h as i32 - i32::from(controls_lift(&cx)) * h as i32 / 1000;
+        assert!(
+            edge <= knob_top,
+            "{w}x{h}: subtitles from y {edge}, knob from {knob_top}"
+        );
+    }
+}
