@@ -315,6 +315,14 @@ fn a_watches_as_owned_stream_and_opens_s09f() {
     let (kind, items, start) = last_load(&cx);
     assert_eq!(kind, Kind::Stream, "owned: it stops when the app goes");
     assert_eq!(start, 1, "from the focus");
+    // Live: a clean end of the channel is tried again, never the next.
+    assert!(
+        sent(&cx)
+            .iter()
+            .any(|c| matches!(c, Command::Load { live: true, .. })),
+        "{:?}",
+        sent(&cx)
+    );
     let urls: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
     assert_eq!(
         urls,

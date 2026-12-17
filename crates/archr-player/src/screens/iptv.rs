@@ -383,6 +383,7 @@ pub fn watch(cx: &mut Cx, chs: &[Channel], index: usize) -> Command {
         at: None,
         lang: Some(cx.i18n.language().to_owned()),
         max_height: crate::quality::cap(cx),
+        live: true,
     };
     if let Err(error) = cx.daemon.send(cmd.clone()) {
         log::warn!("Archer Player: iptv: {error}");

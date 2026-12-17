@@ -575,6 +575,7 @@ pub fn load(cx: &mut Cx, kind: Kind, items: Vec<Item>, start: usize) -> bool {
         max_height: matches!(kind, Kind::Video | Kind::Stream)
             .then(|| crate::quality::cap(cx))
             .flatten(),
+        live: false,
     });
     match sent {
         Ok(()) => {

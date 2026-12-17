@@ -20,6 +20,7 @@ fn every_command() -> Vec<Command> {
             at: Some(12.5),
             lang: Some("pt_BR".into()),
             max_height: Some(480),
+            live: false,
         },
         Command::Play,
         Command::Pause,
@@ -347,6 +348,7 @@ fn load_carries_the_app_language_optionally() {
         at: None,
         lang: Some("pt_BR".into()),
         max_height: None,
+        live: false,
     };
     let line = encode(&Request {
         id: 1,
@@ -621,6 +623,7 @@ fn quality_fields_are_optional_on_the_wire() {
         at: None,
         lang: None,
         max_height: None,
+        live: false,
     };
     assert!(!encode(&Request { id: 1, cmd: load }).contains("max_height"));
     // An older app's Load has no cap.

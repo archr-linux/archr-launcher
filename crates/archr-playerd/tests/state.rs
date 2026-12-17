@@ -43,6 +43,7 @@ fn load(kind: Kind, paths: &[&str]) -> Command {
         at: None,
         lang: None,
         max_height: None,
+        live: false,
     }
 }
 
@@ -587,6 +588,7 @@ fn load_sets_the_subtitle_languages_before_opening() {
         at: Some(0.0),
         lang: lang.map(Into::into),
         max_height: None,
+        live: false,
     };
     ok(pl.handle(C1, load(Some("pt_BR")), now));
     let calls = e.calls();
@@ -908,6 +910,7 @@ fn only_referer_and_user_agent_headers_pass() {
             at: None,
             lang: None,
             max_height: None,
+            live: false,
         },
         now,
     ));
@@ -937,6 +940,7 @@ fn resume_keeps_last_radio_station() {
             at: None,
             lang: None,
             max_height: None,
+            live: false,
         },
         now,
     ));
@@ -1033,6 +1037,7 @@ fn load_capped(kind: Kind, items: Vec<Item>, max_height: Option<u32>) -> Command
         at: None,
         lang: None,
         max_height,
+        live: false,
     }
 }
 
@@ -1520,4 +1525,172 @@ fn a_video_that_fails_to_open_does_not_show_the_one_before() {
         Some("/v/lixo.mkv")
     );
     assert_eq!(s.video, None);
+}
+
+/// mpv closes a live radio's stream with no error when the network goes,
+/// and gives it a "length" (its cache, 13 to 40 s on the .10). That is a
+/// drop, never the end of a track: the same station is tried again.
+fn clean_end_with_a_length(e: &FakeEngine, pos: f64) {
+    e.push(EngineEvent::Position {
+        pos,
+        dur: Some(pos + 0.5),
+    });
+    e.push(EngineEvent::EndOfFile { error: None });
+}
+
+/// A try with no network yet ends clean too, before any data.
+fn clean_end(e: &FakeEngine) {
+    e.push(EngineEvent::EndOfFile { error: None });
+}
+
+/// The only station in the queue: its clean end keeps it chosen, tries it
+/// again after the quick waits, then at 10, 20 and 30 s, and it plays
+/// when the network is back.
+#[test]
+fn a_radio_whose_stream_ends_clean_is_tried_again_not_ended() {
+    let (e, _, mut pl, t0) = player("radio-clean-end");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    clean_end_with_a_length(&e, 30.0);
+    let ev = pl.tick(at(100));
+    assert!(!ev.contains(&Event::Ended), "{ev:?}");
+    let s = pl.snapshot();
+    assert!(!s.stopped, "the station stays chosen: {s:?}");
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+    // Every try ends clean too (no network): quick tries, then the later
+    // waits, never Ended, never another station.
+    let mut tries = Vec::new();
+    for ms in (200..=150_000).step_by(100) {
+        let before = opens(&e, RADIO);
+        let ev = pl.tick(at(ms));
+        assert!(!ev.contains(&Event::Ended), "at {ms}: {ev:?}");
+        if opens(&e, RADIO) > before {
+            tries.push(ms);
+            clean_end(&e);
+            pl.tick(at(ms));
+        }
+    }
+    assert!(tries.len() >= 6, "{tries:?}");
+    // The quick tries (3 s, then 6 and 12), then 10, 20 and every 30 s.
+    assert_eq!(tries[0], 3_100, "{tries:?}");
+    let waits: Vec<u64> = tries.windows(2).map(|w| w[1] - w[0]).collect();
+    assert_eq!(
+        waits[..5],
+        [6_000, 12_000, 10_000, 20_000, 30_000],
+        "{waits:?}"
+    );
+    assert!(waits[5..].iter().all(|&w| w == 30_000), "{waits:?}");
+    assert!(!pl.snapshot().stopped);
+    // The network is back: the next try plays the same station.
+    let n = opens(&e, RADIO);
+    let mut ms = 150_000;
+    while opens(&e, RADIO) == n {
+        ms += 100;
+        pl.tick(at(ms));
+        assert!(ms < 190_000, "no try within 30 s");
+    }
+    e.push(EngineEvent::Position {
+        pos: 0.5,
+        dur: None,
+    });
+    pl.tick(at(ms + 500));
+    let s = pl.snapshot();
+    assert!(s.playing && !s.stopped, "{s:?}");
+    assert_eq!(s.item.as_ref().map(|i| i.path.as_str()), Some(RADIO));
+}
+
+/// Many stations with shuffle on (the .10's 40 stations jumped to
+/// another one): a clean end tries the same station again.
+#[test]
+fn a_radio_among_many_with_shuffle_ends_clean_into_the_same_station() {
+    let (e, _, mut pl, t0) = player("radio-clean-shuffle");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let others = ["https://b.example/s.mp3", "https://c.example/s.mp3"];
+    ok(pl.handle(C1, Command::SetShuffle { on: true }, t0));
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO, others[0], others[1]]), t0));
+    let first = pl.snapshot().item.clone().unwrap().path;
+    clean_end_with_a_length(&e, 25.0);
+    pl.tick(at(100));
+    for ms in (200..=40_000).step_by(100) {
+        let before = opens(&e, &first);
+        pl.tick(at(ms));
+        if opens(&e, &first) > before {
+            clean_end(&e);
+            pl.tick(at(ms));
+        }
+    }
+    assert!(opens(&e, &first) >= 3, "{:?}", e.calls());
+    for p in [RADIO, others[0], others[1]] {
+        if p != first {
+            assert_eq!(opens(&e, p), 0, "jumped to {p}: {:?}", e.calls());
+        }
+    }
+    assert_eq!(
+        pl.snapshot().item.as_ref().map(|i| i.path.clone()),
+        Some(first),
+        "still the chosen station"
+    );
+}
+
+/// A local file with a length still moves on at its clean end.
+#[test]
+fn a_local_track_with_a_length_still_moves_on_at_its_end() {
+    let (e, _, mut pl, t0) = player("local-clean-end");
+    ok(pl.handle(C1, load(Kind::Music, &["/m/a.flac", "/m/b.flac"]), t0));
+    clean_end_with_a_length(&e, 59.5);
+    pl.tick(t0 + Duration::from_millis(100));
+    assert_eq!(opens(&e, "/m/b.flac"), 1, "{:?}", e.calls());
+    assert_eq!(pl.snapshot().index, 1);
+}
+
+fn load_live(kind: Kind, paths: &[&str], live: bool) -> Command {
+    Command::Load {
+        kind,
+        items: paths.iter().map(|p| item(p)).collect(),
+        start: 0,
+        at: None,
+        lang: None,
+        max_height: None,
+        live,
+    }
+}
+
+/// A live IPTV channel (the app says so in its Load) that ends clean is
+/// tried again, at the radio's growing waits; a film streamed online
+/// (not live) still ends at its end.
+#[test]
+fn a_live_channel_that_ends_clean_is_tried_again_a_film_ends() {
+    const TV: &str = "https://tv.example/live.ts";
+    const TV2: &str = "https://tv.example/other.ts";
+    let (e, _, mut pl, t0) = player("iptv-clean-end");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load_live(Kind::Stream, &[TV, TV2], true), t0));
+    clean_end_with_a_length(&e, 40.0);
+    let ev = pl.tick(at(100));
+    assert!(!ev.contains(&Event::Ended), "{ev:?}");
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+    let mut tries = Vec::new();
+    for ms in (200..=120_000).step_by(100) {
+        let before = opens(&e, TV);
+        let ev = pl.tick(at(ms));
+        assert!(!ev.contains(&Event::Ended), "at {ms}: {ev:?}");
+        if opens(&e, TV) > before {
+            tries.push(ms);
+            clean_end(&e);
+            pl.tick(at(ms));
+        }
+    }
+    assert_eq!(opens(&e, TV2), 0, "never the next channel: {:?}", e.calls());
+    let waits: Vec<u64> = tries.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(
+        waits.iter().any(|&w| w >= 20_000),
+        "the later waits: {waits:?}"
+    );
+    assert!(!pl.snapshot().stopped);
+    // A film from the same kind of source, not live: its end moves on.
+    let (e, _, mut pl, t0) = player("vod-clean-end");
+    ok(pl.handle(C1, load_live(Kind::Stream, &[TV, TV2], false), t0));
+    clean_end_with_a_length(&e, 5_400.0);
+    pl.tick(t0 + Duration::from_millis(100));
+    assert_eq!(opens(&e, TV2), 1, "{:?}", e.calls());
 }

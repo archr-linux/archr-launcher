@@ -831,6 +831,7 @@ impl Options {
             max_height: matches!(kind, Kind::Video | Kind::Stream)
                 .then(|| crate::quality::cap(cx))
                 .flatten(),
+            live: false,
         });
         match sent {
             Ok(()) => crate::screens::open(if kind == Kind::Video {

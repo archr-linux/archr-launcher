@@ -222,6 +222,8 @@ pub struct Player<E: Engine, P: Power> {
     changed: bool,
     pending: Vec<Event>,
     seed: u64,
+    /// The last Load's items are live (IPTV channels): see `on_air`.
+    live_items: bool,
     /// Automática's cap, from the last Load.
     max_height: Option<u32>,
     /// The open HLS master's sizes as mpv lists them (tracks to select).
@@ -259,6 +261,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             pocket: None,
             open: false,
             live: false,
+            live_items: false,
             stopped_at: Some(now),
             last_save: now,
             dirty: false,
@@ -597,8 +600,10 @@ impl<E: Engine, P: Power> Player<E, P> {
                 at,
                 lang,
                 max_height,
+                live,
             } => {
                 self.max_height = max_height;
+                self.live_items = live;
                 if items.is_empty() {
                     return Err("nothing to play".into());
                 }
@@ -1036,9 +1041,12 @@ impl<E: Engine, P: Power> Player<E, P> {
     }
 
     fn end_of_file(&mut self, error: Option<String>, now: Instant) {
-        // A live radio or stream that ends or fails dropped; one with a
-        // length (a film) that reaches its end is over.
-        if online(self.snap.kind) && (error.is_some() || self.snap.dur.is_none()) {
+        // A live radio or channel that ends dropped, even cleanly and with
+        // a length (mpv gives a live stream its cache's): only the user
+        // ends it. Another online item without a length, or one that
+        // fails, dropped too; one with a length (a film) that reaches its
+        // end is over.
+        if self.on_air() || online(self.snap.kind) && (error.is_some() || self.snap.dur.is_none()) {
             return self.dropped(error, now);
         }
         let (repeat, shuffle) = (self.snap.repeat, self.snap.shuffle);
@@ -1175,7 +1183,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                     None => error,
                 };
                 self.pending.push(Event::Error { message });
-                if self.snap.kind == Some(Kind::Radio) {
+                if self.on_air() {
                     // Said once; the station stays chosen (shown paused,
                     // no spinner) and is tried again until it plays.
                     self.snap.playing = false;
@@ -1187,6 +1195,16 @@ impl<E: Engine, P: Power> Player<E, P> {
                 self.halt(now);
                 self.pending.push(Event::Ended);
             }
+        }
+    }
+
+    /// What plays is live: a radio, or a channel its app loaded as live.
+    /// It never ends by itself; a drop is tried again until it plays.
+    fn on_air(&self) -> bool {
+        match self.snap.kind {
+            Some(Kind::Radio) => true,
+            Some(Kind::Stream) => self.live_items,
+            _ => false,
         }
     }
 

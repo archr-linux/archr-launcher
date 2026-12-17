@@ -794,6 +794,7 @@ fn music() -> Command {
         at: None,
         lang: None,
         max_height: None,
+        live: false,
     }
 }
 

@@ -417,6 +417,12 @@ pub enum Command {
         /// than this. None (older apps) plays the tallest.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_height: Option<u32>,
+        /// The items are live (IPTV channels): a stream of them that
+        /// ends, even cleanly and with a length (mpv gives a live one its
+        /// cache's), is tried again, never the queue moving on. A radio
+        /// is always live. Older apps send false; older daemons ignore it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        live: bool,
     },
     Play,
     Pause,

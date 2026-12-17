@@ -150,6 +150,7 @@ pub fn play_station(cx: &mut Cx, list: &[Station], index: usize) -> Command {
         at: None,
         lang: Some(cx.i18n.language().to_owned()),
         max_height: None,
+        live: false,
     };
     if let Err(error) = cx.daemon.send(cmd.clone()) {
         log::warn!("Archer Player: radio: {error}");
