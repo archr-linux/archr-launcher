@@ -293,6 +293,40 @@ fn header_encrypted_lists_after_the_password() {
     assert!(matches!(press(&mut s, &mut cx, Button::B), Nav::Pop));
 }
 
+/// p7zip 16.02, the console's 7z, on a header-encrypted archive: the prompt
+/// on stdout with no newline, the first entry on its line; a wrong password
+/// says "Can not open encrypted archive. Wrong password?" (exit 2).
+fn p7zip_like(dir: &Path) -> PathBuf {
+    let p = dir.join("fake7z");
+    fs::write(
+        &p,
+        "#!/bin/sh\npw=$(cat)\nprintf '\\nEnter password (will not be echoed):'\nif [ \"$pw\" != as ]; then printf '\\nERROR: senha.7z : Can not open encrypted archive. Wrong password?\\n\\nERRORS:\\nHeaders Error\\n\\n'; exit 2; fi\nprintf 'Path = in.txt\\nSize = 3\\nEncrypted = +\\n\\n'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+#[test]
+fn header_encrypted_7z_lists_with_the_right_password_and_tells_a_wrong_one() {
+    let (dir, mut cx) = world();
+    let seven = p7zip_like(dir.path());
+    let a = roms(&dir).join("senha.7z");
+    fs::write(&a, vec![1u8; 198]).unwrap();
+    let mut s = ArchiveScreen::at_with(&mut cx, a, env_for(&dir, &seven));
+    settle(&mut s, &mut cx);
+    assert!(s.keyboard().is_some(), "the names are locked: asked");
+    assert_eq!(toast(&cx), None, "the first ask says nothing");
+    type_word(&mut s, &mut cx, "xx");
+    settle(&mut s, &mut cx);
+    assert_eq!(toast(&cx).as_deref(), Some("Senha incorreta"));
+    assert_eq!(s.keyboard().expect("asked again").text(), "");
+    type_word(&mut s, &mut cx, "as");
+    settle(&mut s, &mut cx);
+    assert!(s.keyboard().is_none());
+    assert_eq!(s.names(), ["in.txt"], "the right password lists the file");
+}
+
 #[test]
 fn a_bad_archive_says_so() {
     let (dir, mut cx) = world();

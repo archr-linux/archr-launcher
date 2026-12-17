@@ -215,6 +215,7 @@ fn parse_listing(text: &str) -> Vec<ArchiveEntry> {
         if out.len() > MAX_ARCHIVE_ENTRIES {
             break;
         }
+        let line = after_prompt(line);
         if line.trim().is_empty() {
             out.extend(cur.take());
             continue;
@@ -252,6 +253,16 @@ fn parse_listing(text: &str) -> Vec<ArchiveEntry> {
     out.extend(cur.take());
     out.truncate(MAX_ARCHIVE_ENTRIES + 1);
     out
+}
+
+/// A line without 7z's password prompt. p7zip 16.02 prints "Enter password
+/// (will not be echoed):" with no newline, so the first entry's "Path = "
+/// follows it on the same line.
+fn after_prompt(line: &str) -> &str {
+    match line.strip_prefix("Enter password") {
+        Some(rest) => rest.split_once(':').map_or("", |(_, r)| r.trim_start()),
+        None => line,
+    }
 }
 
 /// An entry that would write outside the folder it is extracted into, or a

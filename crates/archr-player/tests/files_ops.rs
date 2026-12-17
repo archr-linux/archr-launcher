@@ -1143,3 +1143,86 @@ fn extract_refuses_when_the_unpacked_size_does_not_fit() {
     );
     assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
 }
+
+/// p7zip 16.02 (the console's 7z) prints its password prompt on stdout with
+/// no newline after it, so the first entry rides on the prompt's line:
+/// "Enter password (will not be echoed):Path = in.txt". A header-encrypted
+/// archive listed with the right password lost that entry (a one-file
+/// archive showed an empty folder).
+#[test]
+fn p7zip_prompt_does_not_eat_the_first_entry() {
+    let td = tempfile::tempdir().unwrap();
+    let seven = fake_7z(
+        td.path(),
+        "pw=$(cat)\nif [ \"$pw\" != as ]; then printf '\\nEnter password (will not be echoed):\\nERROR: x.7z : Can not open encrypted archive. Wrong password?\\n\\nERRORS:\\nHeaders Error\\n\\n'; exit 2; fi\nprintf '\\nEnter password (will not be echoed):Path = in.txt\\nSize = 3\\nAttributes = A_ -rw-r--r--\\nEncrypted = +\\n\\nPath = d/b.txt\\nSize = 4\\nEncrypted = +\\n\\n'",
+    );
+    let l = archive::list_archive_with(&seven, Path::new("/x.7z"), Some(&Secret::new("as".into())))
+        .unwrap();
+    assert_eq!(
+        l.iter()
+            .map(|e| (e.path.as_str(), e.size))
+            .collect::<Vec<_>>(),
+        [("in.txt", 3), ("d/b.txt", 4)]
+    );
+    assert!(l[0].encrypted);
+    let wrong =
+        archive::list_archive_with(&seven, Path::new("/x.7z"), Some(&Secret::new("no".into())));
+    assert!(matches!(wrong, Err(OpError::WrongPassword)), "{wrong:?}");
+}
+
+/// A real 7-Zip for the password tests: `ARCHR_TEST_7Z`, else the system's.
+/// None skips (with a note).
+fn real_7z() -> Option<PathBuf> {
+    let found = std::env::var_os("ARCHR_TEST_7Z")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(["/usr/bin/7z", "/usr/bin/7za", "/usr/bin/7zz"].map(PathBuf::from))
+        .find(|p| p.is_file());
+    if found.is_none() {
+        eprintln!("no 7-Zip found: real 7z tests skipped");
+    }
+    found
+}
+
+/// `7z a -p<pw> [-mhe=on]` of one file `in.txt` ("hi").
+fn real_archive(seven: &Path, dir: &Path, name: &str, pw: &str, mhe: bool) -> PathBuf {
+    write(&dir.join("src/in.txt"), b"hi\n");
+    let out = dir.join(name);
+    let mut cmd = std::process::Command::new(seven);
+    cmd.arg("a").arg(format!("-p{pw}"));
+    if mhe {
+        cmd.arg("-mhe=on");
+    }
+    let st = cmd
+        .arg(&out)
+        .arg(dir.join("src/in.txt"))
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(st.success());
+    out
+}
+
+#[test]
+fn real_7z_password_listing() {
+    let Some(seven) = real_7z() else { return };
+    for mhe in [true, false] {
+        let td = tempfile::tempdir().unwrap();
+        let a = real_archive(&seven, td.path(), "senha.7z", "as", mhe);
+        let right = archive::list_archive_with(&seven, &a, Some(&Secret::new("as".into())));
+        let right = right.unwrap_or_else(|e| panic!("mhe={mhe}: right password: {e:?}"));
+        assert_eq!(
+            right.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(),
+            ["in.txt"],
+            "mhe={mhe}"
+        );
+        if mhe {
+            // Names hidden: nothing is listed without the password, and a
+            // wrong one is told as such.
+            let none = archive::list_archive_with(&seven, &a, None);
+            assert!(matches!(none, Err(OpError::WrongPassword)), "{none:?}");
+            let wrong = archive::list_archive_with(&seven, &a, Some(&Secret::new("errada".into())));
+            assert!(matches!(wrong, Err(OpError::WrongPassword)), "{wrong:?}");
+        }
+    }
+}
