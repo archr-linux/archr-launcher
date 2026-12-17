@@ -7,6 +7,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 static SDL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub mod appearance;
+pub mod blackbox;
 pub mod cheevos;
 pub mod i18n;
 pub mod layout;

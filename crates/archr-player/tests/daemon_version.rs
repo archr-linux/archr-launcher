@@ -14,7 +14,8 @@ fn state(daemon: Option<&str>, playing: bool) -> Snapshot {
 }
 
 #[test]
-fn own_version_is_the_workspaces() {
+fn the_bundled_daemon_and_app_advertise_the_same_version() {
+    assert_eq!(archr_playerd::state::VERSION, OWN_VERSION);
     assert_eq!(OWN_VERSION, env!("CARGO_PKG_VERSION"));
 }
 

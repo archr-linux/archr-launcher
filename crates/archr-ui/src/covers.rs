@@ -510,6 +510,7 @@ impl<'a> CoverCache<'a> {
                                 thumb.height,
                             )
                             .map_err(|error| error.to_string())?;
+                        crate::blackbox::made(thumb.width, thumb.height);
                         texture
                             .update(None, &thumb.rgba, thumb.width as usize * 4)
                             .map_err(|error| error.to_string())?;
@@ -550,6 +551,25 @@ impl<'a> CoverCache<'a> {
 
     /// Forget decoded covers, including "no cover" results, after art changed
     /// on disk. Thumbnails on disk are keyed by source mtime and stay valid.
+    /// Pictures kept, their decoded KiB and those still loading, as
+    /// "12/3400K/p2" (the black box's).
+    pub fn stats(&self) -> String {
+        let bytes: u64 = self
+            .textures
+            .iter()
+            .filter_map(|(_, t)| t.as_ref())
+            .map(|t| {
+                let q = t.query();
+                u64::from(q.width) * u64::from(q.height) * 4
+            })
+            .sum();
+        format!(
+            "{}/{}K/p{}",
+            self.textures.len(),
+            bytes >> 10,
+            self.pending.len()
+        )
+    }
     /// Nothing asked for is still loading.
     pub fn idle(&self) -> bool {
         self.pending.is_empty()
@@ -661,6 +681,31 @@ mod tests {
         let thumb = load_thumbnail(&dir.path().join("cache"), &svg, 200, 200).unwrap();
         assert_eq!((thumb.width, thumb.height), (200, 100));
         assert_eq!(&thumb.rgba[..4], &[255, 0, 0, 255]);
+    }
+
+    /// A tall, thin drawing (Canvas's gradient strip is 10 by 2000) is
+    /// drawn `SVG_SIDE` on its longer side: drawn that wide instead, the
+    /// strip took 1024 by 204800 pixels, 800 MiB on a 1 GB console.
+    #[test]
+    fn a_tall_drawing_stays_within_the_drawing_side() {
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("strip").with_extension("svg");
+        fs::write(
+            &svg,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 100" width="10mm" height="100mm"><rect width="10" height="100" fill="#000000"/></svg>"##,
+        )
+        .unwrap();
+        let drawn = decode(&svg, 16384, 16384).unwrap();
+        assert_eq!(
+            drawn.height(),
+            SVG_SIDE,
+            "{}x{}",
+            drawn.width(),
+            drawn.height()
+        );
+        assert!(drawn.width() <= SVG_SIDE / 10 + 1, "{}", drawn.width());
+        let thumb = load_thumbnail(&dir.path().join("cache"), &svg, 200, 200).unwrap();
+        assert!(thumb.width.max(thumb.height) <= 200);
     }
 
     #[test]

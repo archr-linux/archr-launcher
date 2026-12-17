@@ -181,6 +181,8 @@ fn relative(system_dir: &Path, path: &Path) -> String {
 }
 
 struct Doc {
+    /// Skraper's byte order mark, written back as it was read.
+    bom: &'static str,
     head: String,
     items: Vec<Item>,
     tail: String,
@@ -229,6 +231,12 @@ impl Game {
 impl Doc {
     /// `None` for anything that is not one complete gameList document.
     fn parse(source: &str) -> Option<Self> {
+        // quick-xml skips a byte order mark without counting it in
+        // buffer_position: every slice below would start 3 bytes early (#104).
+        let (bom, source) = match source.strip_prefix('\u{feff}') {
+            Some(rest) => ("\u{feff}", rest),
+            None => ("", source),
+        };
         let mut reader = Reader::from_str(source);
         reader.config_mut().check_comments = true;
         let at = |reader: &Reader<&[u8]>| reader.buffer_position() as usize;
@@ -297,6 +305,7 @@ impl Doc {
             }
         }
         Some(Self {
+            bom,
             head: head?,
             items,
             tail: tail?,
@@ -304,7 +313,7 @@ impl Doc {
     }
 
     fn render(&self) -> String {
-        let mut out = format!("{}\n", self.head);
+        let mut out = format!("{}{}\n", self.bom, self.head);
         for item in &self.items {
             match item {
                 Item::Raw(raw) => out += &format!("\t{raw}\n"),

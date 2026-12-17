@@ -1693,6 +1693,10 @@
 "ports.panfrost_switch" = "Wechseln und neustarten"
 "ports.libmali_title" = "{name} braucht den Treiber libmali"
 "ports.libmali_body" = "Dieses Spiel läuft nur mit dem GPU-Treiber libmali; der aktuelle (Panfrost) kann es nicht ausführen."
+"ports.compat_title" = "Port-Kompatibilität"
+"ports.compat_body" = "Dein Port läuft im Kompatibilitätsmodus, das beeinträchtigt die erwartete Leistung."
+"ports.compat_ask" = "Bitte den Entwickler, die volle Kompatibilität mit ArcherOS zu berücksichtigen."
+"ports.compat_continue" = "Weiter"
 
 # Listensuche und Ordner
 "menu.search" = "In Liste suchen"
@@ -2905,6 +2909,7 @@
 "player.news.subtitles_above" = "Untertitel über der ganzen Fortschrittsleiste"
 "player.news.mini_language" = "Mini-Player-Hinweise in deiner Sprache"
 "player.news.footer_fit" = "Fußzeilen-Hinweise passen in allen Sprachen"
+"player.news.integration" = "Archer Player ist jetzt Teil von ArcherOS"
 "player.news.radio_live" = "Live-Radio verbindet sich mit demselben Sender neu, ohne zu springen"
 "player.news.engine_update" = "Die Wiedergabe-Engine startet nach einem Update von selbst neu"
 "player.news.mini_texts" = "Mini-Player in deiner Sprache, auch mit älterem Launcher"

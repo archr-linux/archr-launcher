@@ -361,6 +361,7 @@ impl<'t> Preview<'t> {
                 .map_err(|e| log::warn!("Preview texture: {e}"))
                 .ok();
             if let Some(texture) = &mut self.textures[back] {
+                archr_ui::blackbox::count(texture);
                 // Clear bars, and a theme's opacity.
                 texture.set_blend_mode(sdl2::render::BlendMode::Blend);
             }
@@ -392,6 +393,26 @@ impl<'t> Preview<'t> {
     pub fn file(&self) -> Option<&Path> {
         self.frame()?;
         self.want.as_ref().map(|w| w.path.as_path())
+    }
+    /// "playing 640x480 frames 812" or "off" (the black box's).
+    pub fn stats(&self) -> String {
+        let Some(want) = &self.want else {
+            return "off".into();
+        };
+        let (w, h) = want.size;
+        let state = match (&self.player, self.waiting()) {
+            (Some(_), _) => "playing",
+            (None, true) => "ended",
+            (None, false) => "waiting",
+        };
+        let frame = self.player.as_ref().map_or(0, |p| {
+            p.slot
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .frame
+                .capacity()
+        });
+        format!("{state} {w}x{h} frames {} buf {}K", self.seen, frame >> 10)
     }
     /// The clip asked for will not start again: it failed, or played once.
     fn waiting(&self) -> bool {

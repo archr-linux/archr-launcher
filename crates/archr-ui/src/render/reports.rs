@@ -1,6 +1,7 @@
 //! Notices over the main screens: error reports are on, said once over the
-//! Start screen (Relatorios-aviso), and a port that needs the panfrost
-//! driver (Ports-panfrost).
+//! Start screen (Relatorios-aviso), a port that needs the panfrost
+//! driver (Ports-panfrost) and a port about to open in compatibility mode
+//! (Ports-compat).
 use super::*;
 use crate::settings::reports::Notice;
 
@@ -48,6 +49,23 @@ impl Ui<'_, '_> {
             (["ports.panfrost_switch", "hint.cancel"], true, true),
             &[
                 ('A'.into(), "ports.panfrost_switch"),
+                ('B'.into(), "hint.cancel"),
+            ],
+            theme,
+        )
+    }
+    /// Ports-compat: the port runs in compatibility mode, slower; the
+    /// second paragraph asks the user to tell its developer. A opens it in
+    /// the accent (nothing is at risk), B goes back to the list.
+    pub(crate) fn compat_notice(&mut self, theme: &Theme) -> Result<(), String> {
+        let paragraphs =
+            ["ports.compat_body", "ports.compat_ask"].map(|key| self.catalog.text(key));
+        self.notice_dialog(
+            &self.catalog.text("ports.compat_title"),
+            &paragraphs,
+            (["ports.compat_continue", "hint.cancel"], true, false),
+            &[
+                ('A'.into(), "ports.compat_continue"),
                 ('B'.into(), "hint.cancel"),
             ],
             theme,

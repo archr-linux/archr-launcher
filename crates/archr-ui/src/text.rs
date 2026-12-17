@@ -812,6 +812,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
             let texture = creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
+            crate::blackbox::count(&texture);
             cache.entries.insert(Entry {
                 source,
                 style,
@@ -824,6 +825,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
             let mut texture = creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
+            crate::blackbox::count(&texture);
             texture.set_blend_mode(BlendMode::Blend);
             texture.set_scale_mode(ScaleMode::Linear);
             cache.icons.insert(key, texture);
@@ -843,6 +845,10 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
     /// Their bytes.
     pub(crate) fn kept_bytes(&self) -> usize {
         self.entries.bytes
+    }
+    /// The badges', icons' and module icons' textures kept.
+    pub(crate) fn pictures(&self) -> (usize, usize, usize) {
+        (self.badges.len(), self.icons.len(), self.svgs.len())
     }
     fn font(&mut self, face: Face, size: u16) -> Result<&Font<'font, 'static>, String> {
         self.fonts.font(face, size)
@@ -941,6 +947,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
                 .creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
+            crate::blackbox::count(&texture);
             texture.set_blend_mode(BlendMode::Blend);
             if self.badges.len() == 16 {
                 self.badges.pop_front();
@@ -995,6 +1002,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
                 .creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
+            crate::blackbox::count(&texture);
             texture.set_blend_mode(BlendMode::Blend);
             texture.set_scale_mode(ScaleMode::Linear);
             self.icons.insert(key, texture);
@@ -1031,6 +1039,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
                 .creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
+            crate::blackbox::count(&texture);
             texture.set_blend_mode(BlendMode::Blend);
             texture.set_scale_mode(ScaleMode::Linear);
             self.svgs.insert(key, texture);
@@ -1104,6 +1113,7 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
                 .creator
                 .create_texture_from_surface(surface)
                 .map_err(|e| e.to_string())?;
+            crate::blackbox::count(&texture);
             self.entries.insert(Entry {
                 source: source.to_owned(),
                 width: limit,

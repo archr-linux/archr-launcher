@@ -702,6 +702,7 @@ impl<'a> Shadow<'a> {
         let mut texture = creator
             .create_texture_from_surface(surface)
             .map_err(|e| e.to_string())?;
+        crate::blackbox::count(&texture);
         texture.set_blend_mode(BlendMode::Blend);
         texture.set_scale_mode(ScaleMode::Linear);
         texture.set_color_mod(0, 0, 0);

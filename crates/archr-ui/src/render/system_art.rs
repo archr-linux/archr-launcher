@@ -225,6 +225,9 @@ impl<'a> SystemArt<'a> {
         self.covers.poll()
     }
     /// Every console picture asked for has loaded (or failed to).
+    pub(super) fn covers(&self) -> &CoverCache<'a> {
+        &self.covers
+    }
     pub(super) fn idle(&self) -> bool {
         self.covers.idle()
     }

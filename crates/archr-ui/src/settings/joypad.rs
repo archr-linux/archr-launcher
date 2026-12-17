@@ -234,13 +234,12 @@ impl Travel {
             self.high[n] = self.high[n].max(axis.raw);
         }
         for stick in 0..2 {
-            let (x, y) = position(axes, rest, stick);
-            let r = x.hypot(y);
+            let sample = preview(axes, rest, stick);
+            let (x, y) = sample.position;
             let angle = y.atan2(x);
             let bin = (((angle + TAU) % TAU) / TAU * BINS as f32) as usize % BINS;
-            self.reach[stick][bin] = self.reach[stick][bin].max(r.min(1.2));
-            // Turns count only along the edge.
-            if r > 0.6 {
+            self.reach[stick][bin] = self.reach[stick][bin].max(sample.radius);
+            if sample.on_edge {
                 if let Some(last) = self.last[stick] {
                     let step = (angle - last + TAU / 2.).rem_euclid(TAU) - TAU / 2.;
                     self.turned[stick] += step;
@@ -284,15 +283,52 @@ impl Travel {
             .max(1)
     }
 }
-/// A stick's reading around the measured rest, as the games see its
-/// direction, 1 = the range (`max`).
-pub fn position(axes: &Axes, rest: &Rest, stick: usize) -> (f32, f32) {
-    let at = |n: usize| {
-        let axis = &axes[n];
-        axis.shown(axis.raw - rest.mean(n)) as f32 / axis.max as f32
-    };
-    (at(2 * stick), at(2 * stick + 1))
+
+struct Preview {
+    position: (f32, f32),
+    radius: f32,
+    on_edge: bool,
 }
+
+/// Mirror the driver's event scale around the measured rest. Only the
+/// preview and turns use this scale. The fit needs the original ADC readings.
+fn preview(axes: &Axes, rest: &Rest, stick: usize) -> Preview {
+    let n = 2 * stick;
+    let dx = axes[n].raw - rest.mean(n);
+    let dy = axes[n + 1].raw - rest.mean(n + 1);
+    let raw = (dx as f32).hypot(dy as f32);
+    // The first axis sets the radial deadzone for the pair.
+    let deadzone = axes[n].deadzone.max(0) as f32;
+    let scale = if raw > deadzone {
+        (raw - deadzone) / raw
+    } else {
+        0.
+    };
+    let event = |axis: Axis, offset: i32| {
+        let gain = if offset < 0 { axis.neg } else { axis.pos };
+        // A zero gain disables tuning in the driver.
+        let gain = if gain > 0 { gain as f32 / 100. } else { 1. };
+        let span = (axis.max as f32 - deadzone).max(1.);
+        axis.shown(offset) as f32 * scale * gain / span
+    };
+    let x = event(axes[n], dx);
+    let y = event(axes[n + 1], dy);
+    let radius = x.hypot(y);
+    let limit = radius.max(1.);
+    Preview {
+        position: (x / limit, y / limit),
+        radius: radius.min(1.),
+        // A high gain must not turn jitter into laps. Keep the same raw
+        // minimum as Travel::side, which also checks all four directions.
+        on_edge: radius > 0.6 && raw >= (axes[n].max / 4) as f32,
+    }
+}
+
+/// The travel dot stays inside the same unit circle as the trace.
+pub fn position(axes: &Axes, rest: &Rest, stick: usize) -> (f32, f32) {
+    preview(axes, rest, stick).position
+}
+
 /// The deadzone the rest asks for: its wobble in percent of the travel,
 /// rounded up, at least 2 %.
 pub fn suggest(wobble: i32, span: i32) -> u8 {
@@ -904,6 +940,76 @@ ry raw=1798 center=1795 fixed=0 neg=100 pos=100 deadzone=40 max=1800 invert=0
         assert_eq!(rest.wobble(1), 8);
         assert_eq!(rest.wobble(0), 4);
         assert_eq!(rest.done(later + REST), 1.);
+    }
+
+    #[test]
+    fn travel_preview_uses_radial_deadzone_and_each_gain_before_inversion() {
+        let mut axes = at([1800, 1800, 1000, 1100]);
+        let mut rest = Rest::default();
+        rest.add(&axes, Instant::now());
+        axes[2].neg = 280;
+        axes[2].pos = 100;
+        axes[2].invert = true;
+        axes[2].deadzone = 100;
+        axes[3].pos = 200;
+        // The driver uses the first axis's deadzone for the pair.
+        axes[2].raw = 1060;
+        axes[3].raw = 1180;
+        assert_eq!(position(&axes, &rest, 1), (0., 0.));
+        // Raw radius 500 becomes (500 - 100) / (1800 - 100).
+        axes[2].raw = 1300;
+        axes[3].raw = 1500;
+        let (x, y) = position(&axes, &rest, 1);
+        assert!((x + 240. / 1700.).abs() < 0.002);
+        assert!((y - 640. / 1700.).abs() < 0.002);
+        axes[2].raw = 700;
+        let (x, y) = position(&axes, &rest, 1);
+        assert!((x - 672. / 1700.).abs() < 0.002);
+        assert!((y - 640. / 1700.).abs() < 0.002);
+    }
+
+    #[test]
+    fn travel_preview_reaches_the_rim_and_counts_turns_without_scaling_the_fit() {
+        // Soysauce 2548: 10-bit ADC in steps of two, 200% gain, ±1800 events.
+        let mut axes = [Axis {
+            raw: 1024,
+            center: 1010,
+            neg: 200,
+            pos: 200,
+            deadzone: 64,
+            max: 1800,
+            ..Axis::default()
+        }; 4];
+        let mut rest = Rest::default();
+        rest.add(&axes, Instant::now());
+        // A large prior gain must not turn a short stroke into a lap.
+        for (radius, gain) in [(100., 200), (400., 200), (400., 400), (940., 200)] {
+            for axis in &mut axes[..2] {
+                axis.neg = gain;
+                axis.pos = gain;
+            }
+            let mut travel = Travel::default();
+            for step in 0..=6 * BINS + 1 {
+                let angle = step as f32 * TAU / (2 * BINS) as f32;
+                axes[0].raw = 1024 + 2 * (angle.cos() * radius / 2.).round() as i32;
+                axes[1].raw = 1024 + 2 * (angle.sin() * radius / 2.).round() as i32;
+                travel.add(&axes, &rest);
+                if radius == 940. {
+                    let (x, y) = position(&axes, &rest, 0);
+                    assert!((x.hypot(y) - 1.).abs() < 0.001, "rim at {angle}");
+                }
+            }
+            if radius < 940. {
+                assert_eq!(travel.laps(0), 0.);
+                assert!(!travel.ready(0, &axes, &rest));
+                continue;
+            }
+            assert!(travel.ready(0, &axes, &rest));
+            assert!(!travel.ready(1, &axes, &rest));
+            assert!(travel.reach[0].iter().all(|r| (r - 1.).abs() < 0.001));
+            assert_eq!(travel.low, [84, 84, 1024, 1024]);
+            assert_eq!(travel.high, [1964, 1964, 1024, 1024]);
+        }
     }
 
     #[test]

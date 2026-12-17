@@ -807,12 +807,19 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     }
     /// The caches' sizes, for a soak test: what may grow as a session goes.
     pub fn cache_stats(&self) -> String {
+        let (badges, icons, svgs) = self.text.as_ref().map_or((0, 0, 0), TextCache::pictures);
+        let covers =
+            |c: Option<&crate::covers::CoverCache<'_>>| c.map_or_else(|| "-".into(), |c| c.stats());
         format!(
-            "texts {} ({} KiB) | motions {} | {}",
+            "texts {} ({} KiB) badges {badges} icons {icons} svgs {svgs} | motions {} toasts {} | art {} store {} | {} | {}",
             self.text.as_ref().map_or(0, TextCache::kept),
             self.text.as_ref().map_or(0, TextCache::kept_bytes) >> 10,
             self.motions.len(),
-            self.scene_cache.stats()
+            self.toasts.counts(),
+            covers(self.art.as_ref().map(SystemArt::covers)),
+            covers(self.store_art.as_ref()),
+            self.scene_cache.stats(),
+            self.materials.stats()
         )
     }
     /// The console pictures the screens asked for have all loaded: a
@@ -859,6 +866,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     /// See `Status::take_joined`.
     pub fn take_wifi_change(&mut self) -> Option<bool> {
         self.status.as_mut()?.take_joined()
+    }
+    /// The Wi-Fi network the status names (the one iwd joined, #90).
+    pub fn wifi_network(&self) -> Option<String> {
+        let network = self.status.as_ref()?.network.as_ref()?;
+        Some(network.0.clone()).filter(|name| !name.is_empty())
     }
     pub fn wifi_refresh_signal(&self) -> Option<impl FnOnce() + Send + 'static> {
         self.status.as_ref().and_then(|s| s.refresh_signal())
@@ -1376,6 +1388,30 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             None => self.icon(Glyph::named(name).unwrap_or(Glyph::Puzzle), panel, ink),
         }
     }
+    /// The ArcherOS logo (symbol and wordmark, 1080 by 290) fitted in
+    /// `panel` and centred, in its own colours: the light version (dark
+    /// wordmark) on a light ground.
+    pub(crate) fn brand_logo(&mut self, panel: Rect, light_ground: bool) -> Result<(), String> {
+        const DARK: &str = include_str!("brand/ArcherOS.svg");
+        const LIGHT: &str = include_str!("brand/ArcherOS-light.svg");
+        let svg = if light_ground { LIGHT } else { DARK };
+        // SDL_image keeps the drawing's aspect: the picture comes back
+        // `width` by its own height, drawn at exactly that size.
+        let width = panel.width().min(panel.height() * 1080 / 290).max(1);
+        let height = (width * 290 / 1080).max(1);
+        let x = panel.x() + (panel.width() as i32 - width as i32) / 2;
+        let y = panel.y() + (panel.height() as i32 - height as i32) / 2;
+        let text = self
+            .text
+            .as_mut()
+            .ok_or_else(|| self.catalog.text("error.font_init"))?;
+        text.draw_svg(
+            &mut self.canvas,
+            svg,
+            Rect::new(x, y, width, height),
+            Rgba { r: 255, g: 255, b: 255, a: 255 },
+        )
+    }
     fn divider(&mut self, x: i32, y: i32, w: u32, c: Rgba) -> Result<(), String> {
         self.canvas.set_draw_color(color(c));
         self.canvas.fill_rect(Rect::new(x, y, w, 1))
@@ -1688,6 +1724,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.removal_question(removal, data, theme, art)?;
             } else if let Some((title, driver)) = &app.gpu_offer {
                 self.gpu_notice(title, *driver, theme)?;
+            } else if app.compat_offer.is_some() {
+                self.compat_notice(theme)?;
             } else if let Some(notice) = app.reports_notice.as_ref().filter(|_| app.notice_shown())
             {
                 self.reports_notice(notice, theme)?;

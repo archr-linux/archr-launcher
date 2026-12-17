@@ -164,3 +164,75 @@ fn writes_are_atomic_and_leave_no_temporary_files() {
         .unwrap()
         .contains("<genre>RPG</genre>"));
 }
+
+/// Skraper on Windows: a UTF-8 byte order mark, CRLF line ends, tabs, a
+/// standalone declaration and a provider block before the games (#104).
+fn skraper_gamelist() -> String {
+    let mut games = String::new();
+    for n in 0..40 {
+        games += &format!(
+            "  <game>\r\n\t<path>./Game {n}.cdi</path>\r\n\t<name>Game {n}</name>\r\n\
+             \t<desc>Story {n}</desc>\r\n\t<image>./media/images/Game {n}.png</image>\r\n\
+             \t<genre>Action</genre>\r\n  </game>\r\n"
+        );
+    }
+    format!(
+        "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\r\n<gameList>\r\n\
+         \r\n  <provider>\r\n    <System>Dreamcast</System>\r\n    <software>Skraper</software>\r\n\
+         \x20   <database>ScreenScraper.fr</database>\r\n    <web>https://www.screenscraper.fr</web>\r\n\
+         \x20 </provider>\r\n{games}</gameList>\r\n"
+    )
+}
+
+#[test]
+fn counting_a_play_keeps_a_skraper_gamelist_with_a_byte_order_mark_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("media/images")).unwrap();
+    for n in 0..40 {
+        fs::write(root.join(format!("Game {n}.cdi")), []).unwrap();
+        fs::write(root.join(format!("media/images/Game {n}.png")), []).unwrap();
+    }
+    fs::write(root.join("gamelist.xml"), skraper_gamelist()).unwrap();
+    let mut def = system(root);
+    def.extensions = vec![".cdi".into()];
+    assert_eq!(
+        scan_system(&def)
+            .iter()
+            .filter(|g| g.image.is_some())
+            .count(),
+        40
+    );
+
+    // What the launcher writes when a game is started (count_play).
+    let rom = root.join("Game 7.cdi");
+    update_gamelist(
+        root,
+        &[update(
+            &rom,
+            &[("playcount", "1"), ("lastplayed", "20261211T204000")],
+        )],
+        true,
+    )
+    .unwrap();
+
+    let text = fs::read_to_string(root.join("gamelist.xml")).unwrap();
+    assert!(text.starts_with("\u{feff}<?xml"), "{text}");
+    for kept in [
+        "<gameList>",
+        "<provider>",
+        "</provider>",
+        "<System>Dreamcast</System>",
+        "<path>./Game 39.cdi</path>",
+        "<playcount>1</playcount>",
+        "</gameList>",
+    ] {
+        assert!(text.contains(kept), "{kept} missing from\n{text}");
+    }
+    let games = scan_system(&def);
+    assert_eq!(games.len(), 40);
+    assert_eq!(games.iter().filter(|g| g.image.is_some()).count(), 40);
+    assert!(games.iter().all(|g| g.name.starts_with("Game ")));
+    let played = games.iter().find(|g| g.name == "Game 7").unwrap();
+    assert!(played.last_played.is_some());
+}

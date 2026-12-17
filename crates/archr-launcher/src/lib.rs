@@ -1,6 +1,7 @@
 pub mod appearance;
 pub mod audio;
 pub mod cheevos;
+pub mod compat_notice;
 pub mod convert;
 pub mod github;
 pub mod handoff;

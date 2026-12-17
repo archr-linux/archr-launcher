@@ -49,7 +49,10 @@ export  MALI_WAYLAND_AFBC \
 EOF
 cat >"$ARCHR_SESSION_PROFILE" <<'EOF'
 # Deliberately Bash-only to exercise the profile bridge.
-function get_setting() { printf '%s\n' pt_BR; }
+function get_setting() {
+  [ "$1" = system.language ] || return 1
+  printf '%s\n' "${CASE_LANGUAGE-pt_BR}"
+}
 export MALI_WAYLAND_AFBC=0 SDL_VIDEODRIVER=wayland
 # A user database the profile names but nobody created.
 export SDL_GAMECONTROLLERCONFIG_FILE=/nonexistent/gamecontrollerdb.txt
@@ -58,7 +61,13 @@ EOF
 cat >"$root/bin/archr-launcher" <<'EOF'
 #!/bin/sh
 set -eu
-[ "$LANG" = pt_BR.UTF-8 ]
+if [ -n "${CASE_LANGUAGE-pt_BR}" ]; then
+  [ "$LANG" = pt_BR.UTF-8 ]
+  [ "$LANGUAGE" = pt_BR.UTF-8 ]
+fi
+if [ -n "${CASE_INPUT:-}" ] && [ ! -f "$CASE_DIR/count" ]; then
+  grep -Fxq "$CASE_INPUT" "$CASE_DIR/sway-calls" || : >"$CASE_DIR/late-layout"
+fi
 [ -z "${LOCPATH+set}" ]
 printf '%s\n' "$SDL_GAMECONTROLLERCONFIG_FILE" >"$CASE_DIR/controller-db"
 [ -f "$CASE_DIR/locale-applied" ] || [ ! -e "$ARCHR_SESSION_APPLY_LOCALE" ] ||
@@ -202,7 +211,11 @@ esac
 alive_members() {
   [ -f "$CASE_DIR/scopes/$1/members" ] || return 0
   while IFS= read -r pid; do
-    state=$(ps -o stat= -p "$pid" 2>/dev/null) || continue
+    # The simulated manager polls every 10 ms. Spawning ps per member
+    # can exhaust the client's 1.3 s timeout before the 1 s grace ends.
+    # The comm field can contain spaces and ')' (as our fake emulator does).
+    IFS= read -r stat 2>/dev/null <"/proc/$pid/stat" || continue
+    state=${stat##*) }
     case "$state" in ''|Z*|X*) continue ;; esac
     printf '%s\n' "$pid"
   done <"$CASE_DIR/scopes/$1/members"
@@ -297,7 +310,9 @@ cat >"$ARCHR_SESSION_APPLY_LOCALE" <<'EOF'
 # Like a failed localedef: report, exit 1 and still let the UI start.
 # Detached, it takes long enough that a waiting session would be caught.
 [ ! -f "$CASE_DIR/detached" ] || /bin/sleep 2
+printf '%s|%s|%s|%s\n' "$#" "${1-}" "${2-}" "${3-}" >"$CASE_DIR/locale-args"
 : >"$CASE_DIR/locale-applied"
+[ "${CASE_VANISHED:-0}" != 1 ] || exit 3
 echo 'LOCPATH=/storage/.config/emulationstation/locale'
 exit 1
 EOF
@@ -331,6 +346,12 @@ cat >"$root/bin/stop-sleep" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$CASE_DIR/stop-sleeps"
 exec /bin/sleep "$@"
+EOF
+cat >"$root/bin/archr-keyboard" <<'EOF'
+#!/bin/sh
+[ "$1" = get ] || exit 1
+echo get >>"$CASE_DIR/keyboard-calls"
+printf '%s\n' "${CASE_KEYBOARD-us }"
 EOF
 cat >"$root/bin/swaymsg" <<'EOF'
 #!/bin/sh
@@ -405,6 +426,41 @@ run_case() {
   [ ! -f "$CASE_DIR/oom-not-raised" ] ||
     { echo "FAIL: $name: the game kept the session's OOM score" >&2; exit 1; }
 }
+
+# The default needs no input command. Non-default layouts must be in
+# effect on first keyboard input, and applied only once across UI restarts.
+check_session() {
+  [ "$2" = "$3" ] || { echo "FAIL $1: got [$2], expected [$3]" >&2; session_failed=1; }
+}
+session_failed=0
+export CASE_LANGUAGE= CASE_KEYBOARD='us '
+run_case empty-language 'CLEAN
+END'
+check_session 'explicit empty language' "$(cat "$CASE_DIR/locale-args")" '3|--no-generate|--language|'
+check_session 'default skips sway input' "$(cat "$CASE_DIR/sway-calls" 2>/dev/null || :)" ''
+unset CASE_LANGUAGE CASE_KEYBOARD
+run_case ready-language 'CLEAN
+END'
+check_session 'resolved locale' "$(cat "$CASE_DIR/locale-args")" '3|--no-generate|--language|pt_BR'
+export CASE_VANISHED=1
+run_case vanished-language 'CLEAN
+END'
+check_session 'regenerate detached if LC_NAME vanished' "$(grep -c -- '--unit=archr-apply-locale' "$CASE_DIR/detached" 2>/dev/null || :)" 1
+unset CASE_VANISHED
+for CASE_KEYBOARD in 'br ' 'us intl' 'br abnt2'; do
+  CASE_INPUT="input * xkb_variant \"\"; input * xkb_layout ${CASE_KEYBOARD%% *}"
+  variant=${CASE_KEYBOARD#* }
+  [ -z "$variant" ] || CASE_INPUT="$CASE_INPUT; input * xkb_variant $variant"
+  export CASE_KEYBOARD CASE_INPUT
+  run_case "keyboard-${CASE_KEYBOARD%% *}-$variant" 'CLEAN
+END'
+  [ ! -f "$CASE_DIR/late-layout" ] || { echo "FAIL late keyboard layout"; exit 1; }
+  check_session 'one layout read' "$(cat "$CASE_DIR/keyboard-calls")" get
+  check_session 'one input transaction' "$(cat "$CASE_DIR/sway-calls")" "$CASE_INPUT"
+done
+unset CASE_KEYBOARD CASE_INPUT
+[ "$session_failed" = 0 ] || exit 1
+printf '%s\n' 'PASS resolved locale and keyboard before first input'
 
 run_case game 'game runemu.sh /roms/demo.zip -Pnes --core=auto --emulator=retroarch --controllers=
 END'
