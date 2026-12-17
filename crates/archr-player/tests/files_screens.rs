@@ -927,3 +927,32 @@ fn paste_of_only_the_open_folder_says_why() {
     assert!(said.contains("dentro dela mesma"), "{said:?}");
     assert_eq!(s.names(), ["inside.txt"]);
 }
+
+/// A file written into the open folder from outside (the Wi-Fi transfer,
+/// SSH, a game) shows without leaving and coming back: the folder's mtime
+/// is looked at about once a second, never once a frame, and an unchanged
+/// folder is not listed again (walk on the .10, step 58, ar2/ar6).
+#[test]
+fn folder_lists_again_when_its_mtime_changes() {
+    let (dir, mut cx) = world();
+    let mut s = open(&mut cx, &dir);
+    assert!(!s.names().contains(&"novo.txt"));
+    // Unchanged: polling for over a second lists nothing again.
+    let until = Instant::now() + Duration::from_millis(1300);
+    while Instant::now() < until {
+        s.poll(&mut cx);
+        assert!(!s.loading(), "an unchanged folder is not listed again");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(roms(&dir).join("novo.txt"), "x").unwrap();
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until && !s.names().contains(&"novo.txt") {
+        s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(s.names().contains(&"novo.txt"), "{:?}", s.names());
+    // The screen asks to be looked at again while it is idle (the check
+    // runs from the loop's poll, not from a frame).
+    assert!(s.wake_at().is_some());
+}

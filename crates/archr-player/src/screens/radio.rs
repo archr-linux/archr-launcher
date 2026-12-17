@@ -32,7 +32,7 @@ use archr_ui::keyboard::Mode;
 use archr_ui::kit::{Face, Glyph, Keyboard, Rgba};
 use sdl2::rect::Rect;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// What the tab bar shows: a list, or the search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +89,9 @@ const SEARCH_HINTS: &[(Hint, &str)] = &[
 
 /// How often the screen looks for its lists while they load.
 const POLL_EVERY: Duration = Duration::from_millis(100);
+/// How often Minhas' folder (`roms/radios`) is looked at while the tab
+/// shows: one stat from the loop's poll, never from a frame.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// The spinner's step while a station connects.
 pub(crate) const SPIN_EVERY: Duration = Duration::from_millis(110);
 pub(crate) const SPIN_FRAMES: u32 = 8;
@@ -363,6 +366,10 @@ pub struct RadioScreen {
     /// What `radio-panel.json` was last written from (a hash): written
     /// again only when it would change.
     panel_key: Option<u64>,
+    /// The mtime of Minhas' folder when it was last read.
+    mine_mtime: Option<SystemTime>,
+    /// When that folder is looked at next.
+    mine_look: Instant,
 }
 
 impl RadioScreen {
@@ -396,6 +403,8 @@ impl RadioScreen {
             spin_from: Instant::now(),
             dirty: true,
             panel_key: None,
+            mine_mtime: None,
+            mine_look: Instant::now() + LOOK_EVERY,
         };
         // Every directory tab's kept copy and the user's stations: the
         // search finds them, a tab shows them at once.
@@ -464,9 +473,10 @@ impl RadioScreen {
 
     fn spawn_mine(&mut self, cx: &Cx) {
         let dir = cx.at(user::DIR);
-        self.spawn_list(index_of(RadioTab::Mine) as u64 * 4 + 2, move || {
-            Loaded::Mine(user::load_dir(&dir))
-        });
+        // Taken before the read: a file added meanwhile moves it again.
+        self.mine_mtime = folder_mtime(&dir);
+        self.mine_look = Instant::now() + LOOK_EVERY;
+        self.spawn_list(MINE_KEY, move || Loaded::Mine(user::load_dir(&dir)));
     }
 
     /// Asks for `tab`'s list: the directory (`refresh`: whatever the
@@ -560,6 +570,22 @@ impl RadioScreen {
     }
 
     /// Y: the tab again, from the network.
+    /// Minhas shows and its folder changed since it was read (a list
+    /// copied in): read it again. Once every [`LOOK_EVERY`].
+    fn look_mine(&mut self, cx: &Cx) {
+        let now = Instant::now();
+        if self.tab != Tab::List(RadioTab::Mine)
+            || now < self.mine_look
+            || self.waiting.contains(&MINE_KEY)
+        {
+            return;
+        }
+        self.mine_look = now + LOOK_EVERY;
+        if folder_mtime(&cx.at(user::DIR)) != self.mine_mtime {
+            self.spawn_mine(cx);
+        }
+    }
+
     fn reload(&mut self, cx: &mut Cx) {
         match self.tab {
             Tab::List(RadioTab::Favorites) => self.refresh_list(cx),
@@ -1474,7 +1500,11 @@ impl Screen for RadioScreen {
         if self.busy {
             return Some(Instant::now() + SPIN_EVERY);
         }
-        self.loading().then(|| Instant::now() + POLL_EVERY)
+        if self.loading() {
+            return Some(Instant::now() + POLL_EVERY);
+        }
+        // Minhas' folder is looked at next (no frame is drawn for it).
+        (self.tab == Tab::List(RadioTab::Mine)).then_some(self.mine_look)
     }
 
     fn poll(&mut self, cx: &mut Cx) -> Nav {
@@ -1493,6 +1523,7 @@ impl Screen for RadioScreen {
         if std::mem::take(&mut cx.radio_reload) {
             self.reload(cx);
         }
+        self.look_mine(cx);
         if let Some((items, start)) = self.to_video.take() {
             let sent = screens::load(cx, Kind::Stream, items, start);
             if sent {
@@ -1501,4 +1532,14 @@ impl Screen for RadioScreen {
         }
         Nav::Stay
     }
+}
+
+/// The key of Minhas' list job (its place in `RadioTab::ALL`, as the
+/// other tabs' keys).
+const MINE_KEY: u64 = 5 * 4 + 2;
+const _: () = assert!(matches!(RadioTab::ALL[5], RadioTab::Mine));
+
+/// A folder's mtime (None when it does not exist).
+fn folder_mtime(dir: &std::path::Path) -> Option<SystemTime> {
+    std::fs::metadata(dir).and_then(|m| m.modified()).ok()
 }

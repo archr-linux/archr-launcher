@@ -789,3 +789,33 @@ fn a_says_stop_on_the_station_that_plays() {
     s.playback(&cx);
     assert_eq!(a(&s), Some("player.hint.play"), "paused: A plays it again");
 }
+
+/// A list dropped into `roms/radios` while Minhas is open shows without Y:
+/// the folder's mtime is looked at about once a second (walk on the .10,
+/// step 28).
+#[test]
+fn mine_lists_again_when_its_folder_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    my_stations(dir.path(), &MINE);
+    cx.radio_tab = RadioTab::Mine;
+    let mut s = RadioScreen::new(&mut cx);
+    settle(&mut s, &mut cx);
+    assert_eq!(s.list().len(), 3);
+    std::thread::sleep(Duration::from_millis(20));
+    std::fs::write(
+        dir.path().join("storage/roms/radios/nova.m3u"),
+        "#EXTM3U\n#EXTINF:-1,Rádio Nova\nhttp://radio.example/nova\n",
+    )
+    .unwrap();
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until && s.list().len() < 4 {
+        let _ = s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        names(s.list()).contains(&"Rádio Nova"),
+        "{:?}",
+        names(s.list())
+    );
+}

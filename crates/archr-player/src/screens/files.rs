@@ -41,6 +41,10 @@ const COUNTED_DIRS: usize = 256;
 pub const MODAL_AFTER: Duration = Duration::from_millis(150);
 /// How often the screen looks for a worker's answer.
 const POLL_EVERY: Duration = Duration::from_millis(90);
+/// How often the open folder's mtime is looked at (a file written from
+/// outside: the Wi-Fi transfer, SSH, a game). One stat, from the loop's
+/// poll, never from a frame.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// `controls.js`, `files`, the mock-up's five (L2/R2, R1 and SELECT are in
 /// the commands page, S04).
@@ -213,6 +217,8 @@ struct Item {
 /// What the listing worker brings back.
 struct Listed {
     dir: PathBuf,
+    /// The folder's mtime, taken before it was read.
+    mtime: Option<SystemTime>,
     result: Result<files::Listing, String>,
     counts: Vec<Option<u32>>,
 }
@@ -309,6 +315,10 @@ pub struct FilesScreen {
     jobs: Option<Jobs<Listed>>,
     pending: Option<u64>,
     seq: u64,
+    /// The mtime of the folder shown when it was listed.
+    mtime: Option<SystemTime>,
+    /// When the folder's mtime is looked at next.
+    next_look: Instant,
     /// The path to put the focus on once the listing arrives.
     want: Option<PathBuf>,
     /// Else this line (after a delete the focus stays where it was).
@@ -350,6 +360,8 @@ impl FilesScreen {
             jobs: None,
             pending: None,
             seq: 0,
+            mtime: None,
+            next_look: Instant::now() + LOOK_EVERY,
             want: None,
             keep: None,
             menu_top: Cell::new(0),
@@ -517,7 +529,24 @@ impl FilesScreen {
 
     /// Lists `dir` again on a worker; what is in flight is dropped.
     fn list(&mut self) {
+        self.items.clear();
+        self.relist();
+    }
+
+    /// Lists the folder again keeping what is shown until the new listing
+    /// comes (no empty frame in between), the focus on the same entry.
+    fn refresh(&mut self) {
+        self.want = self
+            .items
+            .get(self.scroll.focus)
+            .map(|i| i.entry.path.clone());
+        self.keep = Some(self.scroll.focus);
+        self.relist();
+    }
+
+    fn relist(&mut self) {
         let (dir, hidden) = (self.dir.clone(), self.hidden);
+        self.next_look = Instant::now() + LOOK_EVERY;
         self.jobs().cancel_all();
         self.seq += 1;
         let key = self.seq;
@@ -526,9 +555,26 @@ impl FilesScreen {
             .jobs()
             .spawn(key, move || list_dir(&dir, hidden, &token));
         self.pending = queued.then_some(key);
-        self.items.clear();
         self.failed = false;
         self.dirty = true;
+    }
+
+    /// The folder changed on disk since it was listed (its mtime moved):
+    /// looked at once every [`LOOK_EVERY`], when nothing else is under way.
+    fn look(&mut self) {
+        let now = Instant::now();
+        if now < self.next_look
+            || self.pending.is_some()
+            || self.running.is_some()
+            || !matches!(self.modal, Modal::None)
+        {
+            return;
+        }
+        self.next_look = now + LOOK_EVERY;
+        let mtime = std::fs::metadata(&self.dir).and_then(|m| m.modified()).ok();
+        if mtime != self.mtime {
+            self.refresh();
+        }
     }
 
     /// Goes to `dir`: nothing marked, the focus on `focus` when it is there.
@@ -545,6 +591,7 @@ impl FilesScreen {
         if listed.dir != self.dir {
             return;
         }
+        self.mtime = listed.mtime;
         match listed.result {
             Ok(l) => {
                 self.truncated = l.truncated;
@@ -1180,6 +1227,7 @@ pub(crate) fn error_text(cx: &Cx, e: &OpError) -> String {
 /// The worker: the folder's entries and how many each folder holds.
 fn list_dir(dir: &Path, hidden: bool, cancel: &AtomicBool) -> Listed {
     use std::sync::atomic::Ordering::Relaxed;
+    let mtime = std::fs::metadata(dir).and_then(|m| m.modified()).ok();
     let result = files::list(dir, hidden).map_err(|e| e.to_string());
     let mut counts = Vec::new();
     if let Ok(l) = &result {
@@ -1196,6 +1244,7 @@ fn list_dir(dir: &Path, hidden: bool, cancel: &AtomicBool) -> Listed {
     }
     Listed {
         dir: dir.to_path_buf(),
+        mtime,
         result,
         counts,
     }
@@ -2169,20 +2218,20 @@ impl Screen for FilesScreen {
     }
 
     fn wake_at(&self) -> Option<Instant> {
-        (self.pending.is_some() || self.running.is_some()).then(|| Instant::now() + POLL_EVERY)
+        if self.pending.is_some() || self.running.is_some() {
+            return Some(Instant::now() + POLL_EVERY);
+        }
+        // The next look at the folder's mtime (no frame is drawn for it).
+        Some(self.next_look)
     }
 
     fn poll(&mut self, cx: &mut Cx) -> Nav {
         // A screen above this one wrote into the folders (an archive
         // extracted): list again, the focus where it is.
         if std::mem::take(&mut cx.files_changed) && self.running.is_none() {
-            self.want = self
-                .items
-                .get(self.scroll.focus)
-                .map(|i| i.entry.path.clone());
-            self.keep = Some(self.scroll.focus);
-            self.list();
+            self.refresh();
         }
+        self.look();
         let done = self.jobs.as_ref().map(Jobs::poll).unwrap_or_default();
         for (key, listed) in done {
             if self.pending != Some(key) {
