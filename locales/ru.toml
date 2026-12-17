@@ -2916,6 +2916,7 @@
 "player.news.adult_source" = "Блокировка раздела 18+ возвращает источник IPTV к каналам"
 "player.news.adult_gate" = "Окна раздела 18+ поверх IPTV и время ожидания PIN на экране"
 "player.news.options_home" = "Настройки IPTV работают и с главного экрана"
+"player.news.live_logo" = "В прямом эфире виден значок радиостанции без обратного отсчёта"
 "player.news.mini_radio" = "Мини-плеер показывает логотип радиостанции"
 "player.cmd.empty" = "Пустой список"
 "player.spotify.page.title_key" = "Ключ Spotify для Archer Player"

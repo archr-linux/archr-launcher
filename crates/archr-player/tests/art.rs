@@ -247,3 +247,38 @@ fn art_draws_webp_thumbnails() {
     assert_eq!((q.width, q.height), (64, 32));
     assert!(art.get("https://a.test/fake.webp", 64).is_none());
 }
+
+#[test]
+fn radio_logo_is_cached_as_a_bounded_png_for_the_overlay() {
+    use archr_player::radio::{favorites::RadioFavorites, write_panel, Station, PANEL_FILE};
+    let t = tempfile::tempdir().unwrap();
+    let cache = t.path().join("cache");
+    let (server, net) = setup(&cache);
+    let url = "https://a.test/jp.jpg";
+    server.put(url, encode(300, 150, image::ImageFormat::Jpeg));
+    let mut art = RemoteArt::new(net);
+    let _ = art.get_logo(url, 32);
+    wait_decoded(&art);
+    let jp = Station {
+        name: "Rádio Jovem Pan 100.9 FM".into(),
+        url: "https://a.test/live".into(),
+        favicon: Some(url.into()),
+        country: String::new(),
+        codec: String::new(),
+        tags: String::new(),
+        uuid: None,
+        bitrate: 0,
+    };
+    write_panel(t.path(), &[jp], &RadioFavorites::default(), &[], &[]).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(t.path().join(PANEL_FILE)).unwrap()).unwrap();
+    let key = json["stations"][0]["icon"].as_str().unwrap();
+    let bytes = std::fs::read(cache.join(key)).unwrap();
+    assert_eq!(
+        image::guess_format(&bytes).unwrap(),
+        image::ImageFormat::Png
+    );
+    let image = image::load_from_memory(&bytes).unwrap();
+    assert_eq!((image.width(), image.height()), (96, 48));
+    assert_eq!(server.calls(url), 1);
+}

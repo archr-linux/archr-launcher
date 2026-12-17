@@ -2916,6 +2916,7 @@
 "player.news.adult_source" = "Locking the 18+ section sets the IPTV source back to Channels"
 "player.news.adult_gate" = "18+ section notices over IPTV, and the PIN's wait on screen"
 "player.news.options_home" = "IPTV options also work from the home screen"
+"player.news.live_logo" = "Live radio shows the station icon without a countdown"
 "player.news.mini_radio" = "Mini-Player shows the station's logo for radio"
 "player.cmd.empty" = "Empty list"
 "player.spotify.page.title_key" = "Spotify key for Archer Player"

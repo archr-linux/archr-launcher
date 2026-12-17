@@ -11,6 +11,61 @@ use std::path::PathBuf;
 mod client;
 pub use client::{Client, Events};
 
+/// The letters a station without a logo shows: a word in capitals of two
+/// to four letters ("USP", "MPB"; not FM or AM), else the initials of its
+/// first two words ("Antena 1" A1, "BandNews FM" BN), else the first
+/// three letters of its only word.
+pub fn station_monogram(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| c.is_whitespace() || c == '-' || c == '/')
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .collect();
+    // "Rádio Jovem Pan 100.9 FM" is JP. Keep both words for "Rádio Câmara".
+    let words = if words.len() > 2 && matches!(words[0].to_lowercase().as_str(), "radio" | "rádio")
+    {
+        &words[1..]
+    } else {
+        &words[..]
+    };
+    let acronym = words.iter().find(|w| {
+        let n = w.chars().count();
+        (2..=4).contains(&n)
+            && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit())
+            && w.chars().any(char::is_alphabetic)
+            && !matches!(**w, "FM" | "AM")
+    });
+    if let Some(a) = acronym {
+        return (*a).to_owned();
+    }
+    // "BandNews" counts as two words.
+    let mut parts: Vec<String> = Vec::new();
+    for w in words {
+        let mut part = String::new();
+        let mut lower = false;
+        for c in w.chars().filter(|c| c.is_alphanumeric()) {
+            // A capital after a small letter starts a new word.
+            if c.is_uppercase() && lower {
+                parts.push(std::mem::take(&mut part));
+            }
+            lower = c.is_lowercase();
+            part.push(c);
+        }
+        if !part.is_empty() {
+            parts.push(part);
+        }
+    }
+    let first = |s: &String| s.chars().next().into_iter().flat_map(char::to_uppercase);
+    match parts.len() {
+        0 => String::new(),
+        1 => parts[0]
+            .chars()
+            .take(3)
+            .flat_map(char::to_uppercase)
+            .collect(),
+        _ => parts.iter().take(2).flat_map(first).collect(),
+    }
+}
+
 /// Longer lines are refused (and the daemon drops that client). Big enough
 /// for a Load of MAX_QUEUE items with real paths and tags (~250 bytes each).
 pub const MAX_LINE: usize = 1024 * 1024;

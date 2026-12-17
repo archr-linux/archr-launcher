@@ -298,7 +298,7 @@ pub fn logo(f: &mut Frame, cx: &Cx, rect: Rect, logo: &Logo, font: u16) -> Resul
     let radius = rect.width().min(rect.height()) as f32 / 4.;
     let side = rect.width().max(rect.height());
     let r = f.radius(rect, radius);
-    if let Some(texture) = logo.url.and_then(|u| f.art.get(u, side)) {
+    if let Some(texture) = logo.url.and_then(|u| f.art.get_logo(u, side)) {
         let q = texture.query();
         let crop = fill_crop(q.width, q.height, rect.width(), rect.height());
         f.shapes.cover(f.canvas, texture, rect, r, 255, crop)?;

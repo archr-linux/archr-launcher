@@ -576,3 +576,20 @@ fn panel_file_caps_at_64_and_has_no_adult() {
     write_panel(dir.path(), &[], &RadioFavorites::default(), &[], &[]).unwrap();
     assert!(!dir.path().join(PANEL_FILE).exists());
 }
+
+#[test]
+fn panel_gets_the_directory_icon_even_for_a_saved_station() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut favorites = RadioFavorites::load(&dir.path().join("fav.tsv"));
+    let mut jp = station("Rádio Jovem Pan 100.9 FM", "https://jp.example.org/live");
+    favorites.toggle(&jp);
+    jp.favicon = Some("https://jp.example.org/logo.png".into());
+    write_panel(dir.path(), &[jp], &favorites, &[], &[]).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(PANEL_FILE)).unwrap()).unwrap();
+    let entry = &json["stations"][0];
+    assert_eq!(entry["mono"], "JP");
+    let key = entry["icon"].as_str().unwrap();
+    assert_eq!(key.len(), 64);
+    assert!(key.bytes().all(|c| c.is_ascii_hexdigit()));
+}

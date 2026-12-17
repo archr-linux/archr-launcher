@@ -2916,6 +2916,7 @@
 "player.news.adult_source" = "Sperren des 18+-Bereichs setzt die IPTV-Quelle auf Sender zurück"
 "player.news.adult_gate" = "18+-Hinweise über IPTV und die PIN-Wartezeit auf dem Bildschirm"
 "player.news.options_home" = "IPTV-Optionen funktionieren auch von der Startseite"
+"player.news.live_logo" = "Live-Radio zeigt das Senderlogo ohne Countdown"
 "player.news.mini_radio" = "Mini-Player zeigt beim Radio das Senderlogo"
 "player.cmd.empty" = "Leere Liste"
 "player.spotify.page.title_key" = "Spotify-Schlüssel für Archer Player"

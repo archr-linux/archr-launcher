@@ -164,53 +164,7 @@ pub fn play_station(cx: &mut Cx, list: &[Station], index: usize) -> Command {
     cmd
 }
 
-/// The letters a station without a logo shows: a word in capitals of two
-/// to four letters ("USP", "MPB"; not FM or AM), else the initials of its
-/// first two words ("Antena 1" A1, "BandNews FM" BN), else the first
-/// three letters of its only word.
-pub fn monogram(name: &str) -> String {
-    let words: Vec<&str> = name
-        .split(|c: char| c.is_whitespace() || c == '-' || c == '/')
-        .filter(|w| w.chars().any(char::is_alphanumeric))
-        .collect();
-    let acronym = words.iter().find(|w| {
-        let n = w.chars().count();
-        (2..=4).contains(&n)
-            && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit())
-            && w.chars().any(char::is_alphabetic)
-            && !matches!(**w, "FM" | "AM")
-    });
-    if let Some(a) = acronym {
-        return (*a).to_owned();
-    }
-    // "BandNews" counts as two words.
-    let mut parts: Vec<String> = Vec::new();
-    for w in &words {
-        let mut part = String::new();
-        let mut lower = false;
-        for c in w.chars().filter(|c| c.is_alphanumeric()) {
-            // A capital after a small letter starts a new word.
-            if c.is_uppercase() && lower {
-                parts.push(std::mem::take(&mut part));
-            }
-            lower = c.is_lowercase();
-            part.push(c);
-        }
-        if !part.is_empty() {
-            parts.push(part);
-        }
-    }
-    let first = |s: &String| s.chars().next().into_iter().flat_map(char::to_uppercase);
-    match parts.len() {
-        0 => String::new(),
-        1 => parts[0]
-            .chars()
-            .take(3)
-            .flat_map(char::to_uppercase)
-            .collect(),
-        _ => parts.iter().take(2).flat_map(first).collect(),
-    }
-}
+pub use archr_player_proto::station_monogram as monogram;
 
 /// The tile colour of a station without a logo (one of the mock-up's,
 /// the same for a name every time).
@@ -646,7 +600,7 @@ impl RadioScreen {
             .iter()
             .chain(self.lists.iter().flat_map(|l| &l.stations))
         {
-            (&s.name, &s.url, &s.tags, &s.country).hash(&mut h);
+            (&s.name, &s.url, &s.tags, &s.country, &s.favicon).hash(&mut h);
         }
         self.lists
             .iter()

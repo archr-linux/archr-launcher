@@ -69,6 +69,15 @@ impl<'a> RemoteArt<'a> {
     /// [`ART_DRAW_SIDE`]). The first call asks for it; None until it is
     /// ready, and for good when it was refused. Call it every frame.
     pub fn get(&mut self, url: &str, side: u32) -> Option<&Texture<'a>> {
+        self.request(url, side, false)
+    }
+
+    /// Also leave a small PNG in the bounded disk cache for the game overlay.
+    pub fn get_logo(&mut self, url: &str, side: u32) -> Option<&Texture<'a>> {
+        self.request(url, side, true)
+    }
+
+    fn request(&mut self, url: &str, side: u32, logo: bool) -> Option<&Texture<'a>> {
         let side = side.clamp(1, ART_DRAW_SIDE);
         if let Some(at) = self
             .slots
@@ -97,7 +106,7 @@ impl<'a> RemoteArt<'a> {
         // A full queue: asked again next frame.
         if self
             .jobs
-            .spawn(job, move || load(&net, &owned, side, &cancel))
+            .spawn(job, move || load(&net, &owned, side, logo, &cancel))
         {
             self.asked.insert(job, key);
         }
@@ -183,7 +192,6 @@ fn job_key(url: &str, side: u32) -> u64 {
     h.finish()
 }
 
-/// JPEG or PNG by its first bytes.
 /// JPEG, PNG or WebP (news feeds send WebP thumbnails).
 fn is_picture(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0xFF, 0xD8, 0xFF])
@@ -191,8 +199,20 @@ fn is_picture(bytes: &[u8]) -> bool {
         || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
 }
 
+/// Separate from the original download. The OSD never receives a URL
+/// or opens an arbitrary path from a station list.
+pub(crate) fn logo_key(url: &str) -> String {
+    crate::net::file_name(&format!("panel-logo:{url}"))
+}
+
 /// A worker's job: fetch (cache first), check, decode at `side`.
-fn load(net: &Net, url: &str, side: u32, cancel: &AtomicBool) -> Option<image::RgbaImage> {
+fn load(
+    net: &Net,
+    url: &str,
+    side: u32,
+    logo: bool,
+    cancel: &AtomicBool,
+) -> Option<image::RgbaImage> {
     let got = net
         .get_valid(url, ART_TTL, ART_MAX_DOWNLOAD, false, cancel, &is_picture)
         .ok()?;
@@ -204,7 +224,22 @@ fn load(net: &Net, url: &str, side: u32, cancel: &AtomicBool) -> Option<image::R
     if w > ART_MAX_SIDE || h > ART_MAX_SIDE {
         return None;
     }
-    covers::decode_bytes(&got.body, side)
+    let img = covers::decode_bytes(&got.body, side)?;
+    if logo {
+        let key = logo_key(url);
+        // A station often appears in both a list and a larger side card.
+        // Keep one thumbnail at the same size whichever was drawn first.
+        if net.read(&key, 65536).is_none_or(|old| old.age > got.age) {
+            let Some(thumb) = covers::decode_bytes(&got.body, 96) else {
+                return Some(img);
+            };
+            let mut png = Cursor::new(Vec::new());
+            if thumb.write_to(&mut png, image::ImageFormat::Png).is_ok() {
+                net.store(&key, png.get_ref());
+            }
+        }
+    }
+    Some(img)
 }
 
 fn upload<'a, T>(creator: &'a TextureCreator<T>, img: &image::RgbaImage) -> Option<Texture<'a>> {

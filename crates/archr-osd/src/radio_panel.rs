@@ -2,11 +2,13 @@
 //! `bg_miniplayer.h` radio menu): the stations Archer Player wrote to
 //! `radio-panel.json`, four filter chips, A plays the filtered list from
 //! the focused station, L2/R2 step through it, B goes back to Player.
-//! No network and no decoder here: the logos are lettered tiles.
+//! The Player caches small PNG logos. Missing icons fall back to initials.
 use crate::mini::{MiniAction, Panel};
 use crate::pads::PadKey;
 use archr_player_proto::{Command, Item, Kind};
+use resvg::tiny_skia as sk;
 use std::path::Path;
+use std::rc::Rc;
 
 /// Written by Archer Player (`radio::write_panel`) in its data folder.
 pub const PANEL_FILE: &str = "/storage/.config/arch-player/radio-panel.json";
@@ -63,6 +65,7 @@ pub struct PanelStation {
     pub sub: String,
     /// The tile's letters and colour (the app's `monogram` and `tint`).
     pub mono: String,
+    pub icon: Option<Rc<sk::Pixmap>>,
     pub tint: [u8; 3],
     pub fav: bool,
     pub mine: bool,
@@ -97,52 +100,7 @@ fn playable(url: &str) -> bool {
             .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '\\'))
 }
 
-/// The letters of a station the file does not list (Archer Player's
-/// `screens::radio::monogram`): a word in capitals of two to four letters
-/// ("USP"; not FM or AM), else the initials of its first two words
-/// ("Antena 1" A1, "BandNews FM" BN), else the first three letters of its
-/// only word.
-pub fn monogram(name: &str) -> String {
-    let words: Vec<&str> = name
-        .split(|c: char| c.is_whitespace() || c == '-' || c == '/')
-        .filter(|w| w.chars().any(char::is_alphanumeric))
-        .collect();
-    let acronym = words.iter().find(|w| {
-        let n = w.chars().count();
-        (2..=4).contains(&n)
-            && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit())
-            && w.chars().any(char::is_alphabetic)
-            && !matches!(**w, "FM" | "AM")
-    });
-    if let Some(a) = acronym {
-        return (*a).to_owned();
-    }
-    let mut parts: Vec<String> = Vec::new();
-    for w in &words {
-        let mut part = String::new();
-        let mut lower = false;
-        for c in w.chars().filter(|c| c.is_alphanumeric()) {
-            if c.is_uppercase() && lower {
-                parts.push(std::mem::take(&mut part));
-            }
-            lower = c.is_lowercase();
-            part.push(c);
-        }
-        if !part.is_empty() {
-            parts.push(part);
-        }
-    }
-    let first = |s: &String| s.chars().next().into_iter().flat_map(char::to_uppercase);
-    match parts.len() {
-        0 => String::new(),
-        1 => parts[0]
-            .chars()
-            .take(3)
-            .flat_map(char::to_uppercase)
-            .collect(),
-        _ => parts.iter().take(2).flat_map(first).collect(),
-    }
-}
+pub use archr_player_proto::station_monogram as monogram;
 
 /// "#RRGGBB", else the grey tile.
 fn tint(hex: &str) -> [u8; 3] {
@@ -153,12 +111,42 @@ fn tint(hex: &str) -> [u8; 3] {
     }
 }
 
-fn station(v: &serde_json::Value) -> Option<PanelStation> {
+/// Accept only cache keys, never arbitrary paths. Bound both the encoded
+/// file and the PNG dimensions before decoding it in the overlay.
+fn icon(dir: &Path, key: &str) -> Option<Rc<sk::Pixmap>> {
+    use std::io::Read;
+    if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let path = dir.join("cache").join(key);
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() || meta.len() > 65536 {
+        return None;
+    }
+    let mut png = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(65537)
+        .read_to_end(&mut png)
+        .ok()?;
+    if png.len() > 65536 || !png.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
+        return None;
+    }
+    for size in png.get(16..24)?.chunks_exact(4) {
+        if !(1..=96).contains(&u32::from_be_bytes(size.try_into().ok()?)) {
+            return None;
+        }
+    }
+    sk::Pixmap::decode_png(&png).ok().map(Rc::new)
+}
+
+fn station(dir: &Path, v: &serde_json::Value) -> Option<PanelStation> {
     let flag = |key: &str| v.get(key).and_then(serde_json::Value::as_bool) == Some(true);
     let (name, url) = (text(v, "name"), text(v, "url"));
     (!name.is_empty() && playable(&url)).then(|| PanelStation {
         sub: text(v, "sub"),
-        mono: text(v, "mono").chars().take(4).collect(),
+        icon: icon(dir, &text(v, "icon")),
+        mono: monogram(&name),
         tint: tint(&text(v, "tint")),
         fav: flag("fav"),
         mine: flag("mine"),
@@ -194,11 +182,12 @@ impl RadioPanel {
             return None;
         }
         let json: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let dir = path.parent()?;
         let stations: Vec<PanelStation> = json
             .get("stations")?
             .as_array()?
             .iter()
-            .filter_map(station)
+            .filter_map(|v| station(dir, v))
             .take(PANEL_MAX)
             .collect();
         (!stations.is_empty()).then_some(RadioPanel {
@@ -530,7 +519,7 @@ mod view_tests {
         );
         assert_eq!(
             (r.rows[1].mono.as_str(), r.rows[1].tint),
-            ("INC", [0xB2, 0x22, 0x22])
+            ("RI", [0xB2, 0x22, 0x22])
         );
         let lit: Vec<bool> = r.rows.iter().map(|row| row.playing).collect();
         assert_eq!(lit, [true, false, false, false, false, false]);

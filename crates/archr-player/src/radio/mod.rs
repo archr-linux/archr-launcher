@@ -84,6 +84,8 @@ struct PanelEntry {
     url: String,
     sub: String,
     mono: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
     tint: String,
     fav: bool,
     mine: bool,
@@ -137,6 +139,7 @@ pub fn write_panel(
                         url,
                         sub: String::new(),
                         mono: monogram(&s.name),
+                        icon: None,
                         tint: format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b),
                         fav: false,
                         mine: false,
@@ -145,6 +148,15 @@ pub fn write_panel(
                     out.last_mut().expect("just pushed")
                 }
             };
+            // Saved favourites may have no icon. Merge directory metadata
+            // even when the favourite already claimed this stream URL.
+            if entry.icon.is_none() {
+                entry.icon = s
+                    .favicon
+                    .as_deref()
+                    .filter(|u| crate::net::public_url(u))
+                    .map(crate::art::logo_key);
+            }
             if entry.sub.is_empty() {
                 entry.sub = clean_text(&sub);
             }

@@ -161,6 +161,7 @@ impl Settings {
             return true;
         }
         match id {
+            Id::Resync => self.loading,
             Id::PruneMissing => self.launcher_count(|f| f.missing) == 0,
             Id::HiddenSystems => self.launcher_count(|f| f.hidden) == 0,
             Id::ClearRecent => self.launcher_count(|f| f.recent) == 0,
@@ -333,6 +334,7 @@ mod tests {
     fn page() -> Settings {
         let mut state = Settings::default();
         state.open(Page::Launcher);
+        state.loading = false;
         state
     }
     fn facts() -> Facts {
@@ -397,6 +399,21 @@ mod tests {
         }
         assert_eq!(state.launcher_value(Id::PruneMissing), "launcher.none");
         assert!(!state.launcher_disabled(Id::Resync));
+    }
+
+    #[test]
+    fn resync_looks_disabled_until_the_first_press_can_run_it() {
+        let mut state = page();
+        state.launcher_facts(facts());
+        state.loading = true;
+        assert!(state.disabled(Id::Resync));
+        assert!(!state.launcher_arrow(Id::Resync));
+        assert_eq!(state.launcher_verb(), None);
+        assert_eq!(state.handle(Button::A), Effect::None);
+        state.loading = false;
+        assert!(!state.disabled(Id::Resync));
+        assert_eq!(state.handle(Button::A), Effect::Launcher(Action::Resync));
+        assert_eq!(state.handle(Button::A), Effect::None);
     }
 
     #[test]

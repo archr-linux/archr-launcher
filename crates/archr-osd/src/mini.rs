@@ -876,6 +876,7 @@ pub struct View {
     /// A live stream's logo (s24b's tile: its letters and colour), drawn
     /// in the cover box when there is no cover.
     pub logo: Option<(String, [u8; 3])>,
+    pub station_icon: Option<std::rc::Rc<sk::Pixmap>>,
     /// The Radio panel's body (s24b) in place of the Player's.
     pub radio: Option<RadioView>,
     /// The Casa panel's body (s24c) in place of the Player's.
@@ -891,6 +892,7 @@ pub struct RadioRow {
     pub name: String,
     pub sub: String,
     pub mono: String,
+    pub icon: Option<std::rc::Rc<sk::Pixmap>>,
     pub tint: [u8; 3],
     pub playing: bool,
 }
@@ -967,14 +969,18 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
         ),
         None => (tr("player.mini.idle", "Nothing playing"), String::new()),
     };
-    let times = snapshot.item.as_ref().map(|_| match snapshot.dur {
-        Some(dur) if dur > 0.0 => (
-            time(snapshot.pos),
-            format!("-{}", time(dur - snapshot.pos)),
-            (snapshot.pos / dur).clamp(0.0, 1.0) as f32,
-        ),
-        _ => (time(snapshot.pos), String::new(), 0.0),
-    });
+    let times = snapshot
+        .item
+        .as_ref()
+        .filter(|_| !mini.live())
+        .map(|_| match snapshot.dur {
+            Some(dur) if dur > 0.0 => (
+                time(snapshot.pos),
+                format!("-{}", time(dur - snapshot.pos)),
+                (snapshot.pos / dur).clamp(0.0, 1.0) as f32,
+            ),
+            _ => (time(snapshot.pos), String::new(), 0.0),
+        });
     let rows = mini
         .rows()
         .into_iter()
@@ -1059,6 +1065,9 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
                 .is_some_and(|item| item.path == c.path)
         }),
         logo: mini.logo(),
+        station_icon: mini
+            .radio_url()
+            .and_then(|url| mini.radio.as_ref()?.station(url)?.icon.clone()),
         radio: radio.as_ref().map(|(r, _)| r.clone()),
         tuya: tuya.as_ref().map(|t| t.0.clone()),
         spotify,
@@ -1098,6 +1107,7 @@ fn radio_view(
             name: s.name.clone(),
             sub: s.sub.clone(),
             mono: s.mono.clone(),
+            icon: s.icon.clone(),
             tint: s.tint,
             playing: playing == Some(s.url.as_str()),
         })
@@ -1246,6 +1256,35 @@ fn icon_at(out: &mut sk::Pixmap, svg: &str, color: [u8; 3], size: f32, (x, y): (
 /// own translucent surface stays lighter by the same ratio.
 fn mini_alpha(card: u8) -> u8 {
     (u16::from(card) * 0xCC / 240).min(255) as u8
+}
+
+/// Keep the whole logo visible, including wide station wordmarks.
+fn station_icon(
+    out: &mut sk::Pixmap,
+    icon: &sk::Pixmap,
+    (x, y, w, h): (f32, f32, f32, f32),
+    radius: f32,
+) {
+    let (pw, ph) = (icon.width() as f32, icon.height() as f32);
+    let k = (w / pw).min(h / ph);
+    let (tx, ty) = (x + (w - pw * k) / 2., y + (h - ph * k) / 2.);
+    let paint = sk::Paint {
+        shader: sk::Pattern::new(
+            icon.as_ref(),
+            sk::SpreadMode::Pad,
+            sk::FilterQuality::Bicubic,
+            1.0,
+            sk::Transform::from_row(k, 0., 0., k, tx, ty),
+        ),
+        anti_alias: true,
+        ..Default::default()
+    };
+    card::rounded(
+        out,
+        (tx, ty, pw * k, ph * k),
+        radius.min(pw.min(ph) * k / 4.),
+        &paint,
+    );
 }
 
 /// A live stream's logo in the cover box: s24b's tile grown to the box
@@ -1479,6 +1518,8 @@ pub fn render(view: &View, assets: &Assets, (width, height): (u32, u32)) -> sk::
         let col = 180.0 * s;
         if view.spotify {
             spotify_cover(&mut out, view.cover.as_ref(), p.accent, (ix, by), s, square);
+        } else if let Some(icon) = &view.station_icon {
+            station_icon(&mut out, icon, (ix, by, col, cover_h), 16. * s);
         } else if let (None, Some((mono, tint))) = (&view.cover, &view.logo) {
             logo_tile(&mut out, assets, mono, *tint, (ix, by, col, cover_h), s);
         } else if let Some(cover) = &view.cover {
@@ -2083,30 +2124,34 @@ fn radio_body(
         // The tile: the station's colour, its letters in white, a faint
         // inner edge (`inset 0 0 0 1px #FFFFFF1F`).
         let (tx, ty, side) = (x + 12.0 * s, ry + 9.0 * s, 36.0 * s);
-        card::rounded(
-            out,
-            (tx, ty, side, side),
-            9.0 * s,
-            &card::paint(row.tint, 255),
-        );
-        stroke(
-            out,
-            (tx + s / 2.0, ty + s / 2.0, side - s, side - s),
-            8.5 * s,
-            WHITE,
-            0x1F,
-            s,
-        );
-        let mono = ellipsize(semibold, mono_px, &row.mono, side - 4.0 * s);
-        let mw = card::width(semibold, mono_px, &mono);
-        card::text(
-            out,
-            semibold,
-            mono_px,
-            (tx + (side - mw) / 2.0, baseline(ty, side, mono_px)),
-            WHITE,
-            &mono,
-        );
+        if let Some(icon) = &row.icon {
+            station_icon(out, icon, (tx, ty, side, side), 9. * s);
+        } else {
+            card::rounded(
+                out,
+                (tx, ty, side, side),
+                9.0 * s,
+                &card::paint(row.tint, 255),
+            );
+            stroke(
+                out,
+                (tx + s / 2.0, ty + s / 2.0, side - s, side - s),
+                8.5 * s,
+                WHITE,
+                0x1F,
+                s,
+            );
+            let mono = ellipsize(semibold, mono_px, &row.mono, side - 4.0 * s);
+            let mw = card::width(semibold, mono_px, &mono);
+            card::text(
+                out,
+                semibold,
+                mono_px,
+                (tx + (side - mw) / 2.0, baseline(ty, side, mono_px)),
+                WHITE,
+                &mono,
+            );
+        }
         // The eq bars of the radio playing (`L.eqBars(3)`).
         let right = x + w - 12.0 * s;
         let mut room = right - (tx + side + 12.0 * s);
@@ -2550,6 +2595,55 @@ pub(crate) mod tests {
             repeat: Repeat::All,
             ..Snapshot::default()
         }
+    }
+
+    #[test]
+    fn live_radio_has_no_seek_bar_even_with_a_rolling_duration() {
+        let a = assets("pt_BR");
+        let mut snap = radio_playing("https://radio.example.org/live", "Rádio Jovem Pan 100.9 FM");
+        for duration in [Some(61.0), None] {
+            snap.pos = 51.0;
+            snap.dur = duration;
+            let m = Mini::new(Some(snap.clone()));
+            let v = view(&m, &status(), &a);
+            assert_eq!(v.times, None);
+            assert_eq!(v.logo.unwrap().0, "JP");
+        }
+    }
+
+    #[test]
+    fn station_icon_wins_over_old_letters_on_both_panels() {
+        let a = assets("pt_BR");
+        let url = "https://radio.example.org/live";
+        let name = "Rádio Jovem Pan 100.9 FM";
+        let key = "a".repeat(64);
+        let (dir, path) = crate::radio_panel::tests::file(
+            &serde_json::json!({
+                "stations":[{"name":name,"url":url,"mono":"RJ","icon":key}]
+            })
+            .to_string(),
+        );
+        let mut m = Mini::new(Some(radio_playing(url, name)));
+        let cache = dir.path().join("cache");
+        std::fs::create_dir(&cache).unwrap();
+        let mut icon = sk::Pixmap::new(48, 48).unwrap();
+        icon.fill(sk::Color::from_rgba8(230, 22, 33, 255));
+        icon.save_png(cache.join(&key)).unwrap();
+        let reds = |m: &Mini| {
+            render(&view(m, &status(), &a), &a, (640, 480))
+                .pixels()
+                .iter()
+                .filter(|p| (p.red(), p.green(), p.blue()) == (230, 22, 33))
+                .count()
+        };
+        m.radio = RadioPanel::load(&path);
+        assert!(reds(&m) > 10000);
+        m.panel = Panel::Radio;
+        assert!(reds(&m) > 500);
+        m.panel = Panel::Player;
+        std::fs::write(cache.join(&key), b"broken").unwrap();
+        m.radio = RadioPanel::load(&path);
+        assert_eq!(view(&m, &status(), &a).logo.unwrap().0, "JP");
     }
 
     /// RELATORIO4 bug 5 (mp10): with the radio (or a live stream) the

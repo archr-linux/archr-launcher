@@ -387,7 +387,7 @@ impl Net {
         Ok(response.body)
     }
 
-    fn read(&self, name: &str, limit: u64) -> Option<Fetched> {
+    pub(crate) fn read(&self, name: &str, limit: u64) -> Option<Fetched> {
         let file = File::open(self.dir.join(name)).ok()?;
         let modified = file.metadata().ok()?.modified().ok()?;
         let body = archr_io::read_bounded(&file, limit).ok()?;
@@ -402,7 +402,7 @@ impl Net {
 
     /// Writes through a temporary file renamed over the entry, then trims
     /// the cache to its bounds. A failure only costs the copy.
-    fn store(&self, name: &str, body: &[u8]) {
+    pub(crate) fn store(&self, name: &str, body: &[u8]) {
         if body.len() as u64 > self.budget {
             return;
         }
@@ -449,7 +449,7 @@ impl Net {
     }
 }
 
-fn file_name(url: &str) -> String {
+pub(crate) fn file_name(url: &str) -> String {
     let digest = Sha256::digest(url.as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }

@@ -2916,6 +2916,7 @@
 "player.news.adult_source" = "Travar a seção +18 devolve a fonte do IPTV para Canais"
 "player.news.adult_gate" = "Avisos da seção +18 sobre o IPTV e o tempo do PIN na tela"
 "player.news.options_home" = "Opções do IPTV funcionam também a partir do Início"
+"player.news.live_logo" = "Rádio ao vivo mostra o ícone da estação sem contagem regressiva"
 "player.news.mini_radio" = "Mini-Player com rádio mostra o logo da estação"
 "player.cmd.empty" = "Lista vazia"
 "player.spotify.page.title_key" = "Chave do Spotify para o Archer Player"
