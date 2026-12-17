@@ -9,6 +9,21 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
+version = "0.18.1"
+date = "2026-12-17"
+items = [
+  ["library", "player.news.integration"],
+  ["tv", "player.news.options_home"],
+  ["radio", "player.news.mini_radio"],
+  ["gamepad-2", "player.news.mini"],
+  ["radio", "player.news.radio_live"],
+  ["gauge", "player.news.engine_update"],
+  ["gamepad-2", "player.news.mini_texts"],
+  ["tv", "player.news.adult_source"],
+  ["tv", "player.news.adult_gate"],
+]
+
+[[version]]
 version = "0.18.0"
 date = "2026-12-17"
 items = [

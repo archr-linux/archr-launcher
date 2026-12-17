@@ -2915,6 +2915,8 @@
 "player.news.mini_texts" = "Mini-Player no seu idioma mesmo com o launcher antigo"
 "player.news.adult_source" = "Travar a seção +18 devolve a fonte do IPTV para Canais"
 "player.news.adult_gate" = "Avisos da seção +18 sobre o IPTV e o tempo do PIN na tela"
+"player.news.options_home" = "Opções do IPTV funcionam também a partir do Início"
+"player.news.mini_radio" = "Mini-Player com rádio mostra o logo da estação"
 "player.cmd.empty" = "Lista vazia"
 "player.spotify.page.title_key" = "Chave do Spotify para o Archer Player"
 "player.spotify.page.hint_key" = "Crie a chave em developer.spotify.com (Soloist), copie e cole aqui com o PIN que aparece na tela do console."
