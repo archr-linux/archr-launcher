@@ -268,7 +268,11 @@ impl Screen for NoticeScreen {
     }
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        self.home.draw(f, cx)?;
+        // S03c over the screen the +18 section's way in was taken from.
+        match crate::screens::adult::gate_under(cx).filter(|_| self.notice == Notice::Adult) {
+            Some(from) => crate::screens::adult::draw_gate_under(f, cx, from)?,
+            None => self.home.draw(f, cx)?,
+        }
         let (icon, tint, title) = self.notice.look(cx);
         let back = cx.t("player.hint.back");
         let accept = cx.t(self.notice.action_key());

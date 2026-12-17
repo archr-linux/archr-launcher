@@ -780,3 +780,32 @@ fn locking_takes_the_source_off_the_adult_tab() {
     adult::lock(&mut cx);
     assert_eq!(cx.iptv_tab, IptvTab::Movies);
 }
+
+/// The consent (S03c) and the declaration (S03d) are drawn over the screen
+/// the way in was taken from (the +18 tab, or Options › IPTV), as the PIN
+/// is; only a capture with no way in (`--screen s03c`) keeps the home.
+#[test]
+fn the_gate_dialogs_are_drawn_over_where_they_were_opened() {
+    use archr_player::screens::adult::{gate_under, GateFrom};
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = cx_in(dir.path());
+    assert_eq!(gate_under(&cx), None, "no way in: the home");
+    let mut stack = adult_tab(&mut cx);
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S03c);
+    assert_eq!(gate_under(&cx), Some(GateFrom::Iptv));
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S03d);
+    assert_eq!(gate_under(&cx), Some(GateFrom::Iptv));
+    // From Options › IPTV › Seção +18.
+    let mut cx = cx_in(dir.path());
+    let mut stack = stack_on(ScreenId::S10d, &mut cx);
+    let rows = Options::new(Section::Iptv).rows().to_vec();
+    let at = rows.iter().position(|o| *o == Opt::AdultSection).unwrap();
+    for _ in 0..at {
+        press(&mut stack, &mut cx, Button::Down);
+    }
+    press(&mut stack, &mut cx, Button::A);
+    assert_eq!(stack.top_id(), ScreenId::S03c);
+    assert_eq!(gate_under(&cx), Some(GateFrom::Options));
+}

@@ -366,6 +366,9 @@ pub struct Cx {
     /// The 18+ gate was opened from Options › IPTV (the PIN screens'
     /// crumb says Opções), not from the +18 tab.
     pub adult_from_options: bool,
+    /// Where the +18 section's way in was taken (S03c, S03d are drawn
+    /// over it); None before (a capture of the dialog alone: the home).
+    pub adult_gate: Option<crate::screens::adult::GateFrom>,
     /// The +18 section's network (`iptv::adult::adult_net`): the remote
     /// client behind the providers' allow-list, no disk cache.
     pub adult_net: Arc<Net>,
@@ -433,6 +436,7 @@ impl Cx {
             iptv_now: None,
             adult_pin_ok: false,
             adult_from_options: false,
+            adult_gate: None,
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
@@ -931,6 +935,7 @@ pub fn capture_all_in(jobs: &[Job], language: &str) -> Result<Vec<Vec<TextBox>>,
             iptv_now: None,
             adult_pin_ok: false,
             adult_from_options: false,
+            adult_gate: None,
             adult_net: Arc::new(Net::offline()),
             adult: Default::default(),
             spotify: crate::spotify::Env::offline(),
@@ -1355,6 +1360,7 @@ pub fn run(options: Options) -> Result<i32, String> {
         iptv_now: None,
         adult_pin_ok: false,
         adult_from_options: false,
+        adult_gate: None,
         adult_net: Arc::new(crate::iptv::adult::adult_net(Arc::clone(&remote))),
         adult: Default::default(),
         transfer: crate::transfer::system(),

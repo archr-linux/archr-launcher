@@ -71,10 +71,87 @@ fn blocked(cx: &mut Cx) -> bool {
     }
 }
 
+/// Where the way into the section was taken: the consent (S03c) and the
+/// declaration (S03d) are drawn over it, as the PIN (S22) is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateFrom {
+    /// The locked +18 tab (S12h).
+    Iptv,
+    /// Options › IPTV › Seção +18 (S10d).
+    Options,
+}
+
+/// The screen the gate's dialogs are drawn over; None: the home (a
+/// capture of a dialog alone, as its mock-up).
+pub fn gate_under(cx: &Cx) -> Option<GateFrom> {
+    cx.adult_gate
+}
+
+/// Under a gate's dialog (its scrim comes with the dialog): the screen it
+/// was opened from, as the PIN draws it. The +18 tab: IPTV's bar and the
+/// locked panel; Options: its bar and the row's title.
+pub(crate) fn draw_gate_under(f: &mut Frame, cx: &Cx, from: GateFrom) -> Result<(), String> {
+    let m = cx.m;
+    let bottom = m.h as i32 - m.foot_h;
+    match from {
+        GateFrom::Iptv => {
+            chrome::top_bar(
+                f,
+                cx,
+                Some(&cx.t("player.crumb.home")),
+                &cx.t("player.title.iptv"),
+            )?;
+            let lines = [(crate::screens::iptv::locked_hint(cx), false)];
+            crate::screens::iptv::state_panel(
+                f,
+                cx,
+                (m.top_h, bottom),
+                &crate::screens::iptv::StatePanel {
+                    icon: icons::LOCK,
+                    tint: cx.theme.danger,
+                    icon_ref: 64.,
+                    title: &cx.t("player.iptv.adult_locked"),
+                    lines: &lines,
+                    button: &cx.t("player.iptv.unlock"),
+                },
+            )
+        }
+        GateFrom::Options => {
+            chrome::top_bar(
+                f,
+                cx,
+                Some(&cx.t("player.title.options")),
+                &cx.t("player.title.iptv"),
+            )?;
+            let h1 = Style {
+                face: Face::Bold,
+                size: ((22. * m.scale - 0.01).ceil() as u16).max(1),
+                color: cx.theme.text,
+                tracking: 0,
+            };
+            let lh = line_h(h1.size) as i32;
+            ui::line_centered(
+                f,
+                &cx.t("player.opt.adult_section"),
+                h1,
+                m.pad,
+                (m.top_h + bottom) / 2 - lh / 2,
+                m.w as i32 - 2 * m.pad,
+            )?;
+            Ok(())
+        }
+    }
+}
+
 /// The way in (A on S12h, A on Options › IPTV › Seção +18): the PIN first
 /// when one is set, then the consent (S03c) and the declaration (S03d).
 pub fn start_unlock(cx: &mut Cx, from_options: bool) -> Nav {
     cx.adult_from_options = from_options;
+    cx.adult_gate = Some(if from_options {
+        GateFrom::Options
+    } else {
+        GateFrom::Iptv
+    });
     if blocked(cx) {
         return Nav::Stay;
     }
@@ -182,7 +259,8 @@ const AMBER: Rgba = Rgba {
     a: 0xFF,
 };
 
-/// S03d: "Confirme sua idade" over the home, two toggles ("Tenho 18 anos
+/// S03d: "Confirme sua idade" over where the way in was taken
+/// ([`gate_under`]; the home in a capture alone), two toggles ("Tenho 18 anos
 /// ou mais", "Pedir PIN ao abrir") and Voltar / Confirmar. Up/Down move
 /// between the two rows and the buttons; A or Left/Right turn a row's
 /// toggle, Left/Right choose a button. Confirmar does nothing while the
@@ -266,7 +344,10 @@ impl Screen for AgeScreen {
     }
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        self.home.draw(f, cx)?;
+        match gate_under(cx) {
+            Some(from) => draw_gate_under(f, cx, from)?,
+            None => self.home.draw(f, cx)?,
+        }
         let adult = cx.t("player.age.adult");
         let ask_pin = cx.t("player.age.pin");
         let back = cx.t("player.hint.back");
