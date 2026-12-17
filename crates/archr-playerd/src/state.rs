@@ -215,6 +215,9 @@ pub struct Player<E: Engine, P: Power> {
     /// When a dropped radio or stream gets its next try (F089).
     reconnect: Policy,
     retry_at: Option<Instant>,
+    /// A radio past its quick tries waits for the network: the later
+    /// tries made so far (`reconnect::later`).
+    waiting: Option<u32>,
     /// A State event is due.
     changed: bool,
     pending: Vec<Event>,
@@ -265,6 +268,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             release_at: None,
             reconnect: Policy::default(),
             retry_at: None,
+            waiting: None,
             changed: false,
             pending: Vec::new(),
             seed,
@@ -845,6 +849,13 @@ impl<E: Engine, P: Power> Player<E, P> {
                         if self.snap.reconnect.take().is_some() {
                             self.changed = true;
                         }
+                        if self.waiting.take().is_some() {
+                            // The network is back: it plays, and a later
+                            // drop starts with the quick tries.
+                            self.reconnect = Policy::default();
+                            self.snap.playing = true;
+                            self.changed = true;
+                        }
                     }
                     if pos != self.snap.pos || self.moved_at.is_none() {
                         self.moved_at = Some(now);
@@ -1095,6 +1106,7 @@ impl<E: Engine, P: Power> Player<E, P> {
                     self.snap.stream_title = None;
                     self.snap.reconnect = None;
                     self.retry_at = None;
+                    self.waiting = None;
                     self.reconnect = Policy::default();
                     self.moved_at = None;
                     self.changed = true;
@@ -1122,6 +1134,12 @@ impl<E: Engine, P: Power> Player<E, P> {
     fn dropped(&mut self, error: Option<String>, now: Instant) {
         self.open = false;
         self.changed = true;
+        if let Some(n) = self.waiting {
+            // Still no network: the next later try, said nothing.
+            self.waiting = Some(n + 1);
+            self.retry_at = Some(now + crate::reconnect::later(n + 1));
+            return;
+        }
         if !self.snap.playing {
             // Paused: not reopened behind the user's back; Play opens it.
             self.halt(now);
@@ -1143,6 +1161,15 @@ impl<E: Engine, P: Power> Player<E, P> {
                     None => error,
                 };
                 self.pending.push(Event::Error { message });
+                if self.snap.kind == Some(Kind::Radio) {
+                    // Said once; the station stays chosen (shown paused,
+                    // no spinner) and is tried again until it plays.
+                    self.snap.playing = false;
+                    self.snap.reconnect = None;
+                    self.waiting = Some(0);
+                    self.retry_at = Some(now + crate::reconnect::later(0));
+                    return;
+                }
                 self.halt(now);
                 self.pending.push(Event::Ended);
             }
@@ -1170,7 +1197,11 @@ impl<E: Engine, P: Power> Player<E, P> {
     }
 
     fn pause(&mut self, now: Instant) {
-        if self.open {
+        if self.waiting.is_some() {
+            // Paused while it waits for the network: no more tries.
+            self.halt(now);
+            self.snap.stopped = false;
+        } else if self.open {
             self.engine.set_pause(true);
         } else if self.retry_at.is_some() {
             // Paused while waiting to reconnect: no more tries; Play opens
@@ -1189,6 +1220,7 @@ impl<E: Engine, P: Power> Player<E, P> {
             self.release_at = Some(now + RELEASE_AFTER);
         }
         self.retry_at = None;
+        self.waiting = None;
         self.reconnect = Policy::default();
         self.snap.reconnect = None;
         if self.stopped_at.is_none() {

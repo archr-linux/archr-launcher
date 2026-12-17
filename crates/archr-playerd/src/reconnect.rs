@@ -1,6 +1,7 @@
 //! When to try a dropped radio or stream again (F089, KPlayer's policy):
 //! after 3, 6 and 12 s, then give up; 30 s of steady play forgets earlier
-//! drops.
+//! drops. A radio the user keeps chosen goes on after those at the
+//! LATER waits (the network may take minutes to come back).
 
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,19 @@ pub const DELAYS: [Duration; 3] = [
     Duration::from_secs(6),
     Duration::from_secs(12),
 ];
+/// After the quick tries, a radio is tried again after 10, 20, then every
+/// 30 s, for as long as it stays chosen ("reconecta sozinha").
+pub const LATER: [Duration; 3] = [
+    Duration::from_secs(10),
+    Duration::from_secs(20),
+    Duration::from_secs(30),
+];
+
+/// The wait before the `n`-th later try (0-based).
+pub fn later(n: u32) -> Duration {
+    LATER[(n as usize).min(LATER.len() - 1)]
+}
+
 /// Playing this long without a drop resets the count.
 pub const STABLE: Duration = Duration::from_secs(30);
 

@@ -681,13 +681,14 @@ fn stream_still_stops_when_its_owner_goes() {
     assert!(!pl.snapshot().playing);
 }
 
-/// F089: a dropped stream is tried again after 3, 6 and 12 s; the fourth
-/// drop is an error and the end.
+/// F089: a dropped stream is tried again after 3, 6 and 12 s; for an IPTV
+/// stream the fourth drop is an error and the end (the video leaves). A
+/// radio keeps trying (`radio_comes_back_when_the_network_does`).
 #[test]
-fn reconnect_waits_3_6_12_then_errors() {
+fn reconnect_waits_3_6_12_then_a_stream_errors() {
     let (e, _, mut pl, t0) = player("reconnect");
     let at = |ms: u64| t0 + Duration::from_millis(ms);
-    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    ok(pl.handle(C1, load(Kind::Stream, &[RADIO]), t0));
     pl.tick(t0);
     drop_stream(&e);
     let ev = pl.tick(t0);
@@ -1370,4 +1371,105 @@ fn a_paused_or_unstarted_track_is_never_taken_for_stalled() {
     // A gap in the ticks (the console slept): no skip either.
     pl.tick(at(200_000));
     assert_eq!(opens(&e, "/m/b.flac"), 0, "{:?}", e.calls());
+}
+
+/// The three quick tries of a radio for nothing (the Wi-Fi is off): one
+/// error, then t0 + 21 s.
+fn give_up_quick_tries(e: &FakeEngine, pl: &mut Player<FakeEngine, CountPower>, t0: Instant) {
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    ok(pl.handle(C1, load(Kind::Radio, &[RADIO]), t0));
+    e.push(EngineEvent::Position {
+        pos: 5.0,
+        dur: None,
+    });
+    pl.tick(t0);
+    for ms in [0, 3_000, 9_000] {
+        drop_stream(e);
+        pl.tick(at(ms));
+        pl.tick(at(ms + 3_000 * (1 << (ms / 3_000).min(2))));
+    }
+    assert_eq!(opens(e, RADIO), 4, "{:?}", e.calls());
+}
+
+/// F089, "reconecta sozinha": after its three quick tries a radio the user
+/// keeps chosen is tried again at growing waits, with no new error each
+/// time, and plays when the network comes back.
+#[test]
+fn radio_comes_back_when_the_network_does() {
+    let (e, _, mut pl, t0) = player("radio-back");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    give_up_quick_tries(&e, &mut pl, t0);
+    drop_stream(&e);
+    let ev = pl.tick(at(21_000));
+    let errors = ev
+        .iter()
+        .filter(|e| matches!(e, Event::Error { .. }))
+        .count();
+    assert_eq!(errors, 1, "said once: {ev:?}");
+    assert!(
+        !ev.contains(&Event::Ended),
+        "the station stays chosen: {ev:?}"
+    );
+    let s = pl.snapshot();
+    assert!(!s.stopped && !s.playing, "{s:?}");
+    assert_eq!(reconnect(&pl), None, "no spinner while it waits");
+    assert_eq!(s.kind, Some(Kind::Radio));
+    // Still no network: tried again later and later, silently.
+    let mut tries = Vec::new();
+    for ms in (21_100..=200_000).step_by(100) {
+        let before = opens(&e, RADIO);
+        let ev = pl.tick(at(ms));
+        assert!(
+            !ev.iter()
+                .any(|e| matches!(e, Event::Error { .. } | Event::Ended)),
+            "{ev:?}"
+        );
+        if opens(&e, RADIO) > before {
+            tries.push(ms);
+            drop_stream(&e);
+            pl.tick(at(ms));
+        }
+    }
+    assert!(tries.len() >= 3, "{tries:?}");
+    let waits: Vec<u64> = tries.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(waits.windows(2).all(|w| w[1] >= w[0]), "growing: {waits:?}");
+    assert!(waits.iter().all(|&w| w <= 30_000), "{waits:?}");
+    // The network is back: the next try plays.
+    let n = opens(&e, RADIO);
+    let mut ms = 200_000;
+    while opens(&e, RADIO) == n {
+        ms += 100;
+        pl.tick(at(ms));
+        assert!(ms < 240_000, "no try within 30 s");
+    }
+    e.push(EngineEvent::Position {
+        pos: 0.5,
+        dur: None,
+    });
+    pl.tick(at(ms + 500));
+    let s = pl.snapshot();
+    assert!(s.playing && !s.stopped, "{s:?}");
+    // A later drop starts with the quick tries again.
+    drop_stream(&e);
+    pl.tick(at(ms + 1_000));
+    assert_eq!(reconnect(&pl), Some((1, 3)));
+}
+
+/// Paused (or stopped) while it waits for the network: no more tries.
+#[test]
+fn pause_while_waiting_for_the_network_stops_the_tries() {
+    let (e, _, mut pl, t0) = player("radio-wait-pause");
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    give_up_quick_tries(&e, &mut pl, t0);
+    drop_stream(&e);
+    pl.tick(at(21_000));
+    ok(pl.handle(C1, Command::Pause, at(22_000)));
+    let n = opens(&e, RADIO);
+    for ms in (22_100..=200_000).step_by(1_000) {
+        pl.tick(at(ms));
+    }
+    assert_eq!(opens(&e, RADIO), n);
+    // Play opens it at once.
+    ok(pl.handle(C1, Command::Play, at(200_000)));
+    assert_eq!(opens(&e, RADIO), n + 1);
 }
