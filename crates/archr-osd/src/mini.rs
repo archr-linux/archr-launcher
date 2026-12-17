@@ -629,6 +629,9 @@ impl<D: Device, L: Link> Controller<D, L> {
         };
         match link.call(cmd) {
             Ok(Reply::Err { error, .. }) => {
+                if !matches!(error.as_str(), "end of queue" | "start of queue") {
+                    eprintln!("archr-osd: mini-player: daemon refused: {error}");
+                }
                 if let Some(mini) = &mut self.mini {
                     mini.toast = Some((error, now));
                 }
@@ -829,6 +832,18 @@ fn time(secs: f64) -> String {
     }
 }
 
+/// What the card says for a refusal from archr-playerd (its replies are
+/// English, for the log): the known ones in the card's language, any
+/// other as a plain "could not".
+fn refusal(error: &str, tr: &dyn Fn(&str, &str) -> String) -> String {
+    match error {
+        "end of queue" => tr("player.mini.end_of_queue", "End of queue"),
+        "start of queue" => tr("player.mini.start_of_queue", "Start of queue"),
+        "nothing loaded" => tr("player.mini.idle", "Nothing playing"),
+        _ => tr("player.mini.failed", "Could not do that"),
+    }
+}
+
 pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
     let tr = |key: &str, en: &str| assets.tr(key, en, &[]);
     let tabs = mini
@@ -936,7 +951,7 @@ pub fn view(mini: &Mini, status: &Status, assets: &Assets) -> View {
         toast: mini
             .toast
             .as_ref()
-            .map(|t| t.0.clone())
+            .map(|t| refusal(&t.0, &tr))
             .or_else(|| tuya.as_ref().and_then(|t| t.2.clone())),
         title,
         artist,
@@ -2934,5 +2949,27 @@ pub(crate) mod tests {
         let other = tempfile::tempdir().unwrap();
         std::fs::create_dir(other.path().join(MINI_OFF_FILE)).unwrap();
         assert!(!mini_suppressed(other.path()));
+    }
+
+    /// The daemon's refusals reach the card in its language ("end of
+    /// queue" showed in English on Next at the last track, on the .10).
+    #[test]
+    fn daemon_refusals_show_in_the_card_language() {
+        for language in ["pt_BR", "en", "es", "de", "ru", "zh_CN"] {
+            let a = assets(language);
+            for (error, key) in [
+                ("end of queue", "player.mini.end_of_queue"),
+                ("start of queue", "player.mini.start_of_queue"),
+                ("nothing loaded", "player.mini.idle"),
+                ("spotify: not ready", "player.mini.failed"),
+            ] {
+                let mut m = Mini::new(Some(playing()));
+                m.toast = Some((error.into(), Instant::now()));
+                let shown = view(&m, &status(), &a).toast.unwrap();
+                let want = a.tr(key, "", &[]);
+                assert!(!want.is_empty(), "{language}: {key} missing");
+                assert_eq!(shown, want, "{language}: {error}");
+            }
+        }
     }
 }
