@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Condvar, Mutex};
@@ -388,16 +388,7 @@ impl Net {
     }
 
     pub(crate) fn read(&self, name: &str, limit: u64) -> Option<Fetched> {
-        let file = File::open(self.dir.join(name)).ok()?;
-        let modified = file.metadata().ok()?.modified().ok()?;
-        let body = archr_io::read_bounded(&file, limit).ok()?;
-        Some(Fetched {
-            body,
-            stale: false,
-            age: SystemTime::now()
-                .duration_since(modified)
-                .unwrap_or_default(),
-        })
+        read_entry(&self.dir, name, limit)
     }
 
     /// Writes through a temporary file renamed over the entry, then trims
@@ -447,6 +438,26 @@ impl Net {
             }
         }
     }
+}
+
+/// The copy of `url` the cache in `dir` holds, whatever its age, read
+/// without a [`Net`] (which tidies the folder when made): for a process
+/// that only looks, as `archr-player --now`.
+pub fn cached_in(dir: &Path, url: &str, limit: u64) -> Option<Fetched> {
+    read_entry(dir, &file_name(url), limit)
+}
+
+fn read_entry(dir: &Path, name: &str, limit: u64) -> Option<Fetched> {
+    let file = File::open(dir.join(name)).ok()?;
+    let modified = file.metadata().ok()?.modified().ok()?;
+    let body = archr_io::read_bounded(&file, limit).ok()?;
+    Some(Fetched {
+        body,
+        stale: false,
+        age: SystemTime::now()
+            .duration_since(modified)
+            .unwrap_or_default(),
+    })
 }
 
 pub(crate) fn file_name(url: &str) -> String {

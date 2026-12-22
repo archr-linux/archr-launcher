@@ -27,6 +27,7 @@ use archr_ui::{
     controllers::Controllers,
     covers::CoverCache,
     i18n::I18n,
+    idle::Background as IdleBackground,
     input::{button_event, Repeat},
     netplay::{Effect, Lobby},
     render::{prepare_first_frame, Art, Ui},
@@ -463,11 +464,15 @@ fn run(
     let mut hotkeys_paused = false;
     pause_hotkeys(&paths, false);
     let mut blackbox = BlackBox::new(Instant::now());
+    // The idle screen (Inatividade): its timer, the backlight and the
+    // player's answer; the game played last is read when it opens.
+    let mut idle = archr_launcher::idle::Idle::new(&paths, Instant::now());
+    let mut idle_records: Option<(Records, Option<Vec<resume::Record>>)> = None;
     loop {
         // A successful power request owns the screen until the OS stops us.
         // Store is already flushed; no more input, scans, scripts or handoffs.
         if ui.transition.is_some() {
-            match idle_wait(&mut events, 1000) {
+            match idle_wait(&mut events, 1000, INPUT_TICK) {
                 Some(Event::Quit { .. }) => return Ok(()),
                 Some(Event::Window {
                     win_event: WindowEvent::Exposed | WindowEvent::SizeChanged(..),
@@ -704,7 +709,8 @@ fn run(
             ui.toasts.push(toast, now);
         }
         // The cards change and their time bars move.
-        dirty |= !ui.toasts.shown().is_empty();
+        // Not under the idle screen, which shows none.
+        dirty |= ui.idle.is_none() && !ui.toasts.shown().is_empty();
         if let Some(shortcuts) = settings.state.take_shortcuts() {
             library.set_shortcuts(shortcuts.clone());
             app.shortcuts = shortcuts;
@@ -1207,6 +1213,56 @@ fn run(
         } else {
             ui.loading = false;
         }
+        // The idle screen opens once due, while nothing must stay in view:
+        // Settings at work, a prompt, an app, a countdown, a scripted run.
+        let idle_prefs = archr_ui::idle::Prefs::read(|id| settings.state.value(id));
+        let now = Instant::now();
+        let unix_ms = unix_millis();
+        let idle_allowed = ui.transition.is_none()
+            && resuming.is_none()
+            && script.is_none()
+            && ui.app.is_none()
+            && ui.lobby.is_none()
+            && !moonlight.active
+            && library.ready
+            && !repeat.holding()
+            && !settings.mutations_pending()
+            && !settings.state.updates.working()
+            && !settings.state.capturing()
+            && !settings.state.joypad_raw();
+        if idle.timer.open(now, &idle_prefs, idle_allowed) {
+            let level = settings.state.value(Id::Brightness).parse().unwrap_or(50);
+            ui.idle = Some(idle.open(idle_prefs, level, now, unix_ms / 1000));
+            if idle_prefs.last_game || idle_prefs.background == IdleBackground::Cover {
+                idle_records = Some((Records::read(&paths), None));
+            }
+            dirty = true;
+        }
+        let mut idle_pictures: Vec<PathBuf> = Vec::new();
+        if let Some(view) = ui.idle.as_mut() {
+            dirty |= idle.poll(view, now, unix_ms / 1000);
+            if let Some((reader, read)) = idle_records.as_mut() {
+                if read.is_none() {
+                    *read = reader.poll();
+                }
+                if let Some(found) = read.as_ref() {
+                    if let Some(games) = resume::switcher(&mut library, found, 1) {
+                        view.last = games.into_iter().next();
+                        if view.prefs.background == IdleBackground::Cover {
+                            view.picture = view.last.as_ref().and_then(|g| g.picture.clone());
+                        }
+                        idle_records = None;
+                        dirty = true;
+                    }
+                }
+            }
+            let thumb = view.last.as_ref().and_then(|g| g.picture.as_ref());
+            for path in view.picture.iter().chain(thumb) {
+                if !idle_pictures.contains(path) {
+                    idle_pictures.push(path.clone());
+                }
+            }
+        }
         let (selected, neighbours) = cover_paths(&app, &library);
         covers.request(&neighbours);
         let (home_covers, home_pictures) = app.home_paths(&library);
@@ -1219,6 +1275,9 @@ fn run(
         let (small, large) = app.progress_paths();
         thumbs.request(&small);
         pictures.request(&large);
+        if !idle_pictures.is_empty() {
+            pictures.request(&idle_pictures);
+        }
         let (app_cover, app_near, app_shot) = app_art(ui.app.as_ref());
         // Only what the screen shows now is copied, like the covers of a list.
         let wanted: Vec<PathBuf> = app_near.iter().chain(&app_shot).cloned().collect();
@@ -1272,8 +1331,10 @@ fn run(
             | app_shots.poll();
         // Videos play on the screen in front, never under a menu, the
         // settings or an app, and only while the user keeps them on.
-        let videos =
-            !settings.active && ui.app.is_none() && settings.state.value(Id::PreviewVideo) == "1";
+        let videos = !settings.active
+            && ui.app.is_none()
+            && ui.idle.is_none()
+            && settings.state.value(Id::PreviewVideo) == "1";
         // A free screen's clip is the one its last frame asked for.
         let free = match app.screen {
             Screen::Systems | Screen::Games { .. } => true,
@@ -1463,14 +1524,22 @@ fn run(
                 // A text that slides or rolls (a theme's) moves again then.
                 .min(ui.wake_ms(now))
                 .min(blackbox.wait_ms(now))
+                .min(idle.wait_ms(now, unix_millis(), &idle_prefs))
         };
         // A held button keeps SDL's own (1 ms) wait: its release and repeats
         // stay exactly as before. Otherwise the idle wait below.
         let event = if repeat.holding() {
             events.wait_event_timeout(timeout)
+        } else if ui.idle.is_some() {
+            idle_wait(&mut events, timeout, IDLE_TICK)
         } else {
-            idle_wait(&mut events, timeout)
+            idle_wait(&mut events, timeout, INPUT_TICK)
         };
+        // A fresh press of any control or key, from the stream the pad is
+        // read on (a pad's twin event is not a second press).
+        let pressed = event.as_ref().is_some_and(|event| {
+            matches!(event, Event::KeyDown { .. }) || controllers.pressed(event).is_some()
+        });
         if let Some(event) = event {
             match event {
                 Event::Quit { .. } => close_requested = true,
@@ -1527,6 +1596,20 @@ fn run(
         if tester != hotkeys_paused {
             hotkeys_paused = tester;
             pause_hotkeys(&paths, tester);
+        }
+        // Any press ends the idle screen and does nothing else: the screen
+        // under it is as it was.
+        if pressed || button.is_some() {
+            if idle.timer.press(Instant::now()) {
+                button = None;
+                repeat.clear();
+                ui.idle = None;
+                idle_records = None;
+                idle.close(settings.state.value(Id::Brightness).parse().unwrap_or(50));
+                dirty = true;
+            }
+        } else if repeat.holding() {
+            idle.timer.touch(Instant::now());
         }
         // The adapter card takes Y (its page) and B (close); any other press
         // closes it and still does its own work.
@@ -1674,6 +1757,9 @@ fn run(
                 Outcome::None
             } else if let Outcome::Open(page) = requested {
                 settings.open_page(page)
+            } else if requested == Outcome::IdlePreview {
+                idle.timer.ask();
+                Outcome::None
             } else if requested == Outcome::Moonlight {
                 moonlight.open();
                 Outcome::None
@@ -2235,24 +2321,33 @@ fn gl_driver() -> String {
 const VISIBLE: Duration = Duration::from_millis(150);
 /// Longest nap between input checks while idle: one frame.
 const INPUT_TICK: Duration = Duration::from_millis(16);
+/// The same under the idle screen, which only a press ends: a tenth of a
+/// second, for six times fewer wake-ups.
+const IDLE_TICK: Duration = Duration::from_millis(100);
+
+/// The wall clock in milliseconds, for the idle screen's minutes.
+fn unix_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
 
 /// Waits up to `timeout_ms` for an event. With a pad open, SDL 2's own wait
 /// checks for input every 1 ms (EVENT_POLL_INTERVAL_MS): about a thousand
-/// wake-ups a second on an idle menu. This checks once a frame instead, so a
-/// press is seen at most 16 ms later; a zero timeout is a plain poll.
-fn idle_wait(events: &mut sdl2::EventPump, timeout_ms: u32) -> Option<Event> {
+/// wake-ups a second on an idle menu. This checks once a `tick` instead
+/// (a frame), so a press is seen at most that later; a zero timeout is a
+/// plain poll.
+fn idle_wait(events: &mut sdl2::EventPump, timeout_ms: u32, tick: Duration) -> Option<Event> {
     let deadline = Instant::now().checked_add(Duration::from_millis(u64::from(timeout_ms)));
     loop {
         if let Some(event) = events.poll_event() {
             return Some(event);
         }
-        let left = deadline.map_or(INPUT_TICK, |at| {
-            at.saturating_duration_since(Instant::now())
-        });
+        let left = deadline.map_or(tick, |at| at.saturating_duration_since(Instant::now()));
         if left.is_zero() {
             return None;
         }
-        std::thread::sleep(left.min(INPUT_TICK));
+        std::thread::sleep(left.min(tick));
     }
 }
 

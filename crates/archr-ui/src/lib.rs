@@ -10,6 +10,7 @@ pub mod appearance;
 pub mod blackbox;
 pub mod cheevos;
 pub mod i18n;
+pub mod idle;
 pub mod layout;
 pub mod screens;
 pub mod sounds;

@@ -18,6 +18,7 @@ pub mod logging;
 pub mod nav;
 pub mod net;
 pub mod news;
+pub mod now;
 pub mod playlists;
 pub mod prefs;
 pub mod quality;

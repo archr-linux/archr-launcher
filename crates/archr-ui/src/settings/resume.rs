@@ -38,6 +38,7 @@ pub const POWER: &[Row] = &[
     described(Id::BatteryLed, "power.led_blink", "power.led_blink_detail").kind(Kind::Toggle),
     described(Id::Idle, "power.idle", "power.idle_detail").under("power.unused"),
     described(Id::IdleGame, "power.idle_game", "power.idle_game_detail"),
+    described(Id::IdleScreenLink, "idle.title", "idle.link_detail").kind(Kind::Action),
     described(Id::ShutdownDelay, "power.shutdown", "power.shutdown_detail"),
     described(Id::SuspendKernel, "power.kernel", "power.kernel_detail")
         .kind(Kind::Toggle)
@@ -111,7 +112,7 @@ mod tests {
     #[test]
     fn pages_hold_their_rows_and_parents() {
         assert_eq!(Page::Resume.rows().len(), 7);
-        assert_eq!(Page::Power.rows().len(), 10);
+        assert_eq!(Page::Power.rows().len(), 11);
         assert_eq!(Page::Resume.parent(), &["settings.games"]);
         // Battery and power is a page of the root since 0.8.0.
         assert!(Page::Power.parent().is_empty());
@@ -205,7 +206,7 @@ mod tests {
         // A console without LEDs (G80CA v1.3, the PC): the page as before.
         let none = power(LedCaps::default());
         assert!(led_rows(&none).is_empty());
-        assert_eq!(none.visible_rows().len(), 7);
+        assert_eq!(none.visible_rows().len(), 8);
         // The eeclone base: off and blink; the R36S: colour and blink; the
         // Soysauce: off only; the RG43V PRO: blink only.
         let clone = LedCaps::parse("power\nblink");

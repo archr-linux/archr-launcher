@@ -732,6 +732,8 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     network.host = "archr".into();
     let mut power = ready();
     power.open(Page::Power);
+    let mut idle = power.clone();
+    idle.open(Page::IdleScreen);
     let mut performance = ready();
     performance.open(Page::Performance);
     performance.values.insert(Id::Gpu, "panfrost".into());
@@ -749,6 +751,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
         ("config-sistema-manutencao", system_end),
         ("config-rede", network),
         ("config-energia", power),
+        ("config-inatividade", idle),
         ("config-desempenho", performance),
         ("config-desempenho-fim", performance_end),
         ("config-jogos-todos", games_all),
@@ -4235,6 +4238,29 @@ fn golden_frames_at_640x480() {
     curtained.user.switcher_curtain = Some(60);
     browse(&mut ui, &app, &curtained, pictures);
     keep(&mut ui, "switcher-curtain");
+    // The idle screen (Inatividade) over the switcher, which it hides:
+    // everything on, over black, then over the last game's picture.
+    let mut idle = idle_sample(Some(picture.clone()));
+    ui.idle = Some(idle.clone());
+    browse(&mut ui, &app, &theme, pictures);
+    keep(&mut ui, "idle");
+    idle.prefs.background = crate::idle::Background::Cover;
+    idle.picture = Some(picture.clone());
+    ui.idle = Some(idle.clone());
+    browse(&mut ui, &app, &theme, pictures);
+    keep(&mut ui, "idle-cover");
+    // Only the clock and the date: the middle takes the screen.
+    idle.prefs = crate::idle::Prefs {
+        weather: false,
+        status: false,
+        music: false,
+        last_game: false,
+        ..crate::idle::Prefs::default()
+    };
+    ui.idle = Some(idle);
+    browse(&mut ui, &app, &theme, pictures);
+    keep(&mut ui, "idle-clock");
+    ui.idle = None;
     // Settings read "updated 5 s ago" against this frame time.
     let start = ui.born + Duration::from_secs(10);
     let settled = |ui: &mut Ui, state: &Settings| {
@@ -4259,6 +4285,7 @@ fn golden_frames_at_640x480() {
         ("settings-sistema-manutencao", "config-sistema-manutencao"),
         ("settings-rede", "config-rede"),
         ("settings-energia", "config-energia"),
+        ("settings-inatividade", "config-inatividade"),
         ("settings-desempenho", "config-desempenho"),
         ("settings-desempenho-fim", "config-desempenho-fim"),
         ("settings-jogos-todos", "config-jogos-todos"),
@@ -5319,5 +5346,34 @@ fn capture_internal_wifi() {
             &mut ui,
             format!("{name}-{}x{}.png", capture_size().0, capture_size().1),
         );
+    }
+}
+
+/// The idle screen as the mock-up (Inatividade) shows it, at a fixed time.
+fn idle_sample(game: Option<std::path::PathBuf>) -> crate::idle::View {
+    crate::idle::View {
+        fixed: Some(("14:32".into(), "terça-feira, 22 de dezembro".into())),
+        now: crate::idle::Now {
+            weather: Some(crate::idle::Weather {
+                temp: 24,
+                sky: "player.weather.wmo_partly".into(),
+                city: "São Paulo".into(),
+            }),
+            playing: Some(crate::idle::Playing {
+                title: "Garota de Ipanema".into(),
+                artist: "Tom Jobim".into(),
+                position: 102.,
+                length: Some(303.),
+                running: false,
+                at: Instant::now(),
+            }),
+        },
+        last: Some(crate::resume::Recent {
+            system: "snes".into(),
+            name: "Super Mario World".into(),
+            picture: game,
+            ..Default::default()
+        }),
+        ..Default::default()
     }
 }

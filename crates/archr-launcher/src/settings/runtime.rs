@@ -463,6 +463,7 @@ impl Runtime {
             Effect::SaveSync(action) => self.send(Work::SaveSync(action)),
             Effect::Compat(action) => self.send(Work::Compat(action)),
             Effect::Remote(action) => self.send(Work::Remote(action)),
+            Effect::IdlePreview => return Outcome::IdlePreview,
             Effect::Module(request) => return Outcome::Module(request),
             Effect::Reboot => return Outcome::Action(SessionAction::Reboot),
             Effect::Launcher(action) => return Outcome::Launcher(action),

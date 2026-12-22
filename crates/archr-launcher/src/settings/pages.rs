@@ -466,6 +466,15 @@ impl Backend {
                 | Id::ToastsNetwork
                 | Id::ToastsStorage
                 | Id::ToastsErrors
+                | Id::IdleAfter
+                | Id::IdleBrightness
+                | Id::IdleBackground
+                | Id::IdleClock
+                | Id::IdleDate
+                | Id::IdleWeather
+                | Id::IdleStatus
+                | Id::IdleMusic
+                | Id::IdleLastGame
                 | Id::SwitcherCount
                 | Id::ResumeStandalone
                 | Id::BatteryCritical

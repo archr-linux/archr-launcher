@@ -180,6 +180,8 @@ pub enum Outcome {
     Launcher(crate::settings::launcher::Action),
     /// Opens the Netplay lobby.
     OpenNetplay,
+    /// Power › Idle screen's Y: the idle screen now, over Settings.
+    IdlePreview,
     /// Starts a lobby room as a netplay client.
     Netplay(Box<crate::netplay::Join>),
     ToggleWifi,

@@ -532,6 +532,7 @@ impl Library {
             | Outcome::Updates
             | Outcome::Open(_)
             | Outcome::OpenNetplay
+            | Outcome::IdlePreview
             | Outcome::Moonlight
             | Outcome::Rescrape { .. }
             | Outcome::Achievements { .. }

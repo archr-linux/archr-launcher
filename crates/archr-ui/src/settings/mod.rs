@@ -20,6 +20,7 @@ pub mod launcher;
 pub use custom::Custom;
 pub mod hardware;
 pub mod hotkeys;
+pub mod idlescreen;
 pub mod joypad;
 pub mod mangohud;
 pub mod picture;
@@ -104,6 +105,8 @@ pub enum Page {
     Resume,
     /// System › Power (Config-energia).
     Power,
+    /// Power › Idle screen (Config-inatividade).
+    IdleScreen,
     /// System › During a game (Config-durante-jogo).
     InGame,
     /// System › Performance (Config-desempenho): the CPU and the memory.
@@ -185,6 +188,7 @@ impl Page {
             Self::Bios => "bios.title",
             Self::Resume => "settings.resume",
             Self::Power => "settings.battery_power",
+            Self::IdleScreen => "idle.title",
             Self::InGame => "settings.in_game",
             Self::Performance => "settings.performance",
             Self::Image => "settings.image",
@@ -245,6 +249,7 @@ impl Page {
             Self::ModuleOffer => &["settings.system", "modules.store"],
             Self::LauncherControls | Self::Hotkeys => &["settings.controls"],
             Self::DateTime => &["settings.region"],
+            Self::IdleScreen => &["settings.battery_power"],
             Self::Image => &["settings.sound"],
             Self::UpdatePackages => &["settings.system", "updates.title"],
             _ => &[],
@@ -280,6 +285,7 @@ impl Page {
             Self::ErrorReports => reports::ROWS,
             Self::Resume => resume::RESUME,
             Self::Power => resume::POWER,
+            Self::IdleScreen => idlescreen::ROWS,
             Self::InGame => ingame::IN_GAME,
             Self::Performance => ingame::PERFORMANCE,
             Self::Image => picture::IMAGE,
@@ -552,6 +558,18 @@ pub enum Id {
     ResumeStandalone,
     /// System link to Power, and its own rows (with Idle, IdleGame, Suspend).
     PowerLink,
+    /// Power link to the idle screen, and that page's rows: the launcher
+    /// reads them itself (`crate::idle::Prefs`).
+    IdleScreenLink,
+    IdleAfter,
+    IdleBrightness,
+    IdleBackground,
+    IdleClock,
+    IdleDate,
+    IdleWeather,
+    IdleStatus,
+    IdleMusic,
+    IdleLastGame,
     /// System link to During a game, and that page's rows.
     InGameLink,
     PerformanceLink,
@@ -660,6 +678,16 @@ impl Id {
             Self::ThemeMusic => ("launcher.theme_music", "1"),
             Self::Idle => ("idle.timeout", "0"),
             Self::IdleGame => ("idle.timeout.game", "0"),
+            Self::IdleScreenLink => ("", ""),
+            Self::IdleAfter => ("launcher.idle_screen", "2"),
+            Self::IdleBrightness => ("launcher.idle_screen.brightness", "10"),
+            Self::IdleBackground => ("launcher.idle_screen.background", "black"),
+            Self::IdleClock => ("launcher.idle_screen.clock", "1"),
+            Self::IdleDate => ("launcher.idle_screen.date", "1"),
+            Self::IdleWeather => ("launcher.idle_screen.weather", "1"),
+            Self::IdleStatus => ("launcher.idle_screen.status", "1"),
+            Self::IdleMusic => ("launcher.idle_screen.music", "1"),
+            Self::IdleLastGame => ("launcher.idle_screen.last_game", "1"),
             Self::Gpu => ("gpu.driver", "libmali"),
             Self::Suspend => ("system.suspendmode", "off"),
             Self::SuspendKernel => ("system.suspend.experimental", "0"),
@@ -994,6 +1022,9 @@ impl Id {
             Self::HotkeyModifier => &hotkeys::MODIFIERS,
             Self::Language => &["en_US", "pt_BR", "es_ES", "ru_RU", "de_DE", "zh_CN"],
             Self::Idle | Self::IdleGame => &["0", "1", "2", "5", "10", "15", "30"],
+            Self::IdleAfter => &idlescreen::AFTER,
+            Self::IdleBrightness => &idlescreen::BRIGHTNESS,
+            Self::IdleBackground => &idlescreen::BACKGROUNDS,
             Self::ResumeBoot => &["off", "last"],
             Self::ResumeWait => &["3", "5", "10"],
             Self::SwitcherKey => &resume::SHORTCUTS,
@@ -1020,6 +1051,12 @@ impl Id {
             Self::LedsBrightness => &["1", "2", "3", "4", "5"],
             Self::SaveSyncTarget => &["smb", "cloud"],
             Self::Sounds
+            | Self::IdleClock
+            | Self::IdleDate
+            | Self::IdleWeather
+            | Self::IdleStatus
+            | Self::IdleMusic
+            | Self::IdleLastGame
             | Self::SuspendKernel
             | Self::BatteryLed
             | Self::PowerLed
@@ -1409,6 +1446,8 @@ pub enum Effect {
     Compat(compat::Action),
     /// System › Remote support: open or end the session.
     Remote(remote::Action),
+    /// Power › Idle screen's Y: show it now.
+    IdlePreview,
 }
 /// A level slider held on L/R: a press starts the hold (up?), its repeats
 /// renew it, and the host releases it when the button comes up.
@@ -1465,6 +1504,7 @@ impl std::fmt::Debug for Effect {
             Self::Launcher(action) => write!(f, "Launcher({action:?})"),
             Self::Compat(action) => write!(f, "Compat({action:?})"),
             Self::Remote(action) => write!(f, "Remote({action:?})"),
+            Self::IdlePreview => write!(f, "IdlePreview"),
         }
     }
 }
@@ -1861,6 +1901,9 @@ impl Settings {
             (Id::Idle | Id::IdleGame, v) => {
                 return catalog.format("settings.minutes", &[("count", v)])
             }
+            (Id::IdleAfter | Id::IdleBrightness | Id::IdleBackground, v) => {
+                return idlescreen::value(catalog, id, v)
+            }
             (
                 Id::ResumeBoot
                 | Id::ResumeWait
@@ -1995,6 +2038,7 @@ impl Settings {
                 | Id::RumbleLink
                 | Id::LedsLink
                 | Id::ShortcutsLink
+                | Id::IdleScreenLink
                 | Id::ToastsLink,
                 _,
             ) => return "›".into(),
@@ -2383,6 +2427,11 @@ impl Settings {
             Page::UsbAdapters => self.usb_hints(),
             Page::Bios => self.bios_hints(),
             Page::Image => &[(Key('A'), "image.save"), (Key('B'), "image.undo")],
+            Page::IdleScreen => &[
+                (Key('Y'), "idle.preview"),
+                (Pair('‹', '›'), "hint.adjust"),
+                (Key('B'), "hint.back"),
+            ],
             Page::SaveSync => &[(Key('A'), "savesync.change"), (Key('B'), "hint.back")],
             Page::SaveSyncTarget => &[
                 (Key('A'), "savesync.edit"),
@@ -2784,6 +2833,8 @@ impl Settings {
             Button::Up => self.cursor = self.cursor.saturating_sub(1),
             Button::Down => self.cursor = (self.cursor + 1).min(len.saturating_sub(1)),
             Button::Y if page == Page::Root => self.open(Page::Info),
+            // Config-inatividade: "Y Ver agora".
+            Button::Y if page == Page::IdleScreen => return Effect::IdlePreview,
             Button::A if page == Page::Root => {
                 self.open(CATEGORIES[self.cursor.min(CATEGORIES.len() - 1)].0)
             }

@@ -1640,6 +1640,7 @@ pub fn seed_values(cfg: &SystemCfg, state: &mut Settings) {
         Page::SaveSync,
         Page::SaveSyncTarget,
         Page::Toasts,
+        Page::IdleScreen,
         Page::Launcher,
     ]
     .iter()

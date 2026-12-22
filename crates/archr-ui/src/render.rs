@@ -41,6 +41,7 @@ mod toast;
 mod usb;
 pub(crate) use usb::tone as usb_tone;
 mod convert;
+mod idle;
 mod reports;
 mod switcher;
 
@@ -602,6 +603,8 @@ pub struct Ui<'font, 'texture> {
     pub lobby: Option<crate::netplay::Lobby>,
     pub transition: Option<String>,
     pub moonlight: Option<crate::moonlight::State>,
+    /// The idle screen (Inatividade): drawn alone while the host sets it.
+    pub idle: Option<crate::idle::View>,
     /// The open app (API 4); the main loop owns and changes it here.
     pub app: Option<crate::apps::Session>,
     /// The modules as the frame being drawn sees them (`App::modules`):
@@ -745,6 +748,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             screenshot: None,
             transition: None,
             moonlight: None,
+            idle: None,
             app: None,
             modules: Default::default(),
             theme_dir: None,
@@ -1458,6 +1462,20 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         if let Some(text) = &mut self.text {
             text.set_smoothing(theme.font_smoothing);
             text.set_hinting(theme.font_hinting);
+        }
+        // The idle screen is alone on the screen: no toast, card or banner
+        // over it, nothing that moves.
+        if let Some(view) = self.idle.take() {
+            self.finish(theme, true);
+            let drawn = self.idle_screen(&view, &art);
+            self.idle = Some(view);
+            drawn?;
+            self.animating = false;
+            self.capture()?;
+            self.canvas.present();
+            frame_stats::frame(began);
+            self.has_presented = true;
+            return Ok(());
         }
         let browsing = self.lobby.is_none() && self.moonlight.is_none() && settings.is_none();
         // Any other screen between: the next control center keeps it anew.

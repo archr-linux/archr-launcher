@@ -192,6 +192,9 @@ fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
                 | Page::Performance
                 | Page::Launcher
                 | Page::System => 38.,
+                // Config-inatividade: the switches are lower.
+                Page::IdleScreen if row.kind == Kind::Toggle => 34.,
+                Page::IdleScreen => 38.,
                 Page::Image | Page::RemoteSupport => 44.,
                 Page::Games if row.subtitle.is_some() => 40.,
                 Page::Netplay if row.subtitle.is_some() => 40.,
@@ -1908,6 +1911,7 @@ impl View<'_, '_, '_> {
                     state.page(),
                     Page::Resume
                         | Page::Power
+                        | Page::IdleScreen
                         | Page::InGame
                         | Page::Performance
                         | Page::Image

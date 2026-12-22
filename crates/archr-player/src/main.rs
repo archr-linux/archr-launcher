@@ -4,6 +4,7 @@
 //! archr-player --list
 //! archr-player --thumb <audio> --side <px> --out <png>
 //! archr-player --thumb-url <url> --side <px> --out <png>
+//! archr-player --now
 //!
 //! With neither, the app starts with the splash (S00) and the first run's
 //! steps (S01, S04, S05) before the home (S06a).
@@ -16,6 +17,9 @@
 //! mini-player card (archr-osd); it exits 2 when the song has none.
 //! `--thumb-url` does the same for Spotify's cover (https on Spotify's
 //! cover hosts only, at most 2 MB); it exits 2 when there is none.
+//! `--now` prints one JSON line for the launcher's idle screen: the cached
+//! weather and what plays (archr_player::now), with no window and no
+//! network.
 use archr_player::app::{self, Fixture, Job, Options};
 use archr_player::nav::ScreenId;
 use archr_player::screens::REGISTERED;
@@ -65,6 +69,17 @@ fn main_() -> Result<(), String> {
                         .ok_or_else(|| format!("side {text:?}: want 1-512"))?,
                 );
             }
+            "--now" => {
+                use archr_player::{net::CACHE_PATH, now, weather::WEATHER_PATH};
+                let state = now::daemon_state();
+                let line = now::report(
+                    std::path::Path::new(WEATHER_PATH),
+                    std::path::Path::new(CACHE_PATH),
+                    state.as_ref(),
+                );
+                println!("{line}");
+                return Ok(());
+            }
             "--list" => {
                 // The registered screens, "<code> <mock-up slug>" per line
                 // (tools/arch-player/compare.sh).
@@ -74,7 +89,7 @@ fn main_() -> Result<(), String> {
                 return Ok(());
             }
             "-h" | "--help" => {
-                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>\narchr-player --thumb-url <url> --side <px> --out <png>");
+                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>\narchr-player --thumb-url <url> --side <px> --out <png>\narchr-player --now");
                 return Ok(());
             }
             other => return Err(format!("unknown argument {other:?}")),

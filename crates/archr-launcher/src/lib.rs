@@ -5,6 +5,7 @@ pub mod compat_notice;
 pub mod convert;
 pub mod github;
 pub mod handoff;
+pub mod idle;
 pub mod modules;
 pub mod state;
 pub mod store;

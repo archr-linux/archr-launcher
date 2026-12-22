@@ -30,6 +30,7 @@ fn opens(id: Id) -> Option<Page> {
         Id::ThemeOptionsLink => Page::ThemeOptions,
         Id::ShortcutsLink => Page::Shortcuts,
         Id::ToastsLink => Page::Toasts,
+        Id::IdleScreenLink => Page::IdleScreen,
         Id::MangohudLink => Page::Mangohud,
         Id::MangohudItems => Page::MangohudItems,
         Id::InGameLink => Page::InGame,

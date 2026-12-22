@@ -55,7 +55,7 @@ glyphs! {
     CircleX => "circle-x", CircleDashed => "circle-dashed", CircleAlert => "circle-alert",
     Info => "info",
     FolderOpen => "folder-open", Folder => "folder", Search => "search", Store => "store", Bluetooth => "bluetooth",
-    List => "list",
+    List => "list", Music => "music", CloudSun => "cloud-sun",
 }
 
 #[link(name = "SDL2_image")]
