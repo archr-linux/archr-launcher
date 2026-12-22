@@ -376,3 +376,32 @@ fn saving_under_existing_name_asks_before_replacing() {
     assert_eq!(s.named(), Some(name.as_str()));
     assert_eq!(paths(&playlists::load(&file).unwrap()), vec![p(&a)]);
 }
+
+#[test]
+fn open_plays_a_list_from_the_launcher_music_folder() {
+    // The launcher opens playlists/blue.m3u with start_archplayer.sh: it
+    // was refused as "not a song or a video". Its songs on the card play,
+    // a missing one is left out, a song is still itself.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("music");
+    std::fs::create_dir_all(dir.join("playlists")).unwrap();
+    std::fs::write(dir.join("a.mp3"), vec![0u8; 4096]).unwrap();
+    std::fs::write(dir.join("b.flac"), vec![0u8; 4096]).unwrap();
+    let list = dir.join("playlists/blue.m3u");
+    std::fs::write(
+        &list,
+        "#EXTM3U\n#EXTINF:-1,Um - A\n../a.mp3\n../gone.mp3\n../b.flac\n",
+    )
+    .unwrap();
+    let items = archr_player::app::open_items(&list);
+    assert_eq!(
+        items
+            .iter()
+            .map(|i| Path::new(&i.path).file_name().unwrap().to_owned())
+            .collect::<Vec<_>>(),
+        vec!["a.mp3", "b.flac"]
+    );
+    let one = archr_player::app::open_items(&dir.join("a.mp3"));
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].path, dir.join("a.mp3").to_string_lossy());
+}

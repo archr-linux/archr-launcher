@@ -701,6 +701,7 @@ fn whatsnew_is_this_versions() {
     assert!(news_for("0.18.7").is_some());
     assert!(news_for("0.18.8").is_some());
     assert!(keys.contains(&"player.news.url_keyboard"));
+    assert!(keys.contains(&"player.news.open_list"));
     assert!(keys.contains(&"player.news.iptv_link"));
     assert!(keys.contains(&"player.news.internal_wifi"));
     assert!(keys.contains(&"player.news.modules_start"));

@@ -13,6 +13,7 @@ version = "0.18.9"
 date = "2026-12-22"
 items = [
   ["tv", "player.news.url_keyboard"],
+  ["library", "player.news.open_list"],
   ["tv", "player.news.iptv_link"],
   ["wifi", "player.news.internal_wifi"],
   ["gauge", "player.news.modules_start"],

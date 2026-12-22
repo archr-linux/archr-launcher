@@ -2934,6 +2934,7 @@
 "player.news.internal_wifi" = "В разделе «Сеть» обновляется статус встроенного Wi-Fi"
 "player.news.iptv_link" = "IPTV открывает списки из одной ссылки"
 "player.news.url_keyboard" = "В клавиатуре адреса есть ?, =, &, 0 и заглавные"
+"player.news.open_list" = "Плейлисты открываются из списка игр"
 "player.news.modules_start" = "Модули запускаются даже при медленном отклике системы"
 "player.news.offline" = "Офлайн-достижения RetroArch в режиме Casual"
 "player.news.native_app" = "Открывайте Archer Player в приложениях"

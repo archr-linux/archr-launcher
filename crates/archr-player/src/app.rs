@@ -1132,6 +1132,29 @@ pub struct Options {
     pub open: Option<(archr_player_proto::Kind, PathBuf)>,
 }
 
+/// What `--open` plays: a list's songs that are on the card (the
+/// launcher opens `playlists/*.m3u` from its music system too), else the
+/// file itself with its tags, as the library would hand them.
+pub fn open_items(path: &std::path::Path) -> Vec<archr_player_proto::Item> {
+    use crate::library::{scan::kind_of, MediaKind};
+    if kind_of(path) == Some(MediaKind::Playlist) {
+        return crate::playlists::load(path)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|i| !crate::playlists::missing(i))
+            .collect();
+    }
+    let tags = crate::library::tags::read_tags(path);
+    vec![archr_player_proto::Item {
+        path: path.to_string_lossy().into_owned(),
+        title: Some(tags.title),
+        artist: tags.artist,
+        album: tags.album,
+        headers: Vec::new(),
+        variants: Vec::new(),
+    }]
+}
+
 /// ms per frame, logged as p50/p95 every 10 s (ARCH_PLAYER_FRAMES=1).
 struct Frames {
     on: bool,
@@ -1408,17 +1431,10 @@ pub fn run(options: Options) -> Result<i32, String> {
         while !cx.daemon.connected() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
-        // Its tags, as the library would hand them (headers only, bounded).
-        let tags = crate::library::tags::read_tags(path);
-        let item = archr_player_proto::Item {
-            path: path.to_string_lossy().into_owned(),
-            title: Some(tags.title),
-            artist: tags.artist,
-            album: tags.album,
-            headers: Vec::new(),
-            variants: Vec::new(),
-        };
-        screens::load(&mut cx, *kind, vec![item], 0);
+        let items = open_items(path);
+        if !items.is_empty() {
+            screens::load(&mut cx, *kind, items, 0);
+        }
     }
     // The home at the root, the screen asked for (the player of
     // `--open`, `--screen`) over it: B there goes home. A start puts the

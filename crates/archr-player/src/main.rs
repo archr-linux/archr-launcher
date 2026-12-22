@@ -132,7 +132,9 @@ fn main_() -> Result<(), String> {
             use archr_player::library::{scan::kind_of, MediaKind};
             use archr_player_proto::Kind;
             let (kind, screen) = match kind_of(&path) {
-                Some(MediaKind::Audio) => (Kind::Music, ScreenId::S08a),
+                // A list from the launcher's music folder (playlists/
+                // blue.m3u): its songs, in the player (app::run).
+                Some(MediaKind::Audio | MediaKind::Playlist) => (Kind::Music, ScreenId::S08a),
                 Some(MediaKind::Video) => (Kind::Video, ScreenId::S09a),
                 _ => return Err(format!("{}: not a song or a video", path.display())),
             };
