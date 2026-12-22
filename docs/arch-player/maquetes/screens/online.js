@@ -285,14 +285,18 @@ module.exports = [
 .sq .ue .kb .k{height:40rem}`,
     view: (L) => {
       const rows = [
+        // 22/12: provider links carry ?, = and &, a 0 and capitals
+        // (get.php?username=…&password=…): digits on their own row, those
+        // symbols beside the letters, a one-shot ⇧, and / : . - _ moved to
+        // the last row with the actions.
         [['https://', 'fn', 2], ['http://', 'fn', 2], ['.m3u8', 'fn', 1.5], ['.m3u', 'fn', 1.3], ['.txt', 'fn', 1.2]],
-        ['/', ':', '.', '-', '_', '1', '2', '3', '4', '5'],
+        ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
         ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
-        ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '6'],
-        ['z', 'x', 'c', 'v', 'b', 'n', 'm', '7', '8', '9'],
-        [['Apagar', 'fn', 2], ['Limpar', 'fn', 2], ['Voltar', 'fn', 2], ['Salvar', 'go', 2.4]],
+        ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '?'],
+        [['⇧', 'fn', 1.4], 'z', 'x', 'c', 'v', 'b', 'n', 'm', '=', '&'],
+        ['/', ':', '.', '-', '_', ['Apagar', 'fn', 1.7], ['Limpar', 'fn', 1.7], ['Voltar', 'fn', 1.7], ['Salvar', 'go', 2]],
       ];
-      return { crumb: 'Minhas listas', title: 'Adicionar', body: `<div class="ue"><span class="caps">Endereço da lista</span><div class="field"><span class="ell">https://iptv-org.github.io/iptv/countries/br.m3u</span><span class="cur"></span></div>${L.keyboard(rows, [0, 3])}</div>` };
+      return { crumb: 'Minhas listas', title: 'Adicionar', body: `<div class="ue"><span class="caps">Endereço da lista</span><div class="field"><span class="ell">http://tv.exemplo.com/get.php?username=Ana&amp;password=</span><span class="cur"></span></div>${L.keyboard(rows, [0, 3])}</div>` };
     },
   },
   {

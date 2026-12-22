@@ -142,14 +142,39 @@ const SEARCH: Layer = &[
     ],
     &[Key::Space, Key::Clear, Key::Submit],
 ];
-/// Arch Player's address keyboard (S12g, `s12g-iptv-endereco`).
+/// Arch Player's address keyboard (S12g, `s12g-iptv-endereco`). A
+/// provider's link carries `?`, `=`, `&`, a 0 and capitals
+/// (`get.php?username=…&password=…`): the digits have their own row, a
+/// one-shot ⇧ makes the next letter a capital, and `/ : . - _` sit with
+/// the actions (mock-up approved 2026-12-22).
 const URL: Layer = &[
     chars!("https://" "http://" ".m3u8" ".m3u" ".txt"),
-    chars!("/" ":" "." "-" "_" "1" "2" "3" "4" "5"),
+    chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
     chars!("q" "w" "e" "r" "t" "y" "u" "i" "o" "p"),
-    chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "6"),
-    chars!("z" "x" "c" "v" "b" "n" "m" "7" "8" "9"),
-    &[Key::Back, Key::Clear, Key::Cancel, Key::Submit],
+    chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "?"),
+    &[
+        Key::Shift,
+        Key::Char("z"),
+        Key::Char("x"),
+        Key::Char("c"),
+        Key::Char("v"),
+        Key::Char("b"),
+        Key::Char("n"),
+        Key::Char("m"),
+        Key::Char("="),
+        Key::Char("&"),
+    ],
+    &[
+        Key::Char("/"),
+        Key::Char(":"),
+        Key::Char("."),
+        Key::Char("-"),
+        Key::Char("_"),
+        Key::Back,
+        Key::Clear,
+        Key::Cancel,
+        Key::Submit,
+    ],
 ];
 /// Arch Player's Soloist key (S31c, `s31c-spotify-chave-teclado`): a
 /// key is letters, digits, "-" and "_" (capitals through aA).
@@ -340,8 +365,9 @@ impl Keyboard {
                 ".txt" => 48.,
                 _ => 40.,
             },
-            (Mode::Url, Key::Submit) => 96.,
-            (Mode::Url, _) => 80.,
+            (Mode::Url, Key::Shift) => 56.,
+            (Mode::Url, Key::Submit) => 80.,
+            (Mode::Url, _) => 68.,
             (Mode::Key | Mode::UserCode, Key::Clear) => 80.,
             (Mode::Key | Mode::UserCode, Key::Submit) => 96.,
             (Mode::Name, Key::Layer(..)) => 56.,
@@ -404,6 +430,10 @@ impl Keyboard {
             } else {
                 text.to_owned()
             }
+        } else if self.mode == Mode::Url && !text.chars().all(char::is_alphabetic) {
+            // An address piece or a symbol: as it is, and ⇧ waits for
+            // the letter it was meant for.
+            text.to_owned()
         } else if self.shifted {
             self.shifted = false;
             text.to_uppercase()
@@ -648,18 +678,40 @@ mod tests {
         let rows = keyboard.rows();
         assert_eq!(rows.len(), 6);
         assert_eq!(rows[0], chars!("https://" "http://" ".m3u8" ".m3u" ".txt"));
-        assert_eq!(rows[1], chars!("/" ":" "." "-" "_" "1" "2" "3" "4" "5"));
+        assert_eq!(rows[1], chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"));
         assert_eq!(rows[2], LETTERS[0]);
-        assert_eq!(rows[3], chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "6"));
-        assert_eq!(rows[4], chars!("z" "x" "c" "v" "b" "n" "m" "7" "8" "9"));
-        assert_eq!(rows[5], &[Key::Back, Key::Clear, Key::Cancel, Key::Submit]);
+        assert_eq!(rows[3], chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "?"));
+        assert_eq!(rows[4][0], Key::Shift);
+        assert_eq!(&rows[4][1..], chars!("z" "x" "c" "v" "b" "n" "m" "=" "&"));
+        assert_eq!(&rows[5][..5], chars!("/" ":" "." "-" "_"));
+        assert_eq!(
+            &rows[5][5..],
+            &[Key::Back, Key::Clear, Key::Cancel, Key::Submit]
+        );
         // The mock-up's flex weights, in 40 px letters.
         let weights =
             |r: &[Key]| -> Vec<f32> { r.iter().map(|&k| keyboard.width(k) / 40.).collect() };
         assert_eq!(weights(rows[0]), vec![2., 2., 1.5, 1.3, 1.2]);
-        assert_eq!(weights(rows[5]), vec![2., 2., 2., 2.4]);
+        assert_eq!(
+            weights(rows[5]),
+            vec![1., 1., 1., 1., 1., 1.7, 1.7, 1.7, 2.]
+        );
+        assert_eq!(weights(rows[4])[0], 1.4);
         assert_eq!(weights(rows[2]), vec![1.; 10]);
-        // An address is long; nothing is uppercased.
+        // A provider's link: ?, = and &, a 0, and ⇧ for the next letter
+        // only (an address piece or a symbol leaves it waiting).
+        press(&mut keyboard, Key::Char("http://"));
+        press(&mut keyboard, Key::Shift);
+        press(&mut keyboard, Key::Char("."));
+        press(&mut keyboard, Key::Char("a"));
+        press(&mut keyboard, Key::Char("b"));
+        for k in ["?", "u", "=", "1", "0", "&", "p", "="] {
+            press(&mut keyboard, Key::Char(k));
+        }
+        assert_eq!(keyboard.text(), "http://.Ab?u=10&p=");
+        assert!(!keyboard.shifted);
+        press(&mut keyboard, Key::Clear);
+        // An address is long; nothing is uppercased by itself.
         assert_eq!(keyboard.max, 2048);
         press(&mut keyboard, Key::Char("https://"));
         press(&mut keyboard, Key::Char("q"));

@@ -2940,6 +2940,7 @@
 "player.news.footer_fit" = "底部提示在所有语言下都能完整显示"
 "player.news.internal_wifi" = "网络页面显示内置 Wi-Fi 适配器的状态"
 "player.news.iptv_link" = "IPTV 可打开仅含链接的列表"
+"player.news.url_keyboard" = "地址键盘新增 ?、=、&、0 和大写字母"
 "player.news.modules_start" = "系统响应延迟时也能启动模块"
 "player.news.offline" = "RetroArch 休闲模式支持离线成就"
 "player.news.native_app" = "从应用中打开 Archer Player"

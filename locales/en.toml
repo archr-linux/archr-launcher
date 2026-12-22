@@ -2933,6 +2933,7 @@
 "player.news.footer_fit" = "Footer hints fit in every language"
 "player.news.internal_wifi" = "Network shows the current state of the internal Wi-Fi adapter"
 "player.news.iptv_link" = "IPTV opens lists saved as just a link"
+"player.news.url_keyboard" = "The address keyboard has ?, =, &, 0 and capitals"
 "player.news.modules_start" = "Modules start even when the system is slow to respond"
 "player.news.offline" = "Offline RetroArch achievements in Casual mode"
 "player.news.native_app" = "Open Archer Player directly from Apps"
