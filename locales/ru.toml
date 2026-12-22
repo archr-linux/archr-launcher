@@ -2932,6 +2932,7 @@
 "player.news.mini_language" = "Сообщения мини-плеера на вашем языке"
 "player.news.footer_fit" = "Подсказки внизу помещаются на всех языках"
 "player.news.internal_wifi" = "В разделе «Сеть» обновляется статус встроенного Wi-Fi"
+"player.news.iptv_link" = "IPTV открывает списки из одной ссылки"
 "player.news.modules_start" = "Модули запускаются даже при медленном отклике системы"
 "player.news.offline" = "Офлайн-достижения RetroArch в режиме Casual"
 "player.news.native_app" = "Открывайте Archer Player в приложениях"

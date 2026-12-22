@@ -673,6 +673,14 @@ impl FilesScreen {
                 cx.pending = Some(Open::File(item.entry.path.clone()));
                 return screens::open(ScreenId::S16b);
             }
+            // A list in IPTV's folder is an IPTV list (it was sent there
+            // as one): IPTV's own lists, not the media list.
+            Kind::Playlist
+                if item.entry.path.parent()
+                    == Some(cx.at(crate::iptv::user::USER_DIR).as_path()) =>
+            {
+                return screens::notices::gate(cx, screens::notices::Notice::Iptv, ScreenId::S12f);
+            }
             Kind::Playlist | Kind::Station => {
                 cx.pending = Some(Open::File(item.entry.path.clone()));
                 return screens::open(ScreenId::S16d);

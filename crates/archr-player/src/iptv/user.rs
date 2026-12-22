@@ -122,9 +122,70 @@ pub fn user_lists(
         };
         let label = name(path.file_name());
         let stem = name(path.file_stem()).replace('_', " ");
+        // A file holding only an address (a provider's link saved from a
+        // notepad) is that list, read like a playlists.txt line; a single
+        // stream, or an address that fails, stays the one channel it names.
+        if let Some(url) = sole_link(&text) {
+            match net.get_user_valid(
+                &url,
+                USER_TTL,
+                LIST_LIMIT,
+                refresh,
+                cancel,
+                &is_channel_list,
+            ) {
+                Ok(got) => {
+                    push(
+                        &mut out,
+                        label,
+                        host(&url).to_owned(),
+                        &got.body,
+                        stem.trim(),
+                        true,
+                    );
+                    continue;
+                }
+                Err(NetError::Cancelled) => return out,
+                Err(_) => {}
+            }
+        }
         push(&mut out, label, shown.clone(), &text, stem.trim(), true);
     }
     out
+}
+
+/// The one address of a list file that holds nothing else (an `#EXTM3U`
+/// header aside): http(s), not a media file by its name. None when the
+/// file has any other line, an `#EXTINF` included.
+fn sole_link(text: &[u8]) -> Option<String> {
+    let mut found = None;
+    for line in String::from_utf8_lossy(text).lines() {
+        let line = line.trim().trim_start_matches('\u{feff}').trim();
+        if line.is_empty() || line.eq_ignore_ascii_case("#EXTM3U") {
+            continue;
+        }
+        if line.starts_with('#') || found.is_some() {
+            return None;
+        }
+        found = Some(address(line)?);
+    }
+    let url = found?;
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let media = [
+        ".ts", ".mp4", ".mkv", ".mp3", ".aac", ".flv", ".avi", ".mpd",
+    ];
+    (!media.iter().any(|e| path.ends_with(e))).then_some(url)
+}
+
+/// A list of channels, not an HLS playlist (whose `#EXT-X-` tags make it
+/// one stream).
+fn is_channel_list(body: &[u8]) -> bool {
+    let head = &body[..body.len().min(64 * 1024)];
+    looks_like_m3u(body) && !head.windows(6).any(|w| w == b"#EXT-X")
 }
 
 /// The list files of `dir` in name order: regular, not hidden, `.m3u`,

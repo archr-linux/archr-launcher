@@ -2932,6 +2932,7 @@
 "player.news.mini_language" = "Mini-Player-Hinweise in deiner Sprache"
 "player.news.footer_fit" = "Fußzeilen-Hinweise passen in allen Sprachen"
 "player.news.internal_wifi" = "Netzwerk zeigt den Status des internen WLAN-Adapters"
+"player.news.iptv_link" = "IPTV öffnet Listen, die nur ein Link sind"
 "player.news.modules_start" = "Module starten auch bei langsamer Systemantwort"
 "player.news.offline" = "Offline-Erfolge in RetroArch im Casual-Modus"
 "player.news.native_app" = "Archer Player direkt aus Apps öffnen"

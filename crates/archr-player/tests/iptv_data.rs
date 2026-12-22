@@ -635,3 +635,43 @@ fn builtin_list_has_only_reviewed_hosts() {
     assert!(chs.iter().all(|c| c.source == Source::Official && !c.adult));
     assert!(builtin(Path::new("/nonexistent/oficiais.m3u")).is_empty());
 }
+
+#[test]
+fn a_list_file_holding_only_a_link_is_read_as_that_list() {
+    // A user saved their provider's address in a notepad as link.m3u and
+    // sent it as IPTV: the one line is the list, not a channel.
+    let (_tmp, dir) = user_dir();
+    let link = "http://tv.example.com/get.php?username=a&password=b&type=m3u_plus";
+    std::fs::write(dir.join("link.m3u"), format!("{link}\n")).unwrap();
+    // A single stream (HLS) in a file stays the one channel it was.
+    std::fs::write(dir.join("canal.m3u"), "https://example.com/live.m3u8\n").unwrap();
+    // A single address that does not answer stays a channel too.
+    std::fs::write(dir.join("off.m3u"), "#EXTM3U\nhttps://example.com/off\n").unwrap();
+    let provider = "#EXTM3U\n#EXTINF:-1 group-title=\"Notícias\",Um\nhttp://tv.example.com/1.ts\n#EXTINF:-1,Dois\nhttp://tv.example.com/2.ts\n".as_bytes();
+    let hls =
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow.m3u8\n".as_bytes();
+    let user = Server::new(&[(link, provider), ("https://example.com/live.m3u8", hls)]);
+    let remote = Server::new(&[]);
+    let cache = tempfile::tempdir().unwrap();
+    let net = Net::new(remote.clone(), cache.path().to_path_buf(), 1 << 20).user_http(user.clone());
+    let lists = user_lists(&dir, &net, false, &no());
+    let shown = dir.display().to_string();
+    let rows: Vec<(&str, &str, usize)> = lists
+        .iter()
+        .map(|(l, _)| (l.label.as_str(), l.origin.as_str(), l.count))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("canal.m3u", shown.as_str(), 1),
+            ("link.m3u", "tv.example.com", 2),
+            ("off.m3u", shown.as_str(), 1),
+        ]
+    );
+    let (_, chs) = &lists[1];
+    assert_eq!(chs[0].url, "http://tv.example.com/1.ts");
+    assert_eq!(chs[0].group, "Notícias");
+    assert_eq!(chs[1].group, "link");
+    assert_eq!(lists[0].1[0].url, "https://example.com/live.m3u8");
+    assert!(remote.asked().is_empty());
+}

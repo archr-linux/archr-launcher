@@ -646,3 +646,22 @@ fn back_from_player_returns_to_folder_focus() {
     assert_eq!(l.len(), n + 1);
     assert_eq!(l.last().unwrap().2, 2, "the focus stayed on c.mp3");
 }
+
+#[test]
+fn a_list_in_the_iptv_folder_opens_iptv_not_the_media_list() {
+    // A user sent link.m3u as IPTV; opened from the manager it showed as a
+    // music list. In /storage/roms/iptv a list opens IPTV's own lists
+    // (S12f), behind the IPTV notice the first time.
+    let (dir, mut cx) = files_world();
+    let iptv = roms(&dir).join("iptv");
+    write(&iptv.join("link.m3u"), "http://tv.example/get.php?a=1\n");
+    let mut s = files_at(&mut cx, iptv.clone());
+    focus_on(&mut s, &mut cx, "link.m3u");
+    let nav = press(&mut s, &mut cx, Button::A);
+    assert!(matches!(nav, Nav::Push(ScreenId::S03b)));
+    assert_eq!(cx.pending, Some(Open::Then(ScreenId::S12f)));
+    cx.pending = None;
+    cx.prefs.notice_iptv = archr_player::screens::notices::NOTICE_VERSION;
+    let nav = press(&mut s, &mut cx, Button::A);
+    assert!(matches!(nav, Nav::Push(ScreenId::S12f)));
+}
