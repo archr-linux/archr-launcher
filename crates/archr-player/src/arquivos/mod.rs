@@ -51,9 +51,11 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+pub mod actions;
 pub mod panes;
 pub mod places;
 
+pub use actions::{ActionsScreen, NameScreen, ViewScreen};
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
 
@@ -269,6 +271,9 @@ pub enum Event {
     /// The pane's folder is gone (`removed`: with the device it was on);
     /// the pane went back to a Locais root.
     Vanished { pane: usize, removed: bool },
+    /// An operation the actions started ended: both panes are listed
+    /// again, and [`Arquivos::take_finished`] says how it went.
+    Finished,
 }
 
 /// The state every Arquivos screen shares.
@@ -319,6 +324,9 @@ pub struct Arquivos {
     /// The look in flight.
     looking: Option<u64>,
     next_look: Instant,
+    /// The actions' operation, the name asked for, what the next screen
+    /// works on ([`actions`]).
+    pub(crate) act: actions::Act,
 }
 
 /// [`Arquivos`] as screens hand it over (`Open` is compared and printed).
@@ -384,6 +392,7 @@ impl Arquivos {
             opening: None,
             looking: None,
             next_look: Instant::now() + LOOK_EVERY,
+            act: actions::Act::default(),
         };
         a.roots = a.compute_roots();
         let path = a.state_path.clone();
@@ -816,6 +825,7 @@ impl Arquivos {
                 }
             }
         }
+        self.poll_op();
         self.look();
     }
 

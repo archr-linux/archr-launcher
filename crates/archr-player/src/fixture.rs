@@ -1485,6 +1485,27 @@ impl Mockups {
         state.save(&at).map_err(io)
     }
 
+    /// The Arquivos the actions' mock-up (`Arquivos-acoes.dc.html`) shows
+    /// beneath its menu: S40a's panes, listed before the capture, the
+    /// cursor on Super Mario World and the right pane's on Golden Sun.
+    fn arquivos_posed(cx: &Cx) -> crate::arquivos::Arquivos {
+        let mut a = crate::arquivos::Arquivos::open(cx, true);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while a.loading() && std::time::Instant::now() < until {
+            a.tick();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        for (pane, name) in [
+            (0, "Super Mario World (USA).sfc"),
+            (1, "Golden Sun (USA).gba"),
+        ] {
+            if let Some(at) = a.names(pane).iter().position(|n| *n == name) {
+                a.panes[pane].scroll.focus = at;
+            }
+        }
+        a
+    }
+
     /// S40b's Arquivos: opened by the launcher, the mock-up's three
     /// storages (main card, 2nd card, pendrive) and their free/total.
     fn arquivos_places(cx: &Cx) -> crate::arquivos::Arquivos {
@@ -1849,6 +1870,15 @@ impl Mockups {
             ScreenId::S40b => Some(Open::Arquivos(crate::arquivos::Shared(
                 Self::arquivos_places(cx).shared(),
             ))),
+            // S40c, S40d, S40l: the menus over S40a's panes; S40o: the name
+            // of a new text file.
+            ScreenId::S40c | ScreenId::S40d | ScreenId::S40l | ScreenId::S40o => {
+                let mut a = Self::arquivos_posed(cx);
+                if id == ScreenId::S40o {
+                    a.ask_new_file(crate::files::props::Template::Txt);
+                }
+                Some(Open::Arquivos(crate::arquivos::Shared(a.shared())))
+            }
             // S16i: 418 of 652 MB, 12,4 MB/s, 19 s left (nothing is copied).
             ScreenId::S16i => Some(Open::FileProgress(crate::files::ops::Progress {
                 bytes: 418 * 1_048_576,
@@ -3382,6 +3412,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ],
         // S40b: the focus on Jogos, the first shortcut (Locais opens there).
         ScreenId::S40b => &[],
+        // S40d: Script, the mock-up's lit line.
+        ScreenId::S40d => &[Button::Down],
         // S32c: Salvar (the bottom row's last key).
         // S33a, s33g: the first playlist (Viagem de carro); s33j: Quintal
         // de Domingo; s33l: the second song.

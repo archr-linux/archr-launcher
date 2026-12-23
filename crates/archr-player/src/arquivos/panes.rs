@@ -116,6 +116,8 @@ pub struct PanesScreen {
     dirty: bool,
     texts: Texts,
     panes: [PaneTexts; 2],
+    /// Drawn beneath a modal: no footer, status or toast.
+    under: bool,
 }
 
 impl PanesScreen {
@@ -132,6 +134,7 @@ impl PanesScreen {
             dirty: true,
             texts: Texts::default(),
             panes: Default::default(),
+            under: false,
         }
     }
 
@@ -171,6 +174,15 @@ impl PanesScreen {
                 &[("count", &files::MAX_ENTRIES.to_string())],
             ));
         }
+    }
+
+    /// The panes as a modal over them shows them: no footer, status or
+    /// toast (the modal draws its own).
+    pub(crate) fn draw_under(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
+        self.under = true;
+        let r = self.draw(f, cx);
+        self.under = false;
+        r
     }
 
     /// Pushes `id` with this Arquivos handed over.
@@ -303,7 +315,8 @@ impl Screen for PanesScreen {
             .texts
             .status
             .as_ref()
-            .and_then(|(_, _, s)| s.as_deref());
+            .and_then(|(_, _, s)| s.as_deref())
+            .filter(|_| !self.under);
         let st = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
         let lh = line_h(st.size) as i32;
         let foot = m.h as i32 - m.foot_h;
@@ -347,11 +360,13 @@ impl Screen for PanesScreen {
                 draw_pane(f, cx, &a.panes[n], texts, rects[n], firsts[n], n == a.focus)?;
             }
         }
-        chrome::footer_with(f, cx, HINTS, false)?;
-        if let (Some(s), Some((x, y, w))) = (status, status_at) {
-            f.text(s, st, Rect::new(x, y, w as u32 + 1, lh as u32), Align::Left)?;
+        if !self.under {
+            chrome::footer_with(f, cx, HINTS, false)?;
+            if let (Some(s), Some((x, y, w))) = (status, status_at) {
+                f.text(s, st, Rect::new(x, y, w as u32 + 1, lh as u32), Align::Left)?;
+            }
+            ui::toast(f, cx)?;
         }
-        ui::toast(f, cx)?;
         self.dirty = self.a.borrow().loading();
         Ok(())
     }
@@ -374,7 +389,9 @@ impl Screen for PanesScreen {
 
     fn wake_at(&self) -> Option<Instant> {
         let a = self.a.borrow();
-        if a.loading() {
+        // A listing, or an operation of the actions (its end lists the
+        // panes again and is said).
+        if a.loading() || a.busy() {
             return Some(Instant::now() + POLL_EVERY);
         }
         // The next look at the folders (no frame is drawn for it).
@@ -411,6 +428,12 @@ impl Screen for PanesScreen {
                     cx.say(cx.t(key));
                     if matches!(nav, Nav::Stay) {
                         nav = self.push(cx, ScreenId::S40b);
+                    }
+                }
+                Event::Finished => {
+                    let done = self.a.borrow_mut().take_finished();
+                    if let Some(done) = done {
+                        cx.say(super::actions::finished_text(cx, &done));
                     }
                 }
             }
