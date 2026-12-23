@@ -102,6 +102,9 @@ struct Running {
     work: Work,
     /// The pane and path to put the focus on once listed again.
     focus: Option<(usize, PathBuf)>,
+    /// The last question S40f was opened for (by S40e, S40j or the panes,
+    /// whichever is on top): one question is asked once.
+    asked: Option<crate::files::ops::Question>,
 }
 
 /// An operation that ended, waiting to be said.
@@ -257,8 +260,29 @@ impl Arquivos {
             return false;
         }
         let job = Job::start_with(op, self.env());
-        self.act.running = Some(Running { job, work, focus });
+        self.act.running = Some(Running {
+            job,
+            work,
+            focus,
+            asked: None,
+        });
         true
+    }
+
+    /// The running operation, when `works(its work)`, waits on a question
+    /// no screen has opened S40f for yet: true once per question (the
+    /// caller pushes S40f).
+    pub(super) fn question_once(&mut self, works: impl Fn(Work) -> bool) -> bool {
+        let Some(run) = self.act.running.as_mut().filter(|r| works(r.work)) else {
+            return false;
+        };
+        match run.job.question() {
+            Some(q) if run.asked.as_ref() != Some(&q) => {
+                run.asked = Some(q);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// From [`Arquivos::tick`]: an operation that ended lists both panes

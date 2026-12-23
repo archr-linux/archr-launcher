@@ -824,8 +824,6 @@ pub struct TrashScreen {
     title: String,
     /// "Esvaziar a lixeira?" when it is up.
     ask: Option<Asking>,
-    /// The restore's question S40f was opened for.
-    asked: Option<PathBuf>,
     /// The footer's hints start here (screen width, x).
     hints_left: Option<(u32, i32)>,
     dirty: bool,
@@ -844,7 +842,6 @@ impl TrashScreen {
             crumb: String::new(),
             title: String::new(),
             ask: None,
-            asked: None,
             hints_left: None,
             dirty: true,
         }
@@ -994,7 +991,6 @@ impl TrashScreen {
     fn start(&mut self, cx: &mut Cx, op: Op, work: Work) {
         let started = self.a.borrow_mut().start_op(op, work, None);
         if started {
-            self.asked = None;
             self.marked.clear();
         } else {
             cx.say(cx.t("arquivos.why_busy"));
@@ -1318,13 +1314,8 @@ impl Screen for TrashScreen {
             a.list_trash();
         }
         // A restore that asks: S40f answers.
-        let question = match a.running_job() {
-            Some((job, Work::Restore)) => job.question(),
-            _ => None,
-        };
-        if let Some(q) = question.filter(|q| self.asked.as_ref() != Some(&q.dest)) {
+        if a.question_once(|w| w == Work::Restore) {
             drop(a);
-            self.asked = Some(q.dest);
             self.dirty = true;
             cx.pending = Some(Open::Arquivos(Shared(Rc::clone(&self.a))));
             return Nav::Push(ScreenId::S40f);

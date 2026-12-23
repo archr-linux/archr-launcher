@@ -457,3 +457,79 @@ fn auto_purge_runs_once_a_day_and_not_during_copy() {
     assert_eq!(fs::read_to_string(&stamp).unwrap().trim(), today);
     s3.poll(&mut cx);
 }
+
+#[test]
+fn restore_conflict_left_behind_is_asked_from_the_panes() {
+    let (dir, mut cx) = world();
+    trashed(
+        dir.path(),
+        "F-Zero (USA).sfc",
+        "roms/snes/F-Zero (USA).sfc",
+        days_ago(1),
+    );
+    let mut s = panes(&mut cx, storage(false));
+    let mut t = TrashScreen::on(s.shared());
+    settle(&mut t, &mut cx);
+    // A restores, B leaves S40j before it could ask.
+    t.input(Button::A, &mut cx);
+    assert!(matches!(t.input(Button::B, &mut cx), Nav::Pop));
+    let a = s.shared();
+    let end = Instant::now() + Duration::from_secs(5);
+    let nav = loop {
+        let nav = s.poll(&mut cx);
+        if !matches!(nav, Nav::Stay) || Instant::now() >= end {
+            break nav;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(matches!(nav, Nav::Push(ScreenId::S40f)));
+    // Once only while that question waits.
+    assert!(matches!(s.poll(&mut cx), Nav::Stay));
+    let mut c = ConflictScreen::open(&cx, s.shared());
+    assert_eq!(c.keep_name(), "F-Zero (USA) (1).sfc");
+    assert!(matches!(c.input(Button::A, &mut cx), Nav::Pop));
+    finish(&mut s, &mut cx);
+    assert!(!a.borrow().busy());
+    let snes = dir.path().join("storage/roms/snes");
+    assert!(snes.join("F-Zero (USA).sfc").is_file());
+    assert!(snes.join("F-Zero (USA) (1).sfc").is_file());
+}
+
+#[test]
+fn two_restores_onto_one_name_are_both_asked() {
+    let (dir, mut cx) = world();
+    // Two F-Zeros trashed from the same place; another one is there now.
+    trashed(
+        dir.path(),
+        "F-Zero (USA).sfc",
+        "roms/snes/F-Zero (USA).sfc",
+        days_ago(1),
+    );
+    trashed(
+        dir.path(),
+        "F-Zero (USA) (1).sfc",
+        "roms/snes/F-Zero (USA).sfc",
+        days_ago(2),
+    );
+    let s = panes(&mut cx, storage(false));
+    let mut t = TrashScreen::on(s.shared());
+    settle(&mut t, &mut cx);
+    press(&mut t, &mut cx, Button::X);
+    press(&mut t, &mut cx, Button::X);
+    assert_eq!(t.marked(), 2);
+    t.input(Button::A, &mut cx);
+    for _ in 0..2 {
+        assert!(matches!(
+            until_nav(&mut t, &mut cx),
+            Nav::Push(ScreenId::S40f)
+        ));
+        let mut c = ConflictScreen::open(&cx, s.shared());
+        // Manter os dois.
+        assert!(matches!(c.input(Button::A, &mut cx), Nav::Pop));
+    }
+    until(&mut t, &mut cx, |cx| toast(cx).is_some());
+    assert!(!s.shared().borrow().busy());
+    let snes = dir.path().join("storage/roms/snes");
+    assert!(snes.join("F-Zero (USA) (1).sfc").is_file());
+    assert!(snes.join("F-Zero (USA) (2).sfc").is_file());
+}

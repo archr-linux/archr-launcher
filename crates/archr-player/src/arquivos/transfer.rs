@@ -93,7 +93,7 @@ impl Arquivos {
 
     /// The running paste's job, or a restore's (S40j): S40f answers the
     /// questions of both.
-    fn paste_job(&self) -> Option<&Job> {
+    pub(super) fn paste_job(&self) -> Option<&Job> {
         match self.running_job() {
             Some((job, super::actions::Work::Paste { .. } | super::actions::Work::Restore)) => {
                 Some(job)
@@ -116,6 +116,14 @@ impl Arquivos {
             job.cancel();
         }
     }
+}
+
+/// The work whose questions S40f answers: a paste or a restore.
+pub(super) fn is_asking(w: super::actions::Work) -> bool {
+    matches!(
+        w,
+        super::actions::Work::Paste { .. } | super::actions::Work::Restore
+    )
 }
 
 /// "Copiando 5 itens", "Movendo 1 item".
@@ -413,10 +421,6 @@ pub struct TransferScreen {
     /// The figures the texts were made for, and the language.
     seen: Option<(Progress, String)>,
     texts: Texts,
-    /// The existing path of the last question S40f was opened for: a
-    /// question still up after S40f answered or cancelled it is not asked
-    /// twice.
-    asked: Option<std::path::PathBuf>,
     cancelling: bool,
     dirty: bool,
 }
@@ -448,7 +452,6 @@ impl TransferScreen {
             to,
             seen: None,
             texts: Texts::default(),
-            asked: None,
             cancelling: false,
             dirty: true,
         }
@@ -709,12 +712,10 @@ impl Screen for TransferScreen {
             // Ended: the panes beneath say how.
             return Nav::Pop;
         }
-        let question = a.paste_job().and_then(Job::question);
-        if let Some(q) =
-            question.filter(|q| !self.cancelling && self.asked.as_ref() != Some(&q.dest))
-        {
+        // A question still up after S40f answered or cancelled it is not
+        // asked twice (`question_once`).
+        if !self.cancelling && a.question_once(is_asking) {
             drop(a);
-            self.asked = Some(q.dest);
             self.dirty = true;
             _cx.pending = Some(Open::Arquivos(Shared(Rc::clone(&self.a))));
             return Nav::Push(ScreenId::S40f);
