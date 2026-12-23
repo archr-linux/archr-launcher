@@ -8,7 +8,7 @@ use super::ops::OpError;
 use super::{kind_of, Kind};
 use sha2::{Digest, Sha256};
 use std::ffi::CString;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -190,7 +190,7 @@ fn hash_file(
 ) -> Option<Result<String, OpError>> {
     use std::os::unix::fs::OpenOptionsExt;
     let io = |e: io::Error| OpError::Io(format!("{}: {e}", path.display()));
-    let kind = |m: &std::fs::Metadata| -> Result<(), OpError> {
+    let kind = |m: &fs::Metadata| -> Result<(), OpError> {
         if m.is_dir() {
             Err(OpError::Io(format!("{}: is a folder", path.display())))
         } else if !m.is_file() {
@@ -210,12 +210,12 @@ fn hash_file(
             io(e)
         }
     };
-    if let Err(e) = std::fs::metadata(path).map_err(gone).and_then(|m| kind(&m)) {
+    if let Err(e) = fs::metadata(path).map_err(gone).and_then(|m| kind(&m)) {
         return Some(Err(e));
     }
     // O_NONBLOCK: what took the name since is opened without waiting, then
     // refused by its own metadata.
-    let opened = std::fs::OpenOptions::new()
+    let opened = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path);
