@@ -150,11 +150,34 @@ pub fn mounts() -> Vec<Mount> {
         .unwrap_or_default()
 }
 
-/// The mount holding `path`: the one with the longest root prefix.
+/// The mount holding `path`: the one with the longest root prefix, after
+/// symlinks are followed (`/roms -> /storage/roms` lives on the read-only
+/// system partition, the folder it names on `/storage`). A path that does not
+/// exist yet (a paste target) is resolved through its nearest existing parent.
 pub fn mount_of<'a>(path: &Path, all: &'a [Mount]) -> Option<&'a Mount> {
+    let real = resolved(path);
     all.iter()
-        .filter(|m| path.starts_with(&m.root))
+        .filter(|m| real.starts_with(&m.root))
         .max_by_key(|m| m.root.components().count())
+}
+
+/// `path` with every symlink in its existing part followed; the missing tail
+/// is kept as written. Falls back to `path` when nothing of it resolves.
+fn resolved(path: &Path) -> PathBuf {
+    let mut head = path;
+    let mut tail = Vec::new();
+    loop {
+        if let Ok(real) = std::fs::canonicalize(head) {
+            return tail.iter().rev().fold(real, |acc, c| acc.join(c));
+        }
+        match (head.parent(), head.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_owned());
+                head = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 /// `(free for unprivileged use, total)` bytes of the filesystem holding `path`.

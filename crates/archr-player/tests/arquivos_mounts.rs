@@ -85,3 +85,36 @@ fn raw_non_utf8_byte_does_not_drop_the_table() {
     let m = parse_mountinfo_bytes(&d);
     assert_eq!(m.len(), 3);
 }
+
+fn mount(root: &Path, read_only: bool) -> Mount {
+    Mount {
+        root: root.to_path_buf(),
+        dev: 0,
+        source: String::new(),
+        fs: Fs::Ext4,
+        read_only,
+    }
+}
+
+#[test]
+fn a_symlink_counts_on_the_mount_it_points_to() {
+    // /roms -> /storage/roms on the consoles: the link lives on the read-only
+    // system partition, the folder on the writable /storage.
+    let t = tempfile::tempdir().unwrap();
+    let base = t.path().canonicalize().unwrap();
+    let sys = base.join("sys");
+    let storage = base.join("storage");
+    std::fs::create_dir_all(storage.join("roms/snes")).unwrap();
+    std::fs::create_dir_all(&sys).unwrap();
+    std::os::unix::fs::symlink(storage.join("roms"), sys.join("roms")).unwrap();
+    let all = vec![mount(&sys, true), mount(&storage, false)];
+    for p in [
+        sys.join("roms"),
+        sys.join("roms/snes"),
+        sys.join("roms/snes/new.sfc"),
+    ] {
+        let m = mount_of(&p, &all).unwrap();
+        assert_eq!(m.root, storage, "{}", p.display());
+        assert!(!m.read_only);
+    }
+}
