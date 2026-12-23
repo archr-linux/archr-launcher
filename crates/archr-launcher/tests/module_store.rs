@@ -1125,3 +1125,60 @@ fn refreshing_the_list_reads_a_fixed_release_again() {
     let _ = store.list(Tab::All, true);
     assert!(store.offer(&card()).is_ok(), "a refresh reads it again");
 }
+
+/// The Loja's codeless Arquivos (API 5): it only switches the system's app.
+const SYSTEM_APP: &str = "id = \"arquivos\"\nversion = \"1.0.0\"\napi_version = 5\n\
+    name = \"Arquivos\"\n[run]\nruntime = \"system\"\nentry = \"arquivos\"\n\
+    [app]\nlabel = \"Arquivos\"\n[permissions]\nfiles = true\n";
+
+#[test]
+fn a_system_app_that_is_on_shows_installed_until_it_is_switched_off() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    fake.answer(
+        &format!("{API}/archr-linux/archr-module-arquivos/releases/latest"),
+        format!(
+            r#"{{"tag_name":"v1.0.0","assets":[
+            {{"name":"module.toml","size":{}}},
+            {{"name":"arquivos-1.0.0.tar.gz","size":100}}]}}"#,
+            SYSTEM_APP.len()
+        ),
+    );
+    fake.answer(
+        "https://github.com/archr-linux/archr-module-arquivos/releases/download/v1.0.0/module.toml",
+        SYSTEM_APP,
+    );
+    let store = shop(root.path(), &fake);
+    let card = Card {
+        owner: "archr-linux".into(),
+        repo: "archr-module-arquivos".into(),
+        ..Card::default()
+    };
+    // On by default: never installed from the Loja, and installed.
+    let offer = store.offer(&card).unwrap();
+    assert_eq!(offer.installed.as_deref(), Some("1.0.0"));
+    assert!(offer.blocked.is_none());
+    // Uninstalled from the Loja: a record without the module, off.
+    let mut state = State::default();
+    state.modules.insert("arquivos".into(), Record::default());
+    state.save(&root.path().join("modules.toml")).unwrap();
+    let offer = store.offer(&card).unwrap();
+    assert_eq!(offer.installed, None);
+    assert!(offer.blocked.is_none());
+    // Installed again from the Loja: on.
+    state.modules.insert(
+        "arquivos".into(),
+        Record {
+            source: card.source(),
+            version: "1.0.0".into(),
+            consent: true,
+            enabled: true,
+            ..Record::default()
+        },
+    );
+    state.save(&root.path().join("modules.toml")).unwrap();
+    assert_eq!(
+        store.offer(&card).unwrap().installed.as_deref(),
+        Some("1.0.0")
+    );
+}

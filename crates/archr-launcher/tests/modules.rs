@@ -2147,6 +2147,29 @@ fn marker_lists_enabled_consented_system_apps() {
 }
 
 #[test]
+fn uninstalling_arquivos_on_by_default_switches_it_off() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    start_script(base);
+    let mut probe = Probe::new(base);
+    probe.wait(|v, _| !v.system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some("arquivos\n"));
+    // Never installed from the Loja, the Loja's Desinstalar still works.
+    probe.request(Request::Remove {
+        module: "arquivos".into(),
+        data: false,
+    });
+    probe.wait(|v, _| v.system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+    assert!(base.join("bin/start_archfiles.sh").exists());
+    drop(probe);
+    let mut probe = Probe::new(base);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(probe.wait(|_, _| true).system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+}
+
+#[test]
 fn check_module_accepts_codeless_system_manifest() {
     let root = tempfile::tempdir().unwrap();
     system_module(root.path(), SYSTEM_APP);

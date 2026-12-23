@@ -1342,7 +1342,9 @@ impl Host {
         }
     }
     fn remove(&mut self, id: &str, data: bool) {
-        if self.find(id).is_none() {
+        // A system app on by default has no module, and can still be
+        // uninstalled from the Loja: that switches it off.
+        if self.find(id).is_none() && !system_app::reserved(id) {
             return;
         }
         self.end_daemon(id, false);

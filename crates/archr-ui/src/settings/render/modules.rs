@@ -584,6 +584,16 @@ impl View<'_, '_, '_> {
                     Some(("modules.update", theme.muted))
                 }
                 Some(_) => Some(("store.installed_badge", theme.success)),
+                // A system app on by default has no module, but it is installed.
+                None if !card.id.is_empty()
+                    && modules
+                        .view
+                        .system_apps
+                        .iter()
+                        .any(|r| r.key == crate::apps::row(&card.id)) =>
+                {
+                    Some(("store.installed_badge", theme.success))
+                }
                 None => None,
             };
             let right_x = match right {

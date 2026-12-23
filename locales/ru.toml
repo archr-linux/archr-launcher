@@ -890,6 +890,7 @@
 "store.use" = "Применить"
 "store.remove" = "Удалить"
 "store.installed_badge" = "Установлена"
+"store.uninstall" = "Удалить"
 "store.update_badge" = "Обновление"
 "store.author" = "Автор"
 "store.version" = "Версия"

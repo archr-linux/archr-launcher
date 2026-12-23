@@ -889,6 +889,7 @@
 "store.use" = "立即使用"
 "store.remove" = "移除"
 "store.installed_badge" = "已安装"
+"store.uninstall" = "移除"
 "store.update_badge" = "有更新"
 "store.author" = "作者"
 "store.version" = "版本"

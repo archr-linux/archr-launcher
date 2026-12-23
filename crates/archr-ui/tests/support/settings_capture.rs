@@ -2936,6 +2936,58 @@ fn module_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
             ..Offer::default()
         })),
     ));
+    // Arquivos, a system app on by default: installed, with Desinstalar;
+    // after it, the same page offers it again.
+    let mut files_list = list.clone();
+    let mut files_view = module_view();
+    files_view.system_apps.push(crate::apps::Row {
+        key: crate::apps::row("arquivos"),
+        name: "Arquivos".into(),
+        subtitle: String::new(),
+        summary: String::new(),
+        icon: None,
+        art: None,
+    });
+    files_list.set_modules(std::sync::Arc::new(files_view));
+    files_list.cursor = view.modules.len() + 1;
+    files_list.handle(Button::A);
+    let files_card = Card {
+        owner: "archr-linux".into(),
+        repo: "archr-module-arquivos".into(),
+        id: "arquivos".into(),
+        name: "Arquivos".into(),
+        description: "Gerenciador de arquivos em dois painéis".into(),
+        icon: "folder".into(),
+        version: "1.0.0".into(),
+        stars: 0,
+        reviewed: true,
+        digests: Vec::new(),
+    };
+    let mut files_cards = vec![files_card.clone()];
+    files_cards.extend(cards.iter().cloned());
+    files_list.module_store_reply(StoreReply::Listed {
+        tab: ModTab::Reviewed,
+        cards: files_cards,
+        problem: None,
+    });
+    let mut files = files_list.clone();
+    files.handle(Button::A);
+    files.module_store_reply(StoreReply::Offer(
+        "archr-linux/archr-module-arquivos".into(),
+        Ok(Box::new(Offer {
+            card: files_card,
+            version: "1.0.0".into(),
+            installed: Some("1.0.0".into()),
+            author: "archr-linux".into(),
+            license: "GPL-3.0".into(),
+            size: 4 * 1024,
+            reviewed: true,
+            permissions: vec![permission("modules.perm_files", "", true)],
+            ..Offer::default()
+        })),
+    ));
+    let mut files_off = files.clone();
+    files_off.handle(Button::X);
     // Information's header: the version on one line beside the longest
     // device name on the right.
     let mut info = ready();
@@ -2949,6 +3001,9 @@ fn module_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
         ("loja-modulo-fase2", api2),
         ("loja-modulo-sistema", actions),
         ("loja-modulo-atualizacao", update),
+        ("loja-modulos-arquivos", files_list),
+        ("loja-modulo-arquivos", files),
+        ("loja-modulo-arquivos-desinstalado", files_off),
         ("modulos-auto", auto),
         ("modulo-detalhes", details),
         ("pagina-rica", rich),

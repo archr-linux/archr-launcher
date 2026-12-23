@@ -400,9 +400,20 @@ impl Shop {
             _ => None,
         };
         let granted = record.map(|r| r.granted.clone()).unwrap_or_default();
-        let installed = record
-            .filter(|r| r.source == card.source())
-            .map(|r| r.version.clone());
+        let installed = if manifest.runtime == manifest::Runtime::System {
+            // A system app is installed while it is on, which it is by
+            // default: off once uninstalled (or switched off), and then
+            // the Loja offers it again.
+            super::system_app::enabled(None, record).then(|| {
+                record
+                    .filter(|r| r.source == card.source() && !r.version.is_empty())
+                    .map_or_else(|| manifest.version.clone(), |r| r.version.clone())
+            })
+        } else {
+            record
+                .filter(|r| r.source == card.source())
+                .map(|r| r.version.clone())
+        };
         let names = registry::system_names(self.systems.as_deref());
         // Access permissions only, without what it adds to the screens.
         let access = |permissions: manifest::Permissions| {

@@ -847,9 +847,31 @@ impl Settings {
                 }
                 Effect::None
             }
+            (Button::X, Some(offer)) if self.offer_uninstall() => {
+                // A system app is on without its module: uninstalling only
+                // switches it off, and the same page offers it again.
+                if let Some(shown) = &mut self.modules.offer {
+                    shown.installed = None;
+                }
+                Effect::Module(Request::Remove {
+                    module: offer.card.id,
+                    data: false,
+                })
+            }
             (Button::B, _) => self.back(),
             _ => Effect::None,
         }
+    }
+    /// The store page of a system app that is on (API 5): it can be
+    /// uninstalled from there, which switches it off.
+    fn offer_uninstall(&self) -> bool {
+        self.page() == Page::ModuleOffer
+            && self.offer_action() == Some("modules.installed")
+            && self.modules.offer.as_ref().is_some_and(|offer| {
+                crate::apps::SYSTEM_APPS
+                    .iter()
+                    .any(|(id, _)| *id == offer.card.id)
+            })
     }
     /// The main button of the permission page, as a locale key.
     pub fn offer_action(&self) -> Option<&'static str> {
@@ -921,6 +943,9 @@ impl Settings {
                 (None, false) => &[(Key('A'), "modules.choose"), (Key('B'), "hint.back")],
             },
             Page::ModuleOffer => match (self.offer_action(), scroll) {
+                (Some("modules.installed"), _) if self.offer_uninstall() => {
+                    &[(Key('X'), "store.uninstall"), (Key('B'), "hint.back")]
+                }
                 (Some("modules.installed") | None, _) => &[(Key('B'), "hint.back")],
                 (Some("modules.update"), _) => {
                     &[(Key('A'), "store.update"), (Key('B'), "hint.back")]
@@ -1758,5 +1783,78 @@ mod tests {
         state.module_store_reply(StoreReply::Done(Ok("modules.installed_ok")));
         assert_eq!(state.offer_action(), Some("modules.installed"));
         assert_eq!(state.error.as_ref().unwrap().1, "modules.installed_ok");
+    }
+
+    #[test]
+    fn a_system_app_that_is_on_can_be_uninstalled_from_the_store() {
+        let mut state = settings();
+        state.open(Page::ModuleStore);
+        let card = Card {
+            owner: "archr-linux".into(),
+            repo: "archr-module-arquivos".into(),
+            id: "arquivos".into(),
+            ..Card::default()
+        };
+        state.module_store_reply(StoreReply::Listed {
+            tab: Tab::Reviewed,
+            cards: vec![card.clone()],
+            problem: None,
+        });
+        state.handle(Button::A);
+        let offer = Offer {
+            card,
+            version: "1.0.0".into(),
+            installed: Some("1.0.0".into()),
+            ..Offer::default()
+        };
+        state.module_store_reply(StoreReply::Offer(
+            "archr-linux/archr-module-arquivos".into(),
+            Ok(Box::new(offer.clone())),
+        ));
+        assert_eq!(state.offer_action(), Some("modules.installed"));
+        assert_eq!(
+            state.modules_hints().unwrap(),
+            &[
+                (HintButton::Key('X'), "store.uninstall"),
+                (HintButton::Key('B'), "hint.back")
+            ]
+        );
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert_eq!(
+            state.handle(Button::X),
+            Effect::Module(Request::Remove {
+                module: "arquivos".into(),
+                data: false
+            })
+        );
+        // Off now: the same page offers it again.
+        assert_eq!(state.page(), Page::ModuleOffer);
+        assert_eq!(state.offer_action(), Some("modules.allow_install"));
+        assert_eq!(state.handle(Button::X), Effect::None);
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Module(Request::Store(StoreAction::Install(Box::new(Offer {
+                installed: None,
+                ..offer
+            }))))
+        );
+    }
+
+    #[test]
+    fn other_installed_modules_keep_their_store_page() {
+        let mut state = settings();
+        state.open(Page::ModuleStore);
+        state.modules.offer = Some(Offer {
+            card: Card {
+                id: "bateria".into(),
+                ..Card::default()
+            },
+            version: "1.0.0".into(),
+            installed: Some("1.0.0".into()),
+            ..Offer::default()
+        });
+        state.open(Page::ModuleOffer);
+        assert_eq!(state.handle(Button::X), Effect::None);
+        assert_eq!(state.offer_action(), Some("modules.installed"));
     }
 }

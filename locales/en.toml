@@ -890,6 +890,7 @@
 "store.use" = "Use now"
 "store.remove" = "Remove"
 "store.installed_badge" = "Installed"
+"store.uninstall" = "Uninstall"
 "store.update_badge" = "Update"
 "store.author" = "Author"
 "store.version" = "Version"
