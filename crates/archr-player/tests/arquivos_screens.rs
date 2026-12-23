@@ -1,0 +1,354 @@
+//! Arquivos' two panes (S40a): driven with buttons on a temp tree standing
+//! for the console's file system (`Cx::root`), as files_screens.rs drives
+//! S16. Nothing here touches a path outside the temp tree.
+use archr_player::app::Cx;
+use archr_player::arquivos::{installed, Clip, PanesScreen};
+use archr_player::files::mounts::{Fs, Mount};
+use archr_player::files::places::{State, STATE};
+use archr_player::nav::{Button, Nav, Screen, ScreenId};
+use archr_player::screens::{self, REGISTERED};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const MIB: u64 = 1_048_576;
+
+fn sized(path: &Path, len: u64) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::File::create(path).unwrap().set_len(len).unwrap();
+}
+
+/// `storage/roms` with `snes` (a 4 MiB and a 512 KiB game) and `gba`, the
+/// panes saved on them.
+fn world() -> (tempfile::TempDir, Cx) {
+    let dir = tempfile::tempdir().unwrap();
+    let roms = dir.path().join("storage/roms");
+    sized(&roms.join("snes/Chrono Trigger (USA).sfc"), 4 * MIB);
+    sized(&roms.join("snes/F-Zero (USA).sfc"), 512 * 1024);
+    sized(&roms.join("gba/Golden Sun (USA).gba"), 8 * MIB);
+    let mut cx = Cx::fixture(640, 480);
+    cx.root = Some(dir.path().to_path_buf());
+    let state = State {
+        left: PathBuf::from("/storage/roms/snes"),
+        right: PathBuf::from("/storage/roms/gba"),
+        ..State::default()
+    };
+    state.save(&cx.at(STATE)).unwrap();
+    (dir, cx)
+}
+
+fn settle(s: &mut dyn Screen, cx: &mut Cx) -> Nav {
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut nav;
+    loop {
+        nav = s.poll(cx);
+        if !s.loading() || Instant::now() >= until || !matches!(nav, Nav::Stay) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    nav
+}
+
+fn press(s: &mut dyn Screen, cx: &mut Cx, b: Button) -> Nav {
+    let nav = s.input(b, cx);
+    if !matches!(nav, Nav::Stay) {
+        return nav;
+    }
+    settle(s, cx)
+}
+
+fn open(cx: &mut Cx, standalone: bool) -> PanesScreen {
+    let mut s = PanesScreen::open(cx, standalone);
+    settle(&mut s, cx);
+    s
+}
+
+fn toast(cx: &Cx) -> Option<String> {
+    cx.toast.as_ref().map(|t| t.text.clone())
+}
+
+#[test]
+fn ids_and_registered() {
+    assert!(REGISTERED.contains(&ScreenId::S40a));
+    for id in [
+        ScreenId::S40b,
+        ScreenId::S40c,
+        ScreenId::S40d,
+        ScreenId::S40e,
+        ScreenId::S40f,
+        ScreenId::S40g,
+        ScreenId::S40h,
+        ScreenId::S40i,
+        ScreenId::S40j,
+        ScreenId::S40k,
+        ScreenId::S40l,
+        ScreenId::S40m,
+        ScreenId::S40n,
+        ScreenId::S40o,
+        ScreenId::S40q,
+    ] {
+        // Not built yet: no capture until their task builds them.
+        assert!(!REGISTERED.contains(&id), "{id:?}");
+        assert_eq!(ScreenId::parse(id.code()), Some(id));
+    }
+    assert_eq!(ScreenId::S40a.code(), "s40a");
+    assert_eq!(ScreenId::parse("s40q"), Some(ScreenId::S40q));
+}
+
+#[test]
+fn opens_on_the_saved_folders() {
+    let (_dir, mut cx) = world();
+    let s = open(&mut cx, false);
+    let a = s.shared();
+    let a = a.borrow();
+    assert_eq!(a.panes[0].dir, cx.at("/storage/roms/snes"));
+    assert_eq!(a.panes[1].dir, cx.at("/storage/roms/gba"));
+    assert_eq!(a.names(0), ["Chrono Trigger (USA).sfc", "F-Zero (USA).sfc"]);
+    assert_eq!(a.names(1), ["Golden Sun (USA).gba"]);
+    assert_eq!(a.focus, 0);
+}
+
+#[test]
+fn l1_r1_switch_focus() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    assert_eq!(s.shared().borrow().focus, 0);
+    press(&mut s, &mut cx, Button::R);
+    assert_eq!(s.shared().borrow().focus, 1);
+    // ↓ moves the focused pane only.
+    press(&mut s, &mut cx, Button::Down);
+    {
+        let a = s.shared();
+        let a = a.borrow();
+        assert_eq!(a.panes[0].scroll.focus, 0);
+    }
+    press(&mut s, &mut cx, Button::L);
+    assert_eq!(s.shared().borrow().focus, 0);
+    press(&mut s, &mut cx, Button::Down);
+    assert_eq!(s.shared().borrow().panes[0].scroll.focus, 1);
+}
+
+#[test]
+fn x_marks_and_status_counts_size() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    assert_eq!(s.status(&cx), None);
+    press(&mut s, &mut cx, Button::X);
+    {
+        let a = s.shared();
+        let a = a.borrow();
+        assert!(a.panes[0]
+            .marked
+            .contains(&cx.at("/storage/roms/snes/Chrono Trigger (USA).sfc")));
+        // X goes on to the next line.
+        assert_eq!(a.panes[0].scroll.focus, 1);
+    }
+    assert_eq!(s.status(&cx).as_deref(), Some("1 selecionado · 4,0 MB"));
+    press(&mut s, &mut cx, Button::X);
+    assert_eq!(s.status(&cx).as_deref(), Some("2 selecionados · 4,5 MB"));
+    // X again on a marked line takes the mark off (the last line keeps
+    // the focus: Up is the first).
+    press(&mut s, &mut cx, Button::Up);
+    press(&mut s, &mut cx, Button::X);
+    assert_eq!(s.status(&cx).as_deref(), Some("1 selecionado · 512 KB"));
+}
+
+#[test]
+fn b_goes_up_with_the_focus_on_the_folder_left() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    assert!(matches!(press(&mut s, &mut cx, Button::B), Nav::Stay));
+    let a = s.shared();
+    let a = a.borrow();
+    assert_eq!(a.panes[0].dir, cx.at("/storage/roms"));
+    let at = a.panes[0].scroll.focus;
+    assert_eq!(a.names(0)[at], "snes");
+}
+
+#[test]
+fn b_at_shortcut_root_opens_places() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    press(&mut s, &mut cx, Button::B);
+    assert_eq!(s.shared().borrow().panes[0].dir, cx.at("/storage/roms"));
+    // /storage/roms is the Jogos shortcut: B there opens Locais.
+    assert!(matches!(
+        press(&mut s, &mut cx, Button::B),
+        Nav::Push(ScreenId::S40b)
+    ));
+}
+
+#[test]
+fn read_only_folder_shows_lock_and_greys_paste() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    {
+        let a = s.shared();
+        let mut a = a.borrow_mut();
+        a.mounts = vec![Mount {
+            root: PathBuf::from("/storage/roms/gba"),
+            dev: 0,
+            source: "/dev/sda1".into(),
+            fs: Fs::Vfat,
+            read_only: true,
+        }];
+        a.refresh(1);
+        a.clip = Some(Clip {
+            paths: vec![cx.at("/storage/roms/snes/F-Zero (USA).sfc")],
+            cut: false,
+            from: cx.at("/storage/roms/snes"),
+        });
+    }
+    settle(&mut s, &mut cx);
+    let a = s.shared();
+    let a = a.borrow();
+    assert!(a.panes[1].lock, "a read-only mount");
+    assert!(!a.can_paste(1));
+    assert!(!a.panes[0].lock);
+    assert!(a.can_paste(0));
+}
+
+#[test]
+fn protected_folder_shows_lock() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    // /storage/roms: the engine never writes into its root.
+    press(&mut s, &mut cx, Button::B);
+    let a = s.shared();
+    let a = a.borrow();
+    assert!(a.panes[0].lock);
+    assert!(!a.can_paste(0));
+}
+
+#[test]
+fn select_all_on_truncated_listing_says_so() {
+    let (dir, mut cx) = world();
+    let big = dir.path().join("storage/roms/big");
+    fs::create_dir_all(&big).unwrap();
+    for i in 0..4097 {
+        fs::File::create(big.join(format!("{i:05}.bin"))).unwrap();
+    }
+    let mut s = open(&mut cx, false);
+    s.shared().borrow_mut().go(0, big.clone(), None);
+    settle(&mut s, &mut cx);
+    assert!(s.shared().borrow().panes[0].listing.truncated);
+    cx.toast = None;
+    s.select_all(&mut cx);
+    assert_eq!(s.shared().borrow().panes[0].marked.len(), 4096);
+    assert_eq!(
+        toast(&cx).as_deref(),
+        Some("Só os 4096 primeiros foram selecionados")
+    );
+}
+
+#[test]
+fn select_all_on_whole_listing_says_nothing() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    cx.toast = None;
+    s.select_all(&mut cx);
+    assert_eq!(s.shared().borrow().panes[0].marked.len(), 2);
+    assert_eq!(toast(&cx), None);
+    assert_eq!(s.status(&cx).as_deref(), Some("2 selecionados · 4,5 MB"));
+}
+
+#[test]
+fn pane_on_vanished_mount_falls_back_to_places() {
+    let (dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    cx.toast = None;
+    fs::remove_dir_all(dir.path().join("storage/roms/snes")).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    let nav = loop {
+        let nav = s.poll(&mut cx);
+        if !matches!(nav, Nav::Stay) || Instant::now() >= until {
+            break nav;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(matches!(nav, Nav::Push(ScreenId::S40b)));
+    assert!(toast(&cx).is_some());
+    // The pane left the folder that is gone (never a panic, never a
+    // listing of nothing).
+    settle(&mut s, &mut cx);
+    let a = s.shared();
+    let a = a.borrow();
+    assert!(a.panes[0].dir.is_dir());
+    assert_eq!(a.panes[1].dir, cx.at("/storage/roms/gba"));
+}
+
+#[test]
+fn standalone_b_at_places_exits() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, true);
+    press(&mut s, &mut cx, Button::B);
+    assert!(matches!(
+        press(&mut s, &mut cx, Button::B),
+        Nav::Push(ScreenId::S40b)
+    ));
+    let mut places = screens::build(ScreenId::S40b, &mut cx);
+    assert_eq!(places.id(), ScreenId::S40b);
+    assert!(matches!(places.input(Button::B, &mut cx), Nav::Exit));
+}
+
+#[test]
+fn in_player_b_at_places_pops() {
+    let (_dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    press(&mut s, &mut cx, Button::B);
+    assert!(matches!(
+        press(&mut s, &mut cx, Button::B),
+        Nav::Push(ScreenId::S40b)
+    ));
+    let mut places = screens::build(ScreenId::S40b, &mut cx);
+    assert!(matches!(places.input(Button::B, &mut cx), Nav::Pop));
+}
+
+#[test]
+fn l2_r2_jump_rows() {
+    let (dir, mut cx) = world();
+    let many = dir.path().join("storage/roms/many");
+    for i in 0..20 {
+        sized(&many.join(format!("{i:02}.bin")), 1);
+    }
+    let mut s = open(&mut cx, false);
+    s.shared().borrow_mut().go(0, many, None);
+    settle(&mut s, &mut cx);
+    s.trigger(archr_player::nav::Trigger::R2, &mut cx);
+    assert_eq!(
+        s.shared().borrow().panes[0].scroll.focus,
+        archr_player::files::JUMP
+    );
+    s.trigger(archr_player::nav::Trigger::L2, &mut cx);
+    assert_eq!(s.shared().borrow().panes[0].scroll.focus, 0);
+}
+
+#[test]
+fn header_says_where_it_was_opened_from() {
+    let (_dir, mut cx) = world();
+    let s = open(&mut cx, true);
+    assert_eq!(s.crumb(&cx), "Módulos");
+    let s = open(&mut cx, false);
+    assert_eq!(s.crumb(&cx), "Archer Player");
+}
+
+#[test]
+fn installed_needs_the_script_and_the_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = Cx::fixture(640, 480);
+    cx.root = Some(dir.path().to_path_buf());
+    let marker = cx.at("/storage/.config/archr-launcher/system-apps");
+    // No start script: off.
+    assert!(!installed(&cx));
+    sized(&cx.at("/usr/bin/start_archfiles.sh"), 10);
+    // Script and no marker: on (Arquivos is on by default).
+    assert!(installed(&cx));
+    // A marker without arquivos: switched off.
+    sized(&marker, 0);
+    assert!(!installed(&cx));
+    fs::write(&marker, "outro\narquivos-extra\n").unwrap();
+    assert!(!installed(&cx));
+    fs::write(&marker, "outro\narquivos\n").unwrap();
+    assert!(installed(&cx));
+}

@@ -3532,3 +3532,18 @@
 "arquivos.place_usb" = "USB drive"
 "arquivos.place_system" = "System"
 "arquivos.err_unsupported" = "This card does not keep permissions"
+"arquivos.title" = "Files"
+"arquivos.crumb_modules" = "Modules"
+"arquivos.crumb_player" = "Archer Player"
+"arquivos.items" = { one = "{count} item", few = "{count} items", many = "{count} items", other = "{count} items" }
+"arquivos.selected" = { one = "{count} selected · {size}", few = "{count} selected · {size}", many = "{count} selected · {size}", other = "{count} selected · {size}" }
+"arquivos.hint_open" = "Open"
+"arquivos.hint_select" = "Select"
+"arquivos.hint_actions" = "Actions"
+"arquivos.hint_panel" = "Pane"
+"arquivos.hint_back" = "Back"
+"arquivos.select_all_truncated" = "Only the first {count} were selected"
+"arquivos.truncated" = "Showing the first {count} items"
+"arquivos.folder_gone" = "The folder is no longer there"
+"arquivos.empty" = "Empty folder"
+"arquivos.unreadable" = "Could not read the folder"

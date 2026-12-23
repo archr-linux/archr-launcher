@@ -205,6 +205,30 @@ pub enum ScreenId {
     S33l,
     S33m,
     S33n,
+    /// Arquivos, the two-pane file manager (plan 2026-12-22): the panes
+    /// (S40a), Locais (S40b), the actions (S40c), a new file (S40d), the
+    /// paste's progress (S40e) and conflict (S40f), delete's question
+    /// (S40g), the editor (S40h), permissions and properties (S40i), the
+    /// trash (S40j), the search (S40k), Exibir (S40l), the config warning
+    /// (S40m), a script's output (S40n), the name keyboard (S40o) and
+    /// find/replace (S40q). Its mock-ups are named by code
+    /// (`docs/arquivos/maquetes/png/s40a-640x480.png`): code and slug are one.
+    S40a,
+    S40b,
+    S40c,
+    S40d,
+    S40e,
+    S40f,
+    S40g,
+    S40h,
+    S40i,
+    S40j,
+    S40k,
+    S40l,
+    S40m,
+    S40n,
+    S40o,
+    S40q,
 }
 
 /// The pages of the commands (S04), one mock-up each
@@ -238,7 +262,7 @@ const S04_SLUGS: [&str; COMMAND_PAGES] = [
 ];
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 142] = {
+    pub const ALL: [ScreenId; 158] = {
         use ScreenId::*;
         [
             S00,
@@ -383,6 +407,22 @@ impl ScreenId {
             S33l,
             S33m,
             S33n,
+            S40a,
+            S40b,
+            S40c,
+            S40d,
+            S40e,
+            S40f,
+            S40g,
+            S40h,
+            S40i,
+            S40j,
+            S40k,
+            S40l,
+            S40m,
+            S40n,
+            S40o,
+            S40q,
         ]
     };
 
@@ -515,6 +555,22 @@ impl ScreenId {
             S33l => "s33l",
             S33m => "s33m",
             S33n => "s33n",
+            S40a => "s40a",
+            S40b => "s40b",
+            S40c => "s40c",
+            S40d => "s40d",
+            S40e => "s40e",
+            S40f => "s40f",
+            S40g => "s40g",
+            S40h => "s40h",
+            S40i => "s40i",
+            S40j => "s40j",
+            S40k => "s40k",
+            S40l => "s40l",
+            S40m => "s40m",
+            S40n => "s40n",
+            S40o => "s40o",
+            S40q => "s40q",
         }
     }
 
@@ -647,6 +703,9 @@ impl ScreenId {
             S33l => "s33l-spotify-playlist",
             S33m => "s33m-spotify-conectar-aguardando",
             S33n => "s33n-spotify-conectar-sem-rede",
+            // Arquivos: the mock-ups' files carry the code alone.
+            S40a | S40b | S40c | S40d | S40e | S40f | S40g | S40h | S40i | S40j | S40k | S40l
+            | S40m | S40n | S40o | S40q => self.code(),
         }
     }
 
@@ -663,6 +722,11 @@ impl ScreenId {
     /// Rádio Online, whichever tab it shows.
     pub fn radio(self) -> bool {
         matches!(self, ScreenId::S11a | ScreenId::S11b | ScreenId::S11c)
+    }
+
+    /// Arquivos' screens (S40a-S40q), captured at 480x320 too.
+    pub fn arquivos(self) -> bool {
+        self.code().starts_with("s40")
     }
 
     pub fn video(self) -> bool {

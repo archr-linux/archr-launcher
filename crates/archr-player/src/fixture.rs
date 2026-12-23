@@ -297,6 +297,9 @@ const SAVER_LRC: &str = "[ti:Peixe Vivo]
 [01:12.00]Os pastores desta aldeia já me fazem zombaria
 ";
 
+/// Arquivos' tree under the fixture's root (its screens' `Cx::root`).
+const ARQUIVOS_ROOT: &str = "arquivos";
+
 fn io(e: std::io::Error) -> String {
     e.to_string()
 }
@@ -1400,6 +1403,61 @@ impl Mockups {
         Ok(())
     }
 
+    /// Arquivos' panes (`Arquivos-paineis.dc.html`): `roms/snes` and
+    /// `roms/gba` with the mock-up's names and sizes (sparse files), each
+    /// `imagens` folder holding what its line adds up to, and the state
+    /// file that opens the left pane on snes, the right one on gba. Its own
+    /// tree (`Cx::root` for the S40 screens), so S16a's folder stays the
+    /// mock-up's.
+    fn arquivos(root: &Path) -> Result<(), String> {
+        let roms = root.join("storage/roms");
+        const KIB: u64 = 1024;
+        const MIB: u64 = 1_048_576;
+        // 2026-12-01 at noon, a minute apart in the mock-up's order.
+        let base = noon(2026, 12, 1);
+        let snes: [(&str, u64); 9] = [
+            ("imagens/capas.png", 3_250_586),
+            ("Chrono Trigger (USA).sfc", 4 * MIB),
+            ("Donkey Kong Country (USA).sfc", 4 * MIB),
+            ("EarthBound (USA).sfc", 3 * MIB),
+            ("F-Zero (USA).sfc", 512 * KIB),
+            ("Super Mario World (USA).sfc", 512 * KIB),
+            ("Super Metroid (USA).sfc", 3 * MIB),
+            ("Yoshi's Island (USA).sfc", 2 * MIB),
+            ("gamelist.xml", 18 * KIB),
+        ];
+        let gba: [(&str, u64); 8] = [
+            ("imagens/capas.png", 2_516_582),
+            ("Advance Wars (USA).gba", 8 * MIB),
+            ("Golden Sun (USA).gba", 8 * MIB),
+            ("Metroid Fusion (USA).gba", 8 * MIB),
+            ("Mother 3 (Japan).gba", 32 * MIB),
+            ("Pokémon Emerald (USA).gba", 16 * MIB),
+            ("Wario Land 4 (USA).gba", 8 * MIB),
+            ("gamelist.xml", 11 * KIB),
+        ];
+        let lists: [(&str, &[(&str, u64)]); 2] = [("snes", &snes), ("gba", &gba)];
+        for (system, list) in lists {
+            for (n, (name, len)) in list.iter().enumerate() {
+                let path = roms.join(system).join(name);
+                sized(&path, *len)?;
+                let when = base + std::time::Duration::from_secs(60 * n as u64);
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&path)
+                    .and_then(|f| f.set_modified(when))
+                    .map_err(io)?;
+            }
+        }
+        let state = crate::files::places::State {
+            left: PathBuf::from("/storage/roms/snes"),
+            right: PathBuf::from("/storage/roms/gba"),
+            ..Default::default()
+        };
+        let at = root.join(crate::files::places::STATE.trim_start_matches('/'));
+        state.save(&at).map_err(io)
+    }
+
     pub fn create() -> Result<Self, String> {
         let root = std::env::temp_dir().join(format!("arch-player-fixture-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -1520,6 +1578,7 @@ impl Mockups {
         std::fs::write(saver.with_extension("lrc"), SAVER_LRC).map_err(io)?;
         playlists(&music, &entries)?;
         Self::files(&root)?;
+        Self::arquivos(&root.join(ARQUIVOS_ROOT))?;
         let builtin = root.join(
             crate::iptv::sources::BUILTIN_PATH
                 .strip_prefix('/')
@@ -1549,7 +1608,11 @@ impl Mockups {
     pub fn apply(&self, cx: &mut Cx, id: ScreenId) {
         cx.library = LibraryHandle::with_index(self.index.clone());
         cx.favorites = self.favorites.clone();
-        cx.root = Some(self.root.clone());
+        cx.root = Some(if id.arquivos() {
+            self.root.join(ARQUIVOS_ROOT)
+        } else {
+            self.root.clone()
+        });
         cx.daemon = DaemonLink::recording();
         // The notices (S03a-S03f) are drawn over the home's body.
         let home = matches!(
@@ -3228,6 +3291,22 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
             Button::Down,
             Button::Down,
             Button::A,
+        ],
+        // S40a: Donkey Kong Country marked, the focus on Super Mario World
+        // (the engine's name order puts gamelist.xml before it), the right
+        // pane's cursor on Golden Sun.
+        ScreenId::S40a => &[
+            Button::Down,
+            Button::Down,
+            Button::X,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::R,
+            Button::Down,
+            Button::Down,
+            Button::Down,
+            Button::L,
         ],
         // S32c: Salvar (the bottom row's last key).
         // S33a, s33g: the first playlist (Viagem de carro); s33j: Quintal

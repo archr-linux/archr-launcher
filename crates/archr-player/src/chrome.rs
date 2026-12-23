@@ -580,6 +580,25 @@ pub fn footer_with(
     Ok(())
 }
 
+/// The left edge of the footer's hints capsule [`footer_with`] draws for
+/// `hints` (what a status line at the footer's left must stop before).
+pub fn hints_left(f: &mut Frame, cx: &Cx, hints: &[(Hint, &'static str)]) -> i32 {
+    let m = &cx.m;
+    let right = m.w as i32 - m.px(12.);
+    if hints.is_empty() {
+        return right;
+    }
+    let first = style(Face::Regular, m.hint_px, cx.theme.text);
+    let rest = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
+    let mut fixed = m.px(6.) + m.px(12.);
+    for (i, (hint, key)) in hints.iter().enumerate() {
+        let text = cx.t(key);
+        fixed += glyph_w(f, cx, *hint) + f.measure(&text, if i == 0 { first } else { rest }) as i32;
+    }
+    let (gap, inner) = hint_gaps(m, hints.len(), fixed, right - m.px(12.));
+    right - (fixed + hints.len() as i32 * inner + hints.len().saturating_sub(1) as i32 * gap)
+}
+
 /// The space between two hints and between a key and its label: the
 /// mock-ups' 12 and 6 px, closed up to 4 and 3 when the labels of a
 /// longer language would leave `room` ("Pause" went off the left edge in

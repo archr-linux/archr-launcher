@@ -3532,3 +3532,18 @@
 "arquivos.place_usb" = "Pendrive"
 "arquivos.place_system" = "Sistema"
 "arquivos.err_unsupported" = "Este cartão não guarda permissões"
+"arquivos.title" = "Arquivos"
+"arquivos.crumb_modules" = "Módulos"
+"arquivos.crumb_player" = "Archer Player"
+"arquivos.items" = { one = "{count} item", other = "{count} itens" }
+"arquivos.selected" = { one = "{count} selecionado · {size}", other = "{count} selecionados · {size}" }
+"arquivos.hint_open" = "Abrir"
+"arquivos.hint_select" = "Selecionar"
+"arquivos.hint_actions" = "Ações"
+"arquivos.hint_panel" = "Painel"
+"arquivos.hint_back" = "Voltar"
+"arquivos.select_all_truncated" = "Só os {count} primeiros foram selecionados"
+"arquivos.truncated" = "Mostrando os primeiros {count} itens"
+"arquivos.folder_gone" = "A pasta não existe mais"
+"arquivos.empty" = "Pasta vazia"
+"arquivos.unreadable" = "Não foi possível ler a pasta"

@@ -1,5 +1,6 @@
 //! Every registered screen, drawn off-screen with fixture data at the three
-//! mock-up sizes: a PNG per screen and size in target/arch-player-captures/
+//! mock-up sizes (Arquivos' S40 screens at 480x320 too, owner's ruling): a
+//! PNG per screen and size in target/arch-player-captures/
 //! (tools/arch-player/compare.sh puts them beside the mock-ups), and every
 //! text drawn inside the screen and whole (no ellipsis, no clipping).
 use archr_player::app::{capture_all, Fixture, Job};
@@ -7,6 +8,8 @@ use archr_player::screens::REGISTERED;
 use std::path::PathBuf;
 
 const SIZES: [(u32, u32); 3] = [(640, 480), (720, 720), (1024, 768)];
+/// The smallest screen the launcher supports: every S40 screen fits it.
+const SMALL: (u32, u32) = (480, 320);
 
 fn out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/arch-player-captures")
@@ -19,7 +22,8 @@ fn every_registered_screen_captures_at_three_sizes() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut jobs = Vec::new();
     for id in REGISTERED {
-        for (w, h) in SIZES {
+        let small = id.arquivos().then_some(SMALL);
+        for (w, h) in SIZES.into_iter().chain(small) {
             let out = dir.join(format!("{}-{w}x{h}.png", id.slug()));
             let _ = std::fs::remove_file(&out);
             jobs.push(Job {
