@@ -9,6 +9,7 @@ pub mod props;
 pub mod places;
 pub mod run;
 pub mod search;
+pub mod syntax;
 pub mod text;
 pub mod trash;
 
