@@ -83,19 +83,16 @@ fn ids_and_registered() {
         ScreenId::S40j,
         ScreenId::S40i,
         ScreenId::S40k,
+        ScreenId::S40h,
+        ScreenId::S40m,
+        ScreenId::S40q,
     ] {
         assert!(REGISTERED.contains(&id), "{id:?}");
     }
-    for id in [
-        ScreenId::S40h,
-        ScreenId::S40m,
-        ScreenId::S40n,
-        ScreenId::S40q,
-    ] {
-        // Not built yet: no capture until their task builds them.
-        assert!(!REGISTERED.contains(&id), "{id:?}");
-        assert_eq!(ScreenId::parse(id.code()), Some(id));
-    }
+    // Not built yet: no capture until its task builds it.
+    let id = ScreenId::S40n;
+    assert!(!REGISTERED.contains(&id), "{id:?}");
+    assert_eq!(ScreenId::parse(id.code()), Some(id));
     assert_eq!(ScreenId::S40a.code(), "s40a");
     assert_eq!(ScreenId::parse("s40q"), Some(ScreenId::S40q));
 }
@@ -499,7 +496,7 @@ fn the_mockup_capture_is_the_launchers_arquivos() {
 #[test]
 fn a_screen_not_built_yet_is_cheap_and_leaves() {
     let mut cx = Cx::fixture(640, 480);
-    let mut s = screens::build(ScreenId::S40h, &mut cx);
+    let mut s = screens::build(ScreenId::S40n, &mut cx);
     assert!(!s.loading());
     assert!(matches!(s.poll(&mut cx), Nav::Stay));
     assert!(matches!(s.input(Button::B, &mut cx), Nav::Pop));

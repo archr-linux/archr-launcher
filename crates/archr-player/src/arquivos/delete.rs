@@ -322,12 +322,12 @@ fn kind_icon(cx: &Cx, kind: Kind, roms: bool) -> Icon {
 }
 
 /// A button of the dialogs: its label, the line under it, how it looks.
-struct Choice {
-    icon: Option<Icon>,
-    label: String,
-    sub: String,
-    danger: bool,
-    dim: bool,
+pub(super) struct Choice {
+    pub(super) icon: Option<Icon>,
+    pub(super) label: String,
+    pub(super) sub: String,
+    pub(super) danger: bool,
+    pub(super) dim: bool,
 }
 
 /// The sizes of a dialog's buttons at this screen: one line, two lines.
@@ -340,7 +340,7 @@ fn button_hs(cx: &Cx) -> (i32, i32) {
     )
 }
 
-fn choices_h(cx: &Cx, choices: &[Choice]) -> i32 {
+pub(super) fn choices_h(cx: &Cx, choices: &[Choice]) -> i32 {
     let (one, two) = button_hs(cx);
     let gap = cx.m.px(6.);
     choices
@@ -351,7 +351,7 @@ fn choices_h(cx: &Cx, choices: &[Choice]) -> i32 {
 }
 
 /// The dialog's buttons from `y`, `focus` lit.
-fn draw_choices(
+pub(super) fn draw_choices(
     f: &mut Frame,
     cx: &Cx,
     choices: &[Choice],
@@ -411,11 +411,13 @@ fn draw_choices(
     Ok(())
 }
 
-/// S40g's dialog (and the trash's "Esvaziar a lixeira?"): the head, the
-/// names box when there are names, the buttons.
-fn draw_question(
+/// S40g's dialog (and the trash's "Esvaziar a lixeira?", the editor's
+/// questions): the head with `icon` in `tint`, the names box when there are
+/// names, the buttons.
+pub(super) fn draw_question(
     f: &mut Frame,
     cx: &Cx,
+    (icon, tint): (Icon, Rgba),
     (title, sub): (&str, &str),
     names: &[(Icon, String)],
     choices: &[Choice],
@@ -440,16 +442,7 @@ fn draw_question(
     let r = place(cx, w, h);
     card(f, cx, r)?;
     let (x, mut y) = (r.x() + pad_x, r.y() + pad_y);
-    head(
-        f,
-        cx,
-        Icon::Glyph(Glyph::Trash),
-        t.danger,
-        title,
-        sub,
-        "",
-        (x, y, inner),
-    )?;
+    head(f, cx, icon, tint, title, sub, "", (x, y, inner))?;
     y += head_h + gap;
     if !names.is_empty() {
         let bh = names_h - gap;
@@ -700,7 +693,16 @@ impl Screen for DeleteScreen {
         f.fill(Rect::new(0, 0, m.w, m.h), 0., cx.theme.scrim)?;
         let choices = self.choices(cx);
         if let Some(t) = &self.texts {
-            draw_question(f, cx, (&t.title, &t.sub), &t.names, &choices, self.focus)?;
+            let trash = (Icon::Glyph(Glyph::Trash), cx.theme.danger);
+            draw_question(
+                f,
+                cx,
+                trash,
+                (&t.title, &t.sub),
+                &t.names,
+                &choices,
+                self.focus,
+            )?;
         }
         chrome::footer_with(f, cx, DELETE_HINTS, false)?;
         ui::toast(f, cx)?;
@@ -1268,7 +1270,16 @@ impl Screen for TrashScreen {
                     dim: false,
                 },
             ];
-            draw_question(f, cx, (&ask.title, &ask.sub), &[], &choices, ask.focus)?;
+            let trash = (Icon::Glyph(Glyph::Trash), t.danger);
+            draw_question(
+                f,
+                cx,
+                trash,
+                (&ask.title, &ask.sub),
+                &[],
+                &choices,
+                ask.focus,
+            )?;
         }
         ui::toast(f, cx)?;
         self.dirty = self.a.borrow().listing_trash();

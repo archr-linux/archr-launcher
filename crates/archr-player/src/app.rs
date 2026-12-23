@@ -1497,6 +1497,7 @@ pub fn run(options: Options) -> Result<i32, String> {
         }
         let mut pressed = None;
         let mut trigger = None;
+        let mut typed = None;
         if let Some(event) = idle_wait(&mut pump, timeout) {
             match &event {
                 Event::Quit { .. } => return Ok(cx.exit_code),
@@ -1507,14 +1508,37 @@ pub fn run(options: Options) -> Result<i32, String> {
                 Event::Window { .. } => stack.top().touch(),
                 _ => {}
             }
-            pressed = archr_ui::input::button_event(&event, &controllers, &mut repeat);
-            if pressed.is_none() {
-                trigger = triggers.read(&event, &controllers);
+            let keyboard = matches!(
+                event,
+                Event::KeyDown { .. } | Event::KeyUp { .. } | Event::TextInput { .. }
+            );
+            if keyboard && stack.top().wants_text() {
+                // The editor (S40h): the keys are typing, not the pad's
+                // buttons. A key let go still reaches the repeat (one held
+                // when the editor opened stops repeating).
+                typed = archr_ui::input::text_event(&event);
+                if matches!(event, Event::KeyUp { .. }) {
+                    let _ = archr_ui::input::button_event(&event, &controllers, &mut repeat);
+                }
+            } else {
+                pressed = archr_ui::input::button_event(&event, &controllers, &mut repeat);
+                if pressed.is_none() {
+                    match triggers.read(&event, &controllers) {
+                        Some((t, true)) => trigger = Some(t),
+                        Some((t, false)) => stack.trigger_up(t, &mut cx),
+                        None => {}
+                    }
+                }
             }
         }
         let pressed = pressed.or_else(|| repeat.poll(Instant::now()));
-        if pressed.is_some() || trigger.is_some() {
+        if pressed.is_some() || trigger.is_some() || typed.is_some() {
             idle.touch(Instant::now());
+        }
+        if let Some(k) = typed {
+            if !stack.text(k, &mut cx, &mut build) {
+                return Ok(cx.exit_code);
+            }
         }
         if let Some(button) = pressed {
             clicks.press(button, &cx);
@@ -1730,8 +1754,9 @@ fn lift_subtitles(cx: &mut Cx, lifted: &mut bool, shown: bool) {
 }
 
 /// L2 and R2 (no launcher action, so not a `Button`): a fresh press of
-/// either, once per press. Analog triggers send many axis events while
-/// held; a press counts again only after the trigger was let go.
+/// either, once per press (`true`), and its release (`false`). Analog
+/// triggers send many axis events while held; a press counts again only
+/// after the trigger was let go.
 #[derive(Default)]
 struct Triggers {
     held: [bool; 2],
@@ -1742,20 +1767,20 @@ impl Triggers {
         &mut self,
         event: &Event,
         controllers: &archr_ui::controllers::Controllers,
-    ) -> Option<crate::nav::Trigger> {
+    ) -> Option<(crate::nav::Trigger, bool)> {
         use crate::nav::Trigger;
         use archr_ui::pad::Pad;
         use sdl2::controller::Axis;
         if let Event::ControllerAxisMotion { axis, value, .. } = *event {
-            let slot = match axis {
-                Axis::TriggerLeft => 0,
-                Axis::TriggerRight => 1,
+            let (slot, t) = match axis {
+                Axis::TriggerLeft => (0, Trigger::L2),
+                Axis::TriggerRight => (1, Trigger::R2),
                 _ => return None,
             };
             // The same threshold as the pad's own (`Pad::pressed`).
             if value <= 19660 {
-                self.held[slot] = false;
-                return None;
+                let was = std::mem::take(&mut self.held[slot]);
+                return was.then_some((t, false));
             }
             if self.held[slot] {
                 return None;
@@ -1769,7 +1794,7 @@ impl Triggers {
         if let Event::ControllerAxisMotion { .. } = event {
             self.held[t as usize] = true;
         }
-        Some(t)
+        Some((t, true))
     }
 }
 

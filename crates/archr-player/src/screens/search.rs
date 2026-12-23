@@ -380,7 +380,7 @@ pub fn key_rects_in(
     let top = bottom - n * key_h - (n - 1) * gap;
     let fill = matches!(
         kb.mode,
-        Mode::Search | Mode::Url | Mode::Key | Mode::FileName | Mode::UserCode
+        Mode::Search | Mode::Url | Mode::Key | Mode::FileName | Mode::UserCode | Mode::Code
     );
     rows.iter()
         .enumerate()

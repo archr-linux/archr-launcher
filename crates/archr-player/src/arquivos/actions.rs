@@ -123,7 +123,7 @@ pub struct Act {
     /// The name S40o asks for.
     naming: Option<Naming>,
     /// The file the editor (S40h) opens.
-    editing: Option<PathBuf>,
+    pub(super) editing: Option<PathBuf>,
     /// What Apagar… (S40g) and Permissões/Propriedades (S40i) work on.
     pub(super) subject: Vec<PathBuf>,
     /// S40i opens on the permissions (else the properties).
@@ -411,13 +411,13 @@ fn op_error(cx: &Cx, work: Work, e: &OpError) -> String {
 
 // ---------------------------------------------------------------- cards
 
-/// A line of a card (S40c, S40d, S40l).
-struct CardRow {
+/// A line of a card (S40c, S40d, S40l; the editor's X menu).
+pub(super) struct CardRow {
     icon: Option<Icon>,
     label: String,
     /// A second line (S40d's extensions).
     sub: Option<String>,
-    dim: bool,
+    pub(super) dim: bool,
     /// A submenu opens from it (›).
     more: bool,
     /// On (S40l's toggles): a check at its end.
@@ -425,7 +425,7 @@ struct CardRow {
 }
 
 impl CardRow {
-    fn new(icon: Option<Icon>, label: String) -> Self {
+    pub(super) fn new(icon: Option<Icon>, label: String) -> Self {
         CardRow {
             icon,
             label,
@@ -439,20 +439,20 @@ impl CardRow {
 
 /// A card's head: an item's name and its line (S40c, S40l), or a caption
 /// (S40d's NOVO ARQUIVO).
-enum CardHead<'a> {
+pub(super) enum CardHead<'a> {
     Item(&'a str, &'a str),
     Caption(&'a str),
 }
 
 /// Where a card goes: its right edge, the top it may start at and the
 /// bottom it may reach; `align_bottom` puts its bottom there (S40d's).
-struct Place {
-    right: i32,
-    top: i32,
-    bottom: i32,
-    align_bottom: bool,
+pub(super) struct Place {
+    pub(super) right: i32,
+    pub(super) top: i32,
+    pub(super) bottom: i32,
+    pub(super) align_bottom: bool,
     /// The mock-up's width (css px): wider when its lines need it.
-    width: f32,
+    pub(super) width: f32,
 }
 
 /// The sizes of a card at this screen.
@@ -503,7 +503,7 @@ impl CardLook {
 /// Draws a card of `rows` with `focus` lit (`lit`: the keys act on it; else
 /// the line a submenu opened from) and the first line `scroll` keeps in
 /// view; its rect.
-fn draw_card(
+pub(super) fn draw_card(
     f: &mut Frame,
     cx: &Cx,
     place: &Place,

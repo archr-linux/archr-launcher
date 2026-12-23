@@ -53,6 +53,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub mod actions;
 pub mod delete;
+pub mod editor;
 pub mod panes;
 pub mod places;
 pub mod props;
@@ -61,6 +62,7 @@ pub mod transfer;
 
 pub use actions::{ActionsScreen, NameScreen, ViewScreen};
 pub use delete::{DeleteScreen, TrashScreen};
+pub use editor::{EditorScreen, WarnScreen};
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
 pub use props::PropsScreen;
@@ -343,6 +345,8 @@ pub struct Arquivos {
     pub(crate) del: delete::Del,
     /// S40i's part: the item read, a folder's size ([`props`]).
     pub(crate) props: props::Prop,
+    /// The editor's part: S40m's answer, the text clipboard ([`editor`]).
+    pub(crate) ed: editor::Ed,
     /// The mock-ups' S40e and S40f figures (captures only).
     pub pose: transfer::Pose,
     /// The mock-up's S40k hits (captures only).
@@ -415,6 +419,7 @@ impl Arquivos {
             act: actions::Act::default(),
             del: delete::Del::default(),
             props: props::Prop::default(),
+            ed: editor::Ed::default(),
             pose: transfer::Pose::default(),
             search_pose: search::Pose::default(),
         };
@@ -1206,7 +1211,7 @@ pub fn size_text(cx: &Cx, bytes: u64) -> String {
     cx.i18n.format(key, &[("value", &number)])
 }
 
-/// A screen of Arquivos whose task has not built it yet (S40c-S40q): the
+/// A screen of Arquivos whose task has not built it yet (S40n): the
 /// panes push its id, it says so and B leaves it. Never in `REGISTERED`,
 /// never captured.
 pub struct Unbuilt {

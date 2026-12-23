@@ -207,6 +207,9 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S40k,
     ScreenId::S40l,
     ScreenId::S40o,
+    ScreenId::S40h,
+    ScreenId::S40m,
+    ScreenId::S40q,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -407,7 +410,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S40j => Box::new(crate::arquivos::TrashScreen::build(cx)),
         S40i => Box::new(crate::arquivos::PropsScreen::build(cx)),
         S40k => Box::new(crate::arquivos::SearchScreen::build(cx)),
-        S40h | S40m | S40n | S40q => Box::new(crate::arquivos::Unbuilt::open(cx, id)),
+        S40h | S40m | S40q => crate::arquivos::editor::build(cx, id),
+        S40n => Box::new(crate::arquivos::Unbuilt::open(cx, id)),
     }
 }
 

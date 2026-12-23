@@ -300,6 +300,30 @@ const SAVER_LRC: &str = "[ti:Peixe Vivo]
 /// Arquivos' tree under the fixture's root (its screens' `Cx::root`).
 const ARQUIVOS_ROOT: &str = "arquivos";
 
+/// Cuphead's start script as the editor's mock-up shows it (S40h).
+const ARQUIVOS_SCRIPT: &str = r#"#!/bin/bash
+# Cuphead (PortMaster)
+
+XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+if [ -d "/opt/system/Tools/PortMaster/" ]; then
+  controlfolder="/opt/system/Tools/PortMaster"
+elif [ -d "/opt/tools/PortMaster/" ]; then
+  controlfolder="/opt/tools/PortMaster"
+else
+  controlfolder="$XDG_DATA_HOME/PortMaster"
+fi
+
+source $controlfolder/control.txt
+GAMEDIR="/$directory/ports/cuphead"
+cd "$GAMEDIR"
+> "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
+
+export LD_LIBRARY_PATH="$GAMEDIR/libs:$LD_LIBRARY_PATH"
+$GPTOKEYB "Cuphead" &
+./Cuphead
+"#;
+
 fn io(e: std::io::Error) -> String {
     e.to_string()
 }
@@ -1464,6 +1488,19 @@ impl Mockups {
             std::fs::create_dir_all(root.join(dir)).map_err(io)?;
         }
         sized(&roms.join("psx/Final Fantasy VII"), 0)?;
+        // The editor's (`Arquivos-editor.dc.html`): Cuphead's start script
+        // and a RetroArch setting for the system-config warning (S40m).
+        for (path, text) in [
+            ("storage/roms/ports/cuphead/start.sh", ARQUIVOS_SCRIPT),
+            (
+                "storage/.config/retroarch/retroarch.cfg",
+                "video_driver = \"gl\"\naudio_latency = \"64\"\n",
+            ),
+        ] {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().unwrap_or(root)).map_err(io)?;
+            std::fs::write(&at, text).map_err(io)?;
+        }
         let p = PathBuf::from;
         let state = crate::files::places::State {
             left: p("/storage/roms/snes"),
@@ -1588,6 +1625,39 @@ impl Mockups {
         .map(|n| snes.join(n))
         .to_vec();
         a.ask_delete(paths);
+        a
+    }
+
+    /// S40h's, S40q's and S40m's Arquivos: the editor on
+    /// `ports/cuphead/start.sh`, line 15's path selected (the mock-up's "Ln
+    /// 15, Col 35 · 25 selecionados"); S40q with "cuphead" to be replaced;
+    /// S40m: `retroarch.cfg` over the panes.
+    fn arquivos_editing(cx: &Cx, id: ScreenId) -> crate::arquivos::Arquivos {
+        use crate::files::text::Pos;
+        if id == ScreenId::S40m {
+            let mut a = Self::arquivos_posed(cx);
+            let cfg = a.real(Path::new("/storage/.config/retroarch/retroarch.cfg"));
+            a.edit(cfg);
+            return a;
+        }
+        let mut a = crate::arquivos::Arquivos::open(cx, true);
+        let script = a.real(Path::new("/storage/roms/ports/cuphead/start.sh"));
+        a.edit(script);
+        let (anchor, cursor, find) = if id == ScreenId::S40q {
+            (
+                Pos { line: 14, col: 27 },
+                Pos { line: 14, col: 34 },
+                Some(("cuphead".into(), "cuphead-v2".into())),
+            )
+        } else {
+            (Pos { line: 14, col: 9 }, Pos { line: 14, col: 34 }, None)
+        };
+        a.pose_editor(crate::arquivos::editor::Pose {
+            anchor,
+            cursor,
+            find,
+            keyboard: false,
+        });
         a
     }
 
@@ -2115,6 +2185,11 @@ impl Mockups {
             ScreenId::S40i => Some(Open::Arquivos(crate::arquivos::Shared(
                 Self::arquivos_props(cx).shared(),
             ))),
+            // S40h, S40q: the editor on Cuphead's start script; S40m: the
+            // warning for retroarch.cfg.
+            ScreenId::S40h | ScreenId::S40q | ScreenId::S40m => Some(Open::Arquivos(
+                crate::arquivos::Shared(Self::arquivos_editing(cx, id).shared()),
+            )),
             // S40k: Buscar "mario" em roms/snes.
             ScreenId::S40k => Some(Open::Arquivos(crate::arquivos::Shared(
                 Self::arquivos_searching(cx).shared(),

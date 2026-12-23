@@ -824,6 +824,20 @@ pub trait Screen {
     fn trigger(&mut self, _t: Trigger, _cx: &mut Cx) -> Nav {
         Nav::Stay
     }
+    /// L2 or R2 let go (the editor, S40h, extends its selection while one
+    /// is held).
+    fn trigger_up(&mut self, _t: Trigger, _cx: &mut Cx) {}
+    /// A physical keyboard's typing goes to [`Screen::text`] instead of
+    /// being read as buttons (the editor, S40h: its arrows move the caret,
+    /// they are not the D-pad).
+    fn wants_text(&self) -> bool {
+        false
+    }
+    /// A physical keyboard's key ([`archr_ui::input::text_event`]), for a
+    /// screen that [`Screen::wants_text`].
+    fn text(&mut self, _k: archr_ui::keyboard::TextKey, _cx: &mut Cx) -> Nav {
+        Nav::Stay
+    }
     /// The video player's screens (S09): what they draw goes to the
     /// controls layer above mpv's window. `Some(shown)` once their timers
     /// ran at `now` (auto-hide); None for every other screen.
@@ -900,6 +914,23 @@ impl Stack {
     /// L2 or R2 for the top screen; false when the app should exit.
     pub fn trigger(&mut self, t: Trigger, cx: &mut Cx, build: &mut Build<'_>) -> bool {
         let nav = self.top().trigger(t, cx);
+        self.apply(nav, cx, build)
+    }
+
+    /// L2 or R2 let go, for the top screen.
+    pub fn trigger_up(&mut self, t: Trigger, cx: &mut Cx) {
+        self.top().trigger_up(t, cx);
+    }
+
+    /// A physical keyboard's key for the top screen; false when the app
+    /// should exit.
+    pub fn text(
+        &mut self,
+        k: archr_ui::keyboard::TextKey,
+        cx: &mut Cx,
+        build: &mut Build<'_>,
+    ) -> bool {
+        let nav = self.top().text(k, cx);
         self.apply(nav, cx, build)
     }
 
