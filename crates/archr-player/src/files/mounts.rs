@@ -3,8 +3,9 @@
 //! Paste, trash, properties and places consult this.
 
 use std::ffi::CString;
+use std::ffi::OsString;
 use std::io;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,53 +91,62 @@ impl Fs {
     }
 }
 
-fn unescape(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
+fn unescape(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'\\'
-            && i + 3 < b.len()
-            && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c))
+    while i < s.len() {
+        if s[i] == b'\\'
+            && i + 3 < s.len()
+            && s[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c))
         {
-            let v = (b[i + 1] - b'0') as u32 * 64
-                + (b[i + 2] - b'0') as u32 * 8
-                + (b[i + 3] - b'0') as u32;
+            let v = (s[i + 1] - b'0') as u32 * 64
+                + (s[i + 2] - b'0') as u32 * 8
+                + (s[i + 3] - b'0') as u32;
             out.push(v as u8);
             i += 4;
         } else {
-            out.push(b[i]);
+            out.push(s[i]);
             i += 1;
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 pub fn parse_mountinfo(text: &str) -> Vec<Mount> {
-    text.lines().filter_map(parse_line).collect()
+    parse_mountinfo_bytes(text.as_bytes())
 }
 
-fn parse_line(line: &str) -> Option<Mount> {
-    let f: Vec<&str> = line.split_whitespace().collect();
-    let dash = f.iter().position(|x| *x == "-")?;
+/// Same as [`parse_mountinfo`] on raw bytes: mount points are not always
+/// UTF-8, and one odd line must not drop the whole table.
+pub fn parse_mountinfo_bytes(data: &[u8]) -> Vec<Mount> {
+    data.split(|b| *b == b'\n').filter_map(parse_line).collect()
+}
+
+fn parse_line(line: &[u8]) -> Option<Mount> {
+    let f: Vec<&[u8]> = line
+        .split(|b| b.is_ascii_whitespace())
+        .filter(|x| !x.is_empty())
+        .collect();
+    let dash = f.iter().position(|x| *x == b"-")?;
     if dash < 6 || f.len() < dash + 3 {
         return None;
     }
-    let (maj, min) = f[2].split_once(':')?;
+    let dev_s = std::str::from_utf8(f[2]).ok()?;
+    let (maj, min) = dev_s.split_once(':')?;
     let dev = libc::makedev(maj.parse().ok()?, min.parse().ok()?);
     Some(Mount {
-        root: PathBuf::from(unescape(f[4])),
+        root: PathBuf::from(OsString::from_vec(unescape(f[4]))),
         dev,
-        source: unescape(f[dash + 2]),
-        fs: Fs::from_name(f[dash + 1]),
-        read_only: f[5].split(',').any(|o| o == "ro"),
+        source: String::from_utf8_lossy(&unescape(f[dash + 2])).into_owned(),
+        fs: Fs::from_name(&String::from_utf8_lossy(f[dash + 1])),
+        read_only: f[5].split(|b| *b == b',').any(|o| o == b"ro"),
     })
 }
 
 /// The live mount table (`/proc/self/mountinfo`); empty when unreadable.
 pub fn mounts() -> Vec<Mount> {
-    std::fs::read_to_string("/proc/self/mountinfo")
-        .map(|t| parse_mountinfo(&t))
+    std::fs::read("/proc/self/mountinfo")
+        .map(|t| parse_mountinfo_bytes(&t))
         .unwrap_or_default()
 }
 
