@@ -54,10 +54,12 @@ use std::time::{Duration, Instant, SystemTime};
 pub mod actions;
 pub mod panes;
 pub mod places;
+pub mod transfer;
 
 pub use actions::{ActionsScreen, NameScreen, ViewScreen};
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
+pub use transfer::{ConflictScreen, TransferScreen};
 
 /// What the launcher hands off to (`archr-player --arquivos`).
 pub const START_SCRIPT: &str = "/usr/bin/start_archfiles.sh";
@@ -327,6 +329,8 @@ pub struct Arquivos {
     /// The actions' operation, the name asked for, what the next screen
     /// works on ([`actions`]).
     pub(crate) act: actions::Act,
+    /// The mock-ups' S40e and S40f figures (captures only).
+    pub pose: transfer::Pose,
 }
 
 /// [`Arquivos`] as screens hand it over (`Open` is compared and printed).
@@ -393,6 +397,7 @@ impl Arquivos {
             looking: None,
             next_look: Instant::now() + LOOK_EVERY,
             act: actions::Act::default(),
+            pose: transfer::Pose::default(),
         };
         a.roots = a.compute_roots();
         let path = a.state_path.clone();

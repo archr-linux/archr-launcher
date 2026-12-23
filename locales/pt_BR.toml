@@ -3600,3 +3600,30 @@
 "arquivos.view_hidden" = "Mostrar ocultos"
 "arquivos.view_select_all" = "Selecionar tudo"
 "arquivos.view_invert" = "Inverter seleção"
+"arquivos.hint_cancel" = "Cancelar"
+"arquivos.hint_apply_all" = "Aplicar a todos"
+"arquivos.prog_copy" = { one = "Copiando {count} item", other = "Copiando {count} itens" }
+"arquivos.prog_move" = { one = "Movendo {count} item", other = "Movendo {count} itens" }
+"arquivos.prog_of" = "{n} de {total}"
+"arquivos.prog_preparing" = "Preparando…"
+"arquivos.prog_cancelling" = "Cancelando…"
+"arquivos.eta_less_min" = "falta menos de 1 min"
+"arquivos.eta_min" = { one = "falta {count} min", other = "faltam {count} min" }
+"arquivos.eta_hours" = "faltam {hours} h {minutes} min"
+"arquivos.paste_done_copy" = { one = "{count} item copiado", other = "{count} itens copiados" }
+"arquivos.paste_done_move" = { one = "{count} item movido", other = "{count} itens movidos" }
+"arquivos.paste_cancel_copy" = { one = "{done} de {count} copiado (cancelado)", other = "{done} de {count} copiados (cancelado)" }
+"arquivos.paste_cancel_move" = { one = "{done} de {count} movido (cancelado)", other = "{done} de {count} movidos (cancelado)" }
+"arquivos.paste_none_copy" = "Nada copiado"
+"arquivos.paste_none_move" = "Nada movido"
+"arquivos.paste_skipped" = { one = "{count} pulado", other = "{count} pulados" }
+"arquivos.conflict_title" = "Já existe no destino"
+"arquivos.conflict_incoming" = "O QUE CHEGA"
+"arquivos.conflict_existing" = "O QUE ESTÁ LÁ"
+"arquivos.conflict_replace" = "Substituir"
+"arquivos.conflict_merge" = "Mesclar"
+"arquivos.conflict_keep" = "Manter os dois"
+"arquivos.conflict_skip" = "Pular"
+"arquivos.conflict_all" = "Aplicar a todos"
+"arquivos.conflict_left" = { one = "({count} restante)", other = "({count} restantes)" }
+"arquivos.conflict_when" = "{day}/{month} {hour}:{minute}"

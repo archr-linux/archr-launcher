@@ -1506,6 +1506,65 @@ impl Mockups {
         a
     }
 
+    /// S40e's and S40f's Arquivos: the panes posed, five games of the left
+    /// pane copied and the right pane focused; the mock-up's figures (2 of
+    /// 5, EarthBound at 1,9 of 3,0 MB) or its question (Golden Sun, 3 more
+    /// to come).
+    fn arquivos_pasting(cx: &Cx, id: ScreenId) -> crate::arquivos::Arquivos {
+        use crate::files::ops::{Facts, Progress, Question};
+        const MB: f64 = 1_048_576.;
+        let mut a = Self::arquivos_posed(cx);
+        let from = a.panes[0].dir.clone();
+        let paths = a.panes[0]
+            .listing
+            .entries
+            .iter()
+            .filter(|e| e.kind != crate::files::Kind::Dir)
+            .take(5)
+            .map(|e| e.path.clone())
+            .collect();
+        a.clip = Some(crate::arquivos::Clip {
+            paths,
+            cut: false,
+            from,
+        });
+        a.focus = 1;
+        if id == ScreenId::S40e {
+            a.pose.progress = Some(Progress {
+                bytes: (6.56 * MB) as u64,
+                total: (14. * MB) as u64,
+                items: 1,
+                total_items: 5,
+                current: "EarthBound (USA).sfc".into(),
+                speed: (12.6 * MB) as u64,
+                eta: Some(std::time::Duration::from_secs(40)),
+                file_bytes: (1.9 * MB) as u64,
+                file_total: (3. * MB) as u64,
+                skipped: 0,
+            });
+        } else {
+            let at = |s: &str| crate::files::trash::parse_date(s);
+            let gba = a.panes[1].dir.clone();
+            a.pose.question = Some(Question {
+                name: "Golden Sun (USA).gba".into(),
+                dest: gba.join("Golden Sun (USA).gba"),
+                incoming: Facts {
+                    size: 8 << 20,
+                    modified: at("2026-12-21T19:40:00"),
+                    dir: false,
+                },
+                existing: Facts {
+                    size: 8 << 20,
+                    modified: at("2026-11-02T10:15:00"),
+                    dir: false,
+                },
+                remaining: 3,
+                keep: gba.join("Golden Sun (USA) (2).gba"),
+            });
+        }
+        a
+    }
+
     /// S40b's Arquivos: opened by the launcher, the mock-up's three
     /// storages (main card, 2nd card, pendrive) and their free/total.
     fn arquivos_places(cx: &Cx) -> crate::arquivos::Arquivos {
@@ -1879,6 +1938,12 @@ impl Mockups {
                 }
                 Some(Open::Arquivos(crate::arquivos::Shared(a.shared())))
             }
+            // S40e, S40f: a paste of five games from roms/snes into
+            // roms/gba, its figures and its question posed (nothing is
+            // copied).
+            ScreenId::S40e | ScreenId::S40f => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_pasting(cx, id).shared(),
+            ))),
             // S16i: 418 of 652 MB, 12,4 MB/s, 19 s left (nothing is copied).
             ScreenId::S16i => Some(Open::FileProgress(crate::files::ops::Progress {
                 bytes: 418 * 1_048_576,
@@ -3250,6 +3315,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S07c => &[Button::Down, Button::Right, Button::Right, Button::Right],
         // The second album.
         ScreenId::S07d => &[Button::Right],
+        // S40f: Aplicar a todos on.
+        ScreenId::S40f => &[Button::X],
         // The second track.
         ScreenId::S07e => &[Button::Down],
         // S08c: the third song of the queue.

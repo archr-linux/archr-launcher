@@ -75,6 +75,10 @@ pub struct Question {
     /// Conflicts already known to follow this one in the same folder (the
     /// pasted items, or a merged folder's entries); 0 for the last one.
     pub remaining: u32,
+    /// Where `Choice::KeepBoth` would put it now (`dir/stem (1).ext`),
+    /// found on the job's thread: the question's screen never looks at the
+    /// disk.
+    pub keep: PathBuf,
 }
 
 #[derive(Debug, Clone)]
@@ -1411,6 +1415,10 @@ fn put(
                 incoming: incoming.clone(),
                 existing: facts(&target, &tm, &cx.ctl.cancel),
                 remaining,
+                keep: match st.policy {
+                    Policy::Ask => free_name_os(dir, name),
+                    Policy::Always(_) => PathBuf::new(),
+                },
             };
             match decide(cx, st, q)? {
                 Choice::Skip => {

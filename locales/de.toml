@@ -3600,3 +3600,30 @@
 "arquivos.view_hidden" = "Show hidden"
 "arquivos.view_select_all" = "Select all"
 "arquivos.view_invert" = "Invert selection"
+"arquivos.hint_cancel" = "Cancel"
+"arquivos.hint_apply_all" = "Apply to all"
+"arquivos.prog_copy" = { one = "Copying {count} item", other = "Copying {count} items" }
+"arquivos.prog_move" = { one = "Moving {count} item", other = "Moving {count} items" }
+"arquivos.prog_of" = "{n} of {total}"
+"arquivos.prog_preparing" = "Preparing…"
+"arquivos.prog_cancelling" = "Cancelling…"
+"arquivos.eta_less_min" = "less than 1 min left"
+"arquivos.eta_min" = { one = "{count} min left", other = "{count} min left" }
+"arquivos.eta_hours" = "{hours} h {minutes} min left"
+"arquivos.paste_done_copy" = { one = "{count} item copied", other = "{count} items copied" }
+"arquivos.paste_done_move" = { one = "{count} item moved", other = "{count} items moved" }
+"arquivos.paste_cancel_copy" = { one = "{done} of {count} copied (cancelled)", other = "{done} of {count} copied (cancelled)" }
+"arquivos.paste_cancel_move" = { one = "{done} of {count} moved (cancelled)", other = "{done} of {count} moved (cancelled)" }
+"arquivos.paste_none_copy" = "Nothing copied"
+"arquivos.paste_none_move" = "Nothing moved"
+"arquivos.paste_skipped" = { one = "{count} skipped", other = "{count} skipped" }
+"arquivos.conflict_title" = "Already in the destination"
+"arquivos.conflict_incoming" = "INCOMING"
+"arquivos.conflict_existing" = "ALREADY THERE"
+"arquivos.conflict_replace" = "Replace"
+"arquivos.conflict_merge" = "Merge"
+"arquivos.conflict_keep" = "Keep both"
+"arquivos.conflict_skip" = "Skip"
+"arquivos.conflict_all" = "Apply to all"
+"arquivos.conflict_left" = { one = "({count} left)", other = "({count} left)" }
+"arquivos.conflict_when" = "{month}/{day} {hour}:{minute}"
