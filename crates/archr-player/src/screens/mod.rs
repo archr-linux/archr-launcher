@@ -204,6 +204,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S40g,
     ScreenId::S40i,
     ScreenId::S40j,
+    ScreenId::S40k,
     ScreenId::S40l,
     ScreenId::S40o,
 ];
@@ -405,7 +406,8 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S40g => Box::new(crate::arquivos::DeleteScreen::build(cx)),
         S40j => Box::new(crate::arquivos::TrashScreen::build(cx)),
         S40i => Box::new(crate::arquivos::PropsScreen::build(cx)),
-        S40h | S40k | S40m | S40n | S40q => Box::new(crate::arquivos::Unbuilt::open(cx, id)),
+        S40k => Box::new(crate::arquivos::SearchScreen::build(cx)),
+        S40h | S40m | S40n | S40q => Box::new(crate::arquivos::Unbuilt::open(cx, id)),
     }
 }
 

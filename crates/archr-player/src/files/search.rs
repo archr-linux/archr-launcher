@@ -60,6 +60,11 @@ impl SearchJob {
     pub fn cancel(&self) {
         self.shared.cancel.store(true, Ordering::Release);
     }
+
+    /// The job was told to stop (by `cancel` or by being dropped).
+    pub fn cancelled(&self) -> bool {
+        self.shared.cancel.load(Ordering::Acquire)
+    }
 }
 
 impl Drop for SearchJob {

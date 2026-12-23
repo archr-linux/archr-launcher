@@ -3689,3 +3689,11 @@
 "arquivos.kind_ext" = "{kind} (.{ext})"
 "arquivos.props_bytes" = { one = "{count} byte", other = "{count} bytes" }
 "arquivos.perms_partial" = "{done} de {total} aplicados · {reason}"
+"arquivos.search_title" = "Buscar \"{needle}\" em {folder}"
+"arquivos.search_title_kb" = "Buscar em {folder}"
+"arquivos.search_running" = "Buscando…"
+"arquivos.search_none" = "Nada encontrado"
+"arquivos.search_found" = { one = "{count} encontrado", other = "{count} encontrados" }
+"arquivos.search_capped" = { one = "{count} encontrado (limite {max})", other = "{count} encontrados (limite {max})" }
+"arquivos.hint_open_folder" = "Abrir pasta"
+"arquivos.hint_search" = "Buscar"

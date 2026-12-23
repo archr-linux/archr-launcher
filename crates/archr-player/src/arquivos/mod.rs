@@ -56,6 +56,7 @@ pub mod delete;
 pub mod panes;
 pub mod places;
 pub mod props;
+pub mod search;
 pub mod transfer;
 
 pub use actions::{ActionsScreen, NameScreen, ViewScreen};
@@ -63,6 +64,7 @@ pub use delete::{DeleteScreen, TrashScreen};
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
 pub use props::PropsScreen;
+pub use search::SearchScreen;
 pub use transfer::{ConflictScreen, TransferScreen};
 
 /// What the launcher hands off to (`archr-player --arquivos`).
@@ -343,6 +345,8 @@ pub struct Arquivos {
     pub(crate) props: props::Prop,
     /// The mock-ups' S40e and S40f figures (captures only).
     pub pose: transfer::Pose,
+    /// The mock-up's S40k hits (captures only).
+    pub(crate) search_pose: search::Pose,
 }
 
 /// [`Arquivos`] as screens hand it over (`Open` is compared and printed).
@@ -412,6 +416,7 @@ impl Arquivos {
             del: delete::Del::default(),
             props: props::Prop::default(),
             pose: transfer::Pose::default(),
+            search_pose: search::Pose::default(),
         };
         a.roots = a.compute_roots();
         let path = a.state_path.clone();

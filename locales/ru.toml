@@ -3689,3 +3689,11 @@
 "arquivos.kind_ext" = "{kind} (.{ext})"
 "arquivos.props_bytes" = { one = "{count} byte", few = "{count} bytes", many = "{count} bytes", other = "{count} bytes" }
 "arquivos.perms_partial" = "{done} of {total} applied · {reason}"
+"arquivos.search_title" = "Search \"{needle}\" in {folder}"
+"arquivos.search_title_kb" = "Search in {folder}"
+"arquivos.search_running" = "Searching…"
+"arquivos.search_none" = "Nothing found"
+"arquivos.search_found" = { one = "{count} found", few = "{count} found", many = "{count} found", other = "{count} found" }
+"arquivos.search_capped" = { one = "{count} found (limit {max})", few = "{count} found (limit {max})", many = "{count} found (limit {max})", other = "{count} found (limit {max})" }
+"arquivos.hint_open_folder" = "Open folder"
+"arquivos.hint_search" = "Search"

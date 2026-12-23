@@ -1625,6 +1625,38 @@ impl Mockups {
         a
     }
 
+    /// S40k's Arquivos: Buscar "mario" em roms/snes with seven hits (posed,
+    /// nothing is searched), the first focused.
+    fn arquivos_searching(cx: &Cx) -> crate::arquivos::Arquivos {
+        use crate::files::{Entry, Kind};
+        const MB: u64 = 1_048_576;
+        let mut a = Self::arquivos_posed(cx);
+        let dir = a.panes[0].dir.clone();
+        let hit = |sub: &str, name: &str, size: u64| Entry {
+            name: name.into(),
+            path: dir.join(sub).join(name),
+            kind: Kind::Other,
+            size,
+            modified: None,
+            hidden: false,
+        };
+        let hits = vec![
+            hit("", "Super Mario World (USA).sfc", 2 * MB),
+            hit("", "Super Mario All-Stars (USA).sfc", 5 * MB / 2),
+            hit(
+                "hacks",
+                "Super Mario World - Dark Forest (Hack).sfc",
+                3 * MB,
+            ),
+            hit("favoritos", "Super Mario Kart (USA).sfc", MB),
+            hit("favoritos", "Mario Paint (USA).sfc", 5 * MB / 4),
+            hit("traduzidos/pt-BR", "Super Mario RPG (BR).sfc", 4 * MB),
+            hit("demos", "Mario no Mundo dos Sonhos.sfc", 512 * 1024),
+        ];
+        a.pose_search("mario", hits);
+        a
+    }
+
     /// S40j's Arquivos: the mock-up's six items in the trash (posed, not
     /// listed): today 09:12 and 08:47, yesterday 22:30, then 19/12, 17/12
     /// and 15/12.
@@ -2082,6 +2114,10 @@ impl Mockups {
             // S40i: Permissões on ports/cuphead/start.sh.
             ScreenId::S40i => Some(Open::Arquivos(crate::arquivos::Shared(
                 Self::arquivos_props(cx).shared(),
+            ))),
+            // S40k: Buscar "mario" em roms/snes.
+            ScreenId::S40k => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_searching(cx).shared(),
             ))),
             // S40j: the trash with the mock-up's six items.
             ScreenId::S40j => Some(Open::Arquivos(crate::arquivos::Shared(

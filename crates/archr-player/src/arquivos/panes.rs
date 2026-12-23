@@ -483,7 +483,7 @@ fn path_text(f: &mut Frame, parts: &[String], st: Style, room: i32) -> String {
 }
 
 /// The lines a pane in `rect` shows.
-fn lines_in(cx: &Cx, rect: Rect) -> usize {
+pub(crate) fn lines_in(cx: &Cx, rect: Rect) -> usize {
     let m = &cx.m;
     let inset = m.px(3.);
     let room = rect.height() as i32 - m.px(34.) - 2 * inset;
@@ -493,7 +493,7 @@ fn lines_in(cx: &Cx, rect: Rect) -> usize {
 
 /// A line's icon: the mock-up's game pad for a game under the ROM folders,
 /// else the kind's (S16's tiles' icons).
-fn line_icon(cx: &Cx, kind: Kind, roms: bool) -> Icon {
+pub(crate) fn line_icon(cx: &Cx, kind: Kind, roms: bool) -> Icon {
     match kind {
         Kind::Other if roms => Icon::Svg(icons::GAMEPAD_2),
         Kind::Dir => Icon::Glyph(Glyph::Folder),
