@@ -668,24 +668,12 @@ impl FilesScreen {
                 let path = item.entry.path.clone();
                 self.go(path, None);
             }
-            // The tree of the compressed file, and the items of the list.
-            Kind::Archive => {
-                cx.pending = Some(Open::File(item.entry.path.clone()));
-                return screens::open(ScreenId::S16b);
+            // The archive's tree, a media list's items, the player: as
+            // Arquivos opens them ([`open_file`]).
+            Kind::Archive | Kind::Playlist | Kind::Station | Kind::Audio | Kind::Video => {
+                let around: Vec<&Entry> = self.items.iter().map(|i| &i.entry).collect();
+                return open_file(cx, &item.entry, &around);
             }
-            // A list in IPTV's folder is an IPTV list (it was sent there
-            // as one): IPTV's own lists, not the media list.
-            Kind::Playlist
-                if item.entry.path.parent()
-                    == Some(cx.at(crate::iptv::user::USER_DIR).as_path()) =>
-            {
-                return screens::notices::gate(cx, screens::notices::Notice::Iptv, ScreenId::S12f);
-            }
-            Kind::Playlist | Kind::Station => {
-                cx.pending = Some(Open::File(item.entry.path.clone()));
-                return screens::open(ScreenId::S16d);
-            }
-            Kind::Audio | Kind::Video => return self.play_here(cx),
             // S16k asks how (F133). Only what the listing of this manager
             // shows, under its root, is ever offered to run.
             Kind::Script | Kind::Exec => {
@@ -707,50 +695,6 @@ impl FilesScreen {
             Kind::Pdf | Kind::Text | Kind::Image | Kind::Other => self.open_actions(),
         }
         Nav::Stay
-    }
-
-    /// A on a song or a video: plays it with the ones of its kind in the
-    /// folder around it (the library's rule, F011) and opens the player
-    /// over this screen, which stays under it: B from the player is this
-    /// folder with the focus where it was (F134).
-    fn play_here(&mut self, cx: &mut Cx) -> Nav {
-        let Some(kind) = self.items.get(self.scroll.focus).map(|i| i.entry.kind) else {
-            return Nav::Stay;
-        };
-        let same: Vec<&Entry> = self
-            .items
-            .iter()
-            .map(|i| &i.entry)
-            .filter(|e| e.kind == kind)
-            .collect();
-        let at = same
-            .iter()
-            .position(|e| Some(&e.path) == self.items.get(self.scroll.focus).map(|i| &i.entry.path))
-            .unwrap_or(0);
-        let from = at
-            .saturating_sub(MAX_QUEUE / 2)
-            .min(same.len().saturating_sub(MAX_QUEUE));
-        let items: Vec<QueueItem> = same[from..same.len().min(from + MAX_QUEUE)]
-            .iter()
-            .map(|e| QueueItem {
-                path: e.path.to_string_lossy().into_owned(),
-                title: None,
-                artist: None,
-                album: None,
-                headers: Vec::new(),
-                variants: Vec::new(),
-            })
-            .collect();
-        let (play, show) = if kind == Kind::Video {
-            (PlayKind::Video, ScreenId::S09a)
-        } else {
-            (PlayKind::Music, ScreenId::S08a)
-        };
-        if screens::load(cx, play, items, at - from) {
-            screens::open(show)
-        } else {
-            Nav::Stay
-        }
     }
 
     fn up(&mut self) -> Nav {
@@ -1201,6 +1145,66 @@ fn delete_text(cx: &Cx, paths: &[PathBuf]) -> (String, String) {
         ),
     };
     (title, text)
+}
+
+/// A on a file both managers open alike (S16a and Arquivos' panes):
+/// an archive's tree (S16b); a media list's items (S16d), or IPTV's own
+/// lists for one in IPTV's folder; a song or a video played with the ones
+/// of its kind among `around` (the folder listed, the library's rule, F011)
+/// and the player opened over the manager, which stays under it: B from
+/// the player is the folder with the focus where it was (F134). Any other
+/// kind stays (each manager opens those its own way).
+pub(crate) fn open_file(cx: &mut Cx, entry: &Entry, around: &[&Entry]) -> Nav {
+    match entry.kind {
+        Kind::Archive => {
+            cx.pending = Some(Open::File(entry.path.clone()));
+            screens::open(ScreenId::S16b)
+        }
+        // A list in IPTV's folder is an IPTV list (it was sent there as
+        // one): IPTV's own lists, not the media list.
+        Kind::Playlist
+            if entry.path.parent() == Some(cx.at(crate::iptv::user::USER_DIR).as_path()) =>
+        {
+            screens::notices::gate(cx, screens::notices::Notice::Iptv, ScreenId::S12f)
+        }
+        Kind::Playlist | Kind::Station => {
+            cx.pending = Some(Open::File(entry.path.clone()));
+            screens::open(ScreenId::S16d)
+        }
+        Kind::Audio | Kind::Video => play_in(cx, entry, around),
+        _ => Nav::Stay,
+    }
+}
+
+/// [`open_file`] on a song or a video.
+fn play_in(cx: &mut Cx, entry: &Entry, around: &[&Entry]) -> Nav {
+    let kind = entry.kind;
+    let same: Vec<&Entry> = around.iter().copied().filter(|e| e.kind == kind).collect();
+    let at = same.iter().position(|e| e.path == entry.path).unwrap_or(0);
+    let from = at
+        .saturating_sub(MAX_QUEUE / 2)
+        .min(same.len().saturating_sub(MAX_QUEUE));
+    let items: Vec<QueueItem> = same[from..same.len().min(from + MAX_QUEUE)]
+        .iter()
+        .map(|e| QueueItem {
+            path: e.path.to_string_lossy().into_owned(),
+            title: None,
+            artist: None,
+            album: None,
+            headers: Vec::new(),
+            variants: Vec::new(),
+        })
+        .collect();
+    let (play, show) = if kind == Kind::Video {
+        (PlayKind::Video, ScreenId::S09a)
+    } else {
+        (PlayKind::Music, ScreenId::S08a)
+    };
+    if screens::load(cx, play, items, at - from) {
+        screens::open(show)
+    } else {
+        Nav::Stay
+    }
 }
 
 pub(crate) fn name_of(p: &Path) -> String {

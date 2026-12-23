@@ -127,7 +127,7 @@ pub struct Act {
     /// What Apagar… (S40g) and Permissões/Propriedades (S40i) work on.
     pub(super) subject: Vec<PathBuf>,
     /// S40i opens on the permissions (else the properties).
-    perms: bool,
+    pub(super) perms: bool,
 }
 
 impl Arquivos {

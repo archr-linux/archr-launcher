@@ -9,12 +9,13 @@
 //! its workers, and a frame draws only the lines that fit. The texts a frame
 //! shows (crumb, path bars, counts, sizes, the status) are made when what
 //! they say changes ([`Pane::gen`], [`Pane::marks_gen`]), not every frame.
+use super::output::{self, RunAsk};
 use super::{size_text, Arquivos, Event, Pane, Shared};
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, glass, line_h, style, white};
-use crate::files::{self, Kind};
+use crate::files::{self, Entry, Kind};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId, Trigger};
-use crate::screens::files::tile;
+use crate::screens::files::{open_file, tile};
 use crate::screens::ui::{self, Icon};
 use crate::screens::{icons, Open, REGISTERED};
 use archr_ui::kit::{Align, Face, Glyph, Rgba, Style};
@@ -118,6 +119,8 @@ pub struct PanesScreen {
     panes: [PaneTexts; 2],
     /// Drawn beneath a modal: no footer, status or toast.
     under: bool,
+    /// The question A on a script or a program asks.
+    ask: Option<RunAsk>,
 }
 
 impl PanesScreen {
@@ -135,6 +138,7 @@ impl PanesScreen {
             texts: Texts::default(),
             panes: Default::default(),
             under: false,
+            ask: None,
         }
     }
 
@@ -200,18 +204,54 @@ impl PanesScreen {
         }
     }
 
-    /// A: into a folder. Opening files comes with their screens.
-    fn open_entry(&mut self) -> Nav {
-        let mut a = self.a.borrow_mut();
-        let focus = a.focus;
-        let Some(e) = a.panes[focus].focused() else {
-            return Nav::Stay;
-        };
-        if e.kind == Kind::Dir {
-            let path = e.path.clone();
-            a.go(focus, path, None);
+    /// The run question's lines while it shows (A on a script or a
+    /// program).
+    pub fn run_menu(&self, cx: &Cx) -> Option<Vec<String>> {
+        self.ask.as_ref().map(|q| q.labels(cx))
+    }
+
+    /// A, by the focused entry's kind: a folder is entered; a text opens
+    /// in the editor (S40h, or S40m first for a system file); a script or
+    /// a program asks how to run it; an archive, a media list, a song or a
+    /// video open as S16 opens them ([`open_file`]); anything else opens
+    /// its properties (S40i).
+    fn open_entry(&mut self, cx: &mut Cx) -> Nav {
+        enum Then {
+            Stay,
+            Push(ScreenId),
         }
-        Nav::Stay
+        let then = {
+            let mut a = self.a.borrow_mut();
+            let focus = a.focus;
+            let Some(e) = a.panes[focus].focused() else {
+                return Nav::Stay;
+            };
+            let path = e.path.clone();
+            match e.kind {
+                Kind::Dir => {
+                    a.go(focus, path, None);
+                    Then::Stay
+                }
+                Kind::Text => Then::Push(a.edit(path)),
+                Kind::Script | Kind::Exec => {
+                    self.ask = output::offer(cx, e);
+                    Then::Stay
+                }
+                Kind::Archive | Kind::Playlist | Kind::Station | Kind::Audio | Kind::Video => {
+                    let around: Vec<&Entry> = a.panes[focus].listing.entries.iter().collect();
+                    return open_file(cx, e, &around);
+                }
+                Kind::Pdf | Kind::Image | Kind::Other => {
+                    a.ask_props(vec![path]);
+                    a.act.perms = false;
+                    Then::Push(ScreenId::S40i)
+                }
+            }
+        };
+        match then {
+            Then::Stay => Nav::Stay,
+            Then::Push(id) => self.push(cx, id),
+        }
     }
 
     /// B: the parent folder, the focus on the folder left; Locais at a
@@ -244,6 +284,13 @@ impl Screen for PanesScreen {
 
     fn input(&mut self, b: Button, cx: &mut Cx) -> Nav {
         self.dirty = true;
+        if let Some(q) = self.ask.as_mut() {
+            let nav = q.input(b, cx, &self.a);
+            if nav.is_some() {
+                self.ask = None;
+            }
+            return nav.unwrap_or(Nav::Stay);
+        }
         match b {
             Button::Up | Button::Down => {
                 let mut a = self.a.borrow_mut();
@@ -254,7 +301,7 @@ impl Screen for PanesScreen {
             }
             Button::L => self.a.borrow_mut().focus = 0,
             Button::R => self.a.borrow_mut().focus = 1,
-            Button::A => return self.open_entry(),
+            Button::A => return self.open_entry(cx),
             Button::X => {
                 let mut a = self.a.borrow_mut();
                 let focus = a.focus;
@@ -270,6 +317,9 @@ impl Screen for PanesScreen {
     }
 
     fn trigger(&mut self, t: Trigger, _cx: &mut Cx) -> Nav {
+        if self.ask.is_some() {
+            return Nav::Stay;
+        }
         let mut a = self.a.borrow_mut();
         let focus = a.focus;
         let p = &mut a.panes[focus];
@@ -283,6 +333,13 @@ impl Screen for PanesScreen {
     }
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
+        if let Some(mut q) = self.ask.take() {
+            // The panes beneath, then the question over them.
+            let r = self.draw_under(f, cx).and_then(|()| q.draw(f, cx));
+            self.ask = Some(q);
+            r?;
+            return ui::toast(f, cx);
+        }
         let m = &cx.m;
         let lang = cx.i18n.language();
         if self.texts.lang != lang {
@@ -372,7 +429,11 @@ impl Screen for PanesScreen {
     }
 
     fn hints(&self) -> &'static [(Hint, &'static str)] {
-        HINTS
+        if self.ask.is_some() {
+            output::ASK_HINTS
+        } else {
+            HINTS
+        }
     }
 
     fn dirty(&self) -> bool {

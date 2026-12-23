@@ -86,12 +86,11 @@ fn ids_and_registered() {
         ScreenId::S40h,
         ScreenId::S40m,
         ScreenId::S40q,
+        ScreenId::S40n,
     ] {
         assert!(REGISTERED.contains(&id), "{id:?}");
     }
-    // Not built yet: no capture until its task builds it.
     let id = ScreenId::S40n;
-    assert!(!REGISTERED.contains(&id), "{id:?}");
     assert_eq!(ScreenId::parse(id.code()), Some(id));
     assert_eq!(ScreenId::S40a.code(), "s40a");
     assert_eq!(ScreenId::parse("s40q"), Some(ScreenId::S40q));

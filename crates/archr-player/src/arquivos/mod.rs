@@ -32,16 +32,12 @@
 //!   one save at a time, never while Arquivos is still opening (it holds
 //!   the defaults then). Only the user's navigation ([`Arquivos::go`])
 //!   adds a recent; opening on the saved folders or falling back does not.
-use crate::app::{Cx, Frame};
-use crate::chrome::{self, line_h, style};
+use crate::app::Cx;
 use crate::files::mounts::{self, Mount};
 use crate::files::places::{self as engine, State, STATE};
 use crate::files::{self, Entry, Kind, Listing};
-use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
 use crate::screens::ui::Scroll;
-use archr_ui::kit::{Align, Face};
-use sdl2::rect::Rect;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::os::unix::fs::MetadataExt;
@@ -54,6 +50,7 @@ use std::time::{Duration, Instant, SystemTime};
 pub mod actions;
 pub mod delete;
 pub mod editor;
+pub mod output;
 pub mod panes;
 pub mod places;
 pub mod props;
@@ -63,6 +60,7 @@ pub mod transfer;
 pub use actions::{ActionsScreen, NameScreen, ViewScreen};
 pub use delete::{DeleteScreen, TrashScreen};
 pub use editor::{EditorScreen, WarnScreen};
+pub use output::OutputScreen;
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
 pub use props::PropsScreen;
@@ -341,6 +339,8 @@ pub struct Arquivos {
     /// The actions' operation, the name asked for, what the next screen
     /// works on ([`actions`]).
     pub(crate) act: actions::Act,
+    /// What S40n runs ([`output`]).
+    pub(crate) out: output::Out,
     /// The trash's part: S40g's check, S40j's items, the purge ([`delete`]).
     pub(crate) del: delete::Del,
     /// S40i's part: the item read, a folder's size ([`props`]).
@@ -417,6 +417,7 @@ impl Arquivos {
             looking: None,
             next_look: Instant::now() + LOOK_EVERY,
             act: actions::Act::default(),
+            out: output::Out::default(),
             del: delete::Del::default(),
             props: props::Prop::default(),
             ed: editor::Ed::default(),
@@ -1209,98 +1210,6 @@ pub fn size_text(cx: &Cx, bytes: u64) -> String {
         format!("{v:.0}")
     };
     cx.i18n.format(key, &[("value", &number)])
-}
-
-/// A screen of Arquivos whose task has not built it yet (S40n): the
-/// panes push its id, it says so and B leaves it. Never in `REGISTERED`,
-/// never captured.
-pub struct Unbuilt {
-    id: ScreenId,
-    /// The panes' state when they pushed it (none: opened alone, the
-    /// player's).
-    a: Option<Rc<RefCell<Arquivos>>>,
-    dirty: bool,
-}
-
-impl Unbuilt {
-    /// Cheap: no Arquivos of its own when none was handed over.
-    pub fn open(cx: &mut Cx, id: ScreenId) -> Self {
-        let a = match cx.pending.take() {
-            Some(crate::screens::Open::Arquivos(Shared(a))) => Some(a),
-            other => {
-                cx.pending = other;
-                None
-            }
-        };
-        Unbuilt { id, a, dirty: true }
-    }
-
-    fn standalone(&self) -> bool {
-        self.a.as_ref().is_some_and(|a| a.borrow().standalone)
-    }
-}
-
-const UNBUILT_HINTS: &[(Hint, &str)] = &[(Hint::B, "arquivos.hint_back")];
-
-impl Screen for Unbuilt {
-    fn id(&self) -> ScreenId {
-        self.id
-    }
-
-    fn input(&mut self, b: Button, _cx: &mut Cx) -> Nav {
-        self.dirty = true;
-        match b {
-            Button::B => Nav::Pop,
-            _ => Nav::Stay,
-        }
-    }
-
-    fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        let crumb = panes::crumb_text(cx, self.standalone());
-        chrome::top_bar(f, cx, Some(&crumb), &cx.t("arquivos.title"))?;
-        let st = style(Face::Regular, cx.m.hint_px, cx.theme.text_secondary);
-        let lh = line_h(st.size);
-        let code = self.id.code();
-        let w = f.measure(code, st);
-        f.text(
-            code,
-            st,
-            Rect::new(
-                (cx.m.w as i32 - w as i32) / 2,
-                (cx.m.h as i32 - lh as i32) / 2,
-                w + 1,
-                lh,
-            ),
-            Align::Left,
-        )?;
-        chrome::footer_with(f, cx, UNBUILT_HINTS, false)?;
-        self.dirty = false;
-        Ok(())
-    }
-
-    fn hints(&self) -> &'static [(Hint, &'static str)] {
-        UNBUILT_HINTS
-    }
-
-    fn dirty(&self) -> bool {
-        self.dirty
-    }
-
-    fn touch(&mut self) {
-        self.dirty = true;
-    }
-
-    fn poll(&mut self, _cx: &mut Cx) -> Nav {
-        // On top of the panes: their work goes on, its events wait for them.
-        if let Some(a) = &self.a {
-            let mut a = a.borrow_mut();
-            if a.leaving() {
-                return Nav::Pop;
-            }
-            a.tick();
-        }
-        Nav::Stay
-    }
 }
 
 #[cfg(test)]

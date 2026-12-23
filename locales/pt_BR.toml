@@ -3756,3 +3756,15 @@
 "arquivos.ed_warn_read_sub" = "Abre sem poder alterar"
 "arquivos.ed_selected" = { one = "{count} selecionado", other = "{count} selecionados" }
 "arquivos.ed_replaced" = { one = "{count} substituído", other = "{count} substituídos" }
+"arquivos.run_here" = "Ver a saída aqui"
+"arquivos.run_full" = "Em tela cheia"
+"arquivos.run_edit" = "Editar"
+"arquivos.hint_scroll" = "Rolar"
+"arquivos.out_follow" = "Seguir"
+"arquivos.out_stop" = "Parar"
+"arquivos.out_running" = "Executando {name}…"
+"arquivos.out_exited" = "Terminou (código {code})"
+"arquivos.out_signalled" = "Terminou (sinal {signal})"
+"arquivos.out_stopping" = "Parando…"
+"arquivos.out_stopped" = "Parado"
+"arquivos.out_empty" = "Nenhuma saída"

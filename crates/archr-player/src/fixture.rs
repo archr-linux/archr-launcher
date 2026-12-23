@@ -1661,6 +1661,36 @@ impl Mockups {
         a
     }
 
+    /// S40n's Arquivos: `ports/cuphead/start.sh` running, the output it
+    /// wrote so far (posed, nothing runs).
+    fn arquivos_output(cx: &Cx) -> crate::arquivos::Arquivos {
+        let mut a = crate::arquivos::Arquivos::open(cx, true);
+        let script = a.real(Path::new("/storage/roms/ports/cuphead/start.sh"));
+        let lines = [
+            "Cuphead: preparando o jogo",
+            "GAMEDIR=/storage/roms/ports/cuphead",
+            "Dispositivo: R36S (RK3326), tela 640x480",
+            "Lendo gamecontrollerdb.txt",
+            "Controle: OGA Joypad (0x0003)",
+            "Montando cuphead.squashfs em /tmp/cuphead",
+            "Biblioteca: libSDL2-2.0.so.0 encontrada",
+            "Box86: v0.3.8 (dynarec ligado)",
+            "Box64: v0.3.2 (dynarec ligado)",
+            "Configurando a resolução: 640x480",
+            "Carregando Cuphead.exe com mono",
+            "Mono: versão 6.12.0.199",
+            "Assets: 1342 arquivos verificados",
+            "Áudio: PipeWire (48000 Hz, estéreo)",
+            "Iniciando o jogo…",
+        ];
+        a.pose_output(
+            script,
+            lines.iter().map(|l| (*l).to_owned()).collect(),
+            crate::files::run::RunStatus::Running,
+        );
+        a
+    }
+
     /// S40i's Arquivos: Permissões on `ports/cuphead/start.sh` (posed, not
     /// read): 612 bytes, 0755, root's, modified 21/12/2026 19:42 and created
     /// 03/11/2026 08:10, on an ext4 card.
@@ -2190,6 +2220,10 @@ impl Mockups {
             ScreenId::S40h | ScreenId::S40q | ScreenId::S40m => Some(Open::Arquivos(
                 crate::arquivos::Shared(Self::arquivos_editing(cx, id).shared()),
             )),
+            // S40n: Cuphead's start script running.
+            ScreenId::S40n => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_output(cx).shared(),
+            ))),
             // S40k: Buscar "mario" em roms/snes.
             ScreenId::S40k => Some(Open::Arquivos(crate::arquivos::Shared(
                 Self::arquivos_searching(cx).shared(),

@@ -3756,3 +3756,15 @@
 "arquivos.ed_warn_read_sub" = "Opens without changes"
 "arquivos.ed_selected" = { one = "{count} selected", few = "{count} selected", many = "{count} selected", other = "{count} selected" }
 "arquivos.ed_replaced" = { one = "{count} replaced", few = "{count} replaced", many = "{count} replaced", other = "{count} replaced" }
+"arquivos.run_here" = "Show the output here"
+"arquivos.run_full" = "Full screen"
+"arquivos.run_edit" = "Edit"
+"arquivos.hint_scroll" = "Scroll"
+"arquivos.out_follow" = "Follow"
+"arquivos.out_stop" = "Stop"
+"arquivos.out_running" = "Running {name}…"
+"arquivos.out_exited" = "Finished (code {code})"
+"arquivos.out_signalled" = "Finished (signal {signal})"
+"arquivos.out_stopping" = "Stopping…"
+"arquivos.out_stopped" = "Stopped"
+"arquivos.out_empty" = "No output"
