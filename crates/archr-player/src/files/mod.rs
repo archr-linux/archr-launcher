@@ -5,8 +5,8 @@
 pub mod archive;
 pub mod mounts;
 pub mod ops;
-pub mod props;
 pub mod places;
+pub mod props;
 pub mod run;
 pub mod search;
 pub mod syntax;
@@ -17,6 +17,7 @@ use crate::library::scan;
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Read};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
@@ -142,9 +143,21 @@ fn has_elf(path: &Path) -> bool {
 /// The folder's entries: folders first, then by name (case-insensitive,
 /// numbers by value). A symlink to a folder is a folder.
 pub fn list(dir: &Path, show_hidden: bool) -> io::Result<Listing> {
+    list_with(dir, show_hidden, false)
+}
+
+/// [`list`]; with `sweep`, a paste's temp left by a crash is removed on the
+/// way ([`ops::sweep_stale_temp`], Arquivos' listings).
+pub fn list_with(dir: &Path, show_hidden: bool, sweep: bool) -> io::Result<Listing> {
     let mut out = Listing::default();
     for e in fs::read_dir(dir)? {
         let e = e?;
+        if sweep
+            && e.file_name().as_bytes().starts_with(b".arq_")
+            && ops::sweep_stale_temp(&e.path())
+        {
+            continue;
+        }
         let name = e.file_name().to_string_lossy().into_owned();
         let hidden = name.starts_with('.');
         if (hidden && !show_hidden) || name == trash::DIR {

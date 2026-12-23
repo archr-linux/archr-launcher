@@ -923,3 +923,71 @@ fn copy_leaves_out_a_trash_and_a_mount_inside() {
     assert_eq!(o, Outcome::Done { items: 1 });
     assert_eq!(tree(&r.join("dst/usb")), ["jogo.gba", "sub", "sub/a.txt"]);
 }
+
+/// A paste's temps left by a crash or a pulled card (`.arq_<pid>_<n>` of a
+/// process that is gone, older than 10 minutes) go when Arquivos lists
+/// their folder; a parked move (`.arq_m…`), a live process's temp and a
+/// fresh one stay.
+#[test]
+fn stale_paste_temps_are_swept_when_the_folder_is_listed() {
+    use archr_player::arquivos::PanesScreen;
+    use archr_player::files::places::{State, STATE};
+    use archr_player::nav::Screen;
+    let dir = tempfile::tempdir().unwrap();
+    let mut cx = archr_player::app::Cx::fixture(640, 480);
+    cx.root = Some(dir.path().to_path_buf());
+    let snes = cx.at("/storage/roms/snes");
+    write(&snes.join("jogo.sfc"), b"rom");
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let dead = child.id();
+    child.wait().unwrap();
+    let me = std::process::id();
+    let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+    let aged = |p: &Path| {
+        fs::File::open(p).unwrap().set_modified(old).unwrap();
+    };
+    for (name, is_dir, is_old) in [
+        (format!(".arq_{dead}_0"), false, true),
+        (format!(".arq_{dead}_1"), true, true),
+        (format!(".arq_{dead}_2"), false, false),
+        (format!(".arq_{me}_3"), false, true),
+        (format!(".arq_m{dead}_4"), false, true),
+        (".arq_x".to_string(), false, true),
+    ] {
+        let p = snes.join(&name);
+        if is_dir {
+            write(&p.join("dentro.bin"), b"part");
+        } else {
+            write(&p, b"part");
+        }
+        if is_old {
+            aged(&p);
+        }
+    }
+    let state = State {
+        left: PathBuf::from("/storage/roms/snes"),
+        right: PathBuf::from("/storage/roms"),
+        ..State::default()
+    };
+    state.save(&cx.at(STATE)).unwrap();
+    let mut s = PanesScreen::open(&mut cx, false);
+    let end = Instant::now() + Duration::from_secs(10);
+    while s.loading() && Instant::now() < end {
+        s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut left: Vec<String> = fs::read_dir(&snes)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    let mut want = vec![
+        format!(".arq_{dead}_2"),
+        format!(".arq_{me}_3"),
+        format!(".arq_m{dead}_4"),
+        ".arq_x".to_string(),
+        "jogo.sfc".to_string(),
+    ];
+    want.sort();
+    assert_eq!(left, want);
+}

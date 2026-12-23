@@ -1134,7 +1134,7 @@ fn list_job(
     let result = if cancel.load(Relaxed) {
         Ok(Listing::default())
     } else {
-        files::list(&dir, hidden).map_err(|e| e.raw_os_error())
+        files::list_with(&dir, hidden, true).map_err(|e| e.raw_os_error())
     };
     let result = result.map(|mut l| {
         engine::sort(&mut l.entries, sort, descending);

@@ -1125,15 +1125,93 @@ enum Put {
     Skipped,
 }
 
-/// `.arq_<pid>_<n>`: where a paste writes before the rename into place.
+static ARQ_N: AtomicU32 = AtomicU32::new(0);
+
+/// `.arq_<pid>_<n>`: where a paste writes a copy before the rename into
+/// place. The original is still where it was while it exists, so one left
+/// by a crash can go ([`sweep_stale_temp`]).
 fn arq_tmp() -> OsString {
-    static N: AtomicU32 = AtomicU32::new(0);
     format!(
         ".arq_{}_{}",
         std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
+        ARQ_N.fetch_add(1, Ordering::Relaxed)
     )
     .into()
+}
+
+/// `.arq_m<pid>_<n>`: where a moved item is parked for a moment (a rename
+/// over another kind, a change of case). After a crash it may be the only
+/// copy: never swept.
+fn arq_park() -> OsString {
+    format!(
+        ".arq_m{}_{}",
+        std::process::id(),
+        ARQ_N.fetch_add(1, Ordering::Relaxed)
+    )
+    .into()
+}
+
+/// How old a paste's temp must be before a listing sweeps it.
+pub const STALE_TEMP_AGE: Duration = Duration::from_secs(10 * 60);
+
+/// `path` is a paste's copy temp (`.arq_<pid>_<n>`) whose process is gone
+/// and which was last changed more than [`STALE_TEMP_AGE`] ago (a crash, a
+/// card pulled mid-paste): it is removed (a folder as `rm` does, never
+/// entering another file system). True when it went. On a worker only.
+pub fn sweep_stale_temp(path: &Path) -> bool {
+    let Some(rest) = path
+        .file_name()
+        .and_then(|n| n.as_bytes().strip_prefix(b".arq_"))
+    else {
+        return false;
+    };
+    let mut parts = rest.split(|&c| c == b'_');
+    let (Some(pid), Some(n), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let digits = |b: &[u8]| !b.is_empty() && b.iter().all(u8::is_ascii_digit);
+    if !digits(pid) || !digits(n) {
+        return false;
+    }
+    let Some(pid) = std::str::from_utf8(pid)
+        .ok()
+        .and_then(|p| p.parse::<libc::pid_t>().ok())
+        .filter(|&p| p > 0)
+    else {
+        return false;
+    };
+    if pid as u32 == std::process::id() {
+        return false;
+    }
+    // SAFETY: signal 0 only asks whether the process exists.
+    let gone = unsafe { libc::kill(pid, 0) } == -1
+        && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+    if !gone {
+        return false;
+    }
+    let Ok(m) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    let old = m
+        .modified()
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .is_some_and(|age| age > STALE_TEMP_AGE);
+    if !old {
+        return false;
+    }
+    match rm(None, path, m.dev()) {
+        Ok(()) => {
+            log::info!("Arquivos: removed a stale paste temp {}", path.display());
+            true
+        }
+        Err(e) => {
+            if let Stop::Err(e) = e {
+                log::warn!("Arquivos: stale temp {}: {e:?}", path.display());
+            }
+            false
+        }
+    }
 }
 
 /// Where one pasted item comes from and goes to, to tell a removed card or
@@ -1629,7 +1707,7 @@ fn rename_into(
         && src.to_string_lossy().to_lowercase() == fin.to_string_lossy().to_lowercase();
     match replaces {
         Some(old) if old.is_dir() || incoming_dir => {
-            let tmp = dir.join(arq_tmp());
+            let tmp = dir.join(arq_park());
             if !first(fs::rename(src, &tmp), &tmp)? {
                 return Ok(false);
             }
@@ -1642,7 +1720,7 @@ fn rename_into(
             }
         }
         _ if case_only => {
-            let tmp = dir.join(arq_tmp());
+            let tmp = dir.join(arq_park());
             if !first(fs::rename(src, &tmp), &tmp)? {
                 return Ok(false);
             }
