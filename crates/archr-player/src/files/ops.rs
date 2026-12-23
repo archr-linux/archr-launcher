@@ -2084,10 +2084,7 @@ fn restore(cx: &mut Cx, items: &[TrashItem], policy: Policy) -> R<()> {
         };
         let root = it.trash.parent().unwrap_or(&it.trash);
         plain_absolute(&it.original)?;
-        if !it.restorable
-            || !it.original.starts_with(root)
-            || it.original.starts_with(&it.trash)
-        {
+        if !it.restorable || !it.original.starts_with(root) || it.original.starts_with(&it.trash) {
             return Err(OpError::Protected(it.original.clone()).into());
         }
         // No link on the way down from the mount's top to the folder.
@@ -2117,7 +2114,10 @@ fn restore(cx: &mut Cx, items: &[TrashItem], policy: Policy) -> R<()> {
         cx.rep.current(&name.to_string_lossy());
         ok(fs::create_dir_all(dir), dir)?;
         let dest = target_dir(cx, dir)?;
-        let real_root = ok(fs::canonicalize(it.trash.parent().unwrap_or(&it.trash)), dir)?;
+        let real_root = ok(
+            fs::canonicalize(it.trash.parent().unwrap_or(&it.trash)),
+            dir,
+        )?;
         if !dest.starts_with(&real_root) {
             return Err(OpError::Protected(dest).into());
         }
