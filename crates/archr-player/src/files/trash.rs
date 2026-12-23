@@ -337,7 +337,7 @@ pub(super) fn put_in(trash: &Path, root: &Path, src: &Path, now: SystemTime) -> 
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         };
-        // The info dir is synced once per operation (`sync_infos`).
+        // Made durable once per batch (`Op::Trash` flushes the file system).
         if let Err(e) = f.write_all(text.as_bytes()) {
             let _ = fs::remove_file(&info);
             return Err(e);
@@ -393,11 +393,6 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
         }
         _ => Err(e),
     }
-}
-
-/// Flushes the `info/` folder of `trash` (once after a batch of `put_in`).
-pub(super) fn sync_infos(trash: &Path) -> io::Result<()> {
-    fs::File::open(info_dir(trash))?.sync_all()
 }
 
 // ---------------------------------------------------------------- listing
@@ -567,6 +562,26 @@ pub fn list_with_cap(mounts: &[Mount], cancel: &AtomicBool, raw_cap: usize) -> V
         it.size = size_of(&files_dir(&it.trash).join(&it.stored), cancel);
     }
     all
+}
+
+/// Whether every trash of `mounts` is empty: stops at the first item found
+/// (a stored file or an orphan `.trashinfo` with a valid name, in a sound
+/// trash), sizing nothing. For Locais' "Lixeira" row.
+pub fn is_empty(mounts: &[Mount]) -> bool {
+    let named = |dir: PathBuf, stem: fn(&OsStr) -> Option<OsString>| {
+        fs::read_dir(dir).is_ok_and(|rd| {
+            rd.flatten()
+                .any(|e| stem(&e.file_name()).is_some_and(|n| valid_stored(&n)))
+        })
+    };
+    trash_dirs(mounts).into_iter().all(|(t, _)| {
+        !named(files_dir(&t), |n| Some(n.to_os_string()))
+            && !named(info_dir(&t), |n| {
+                n.as_bytes()
+                    .strip_suffix(INFO_EXT.as_bytes())
+                    .map(|s| OsString::from_vec(s.to_vec()))
+            })
+    })
 }
 
 // ----------------------------------------------------------- removing

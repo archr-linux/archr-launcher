@@ -31,7 +31,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 /// How often Locais looks again while it is shown (a pendrive put in or
@@ -113,9 +112,9 @@ pub(crate) fn look(ask: Ask) -> Found {
                 ..m.clone()
             })
             .collect();
-        // Whether it holds something: one name a trash folder is enough
-        // (the trash screen lists them all).
-        !trash::list_with_cap(&real_mounts, &AtomicBool::new(false), 1).is_empty()
+        // Whether it holds something: the first name found is enough, nothing
+        // sized (the trash screen lists them all).
+        !trash::is_empty(&real_mounts)
     });
     let mut asked = ask.paths;
     asked.extend(shortcuts(&mounts).into_iter().map(|(_, p)| p));

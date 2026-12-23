@@ -2346,12 +2346,16 @@ fn trash_op(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
         ok(trash::put_in(t, root, r, SystemTime::now()), r)?;
         cx.rep.item();
     }
-    // One flush of each infos folder for the whole batch.
+    // One flush of each trash's file system for the whole batch (the infos'
+    // contents and the renames). Every item is in its trash by now: a flush
+    // that fails is logged, the batch is not undone or called failed.
     let mut synced: Vec<&PathBuf> = Vec::new();
     for (_, t, _) in &plan {
         if !synced.contains(&t) {
             synced.push(t);
-            ok(trash::sync_infos(t), t)?;
+            if let Err(e) = (cx.env.syncfs)(t) {
+                log::warn!("trash: flushing {}: {e}", t.display());
+            }
         }
     }
     Ok(())

@@ -960,3 +960,63 @@ fn long_utf8_names_are_cut_on_a_char_boundary() {
     assert_eq!(items[0].original, r.join(&name));
     assert!(items[0].stored.len() <= 200);
 }
+
+#[test]
+fn is_empty_stops_at_the_first_item_and_trusts_only_sound_trashes() {
+    let (_t, r) = root();
+    let ms = [mount(&r, Fs::Ext4, false)];
+    // No trash folder, then an empty one.
+    assert!(trash::is_empty(&ms));
+    fs::create_dir_all(r.join(DIR).join("files")).unwrap();
+    fs::create_dir_all(r.join(DIR).join("info")).unwrap();
+    assert!(trash::is_empty(&ms));
+    // A trashed folder holding a deep tree: not empty, and nothing sized.
+    for i in 0..50 {
+        write(&r.join(DIR).join(format!("files/pasta/d{i}/f")), b"x");
+    }
+    assert!(!trash::is_empty(&ms));
+    fs::remove_dir_all(r.join(DIR).join("files/pasta")).unwrap();
+    // An orphan info counts (list shows it).
+    write(
+        &r.join(DIR).join("info/ghost.txt.trashinfo"),
+        b"[Trash Info]\nPath=ghost.txt\nDeletionDate=2026-02-02T03:04:05\n",
+    );
+    assert!(!trash::is_empty(&ms));
+    assert_eq!(list(&r).len(), 1);
+    fs::remove_file(r.join(DIR).join("info/ghost.txt.trashinfo")).unwrap();
+    // A name list would not take is not an item.
+    write(&r.join(DIR).join("info/.trashinfo"), b"");
+    assert!(trash::is_empty(&ms));
+    assert!(list(&r).is_empty());
+    // A trash that is a link to somewhere else is never looked into.
+    let o = outside(&r);
+    let mnt = r.join("mnt");
+    fs::create_dir(&mnt).unwrap();
+    symlink(&o, mnt.join(DIR)).unwrap();
+    assert!(trash::is_empty(&[mount(&mnt, Fs::Ext4, false)]));
+}
+
+#[test]
+fn trash_flushes_its_file_system_once_per_batch_and_a_failed_flush_is_no_failure() {
+    let (_t, r) = root();
+    write(&r.join("a.txt"), b"a");
+    write(&r.join("b.txt"), b"b");
+    let calls = Arc::new(std::sync::Mutex::new(Vec::<PathBuf>::new()));
+    let mut e = env(&r);
+    let c = Arc::clone(&calls);
+    e.syncfs = Arc::new(move |p: &Path| {
+        c.lock().unwrap().push(p.to_path_buf());
+        Err(std::io::Error::from_raw_os_error(libc::EIO))
+    });
+    let o = run(
+        &Op::Trash(vec![r.join("a.txt"), r.join("b.txt")]),
+        &e,
+        &Control::new(),
+    );
+    // Both moved: the batch is done even though the flush failed.
+    assert_eq!(done(o), 2);
+    assert_eq!(list(&r).len(), 2);
+    let calls = calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert!(calls[0].starts_with(r.join(DIR)), "{calls:?}");
+}
