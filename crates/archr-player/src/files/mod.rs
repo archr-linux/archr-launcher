@@ -321,6 +321,33 @@ pub fn valid_name(name: &str) -> bool {
         && !name.contains('\0')
 }
 
+/// Whether `name` can be created on a filesystem with `caps`. It is
+/// `valid_name` applied to the raw bytes (so a non-UTF-8 name is fine on ext4),
+/// and with `caps.fat_names` also refuses `<>:"\|?*`, control characters, a
+/// trailing dot or space, and more than 255 UTF-16 units. FAT stores UTF-16, so
+/// a name that is not valid UTF-8 cannot be represented there and is refused.
+pub fn valid_name_for(name: &std::ffi::OsStr, caps: &mounts::Caps) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let b = name.as_bytes();
+    if b.is_empty()
+        || b == b"."
+        || b == b".."
+        || b.len() > 255
+        || b.contains(&b'/')
+        || b.contains(&0)
+    {
+        return false;
+    }
+    if !caps.fat_names {
+        return true;
+    }
+    let Some(s) = name.to_str() else { return false };
+    !s.chars()
+        .any(|c| c.is_control() || "<>:\"\\|?*".contains(c))
+        && !s.ends_with(['.', ' '])
+        && s.encode_utf16().count() <= 255
+}
+
 /// `valid_name`, plus the characters exFAT refuses when `dir` is under
 /// /storage/roms.
 pub fn valid_name_in(dir: &Path, name: &str) -> bool {
