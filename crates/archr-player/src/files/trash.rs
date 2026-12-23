@@ -40,13 +40,16 @@ pub struct TrashItem {
     pub trash: PathBuf,
     /// Its name inside `files/` (unique there).
     pub stored: OsString,
-    /// Where it came from. An item without a readable `.trashinfo` (or with
-    /// a `Path` that leaves the mount) restores to the mount's top.
+    /// Where it came from. An item without a `.trashinfo` restores to the
+    /// mount's top.
     pub original: PathBuf,
     pub deleted: SystemTime,
     /// Bytes, a folder's by scan; 0 for an orphan `.trashinfo`.
     pub size: u64,
     pub dir: bool,
+    /// False when the `.trashinfo` names a `Path` that leaves the mount (a
+    /// `..`, or the trash itself): such an item can be emptied, never restored.
+    pub restorable: bool,
 }
 
 pub fn files_dir(trash: &Path) -> PathBuf {
@@ -61,6 +64,40 @@ pub fn info_name(stored: &OsStr) -> OsString {
     let mut n = stored.to_os_string();
     n.push(INFO_EXT);
     n
+}
+
+/// A folder that is really one: not a symlink (checked without following).
+fn real_dir(p: &Path) -> Option<fs::Metadata> {
+    fs::symlink_metadata(p).ok().filter(fs::Metadata::is_dir)
+}
+
+/// What a stored name may be: one plain path component.
+pub fn valid_stored(name: &OsStr) -> bool {
+    let b = name.as_bytes();
+    !b.is_empty() && b != b"." && b != b".." && !b.contains(&b'/') && !b.contains(&0)
+}
+
+/// Whether the trash at `trash` can be trusted: `.Trash-0`, `files` and
+/// `info` that exist are real folders (never symlinks) on the same device as
+/// the folder holding the trash (the mount's top). Missing ones pass: they
+/// are created, then checked again.
+pub fn trash_sound(trash: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Some(root) = trash.parent() else {
+        return false;
+    };
+    let Ok(rm) = fs::metadata(root) else {
+        return false;
+    };
+    for p in [trash.to_path_buf(), files_dir(trash), info_dir(trash)] {
+        match fs::symlink_metadata(&p) {
+            Ok(m) if m.is_dir() && m.dev() == rm.dev() => {}
+            Ok(_) => return false,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return false,
+        }
+    }
+    true
 }
 
 /// The trash folder that would hold `path`: the top of its mount. `None` on a
@@ -78,7 +115,8 @@ pub fn trash_for(path: &Path, mounts: &[Mount]) -> Option<PathBuf> {
     if rel.components().any(|c| c.as_os_str() == DIR) {
         return None;
     }
-    Some(m.root.join(DIR))
+    let t = m.root.join(DIR);
+    trash_sound(&t).then_some(t)
 }
 
 // ------------------------------------------------------------------ dates
@@ -205,7 +243,7 @@ fn parse_info(text: &str) -> (Option<PathBuf>, Option<SystemTime>) {
 }
 
 /// Where an item came from: `Path` read against the mount's top, `None` when
-/// it is empty or leaves the mount.
+/// it is empty, climbs (`..`) or points into a trash.
 fn original_of(root: &Path, rel: &Path) -> Option<PathBuf> {
     let rel = rel.strip_prefix(root).unwrap_or(rel);
     let rel = rel.strip_prefix("/").unwrap_or(rel);
@@ -233,11 +271,27 @@ fn leaf(p: PathBuf, fallback: &OsStr) -> OsString {
 /// rename fails the info is removed again. `root` is the mount's top.
 pub(super) fn put_in(trash: &Path, root: &Path, src: &Path, now: SystemTime) -> io::Result<()> {
     let (files, infos) = (files_dir(trash), info_dir(trash));
-    fs::create_dir_all(&files)?;
-    fs::create_dir_all(&infos)?;
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(trash, fs::Permissions::from_mode(0o700));
+    // mkdir never follows a link at the last component; whatever is there
+    // afterwards must be a real folder (see `trash_sound`).
+    for d in [trash, files.as_path(), infos.as_path()] {
+        match fs::create_dir(d) {
+            Ok(()) => {
+                if d == trash {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(trash, fs::Permissions::from_mode(0o700));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    if real_dir(trash).is_none() || !trash_sound(trash) {
+        return Err(io::Error::other("the trash folder is not a real folder"));
+    }
+    for d in [&files, &infos] {
+        if real_dir(d).is_none() {
+            return Err(io::Error::other("the trash folder is not a real folder"));
+        }
     }
     let rel = src
         .strip_prefix(root)
@@ -317,7 +371,7 @@ fn trash_dirs(mounts: &[Mount]) -> Vec<(PathBuf, &Mount)> {
             continue;
         }
         let t = m.root.join(DIR);
-        if t.is_dir() && !out.iter().any(|(p, _)| *p == t) {
+        if real_dir(&t).is_some() && trash_sound(&t) && !out.iter().any(|(p, _)| *p == t) {
             out.push((t, m));
         }
     }
@@ -345,6 +399,9 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
             if cap.is_some_and(|c| slots.len() >= c) || cancel.load(Ordering::Relaxed) {
                 break;
             }
+            if !valid_stored(&e.file_name()) {
+                continue;
+            }
             if let Ok(m) = fs::symlink_metadata(e.path()) {
                 let s = slots.entry(e.file_name()).or_insert_with(empty);
                 s.has_file = true;
@@ -360,8 +417,8 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
             }
             let n = e.file_name();
             if let Some(stem) = n.as_bytes().strip_suffix(INFO_EXT.as_bytes()) {
-                if !stem.is_empty() {
-                    let name = OsString::from_vec(stem.to_vec());
+                let name = OsString::from_vec(stem.to_vec());
+                if valid_stored(&name) {
                     slots.entry(name).or_insert_with(empty).has_info = true;
                 }
             }
@@ -374,7 +431,15 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
         }
         let (mut path, mut date, mut info_time) = (None, None, None);
         if s.has_info {
-            if let Ok(f) = fs::File::open(info_dir(trash).join(info_name(&stored))) {
+            // O_NOFOLLOW: an info that is a link is not read.
+            let opened = {
+                use std::os::unix::fs::OpenOptionsExt;
+                fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(info_dir(trash).join(info_name(&stored)))
+            };
+            if let Ok(f) = opened {
                 info_time = f.metadata().and_then(|m| m.modified()).ok();
                 let mut text = Vec::new();
                 if f.take(INFO_MAX).read_to_end(&mut text).is_ok() {
@@ -382,15 +447,16 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
                 }
             }
         }
-        let original = path
-            .and_then(|p| original_of(root, &p))
-            .unwrap_or_else(|| root.join(&stored));
+        let parsed = path.map(|p| original_of(root, &p));
+        let restorable = !matches!(parsed, Some(None));
+        let original = parsed.flatten().unwrap_or_else(|| root.join(&stored));
         out.push(TrashItem {
             trash: trash.to_path_buf(),
             original,
             deleted: date.or(info_time).or(s.file_time).unwrap_or(UNIX_EPOCH),
             size: 0,
             dir: s.has_file && s.is_dir,
+            restorable,
             stored,
         });
     }
@@ -424,6 +490,9 @@ pub fn list(mounts: &[Mount], cancel: &AtomicBool) -> Vec<TrashItem> {
 /// Removes one item (its file or folder, then its `.trashinfo`). What is
 /// already gone is fine.
 pub(super) fn remove_item(it: &TrashItem) -> io::Result<()> {
+    if !valid_stored(&it.stored) || !trash_sound(&it.trash) {
+        return Err(io::Error::other("the trash folder is not a real folder"));
+    }
     let file = files_dir(&it.trash).join(&it.stored);
     if file.symlink_metadata().is_ok() {
         remove_tree(&file)?;

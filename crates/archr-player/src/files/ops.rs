@@ -2059,12 +2059,9 @@ fn trash_op(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
 /// trash must be one of the mounts' (never an arbitrary folder) and its
 /// stored name a single path component.
 fn trash_item_ok(ms: &[Mount], it: &TrashItem) -> R<()> {
-    let valid_name = {
-        let mut c = Path::new(&it.stored).components();
-        matches!(c.next(), Some(Component::Normal(_))) && c.next().is_none()
-    };
+    let valid_name = trash::valid_stored(&it.stored);
     let known = ms.iter().any(|m| m.root.join(trash::DIR) == it.trash);
-    if !valid_name || !known {
+    if !valid_name || !known || !trash::trash_sound(&it.trash) {
         return Err(OpError::Protected(it.trash.join(&it.stored)).into());
     }
     Ok(())
@@ -2087,8 +2084,21 @@ fn restore(cx: &mut Cx, items: &[TrashItem], policy: Policy) -> R<()> {
         };
         let root = it.trash.parent().unwrap_or(&it.trash);
         plain_absolute(&it.original)?;
-        if !it.original.starts_with(root) {
+        if !it.restorable
+            || !it.original.starts_with(root)
+            || it.original.starts_with(&it.trash)
+        {
             return Err(OpError::Protected(it.original.clone()).into());
+        }
+        // No link on the way down from the mount's top to the folder.
+        if let Ok(rel) = dir.strip_prefix(root) {
+            let mut at = root.to_path_buf();
+            for c in rel.components() {
+                at.push(c);
+                if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+                    return Err(OpError::Protected(at).into());
+                }
+            }
         }
         if !cx.trusted(&it.original) && !writable(&it.original) {
             return Err(OpError::Protected(it.original.clone()).into());
@@ -2107,6 +2117,10 @@ fn restore(cx: &mut Cx, items: &[TrashItem], policy: Policy) -> R<()> {
         cx.rep.current(&name.to_string_lossy());
         ok(fs::create_dir_all(dir), dir)?;
         let dest = target_dir(cx, dir)?;
+        let real_root = ok(fs::canonicalize(it.trash.parent().unwrap_or(&it.trash)), dir)?;
+        if !dest.starts_with(&real_root) {
+            return Err(OpError::Protected(dest).into());
+        }
         st.caps = (cx.env.caps_of)(&dest);
         st.dest = dest.clone();
         if !valid_name_for(name, &st.caps) {

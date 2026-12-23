@@ -279,14 +279,18 @@ fn orphan_info_or_file_is_listed_and_emptyable() {
     let ghost = items.iter().find(|i| i.stored == "ghost.txt").unwrap();
     assert_eq!(ghost.original, r.join("gone/ghost.txt"));
     assert_eq!(ghost.size, 0);
-    // A Path that climbs out of the mount is not believed.
+    // A Path that climbs out of the mount: listed, emptyable, never restorable.
     write(
         &t.join("info/evil.trashinfo"),
         b"[Trash Info]\nPath=../../etc/passwd\nDeletionDate=2020-01-02T03:04:05\n",
     );
     write(&t.join("files/evil"), b"x");
     let evil = list(&r).into_iter().find(|i| i.stored == "evil").unwrap();
-    assert_eq!(evil.original, r.join("evil"));
+    assert!(!evil.restorable);
+    assert!(list(&r)
+        .iter()
+        .filter(|i| i.stored != "evil")
+        .all(|i| i.restorable));
     let o = run(&Op::EmptyTrash(list(&r)), &env(&r), &Control::new());
     assert_eq!(done(o), 3);
     assert!(list(&r).is_empty());
@@ -313,6 +317,7 @@ fn no_trash_on_read_only_mount() {
     let sys = vec![mount(Path::new("/"), Fs::Ext4, false)];
     assert_eq!(trash::trash_for(Path::new("/etc/hosts"), &sys), None);
     assert_eq!(trash::trash_for(Path::new("/usr/bin/ls"), &sys), None);
+    fs::create_dir_all(r.join("roms")).unwrap();
     // The longest mount wins: a second partition gets its own trash.
     let two = vec![
         mount(&r, Fs::Ext4, false),
@@ -499,6 +504,7 @@ fn restore_refuses_a_trash_that_is_not_a_mounts() {
         deleted: SystemTime::now(),
         size: 1,
         dir: false,
+        restorable: true,
     };
     let e = env(&r);
     for op in [
@@ -514,4 +520,260 @@ fn restore_refuses_a_trash_that_is_not_a_mounts() {
         ));
     }
     assert!(r.join("x/files/y").exists());
+}
+
+// ------------------------------------------------ symlink safety (fix round)
+
+use std::os::unix::fs::symlink;
+
+/// A folder outside the trash with a file in it that must survive.
+fn outside(r: &Path) -> PathBuf {
+    let o = r.join("outside");
+    write(&o.join("files/victim.txt"), b"keep");
+    write(
+        &o.join("info/victim.txt.trashinfo"),
+        b"[Trash Info]\nPath=v\nDeletionDate=2000-01-01T00:00:00\n",
+    );
+    write(&o.join("sub/deep.txt"), b"keep");
+    o
+}
+
+fn victim_items(trash: &Path) -> Vec<TrashItem> {
+    vec![TrashItem {
+        trash: trash.to_path_buf(),
+        stored: "victim.txt".into(),
+        original: trash.parent().unwrap().join("v"),
+        deleted: SystemTime::UNIX_EPOCH,
+        size: 4,
+        dir: false,
+        restorable: true,
+    }]
+}
+
+fn survives(o: &Path) {
+    assert_eq!(fs::read(o.join("files/victim.txt")).unwrap(), b"keep");
+    assert!(o.join("info/victim.txt.trashinfo").exists());
+    assert_eq!(fs::read(o.join("sub/deep.txt")).unwrap(), b"keep");
+}
+
+fn far_future() -> SystemTime {
+    SystemTime::now() + Duration::from_secs(400 * 86_400)
+}
+
+fn thirty() -> Duration {
+    Duration::from_secs(30 * 86_400)
+}
+
+#[test]
+fn symlinked_trash_dir_is_never_used() {
+    let (_t, r) = root();
+    let o = outside(&r);
+    let mnt = r.join("mnt");
+    fs::create_dir(&mnt).unwrap();
+    symlink(&o, mnt.join(DIR)).unwrap();
+    let ms = [mount(&mnt, Fs::Ext4, false)];
+    assert!(trash::list(&ms, &stop()).is_empty());
+    assert_eq!(
+        trash::purge_older_than(&ms, thirty(), far_future(), &stop()),
+        0
+    );
+    let e = env_with(&[&r], vec![mount(&mnt, Fs::Ext4, false)]);
+    let o2 = run(
+        &Op::EmptyTrash(victim_items(&mnt.join(DIR))),
+        &e,
+        &Control::new(),
+    );
+    assert!(
+        matches!(o2, Outcome::Failed(OpError::Protected(_))),
+        "{o2:?}"
+    );
+    let o3 = run(
+        &Op::Restore {
+            items: victim_items(&mnt.join(DIR)),
+            policy: Policy::Ask,
+        },
+        &e,
+        &Control::new(),
+    );
+    assert!(matches!(o3, Outcome::Failed(_)), "{o3:?}");
+    survives(&o);
+    // Trashing through the link is refused and the file stays put.
+    write(&mnt.join("mine.txt"), b"mine");
+    assert_eq!(trash::trash_for(&mnt.join("mine.txt"), &ms), None);
+    let o4 = run(&Op::Trash(vec![mnt.join("mine.txt")]), &e, &Control::new());
+    assert!(matches!(o4, Outcome::Failed(OpError::NoTrash(_))), "{o4:?}");
+    assert!(mnt.join("mine.txt").exists());
+    assert!(fs::read_dir(o.join("files")).unwrap().count() == 1);
+}
+
+#[test]
+fn symlinked_files_or_info_dir_is_never_used() {
+    for which in ["files", "info"] {
+        let (_t, r) = root();
+        let o = outside(&r);
+        let mnt = r.join("mnt");
+        fs::create_dir_all(mnt.join(DIR)).unwrap();
+        symlink(o.join(which), mnt.join(DIR).join(which)).unwrap();
+        let ms = [mount(&mnt, Fs::Ext4, false)];
+        assert!(trash::list(&ms, &stop()).is_empty(), "{which}");
+        assert_eq!(
+            trash::purge_older_than(&ms, thirty(), far_future(), &stop()),
+            0
+        );
+        let e = env_with(&[&r], vec![mount(&mnt, Fs::Ext4, false)]);
+        let o2 = run(
+            &Op::EmptyTrash(victim_items(&mnt.join(DIR))),
+            &e,
+            &Control::new(),
+        );
+        assert!(matches!(o2, Outcome::Failed(_)), "{which}: {o2:?}");
+        write(&mnt.join("mine.txt"), b"mine");
+        let o4 = run(&Op::Trash(vec![mnt.join("mine.txt")]), &e, &Control::new());
+        assert!(matches!(o4, Outcome::Failed(_)), "{which}: {o4:?}");
+        assert!(mnt.join("mine.txt").exists());
+        survives(&o);
+        assert!(!o.join("files/mine.txt").exists());
+    }
+}
+
+#[test]
+fn a_link_inside_the_trash_is_removed_not_followed() {
+    let (_t, r) = root();
+    let o = outside(&r);
+    let t = r.join(DIR);
+    fs::create_dir_all(t.join("files/folder")).unwrap();
+    fs::create_dir_all(t.join("info")).unwrap();
+    symlink(&o, t.join("files/folder/link")).unwrap();
+    symlink(&o, t.join("files/toplink")).unwrap();
+    for n in ["folder", "toplink"] {
+        write(
+            &t.join(format!("info/{n}.trashinfo")),
+            b"[Trash Info]\nPath=x\nDeletionDate=2000-01-01T00:00:00\n",
+        );
+    }
+    let ms = [mount(&r, Fs::Ext4, false)];
+    assert_eq!(
+        trash::purge_older_than(&ms, thirty(), SystemTime::now(), &stop()),
+        2
+    );
+    survives(&o);
+    assert!(list(&r).is_empty());
+    // And by emptying.
+    symlink(&o, t.join("files/again")).unwrap();
+    let items = list(&r);
+    assert_eq!(items.len(), 1);
+    done(run(&Op::EmptyTrash(items), &env(&r), &Control::new()));
+    survives(&o);
+    assert!(t.join("files/again").symlink_metadata().is_err());
+}
+
+#[test]
+fn bad_stored_names_are_refused() {
+    let (_t, r) = root();
+    let t = r.join(DIR);
+    write(&t.join("info/...trashinfo"), b"[Trash Info]\nPath=x\n");
+    write(&t.join("files/ok"), b"1");
+    let items = list(&r);
+    assert_eq!(items.len(), 1, "{items:?}");
+    let e = env(&r);
+    for bad in ["..", ".", "", "a/b", "../x"] {
+        let it = TrashItem {
+            stored: bad.into(),
+            ..items[0].clone()
+        };
+        let o = run(&Op::EmptyTrash(vec![it.clone()]), &e, &Control::new());
+        assert!(
+            matches!(o, Outcome::Failed(OpError::Protected(_))),
+            "{bad:?}: {o:?}"
+        );
+        let o = run(
+            &Op::Restore {
+                items: vec![it],
+                policy: Policy::Ask,
+            },
+            &e,
+            &Control::new(),
+        );
+        assert!(
+            matches!(o, Outcome::Failed(OpError::Protected(_))),
+            "{bad:?}: {o:?}"
+        );
+    }
+}
+
+#[test]
+fn info_path_with_dotdot_is_refused() {
+    let (_t, r) = root();
+    let mnt = r.join("mnt");
+    let t = mnt.join(DIR);
+    write(&t.join("files/x.txt"), b"x");
+    write(
+        &t.join("info/x.txt.trashinfo"),
+        b"[Trash Info]\nPath=../escaped.txt\nDeletionDate=2020-01-02T03:04:05\n",
+    );
+    let e = env_with(&[&r], vec![mount(&mnt, Fs::Ext4, false)]);
+    let items = trash::list(&[mount(&mnt, Fs::Ext4, false)], &stop());
+    assert_eq!(items.len(), 1);
+    assert!(!items[0].restorable);
+    let o = run(
+        &Op::Restore {
+            items,
+            policy: Policy::Ask,
+        },
+        &e,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(_)), "{o:?}");
+    assert!(!r.join("escaped.txt").exists() && !mnt.join("x.txt").exists());
+    assert!(t.join("files/x.txt").exists());
+    // A hand-made item with the escaping original is refused too.
+    let forged = TrashItem {
+        original: mnt.join("../escaped.txt"),
+        restorable: true,
+        ..trash::list(&[mount(&mnt, Fs::Ext4, false)], &stop())[0].clone()
+    };
+    let o = run(
+        &Op::Restore {
+            items: vec![forged],
+            policy: Policy::Ask,
+        },
+        &e,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(_)), "{o:?}");
+    assert!(!r.join("escaped.txt").exists());
+}
+
+#[test]
+fn restore_through_a_symlinked_parent_is_refused() {
+    let (_t, r) = root();
+    let mnt = r.join("mnt");
+    let out = r.join("elsewhere");
+    fs::create_dir_all(&out).unwrap();
+    write(&mnt.join("a/b/f.txt"), b"data");
+    let e = env_with(&[&r], vec![mount(&mnt, Fs::Ext4, false)]);
+    done(run(
+        &Op::Trash(vec![mnt.join("a/b/f.txt")]),
+        &e,
+        &Control::new(),
+    ));
+    fs::remove_dir_all(mnt.join("a")).unwrap();
+    symlink(&out, mnt.join("a")).unwrap();
+    let items = trash::list(&[mount(&mnt, Fs::Ext4, false)], &stop());
+    assert_eq!(items.len(), 1);
+    let o = run(
+        &Op::Restore {
+            items,
+            policy: Policy::Always(Choice::Replace),
+        },
+        &e,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(OpError::Protected(_))), "{o:?}");
+    assert_eq!(
+        fs::read_dir(&out).unwrap().count(),
+        0,
+        "nothing written outside"
+    );
+    assert!(mnt.join(DIR).join("files/f.txt").exists());
 }
