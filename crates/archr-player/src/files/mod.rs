@@ -6,6 +6,7 @@ pub mod archive;
 pub mod mounts;
 pub mod ops;
 pub mod run;
+pub mod search;
 
 use crate::library::scan;
 use std::cmp::Ordering;
