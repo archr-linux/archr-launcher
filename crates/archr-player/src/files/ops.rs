@@ -1045,17 +1045,46 @@ fn arq_tmp() -> OsString {
     .into()
 }
 
-/// An error met while pasting `top`: a vanished card or source reads as
-/// `Removed` (the media errors, or a missing path once `top` itself is gone).
-fn paste_err(e: &io::Error, at: &Path, top: &Path) -> OpError {
+/// Where one pasted item comes from and goes to, to tell a removed card or
+/// drive from an ordinary error.
+struct Site<'a> {
+    /// The pasted item (top level).
+    top: &'a Path,
+    /// The destination folder and its device when the paste started.
+    dest: &'a Path,
+    dest_dev: u64,
+    dev: &'a (dyn Fn(&Path, &fs::Metadata) -> u64 + Send + Sync),
+}
+
+impl Site<'_> {
+    fn src_gone(&self) -> bool {
+        !exists(self.top)
+    }
+    /// The destination folder is missing, or another file system (or the
+    /// root fs under an emptied mount point) is there now.
+    fn dest_gone(&self) -> bool {
+        match fs::metadata(self.dest) {
+            Ok(m) => (self.dev)(self.dest, &m) != self.dest_dev,
+            Err(_) => true,
+        }
+    }
+    fn gone(&self) -> bool {
+        self.src_gone() || self.dest_gone()
+    }
+}
+
+/// An error met while pasting: ENODEV/ENXIO read as `Removed`; EIO and
+/// ENOENT only when the source or the destination is really gone (see
+/// `Site`), otherwise they stay what they are.
+fn paste_err(e: &io::Error, at: &Path, site: &Site) -> OpError {
     match e.raw_os_error() {
-        Some(libc::ENODEV) | Some(libc::ENXIO) | Some(libc::EIO) => OpError::Removed,
-        Some(libc::ENOENT) if !exists(top) => OpError::Removed,
+        Some(libc::ENODEV) | Some(libc::ENXIO) => OpError::Removed,
+        Some(libc::EIO) | Some(libc::ENOENT) if site.gone() => OpError::Removed,
         _ => io_err(e, Some(at)),
     }
 }
 
-fn pok<T>(r: io::Result<T>, at: &Path, top: &Path) -> R<T> {
+fn pok<T>(r: io::Result<T>, at: &Path, top: &Site) -> R<T> {
     r.map_err(|e| Stop::Err(paste_err(&e, at, top)))
 }
 
@@ -1133,7 +1162,7 @@ fn sync_range(f: &fs::File, at: u64, len: u64, flags: libc::c_uint) -> io::Resul
     }
 }
 
-fn sync_dir(dir: &Path, top: &Path) -> R<()> {
+fn sync_dir(dir: &Path, top: &Site) -> R<()> {
     pok(fs::File::open(dir).and_then(|d| d.sync_all()), dir, top)
 }
 
@@ -1228,7 +1257,7 @@ fn paste(cx: &mut Cx, from: &[PathBuf], to: &Path, cut: bool, policy: Policy) ->
         if rename {
             // Same file system: only the name is new there.
             let name = s.file_name().ok_or(OpError::NameInvalid)?;
-            if !valid_name_for(name, &st.caps) {
+            if !valid_name_for(name, &st.caps) || !valid_name_in(&dest, &name.to_string_lossy()) {
                 return Err(OpError::NameInvalidFor {
                     name: name.to_os_string(),
                 }
@@ -1253,7 +1282,17 @@ fn paste(cx: &mut Cx, from: &[PathBuf], to: &Path, cut: bool, policy: Policy) ->
         let name = s.file_name().ok_or(OpError::NameInvalid)?;
         cx.rep.current(&name.to_string_lossy());
         let remaining = conflicts[i + 1..].iter().filter(|c| **c).count() as u32;
-        if put(cx, &mut st, s, &dest, name, *rename, remaining, s)? != Put::Skipped {
+        let site = Site {
+            top: s,
+            dest: &dest,
+            dest_dev,
+            dev: &*cx.env.dev,
+        };
+        // A card pulled between items: nothing more is written.
+        if site.dest_gone() {
+            return Err(OpError::Removed.into());
+        }
+        if put(cx, &mut st, s, &dest, name, *rename, remaining, &site)? != Put::Skipped {
             cx.rep.item();
         }
     }
@@ -1302,7 +1341,7 @@ fn put(
     name: &OsStr,
     rename: bool,
     remaining: u32,
-    top: &Path,
+    top: &Site,
 ) -> R<Put> {
     cx.check()?;
     let sm = pok(fs::symlink_metadata(src), src, top)?;
@@ -1376,7 +1415,7 @@ fn merge(
     src: &Path,
     target: &Path,
     rename: bool,
-    top: &Path,
+    top: &Site,
 ) -> R<Put> {
     let mut names = Vec::new();
     for e in pok(fs::read_dir(src), src, top)? {
@@ -1390,7 +1429,7 @@ fn merge(
             whole = false;
         }
     }
-    if !exists(top) {
+    if top.gone() {
         return Err(OpError::Removed.into());
     }
     if st.cut && whole {
@@ -1415,7 +1454,7 @@ fn rename_into(
     dir: &Path,
     fin: &Path,
     replaces: Option<&fs::Metadata>,
-    top: &Path,
+    top: &Site,
 ) -> R<bool> {
     // Ok(false) when the file systems differ.
     let first = |r: io::Result<()>, at: &Path| -> R<bool> {
@@ -1435,20 +1474,44 @@ fn rename_into(
                 return Ok(false);
             }
             if let Err(e) = rm(None, fin, old.dev()) {
-                // Put it back where it was.
-                let _ = fs::rename(&tmp, src);
-                return Err(e);
+                return Err(put_back(&tmp, src, e));
             }
-            pok(fs::rename(&tmp, fin), fin, top).map(|()| true)
+            match fs::rename(&tmp, fin) {
+                Ok(()) => Ok(true),
+                Err(e) => Err(put_back(&tmp, src, Stop::Err(paste_err(&e, fin, top)))),
+            }
         }
         _ if case_only => {
             let tmp = dir.join(arq_tmp());
             if !first(fs::rename(src, &tmp), &tmp)? {
                 return Ok(false);
             }
-            pok(fs::rename(&tmp, fin), fin, top).map(|()| true)
+            match fs::rename(&tmp, fin) {
+                Ok(()) => Ok(true),
+                Err(e) => Err(put_back(&tmp, src, Stop::Err(paste_err(&e, fin, top)))),
+            }
         }
         _ => first(fs::rename(src, fin), fin),
+    }
+}
+
+/// A moved item parked at `tmp` goes back to `src` after `failed`. When even
+/// that fails, the error names where the item is now (it is never dropped).
+fn put_back(tmp: &Path, src: &Path, failed: Stop) -> Stop {
+    match fs::rename(tmp, src) {
+        Ok(()) => failed,
+        Err(e) => {
+            log::error!(
+                "paste: {} could not go back to {}: {e}",
+                tmp.display(),
+                src.display()
+            );
+            Stop::Err(OpError::Io(format!(
+                "{}: left at {} ({e})",
+                src.file_name().unwrap_or_default().to_string_lossy(),
+                tmp.display()
+            )))
+        }
     }
 }
 
@@ -1464,11 +1527,11 @@ fn copy_into(
     dir: &Path,
     fin: &Path,
     replaces: Option<&fs::Metadata>,
-    top: &Path,
+    top: &Site,
 ) -> R<()> {
     let tmp = dir.join(arq_tmp());
     let r = copy_tree(cx, st, src, sm, &tmp, top, &mut Vec::new()).and_then(|()| {
-        if !exists(top) {
+        if top.gone() {
             return Err(OpError::Removed.into());
         }
         if let Some(old) = replaces {
@@ -1490,7 +1553,7 @@ fn copy_tree(
     src: &Path,
     m: &fs::Metadata,
     dst: &Path,
-    top: &Path,
+    top: &Site,
     stack: &mut Vec<(u64, u64)>,
 ) -> R<()> {
     cx.check()?;
@@ -1545,7 +1608,7 @@ fn durable_copy(
     src: &Path,
     m: &fs::Metadata,
     dst: &Path,
-    top: &Path,
+    top: &Site,
 ) -> R<()> {
     use std::os::fd::AsRawFd;
     let mut input = pok(fs::File::open(src), src, top)?;

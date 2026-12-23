@@ -3515,4 +3515,4 @@
 "player.smart.cause_code" = "o Smart Life não aceitou o código do usuário"
 "arquivos.err_name_here" = "Nome inválido neste cartão: {name}"
 "arquivos.err_too_big" = "{name} é grande demais para este cartão (FAT guarda até 4 GB por arquivo)"
-"arquivos.err_removed" = "O cartão ou o pendrive foi removido"
+"arquivos.err_removed" = "O dispositivo foi removido"

@@ -654,3 +654,97 @@ fn paste_speed_vs_copy() {
         }
     }
 }
+
+#[test]
+fn dest_device_changes_mid_job_fails_removed() {
+    let (_t, r) = root();
+    write(&r.join("src/a.bin"), &vec![1u8; 600_000]);
+    write(&r.join("src/b.bin"), &vec![2u8; 600_000]);
+    let dest = r.join("dest");
+    fs::create_dir(&dest).unwrap();
+    let mut env = env_for(&[&r]);
+    // The card is pulled and the mount point now shows the root fs.
+    let pulled = Arc::new(AtomicBool::new(false));
+    let (p, d) = (pulled.clone(), dest.clone());
+    env.dev = Arc::new(move |path: &Path, m: &fs::Metadata| {
+        if p.load(Ordering::SeqCst) && path == d {
+            0xDEAD
+        } else {
+            m.dev()
+        }
+    });
+    env.on_block = Some(Arc::new(move || pulled.store(true, Ordering::SeqCst)));
+    let o = run(
+        &paste(
+            vec![r.join("src/a.bin"), r.join("src/b.bin")],
+            &dest,
+            false,
+            Policy::Ask,
+        ),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Failed(OpError::Removed));
+    assert!(tree(&dest).is_empty(), "{:?}", tree(&dest));
+    assert_eq!(tree(&r.join("src")), ["a.bin", "b.bin"]);
+}
+
+#[test]
+fn dest_folder_vanishes_mid_copy_fails_removed() {
+    let (_ta, a) = root();
+    let (_tb, b) = root();
+    write(&a.join("1.bin"), &vec![1u8; 600_000]);
+    write(&a.join("2.bin"), &vec![2u8; 600_000]);
+    let dest = b.join("usb");
+    fs::create_dir(&dest).unwrap();
+    let mut env = two_devices(&a, &b);
+    let gone = dest.clone();
+    let once = Arc::new(AtomicBool::new(false));
+    env.on_block = Some(Arc::new(move || {
+        if !once.swap(true, Ordering::SeqCst) {
+            fs::remove_dir_all(&gone).unwrap();
+        }
+    }));
+    let o = run(
+        &paste(
+            vec![a.join("1.bin"), a.join("2.bin")],
+            &dest,
+            true,
+            Policy::Ask,
+        ),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Failed(OpError::Removed));
+    // Nothing was deleted from the source.
+    assert_eq!(tree(&a), ["1.bin", "2.bin"]);
+    assert!(tree(&b).is_empty(), "{:?}", tree(&b));
+}
+
+#[test]
+fn cut_same_fs_refuses_bad_name_before_moving() {
+    let (_t, r) = root();
+    write(&r.join("src/a?.gba"), b"rom");
+    write(&r.join("src/ok.gba"), b"rom");
+    fs::create_dir(r.join("dest")).unwrap();
+    let mut env = env_for(&[&r]);
+    vfat_at(&mut env, &r);
+    let o = run(
+        &paste(
+            vec![r.join("src/ok.gba"), r.join("src/a?.gba")],
+            &r.join("dest"),
+            true,
+            Policy::Ask,
+        ),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(
+        o,
+        Outcome::Failed(OpError::NameInvalidFor {
+            name: "a?.gba".into()
+        })
+    );
+    assert_eq!(tree(&r.join("src")), ["a?.gba", "ok.gba"]);
+    assert!(tree(&r.join("dest")).is_empty());
+}
