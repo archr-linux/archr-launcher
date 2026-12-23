@@ -664,6 +664,9 @@ impl Screen for PlacesScreen {
             Button::Right => self.side(1),
             Button::A => return self.open(cx),
             Button::Y => self.favorite(cx),
+            // Leaving would drop the running operation (a delete, an
+            // emptied trash, a restore, permissions) half done: refused.
+            Button::B if self.a.borrow().busy() => cx.say(cx.t("arquivos.why_busy")),
             Button::B => {
                 if self.a.borrow_mut().leave() {
                     self.leaving = Some(Instant::now() + LEAVE_WAIT);

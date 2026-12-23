@@ -5,7 +5,7 @@
 //! the temp tree.
 use archr_player::app::Cx;
 use archr_player::arquivos::{
-    ActionsScreen, ConflictScreen, DeleteScreen, PanesScreen, TrashScreen,
+    ActionsScreen, ConflictScreen, DeleteScreen, PanesScreen, PlacesScreen, TrashScreen,
 };
 use archr_player::files::mounts::{Fs, Mount};
 use archr_player::files::places::{State, STATE};
@@ -532,4 +532,59 @@ fn two_restores_onto_one_name_are_both_asked() {
     let snes = dir.path().join("storage/roms/snes");
     assert!(snes.join("F-Zero (USA) (1).sfc").is_file());
     assert!(snes.join("F-Zero (USA) (2).sfc").is_file());
+}
+
+#[test]
+fn leaving_while_an_operation_runs_is_refused() {
+    let (dir, mut cx) = world();
+    trashed(
+        dir.path(),
+        "F-Zero (USA).sfc",
+        "roms/snes/F-Zero (USA).sfc",
+        days_ago(1),
+    );
+    let s = panes(&mut cx, storage(false));
+    let a = s.shared();
+    // A restore held on its question: an operation that runs.
+    let mut t = TrashScreen::on(s.shared());
+    settle(&mut t, &mut cx);
+    t.input(Button::A, &mut cx);
+    assert!(matches!(
+        until_nav(&mut t, &mut cx),
+        Nav::Push(ScreenId::S40f)
+    ));
+    assert!(a.borrow().busy());
+    for standalone in [false, true] {
+        a.borrow_mut().standalone = standalone;
+        let mut p = PlacesScreen::on(s.shared());
+        settle(&mut p, &mut cx);
+        cx.toast = None;
+        // B on Locais (the way out, standalone too): refused, said, and
+        // the operation goes on.
+        assert!(matches!(p.input(Button::B, &mut cx), Nav::Stay));
+        assert_eq!(
+            toast(&cx).as_deref(),
+            Some("Espere a operação em andamento")
+        );
+        assert!(matches!(p.poll(&mut cx), Nav::Stay));
+        assert!(!a.borrow().leaving());
+        assert!(a.borrow().busy());
+    }
+    a.borrow_mut().standalone = false;
+    let mut c = ConflictScreen::open(&cx, s.shared());
+    assert!(matches!(c.input(Button::A, &mut cx), Nav::Pop));
+    until(&mut t, &mut cx, |cx| {
+        toast(cx).as_deref() == Some("1 item restaurado")
+    });
+    assert!(!a.borrow().busy());
+    // Nothing runs: B leaves.
+    let mut p = PlacesScreen::on(s.shared());
+    settle(&mut p, &mut cx);
+    let nav = p.input(Button::B, &mut cx);
+    let nav = if matches!(nav, Nav::Stay) {
+        until_nav(&mut p, &mut cx)
+    } else {
+        nav
+    };
+    assert!(matches!(nav, Nav::Pop));
 }
