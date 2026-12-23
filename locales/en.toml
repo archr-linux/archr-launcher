@@ -3002,6 +3002,8 @@
 "player.news.adult_source" = "Locking the 18+ section sets the IPTV source back to Channels"
 "player.news.adult_gate" = "18+ section notices over IPTV, and the PIN's wait on screen"
 "player.news.idle_screen" = "Launcher idle screen with music and weather"
+"player.news.restore_game" = "Restore a game's settings from its menu (Y)"
+"player.news.usb_list" = "USB cable function chosen from a list"
 "player.news.session_port" = "The launcher no longer closes after some ports"
 "player.news.arquivos" = "Files: new two-pane manager, on by default"
 "player.news.options_home" = "IPTV options also work from the home screen"

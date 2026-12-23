@@ -3002,6 +3002,8 @@
 "player.news.adult_source" = "Блокировка раздела 18+ возвращает источник IPTV к каналам"
 "player.news.adult_gate" = "Окна раздела 18+ поверх IPTV и время ожидания PIN на экране"
 "player.news.idle_screen" = "Экран бездействия в лаунчере: музыка и погода"
+"player.news.restore_game" = "Сброс настроек игры из её меню (Y)"
+"player.news.usb_list" = "Функция USB-кабеля выбирается из списка"
 "player.news.session_port" = "Лаунчер больше не закрывается после портов"
 "player.news.arquivos" = "Файлы: двухпанельный менеджер, уже включён"
 "player.news.options_home" = "Настройки IPTV работают и с главного экрана"

@@ -3009,6 +3009,8 @@
 "player.news.adult_source" = "锁定 18+ 区域后，IPTV 来源回到频道"
 "player.news.adult_gate" = "18+ 区域提示显示在 IPTV 上方，屏幕显示 PIN 等待时间"
 "player.news.idle_screen" = "启动器待机屏幕：音乐和天气"
+"player.news.restore_game" = "可在游戏菜单 (Y) 中恢复游戏设置"
+"player.news.usb_list" = "USB 线功能改为从列表中选择"
 "player.news.session_port" = "启动器不再在部分移植游戏后关闭"
 "player.news.arquivos" = "文件：两栏文件管理器，默认开启"
 "player.news.options_home" = "从主页打开的 IPTV 选项也能使用"

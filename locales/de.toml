@@ -3002,6 +3002,8 @@
 "player.news.adult_source" = "Sperren des 18+-Bereichs setzt die IPTV-Quelle auf Sender zurück"
 "player.news.adult_gate" = "18+-Hinweise über IPTV und die PIN-Wartezeit auf dem Bildschirm"
 "player.news.idle_screen" = "Ruhebildschirm im Launcher mit Musik und Wetter"
+"player.news.restore_game" = "Einstellungen eines Spiels im Spielmenü (Y) zurücksetzen"
+"player.news.usb_list" = "USB-Kabelfunktion aus einer Liste wählen"
 "player.news.session_port" = "Der Launcher schließt nach manchen Ports nicht mehr"
 "player.news.arquivos" = "Dateien: Manager mit zwei Fenstern, schon aktiv"
 "player.news.options_home" = "IPTV-Optionen funktionieren auch von der Startseite"
