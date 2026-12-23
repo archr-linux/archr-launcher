@@ -2995,6 +2995,7 @@
 "player.news.adult_source" = "锁定 18+ 区域后，IPTV 来源回到频道"
 "player.news.adult_gate" = "18+ 区域提示显示在 IPTV 上方，屏幕显示 PIN 等待时间"
 "player.news.idle_screen" = "启动器待机屏幕：音乐和天气"
+"player.news.session_port" = "启动器不再在部分移植游戏后关闭"
 "player.news.options_home" = "从主页打开的 IPTV 选项也能使用"
 "player.news.live_logo" = "直播电台显示台标，隐藏进度条和时间"
 "player.news.mini_radio" = "迷你播放器播放电台时显示电台标志"

@@ -2988,6 +2988,7 @@
 "player.news.adult_source" = "Bloquear la sección +18 devuelve la fuente de IPTV a Canales"
 "player.news.adult_gate" = "Avisos de la sección +18 sobre IPTV y la espera del PIN en pantalla"
 "player.news.idle_screen" = "Pantalla de inactividad del launcher con música y clima"
+"player.news.session_port" = "El launcher ya no se cierra tras algunos ports"
 "player.news.options_home" = "Las opciones de IPTV también funcionan desde el Inicio"
 "player.news.live_logo" = "La radio en directo muestra el icono de la emisora sin cuenta atrás"
 "player.news.mini_radio" = "El Mini-Player muestra el logo de la emisora"
