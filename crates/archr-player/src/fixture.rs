@@ -1777,6 +1777,10 @@ impl Mockups {
                 from: ScreenId::S12a,
                 query: "tv".into(),
             }),
+            // S40a: the mock-up is Arquivos opened by the launcher ("Módulos").
+            ScreenId::S40a => Some(Open::Arquivos(crate::arquivos::Shared(
+                crate::arquivos::Arquivos::open(cx, true).shared(),
+            ))),
             // S16i: 418 of 652 MB, 12,4 MB/s, 19 s left (nothing is copied).
             ScreenId::S16i => Some(Open::FileProgress(crate::files::ops::Progress {
                 bytes: 418 * 1_048_576,

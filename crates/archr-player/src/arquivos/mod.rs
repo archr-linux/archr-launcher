@@ -6,10 +6,23 @@
 //! [`crate::screens::Open::Arquivos`]: a modal pushed over the panes (the
 //! actions, the progress) works on the same panes the user sees.
 //!
-//! The render thread never touches the disk: a folder is listed, and its
-//! subfolders sized, on a [`Jobs`] worker; the panes look at their folders'
-//! mtime once every [`LOOK_EVERY`] from the loop's poll (one stat each),
-//! never from a frame.
+//! The render thread never touches the disk: the saved state and the mount
+//! table are read, a folder is listed and its subfolders sized, and the
+//! panes' folders are looked at once every [`LOOK_EVERY`] (one stat each),
+//! all on a [`Jobs`] worker; [`Arquivos::tick`] applies what they bring.
+//!
+//! Rules for every Arquivos screen (Tasks 13-20 build on them):
+//! - Only the top screen is polled (`Stack::poll`). Whatever screen is on
+//!   top calls [`Arquivos::tick`] from its `poll`: it advances the workers
+//!   and *stores* what happened ([`Event`]s: a folder gone, a listing cut);
+//!   it never consumes it. The panes (S40a) drain the events with
+//!   [`Arquivos::take_events`] when they are back on top and act on them
+//!   (toast, Locais). A modal that must react itself may look at
+//!   [`Arquivos::events`] without taking them.
+//! - Never hold a borrow of the shared state while calling into another
+//!   screen's `draw` or `input` (a modal drawing S40a underneath must drop
+//!   its own `borrow`/`borrow_mut` first): S40a borrows it itself and a
+//!   held `borrow_mut` would panic.
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style};
 use crate::files::mounts::{self, Mount};
@@ -22,6 +35,7 @@ use archr_ui::kit::{Align, Face};
 use sdl2::rect::Rect;
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -82,6 +96,15 @@ pub struct Pane {
     pub lock: bool,
     /// The last listing could not read the folder.
     pub failed: bool,
+    /// Moves when the listing or its folders' sizes change: the screens'
+    /// text caches are kept by it.
+    pub gen: u64,
+    /// Moves when the marks (or what they add up to) change.
+    pub marks_gen: u64,
+    /// The path bar's parts (`roms`, `snes`), set when the folder changes.
+    pub parts: Vec<String>,
+    /// The folder is under the ROM folders (games get the game pad icon).
+    pub roms: bool,
     /// The size of what is right inside each subfolder, once sized (None for
     /// a file or a folder not sized), by the listing's index.
     dir_sizes: Vec<Option<u64>>,
@@ -129,30 +152,67 @@ impl Pane {
             .filter(|&n| self.marked.contains(&self.listing.entries[n].path))
             .filter_map(|n| self.size_of(n))
             .sum();
+        self.marks_gen += 1;
     }
+}
+
+/// Where the console's mounts come from (`/proc/self/mountinfo`; a test's
+/// fake). Called on a worker only.
+pub type MountSource = Arc<dyn Fn() -> Vec<Mount> + Send + Sync>;
+
+/// The errors that mean the folder, or the device under it, is gone: not
+/// there, a pulled pendrive's I/O errors, a dropped network mount.
+fn gone(errno: Option<i32>) -> bool {
+    matches!(
+        errno,
+        Some(libc::ENOENT | libc::EIO | libc::ENOTCONN | libc::ENODEV | libc::ENXIO | libc::ESTALE)
+    )
+}
+
+/// What a look at a pane's folder found.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Look {
+    Same,
+    Changed,
+    Gone,
 }
 
 /// What a worker brings back.
 enum Done {
+    Opened {
+        state: State,
+        mounts: Vec<Mount>,
+    },
     Listed {
         pane: usize,
+        /// The folder listed: the one asked for, or the first fallback
+        /// there when it was gone.
         dir: PathBuf,
         mtime: Option<SystemTime>,
-        result: Result<Listing, std::io::ErrorKind>,
+        /// The error's errno on failure.
+        result: Result<Listing, Option<i32>>,
         /// The system lets this process write into the folder.
         can_write: bool,
+        /// A cut listing is said (a folder opened, not one listed again).
+        announce: bool,
     },
     Sized {
         pane: usize,
         dir: PathBuf,
         sizes: Vec<(usize, u64)>,
     },
+    Looked {
+        dirs: [PathBuf; 2],
+        looks: [Look; 2],
+        /// Read again when a folder was gone.
+        mounts: Option<Vec<Mount>>,
+    },
 }
 
-/// Something the panes' screen has to tell or do after a poll.
+/// Something the panes' screen has to tell or do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Event {
-    /// The folder holds more than [`files::MAX_ENTRIES`] entries.
+    /// The folder opened holds more than [`files::MAX_ENTRIES`] entries.
     Truncated(usize),
     /// The pane's folder is gone (`removed`: with the device it was on);
     /// the pane went back to a Locais root.
@@ -166,17 +226,27 @@ pub struct Arquivos {
     pub focus: usize,
     pub clip: Option<Clip>,
     /// Favorites, recents, sort, hidden files and the panes' folders
-    /// (`/storage/.config/arquivos/state.toml`).
+    /// (`/storage/.config/arquivos/state.toml`), once read.
     pub state: State,
     /// The console's mounts (empty on a PC fixture: `Cx::root` is set).
     pub mounts: Vec<Mount>,
     /// Opened by the launcher (`--arquivos`), not from the player: the
     /// header says "Módulos" and B at Locais leaves the app.
     pub standalone: bool,
+    /// Where the mounts are read from, on a worker.
+    pub mount_source: MountSource,
     /// `Cx::root`: console paths live under it.
     prefix: Option<PathBuf>,
+    /// The Locais roots (real paths), set when the mounts are.
+    roots: Vec<PathBuf>,
+    /// What happened and the panes have not acted on yet.
+    events: Vec<Event>,
     jobs: Jobs<Done>,
     seq: u64,
+    /// The state and mounts being read.
+    opening: Option<u64>,
+    /// The look in flight.
+    looking: Option<u64>,
     next_look: Instant,
 }
 
@@ -197,41 +267,42 @@ impl std::fmt::Debug for Shared {
 }
 
 impl Arquivos {
-    /// Arquivos on the saved folders (a folder that is no longer there
-    /// opens at Jogos), both listed on workers. Reads the small state file
-    /// and, on the console, the mount table: when a screen is built, never
-    /// from a frame.
+    /// Arquivos on the saved folders (a folder no longer there opens at
+    /// Jogos, else `/`). The state file and the mount table are read, and
+    /// both panes listed, on workers: nothing here touches the disk.
     pub fn open(cx: &Cx, standalone: bool) -> Self {
-        let state = State::load(&cx.at(STATE));
-        let mounts = if cx.root.is_none() {
-            mounts::mounts()
+        let mount_source: MountSource = if cx.root.is_none() {
+            Arc::new(mounts::mounts)
         } else {
-            Vec::new()
+            Arc::new(Vec::new)
         };
         let mut a = Arquivos {
             panes: [Pane::default(), Pane::default()],
             focus: 0,
             clip: None,
-            state,
-            mounts,
+            state: State::default(),
+            mounts: Vec::new(),
             standalone,
+            mount_source,
             prefix: cx.root.clone(),
+            roots: Vec::new(),
+            events: Vec::new(),
             jobs: Jobs::new(),
             seq: 0,
+            opening: None,
+            looking: None,
             next_look: Instant::now() + LOOK_EVERY,
         };
-        for pane in 0..2 {
-            let saved = if pane == 0 {
-                a.state.left.clone()
-            } else {
-                a.state.right.clone()
-            };
-            let dir = Some(a.real(&saved))
-                .filter(|d| d.is_dir())
-                .unwrap_or_else(|| a.home());
-            a.panes[pane].dir = dir;
-            a.list(pane);
-        }
+        a.roots = a.compute_roots();
+        let path = cx.at(STATE);
+        let source = Arc::clone(&a.mount_source);
+        a.seq += 1;
+        let key = a.seq;
+        let queued = a.jobs.spawn(key, move || Done::Opened {
+            state: State::load(&path),
+            mounts: source(),
+        });
+        a.opening = queued.then_some(key);
         a
     }
 
@@ -257,19 +328,15 @@ impl Arquivos {
         }
     }
 
-    /// Where a pane goes when its folder is gone: Jogos, else `/`.
-    fn home(&self) -> PathBuf {
-        let games = self.real(Path::new("/storage/roms"));
-        if games.is_dir() {
-            games
-        } else {
-            self.real(Path::new("/"))
-        }
+    /// Where a pane goes when its folder is gone, in order: Jogos, `/`.
+    fn homes(&self) -> Vec<PathBuf> {
+        vec![
+            self.real(Path::new("/storage/roms")),
+            self.real(Path::new("/")),
+        ]
     }
 
-    /// The Locais roots (real paths): the shortcuts, the storages and `/`.
-    /// B there opens Locais instead of going up.
-    pub fn roots(&self) -> Vec<PathBuf> {
+    fn compute_roots(&self) -> Vec<PathBuf> {
         let mut out: Vec<PathBuf> = places::shortcuts(&self.mounts)
             .into_iter()
             .map(|(_, p)| p)
@@ -281,33 +348,38 @@ impl Arquivos {
             .map(|p| self.real(&p))
             .collect();
         out.push(self.real(Path::new("/")));
+        out.sort();
+        out.dedup();
         out
     }
 
-    pub fn is_root(&self, dir: &Path) -> bool {
-        self.roots().iter().any(|r| r == dir)
+    /// The Locais roots (real paths): the shortcuts, the storages and `/`.
+    /// B there opens Locais instead of going up.
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.roots
     }
 
-    /// The Locais root `dir` lies under (the deepest), real path.
-    fn root_of(&self, dir: &Path) -> PathBuf {
-        self.roots()
-            .into_iter()
+    pub fn is_root(&self, dir: &Path) -> bool {
+        self.roots.iter().any(|r| r == dir)
+    }
+
+    /// The path bar's parts: `roms`, `snes` (the Locais root's name, then
+    /// the folders under it); `/` at the system's root.
+    pub fn shown_path(&self, dir: &Path) -> Vec<String> {
+        let top = self.real(Path::new("/"));
+        let root = self
+            .roots
+            .iter()
             .filter(|r| dir.starts_with(r))
             .max_by_key(|r| r.components().count())
-            .unwrap_or_else(|| self.real(Path::new("/")))
-    }
-
-    /// The path bar's text: `roms / snes` (the Locais root's name, then the
-    /// folders under it), `/` at the system's root.
-    pub fn shown_path(&self, dir: &Path) -> Vec<String> {
-        let root = self.root_of(dir);
+            .unwrap_or(&top);
         let mut parts = Vec::new();
-        if self.console(&root) != Path::new("/") {
+        if *root != top {
             if let Some(name) = root.file_name() {
                 parts.push(name.to_string_lossy().into_owned());
             }
         }
-        if let Ok(rel) = dir.strip_prefix(&root) {
+        if let Ok(rel) = dir.strip_prefix(root) {
             parts.extend(
                 rel.components()
                     .map(|c| c.as_os_str().to_string_lossy().into_owned()),
@@ -317,6 +389,16 @@ impl Arquivos {
             parts.push("/".to_owned());
         }
         parts
+    }
+
+    /// The pane's path bar and ROM flag, for its folder now.
+    fn label(&mut self, pane: usize) {
+        let parts = self.shown_path(&self.panes[pane].dir);
+        let c = self.console(&self.panes[pane].dir);
+        let p = &mut self.panes[pane];
+        p.roms = c.starts_with("/storage/roms") || c.starts_with("/roms2");
+        p.parts = parts;
+        p.gen += 1;
     }
 
     // ---- what a test or a modal can look at ----
@@ -338,7 +420,23 @@ impl Arquivos {
     }
 
     pub fn loading(&self) -> bool {
-        self.panes.iter().any(Pane::loading)
+        self.opening.is_some() || self.panes.iter().any(Pane::loading)
+    }
+
+    /// What happened since the panes last acted (a modal may look).
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// Takes the stored events: the panes' screen (S40a) only.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    fn event(&mut self, e: Event) {
+        if !self.events.contains(&e) {
+            self.events.push(e);
+        }
     }
 
     // ---- listing ----
@@ -346,23 +444,40 @@ impl Arquivos {
     /// Goes to `dir` in `pane`: nothing marked, the focus on `focus` when it
     /// is there. The folder becomes the pane's saved one and a recent.
     pub fn go(&mut self, pane: usize, dir: PathBuf, focus: Option<PathBuf>) {
-        let console = self.console(&dir);
+        self.go_or(pane, dir, focus, Vec::new());
+    }
+
+    /// [`Self::go`], listing the first of `fallbacks` there when `dir` is gone.
+    fn go_or(
+        &mut self,
+        pane: usize,
+        dir: PathBuf,
+        focus: Option<PathBuf>,
+        fallbacks: Vec<PathBuf>,
+    ) {
+        self.save_pane(pane, &dir);
+        let p = &mut self.panes[pane];
+        p.dir = dir;
+        p.marked.clear();
+        p.marked_bytes = 0;
+        p.marks_gen += 1;
+        p.scroll = Scroll::default();
+        p.listing = Listing::default();
+        p.dir_sizes.clear();
+        p.want = focus;
+        p.keep = None;
+        self.label(pane);
+        self.list(pane, true, fallbacks);
+    }
+
+    fn save_pane(&mut self, pane: usize, dir: &Path) {
+        let console = self.console(dir);
         self.state.visit(&console);
         if pane == 0 {
             self.state.left = console;
         } else {
             self.state.right = console;
         }
-        let p = &mut self.panes[pane];
-        p.dir = dir;
-        p.marked.clear();
-        p.marked_bytes = 0;
-        p.scroll = Scroll::default();
-        p.listing = Listing::default();
-        p.dir_sizes.clear();
-        p.want = focus;
-        p.keep = None;
-        self.list(pane);
     }
 
     /// Lists `pane` again keeping what it shows until the new listing
@@ -371,7 +486,7 @@ impl Arquivos {
         let p = &mut self.panes[pane];
         p.want = p.focused().map(|e| e.path.clone());
         p.keep = Some(p.scroll.focus);
-        self.list(pane);
+        self.list(pane, false, Vec::new());
     }
 
     fn token(&mut self, pane: usize) -> Arc<AtomicBool> {
@@ -381,7 +496,7 @@ impl Arquivos {
         Arc::clone(&p.cancel)
     }
 
-    fn list(&mut self, pane: usize) {
+    fn list(&mut self, pane: usize, announce: bool, fallbacks: Vec<PathBuf>) {
         let token = self.token(pane);
         self.seq += 1;
         let key = self.seq;
@@ -389,7 +504,19 @@ impl Arquivos {
         let (hidden, sort, descending) =
             (self.state.hidden, self.state.sort, self.state.descending);
         let queued = self.jobs.spawn(key, move || {
-            list_job(pane, dir, hidden, sort, descending, &token)
+            let mut job = list_job(pane, dir, hidden, sort, descending, &token);
+            for other in fallbacks {
+                match &job {
+                    Done::Listed { result: Err(e), .. } if gone(*e) => {
+                        job = list_job(pane, other, hidden, sort, descending, &token);
+                    }
+                    _ => break,
+                }
+            }
+            if let Done::Listed { announce: a, .. } = &mut job {
+                *a = announce;
+            }
+            job
         });
         let p = &mut self.panes[pane];
         p.pending = queued.then_some(key);
@@ -422,31 +549,54 @@ impl Arquivos {
         self.panes[pane].sizing = queued.then_some(key);
     }
 
-    /// Takes what the workers brought back and looks at the folders; what
-    /// the screen has to tell.
-    pub fn poll(&mut self) -> Vec<Event> {
-        let mut events = Vec::new();
+    /// Advances the workers and stores what happened ([`Event`]s): called
+    /// by whatever Arquivos screen is on top, from its `poll`. Never
+    /// consumes the events (the panes take them).
+    pub fn tick(&mut self) {
         for (key, done) in self.jobs.poll() {
             match done {
+                Done::Opened { state, mounts } => {
+                    if self.opening != Some(key) {
+                        continue;
+                    }
+                    self.opening = None;
+                    self.state = state;
+                    self.mounts = mounts;
+                    self.roots = self.compute_roots();
+                    for pane in 0..2 {
+                        let saved = if pane == 0 {
+                            self.state.left.clone()
+                        } else {
+                            self.state.right.clone()
+                        };
+                        let dir = self.real(&saved);
+                        self.go_or(pane, dir, None, self.homes());
+                    }
+                }
                 Done::Listed {
                     pane,
                     dir,
                     mtime,
                     result,
                     can_write,
+                    announce,
                 } => {
-                    if self.panes[pane].pending != Some(key) || self.panes[pane].dir != dir {
+                    if self.panes[pane].pending != Some(key) {
                         continue;
                     }
                     self.panes[pane].pending = None;
+                    if dir != self.panes[pane].dir {
+                        // A fallback was listed: the saved folder was gone.
+                        self.save_pane(pane, &dir);
+                        self.panes[pane].dir = dir;
+                        self.label(pane);
+                    }
                     match result {
-                        Err(std::io::ErrorKind::NotFound) => {
-                            events.push(self.vanished(pane));
-                        }
+                        Err(e) if gone(e) => self.vanished(pane, false),
                         result => {
                             self.arrived(pane, mtime, result, can_write);
-                            if self.panes[pane].listing.truncated {
-                                events.push(Event::Truncated(pane));
+                            if announce && self.panes[pane].listing.truncated {
+                                self.event(Event::Truncated(pane));
                             }
                         }
                     }
@@ -462,19 +612,59 @@ impl Arquivos {
                             *slot = Some(bytes);
                         }
                     }
+                    p.gen += 1;
                     p.recount();
+                }
+                Done::Looked {
+                    dirs,
+                    looks,
+                    mounts,
+                } => {
+                    if self.looking != Some(key) {
+                        continue;
+                    }
+                    self.looking = None;
+                    let old = mounts.as_ref().map(|_| self.mounts.clone());
+                    if let Some(m) = mounts {
+                        self.mounts = m;
+                        self.roots = self.compute_roots();
+                    }
+                    for pane in 0..2 {
+                        if self.panes[pane].dir != dirs[pane] || self.panes[pane].pending.is_some()
+                        {
+                            continue;
+                        }
+                        match looks[pane] {
+                            Look::Same => {}
+                            Look::Changed => self.refresh(pane),
+                            Look::Gone => {
+                                // Removed with its device: the mount it was
+                                // on is no longer in the table.
+                                let console = self.console(&dirs[pane]);
+                                let removed = old.as_deref().is_some_and(|old| {
+                                    mounts::mount_of(&console, old).is_some_and(|m| {
+                                        m.root != Path::new("/")
+                                            && !self
+                                                .mounts
+                                                .iter()
+                                                .any(|n| n.root == m.root && n.dev == m.dev)
+                                    })
+                                });
+                                self.vanished(pane, removed);
+                            }
+                        }
+                    }
                 }
             }
         }
-        events.extend(self.look());
-        events
+        self.look();
     }
 
     fn arrived(
         &mut self,
         pane: usize,
         mtime: Option<SystemTime>,
-        result: Result<Listing, std::io::ErrorKind>,
+        result: Result<Listing, Option<i32>>,
         can_write: bool,
     ) {
         let console = self.console(&self.panes[pane].dir);
@@ -488,12 +678,13 @@ impl Arquivos {
                 p.listing = listing;
             }
             Err(e) => {
-                log::info!("Arquivos: {}: {e:?}", p.dir.display());
+                log::info!("Arquivos: {}: errno {e:?}", p.dir.display());
                 p.failed = true;
                 p.listing = Listing::default();
             }
         }
         p.dir_sizes = vec![None; p.listing.entries.len()];
+        p.gen += 1;
         let want = p.want.take();
         let keep = p.keep.take();
         p.scroll = Scroll::default();
@@ -509,41 +700,39 @@ impl Arquivos {
         self.size_dirs(pane);
     }
 
-    /// The pane's folder is gone: the pane goes back to Jogos (or `/`).
-    fn vanished(&mut self, pane: usize) -> Event {
-        let console = self.console(&self.panes[pane].dir);
-        let removed = mounts::mount_of(&console, &self.mounts)
-            .is_some_and(|m| m.root == Path::new("/roms2") || m.root.starts_with("/var/media"));
+    /// The pane's folder is gone: the pane goes back to Jogos (or `/`), and
+    /// the panes are told.
+    fn vanished(&mut self, pane: usize, removed: bool) {
         log::info!("Arquivos: {} is gone", self.panes[pane].dir.display());
-        let home = self.home();
-        self.go(pane, home, None);
-        Event::Vanished { pane, removed }
+        let mut homes = self.homes();
+        let first = homes.remove(0);
+        self.go_or(pane, first, None, homes);
+        self.event(Event::Vanished { pane, removed });
     }
 
-    /// Once every [`LOOK_EVERY`]: a pane whose folder changed on disk is
-    /// listed again, one whose folder is gone goes back to Locais.
-    fn look(&mut self) -> Vec<Event> {
+    /// Once every [`LOOK_EVERY`], on a worker: each pane's folder is looked
+    /// at (its mtime; gone, or no longer on the device it was on).
+    fn look(&mut self) {
         let now = Instant::now();
-        if now < self.next_look {
-            return Vec::new();
+        if now < self.next_look || self.looking.is_some() || self.opening.is_some() {
+            return;
         }
         self.next_look = now + LOOK_EVERY;
-        let mut events = Vec::new();
-        for pane in 0..2 {
-            if self.panes[pane].pending.is_some() {
-                continue;
-            }
-            match std::fs::metadata(&self.panes[pane].dir) {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    events.push(self.vanished(pane));
-                }
-                Ok(meta) if meta.modified().ok() != self.panes[pane].mtime => {
-                    self.refresh(pane);
-                }
-                _ => {}
-            }
+        let mut what = Vec::with_capacity(2);
+        for p in &self.panes {
+            let console = self.console(&p.dir);
+            // The device the folder must be on (a mount other than `/` whose
+            // device is known).
+            let dev = mounts::mount_of(&console, &self.mounts)
+                .filter(|m| m.root != Path::new("/") && m.dev != 0)
+                .map(|m| m.dev);
+            what.push((p.dir.clone(), p.mtime, dev, p.pending.is_some()));
         }
-        events
+        let source = Arc::clone(&self.mount_source);
+        self.seq += 1;
+        let key = self.seq;
+        let queued = self.jobs.spawn(key, move || look_job(what, &source));
+        self.looking = queued.then_some(key);
     }
 
     /// When the next look is due (the screen wakes for it).
@@ -579,6 +768,37 @@ impl Arquivos {
     }
 }
 
+/// The worker: each pane's folder looked at; the mounts read again when one
+/// is gone.
+fn look_job(
+    what: Vec<(PathBuf, Option<SystemTime>, Option<u64>, bool)>,
+    source: &MountSource,
+) -> Done {
+    let mut looks = [Look::Same; 2];
+    let mut dirs: [PathBuf; 2] = Default::default();
+    for (n, (dir, mtime, dev, busy)) in what.into_iter().enumerate().take(2) {
+        looks[n] = if busy {
+            Look::Same
+        } else {
+            match std::fs::metadata(&dir) {
+                Err(e) if gone(e.raw_os_error()) => Look::Gone,
+                Err(_) => Look::Same,
+                // The mount point left behind by a device pulled out.
+                Ok(meta) if dev.is_some_and(|d| meta.dev() != d) => Look::Gone,
+                Ok(meta) if meta.modified().ok() != mtime => Look::Changed,
+                Ok(_) => Look::Same,
+            }
+        };
+        dirs[n] = dir;
+    }
+    let mounts = looks.contains(&Look::Gone).then(|| source());
+    Done::Looked {
+        dirs,
+        looks,
+        mounts,
+    }
+}
+
 /// The worker: the folder's entries in the saved sort.
 fn list_job(
     pane: usize,
@@ -592,7 +812,7 @@ fn list_job(
     let result = if cancel.load(Relaxed) {
         Ok(Listing::default())
     } else {
-        files::list(&dir, hidden).map_err(|e| e.kind())
+        files::list(&dir, hidden).map_err(|e| e.raw_os_error())
     };
     let result = result.map(|mut l| {
         places::sort(&mut l.entries, sort, descending);
@@ -604,6 +824,7 @@ fn list_job(
         dir,
         mtime,
         result,
+        announce: false,
     }
 }
 
@@ -678,17 +899,27 @@ pub fn size_text(cx: &Cx, bytes: u64) -> String {
 /// to the panes in the player. Never in `REGISTERED`, never captured.
 pub struct Unbuilt {
     id: ScreenId,
-    a: Rc<RefCell<Arquivos>>,
+    /// The panes' state when they pushed it (none: opened alone, the
+    /// player's).
+    a: Option<Rc<RefCell<Arquivos>>>,
     dirty: bool,
 }
 
 impl Unbuilt {
+    /// Cheap: no Arquivos of its own when none was handed over.
     pub fn open(cx: &mut Cx, id: ScreenId) -> Self {
-        Unbuilt {
-            id,
-            a: panes::take_shared(cx, false),
-            dirty: true,
-        }
+        let a = match cx.pending.take() {
+            Some(crate::screens::Open::Arquivos(Shared(a))) => Some(a),
+            other => {
+                cx.pending = other;
+                None
+            }
+        };
+        Unbuilt { id, a, dirty: true }
+    }
+
+    fn standalone(&self) -> bool {
+        self.a.as_ref().is_some_and(|a| a.borrow().standalone)
     }
 }
 
@@ -702,14 +933,14 @@ impl Screen for Unbuilt {
     fn input(&mut self, b: Button, _cx: &mut Cx) -> Nav {
         self.dirty = true;
         match b {
-            Button::B if self.id == ScreenId::S40b && self.a.borrow().standalone => Nav::Exit,
+            Button::B if self.id == ScreenId::S40b && self.standalone() => Nav::Exit,
             Button::B => Nav::Pop,
             _ => Nav::Stay,
         }
     }
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
-        let crumb = panes::crumb_text(cx, self.a.borrow().standalone);
+        let crumb = panes::crumb_text(cx, self.standalone());
         chrome::top_bar(f, cx, Some(&crumb), &cx.t("arquivos.title"))?;
         let st = style(Face::Regular, cx.m.hint_px, cx.theme.text_secondary);
         let lh = line_h(st.size);
@@ -741,5 +972,34 @@ impl Screen for Unbuilt {
 
     fn touch(&mut self) {
         self.dirty = true;
+    }
+
+    fn poll(&mut self, _cx: &mut Cx) -> Nav {
+        // On top of the panes: their work goes on, its events wait for them.
+        if let Some(a) = &self.a {
+            a.borrow_mut().tick();
+        }
+        Nav::Stay
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gone;
+
+    #[test]
+    fn a_pulled_device_errors_count_as_gone() {
+        for e in [
+            libc::ENOENT,
+            libc::EIO,
+            libc::ENOTCONN,
+            libc::ENODEV,
+            libc::ENXIO,
+            libc::ESTALE,
+        ] {
+            assert!(gone(Some(e)), "{e}");
+        }
+        assert!(!gone(Some(libc::EACCES)));
+        assert!(!gone(None));
     }
 }

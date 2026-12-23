@@ -6,7 +6,9 @@
 //! its left.
 //!
 //! Nothing here touches the disk: the panes are listed by [`Arquivos`] on
-//! its workers, and a frame draws only the lines that fit.
+//! its workers, and a frame draws only the lines that fit. The texts a frame
+//! shows (crumb, path bars, counts, sizes, the status) are made when what
+//! they say changes ([`Pane::gen`], [`Pane::marks_gen`]), not every frame.
 use super::{size_text, Arquivos, Event, Pane, Shared};
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, glass, line_h, style, white};
@@ -17,6 +19,7 @@ use crate::screens::ui::{self, Icon};
 use crate::screens::{icons, Open, REGISTERED};
 use archr_ui::kit::{Align, Face, Glyph, Rgba, Style};
 use sdl2::rect::Rect;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -66,9 +69,53 @@ pub(crate) fn crumb_text(cx: &Cx, standalone: bool) -> String {
     })
 }
 
+/// "1 selecionado · 4,0 MB" for the focused pane; None when nothing is
+/// marked.
+fn status_text(cx: &Cx, a: &Arquivos) -> Option<String> {
+    let p = &a.panes[a.focus];
+    let n = p.marked.len();
+    (n > 0).then(|| {
+        cx.i18n.plural(
+            "arquivos.selected",
+            n as f64,
+            &[
+                ("count", &n.to_string()),
+                ("size", &size_text(cx, p.marked_bytes())),
+            ],
+        )
+    })
+}
+
+/// A pane's texts, made again when its listing changes.
+#[derive(Default)]
+struct PaneTexts {
+    /// The [`Pane::gen`] they were made for.
+    gen: Option<u64>,
+    /// "9 itens".
+    count: String,
+    /// Each line's size ("4,0 MB"), by the listing's index.
+    sizes: Vec<Option<String>>,
+    /// The path bar's text for (gen, room).
+    path: Option<(u64, i32, String)>,
+}
+
+/// The screen's fixed texts, for the language they were made in.
+#[derive(Default)]
+struct Texts {
+    lang: String,
+    crumb: String,
+    title: String,
+    /// (screen width, where the footer's hints start).
+    hints_left: Option<(u32, i32)>,
+    /// (pane, marks_gen, the status).
+    status: Option<(usize, u64, Option<String>)>,
+}
+
 pub struct PanesScreen {
     pub(crate) a: Rc<RefCell<Arquivos>>,
     dirty: bool,
+    texts: Texts,
+    panes: [PaneTexts; 2],
 }
 
 impl PanesScreen {
@@ -80,11 +127,16 @@ impl PanesScreen {
 
     /// The panes of an Arquivos another screen holds too.
     pub fn on(a: Rc<RefCell<Arquivos>>) -> Self {
-        PanesScreen { a, dirty: true }
+        PanesScreen {
+            a,
+            dirty: true,
+            texts: Texts::default(),
+            panes: Default::default(),
+        }
     }
 
-    /// S40a as `screens::build` makes it: the Arquivos handed over, or the
-    /// player's own.
+    /// S40a as `screens::build` makes it: the Arquivos handed over (the
+    /// launcher's, the mock-up's capture), or the player's own.
     pub fn build(cx: &mut Cx) -> Self {
         Self::on(take_shared(cx, false))
     }
@@ -101,18 +153,7 @@ impl PanesScreen {
     /// None when nothing is marked.
     pub fn status(&self, cx: &Cx) -> Option<String> {
         let a = self.a.borrow();
-        let p = &a.panes[a.focus];
-        let n = p.marked.len();
-        (n > 0).then(|| {
-            cx.i18n.plural(
-                "arquivos.selected",
-                n as f64,
-                &[
-                    ("count", &n.to_string()),
-                    ("size", &size_text(cx, p.marked_bytes())),
-                ],
-            )
-        })
+        status_text(cx, &a)
     }
 
     /// Marks every listed entry of the focused pane (the actions' "Selecionar
@@ -231,16 +272,44 @@ impl Screen for PanesScreen {
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
         let m = &cx.m;
-        let crumb = self.crumb(cx);
-        chrome::top_bar(f, cx, Some(&crumb), &cx.t("arquivos.title"))?;
-        let status = self.status(cx);
-        let hints_left = chrome::hints_left(f, cx, HINTS);
+        let lang = cx.i18n.language();
+        if self.texts.lang != lang {
+            self.texts = Texts {
+                lang: lang.to_owned(),
+                crumb: self.crumb(cx),
+                title: cx.t("arquivos.title"),
+                ..Texts::default()
+            };
+            self.panes = Default::default();
+        }
+        chrome::top_bar(f, cx, Some(&self.texts.crumb), &self.texts.title)?;
+        // The status, made again when the marks (or the focused pane) change.
+        {
+            let a = self.a.borrow();
+            let key = (a.focus, a.panes[a.focus].marks_gen);
+            if self.texts.status.as_ref().map(|(p, g, _)| (*p, *g)) != Some(key) {
+                self.texts.status = Some((key.0, key.1, status_text(cx, &a)));
+            }
+        }
+        let hints_left = match self.texts.hints_left {
+            Some((w, left)) if w == m.w => left,
+            _ => {
+                let left = chrome::hints_left(f, cx, HINTS);
+                self.texts.hints_left = Some((m.w, left));
+                left
+            }
+        };
+        let status = self
+            .texts
+            .status
+            .as_ref()
+            .and_then(|(_, _, s)| s.as_deref());
         let st = style(Face::Regular, m.hint_px, cx.theme.text_secondary);
         let lh = line_h(st.size) as i32;
         let foot = m.h as i32 - m.foot_h;
         // The status at the footer's left, or on a line of its own above
-        // the footer when the hints leave it no room (480x320).
-        let status_at = status.as_ref().map(|s| {
+        // the footer when the hints leave it no room.
+        let status_at = status.map(|s| {
             let w = f.measure(s, st) as i32;
             if m.pad + w + m.px(8.) <= hints_left {
                 (m.pad, foot + m.foot_h / 2 - lh / 2, w)
@@ -260,28 +329,27 @@ impl Screen for PanesScreen {
         let (side, gap) = (m.px(6.), m.px(6.));
         let pane_w = (m.w as i32 - 2 * side - gap) / 2;
         let h = (bottom - top).max(1) as u32;
-        {
+        let rects = [0, 1].map(|n| Rect::new(side + n * (pane_w + gap), top, pane_w as u32, h));
+        // The only mutable borrow: the first line in view, for each pane.
+        let firsts = {
             let mut a = self.a.borrow_mut();
-            let focus = a.focus;
-            let labels: [Vec<String>; 2] =
-                [a.shown_path(&a.panes[0].dir), a.shown_path(&a.panes[1].dir)];
-            let roms = [0, 1].map(|n| {
-                let c = a.console(&a.panes[n].dir);
-                c.starts_with("/storage/roms") || c.starts_with("/roms2")
-            });
-            for (n, pane) in a.panes.iter_mut().enumerate() {
-                let rect = Rect::new(side + n as i32 * (pane_w + gap), top, pane_w as u32, h);
-                draw_pane(f, cx, pane, rect, &labels[n], n == focus, roms[n])?;
+            let lines = rects.map(|r| lines_in(cx, r));
+            [0, 1].map(|n| {
+                let p = &mut a.panes[n];
+                let len = p.listing.entries.len();
+                p.scroll.view(len, 1, lines[n])
+            })
+        };
+        {
+            let a = self.a.borrow();
+            for n in 0..2 {
+                let texts = &mut self.panes[n];
+                draw_pane(f, cx, &a.panes[n], texts, rects[n], firsts[n], n == a.focus)?;
             }
         }
         chrome::footer_with(f, cx, HINTS, false)?;
         if let (Some(s), Some((x, y, w))) = (status, status_at) {
-            f.text(
-                &s,
-                st,
-                Rect::new(x, y, w as u32 + 1, lh as u32),
-                Align::Left,
-            )?;
+            f.text(s, st, Rect::new(x, y, w as u32 + 1, lh as u32), Align::Left)?;
         }
         ui::toast(f, cx)?;
         self.dirty = self.a.borrow().loading();
@@ -314,8 +382,12 @@ impl Screen for PanesScreen {
     }
 
     fn poll(&mut self, cx: &mut Cx) -> Nav {
-        let was = self.a.borrow().loading();
-        let events = self.a.borrow_mut().poll();
+        let (was, events) = {
+            let mut a = self.a.borrow_mut();
+            let was = a.loading();
+            a.tick();
+            (was, a.take_events())
+        };
         if was || !events.is_empty() {
             self.dirty = true;
         }
@@ -345,9 +417,9 @@ impl Screen for PanesScreen {
 
 /// `text` cut at its end with "…" to fit `room` (nothing when not even the
 /// mark fits).
-fn fit(f: &mut Frame, text: &str, st: Style, room: i32) -> String {
+fn fit<'a>(f: &mut Frame, text: &'a str, st: Style, room: i32) -> Cow<'a, str> {
     if f.measure(text, st) as i32 <= room {
-        return text.to_owned();
+        return Cow::Borrowed(text);
     }
     let chars: Vec<char> = text.chars().collect();
     let (mut lo, mut hi) = (0, chars.len());
@@ -362,9 +434,9 @@ fn fit(f: &mut Frame, text: &str, st: Style, room: i32) -> String {
         }
     }
     if lo == 0 {
-        return String::new();
+        return Cow::Borrowed("");
     }
-    chars[..lo].iter().chain(['…'].iter()).collect()
+    Cow::Owned(chars[..lo].iter().chain(['…'].iter()).collect())
 }
 
 /// The path bar's text: "roms / snes", its first folders giving way to
@@ -372,7 +444,7 @@ fn fit(f: &mut Frame, text: &str, st: Style, room: i32) -> String {
 fn path_text(f: &mut Frame, parts: &[String], st: Style, room: i32) -> String {
     let whole = parts.join(" / ");
     if f.measure(&whole, st) as i32 <= room || parts.len() < 2 {
-        return fit(f, &whole, st, room);
+        return fit(f, &whole, st, room).into_owned();
     }
     for from in 1..parts.len() {
         let s = format!("… / {}", parts[from..].join(" / "));
@@ -380,7 +452,16 @@ fn path_text(f: &mut Frame, parts: &[String], st: Style, room: i32) -> String {
             return s;
         }
     }
-    fit(f, parts.last().map_or("", String::as_str), st, room)
+    fit(f, parts.last().map_or("", String::as_str), st, room).into_owned()
+}
+
+/// The lines a pane in `rect` shows.
+fn lines_in(cx: &Cx, rect: Rect) -> usize {
+    let m = &cx.m;
+    let inset = m.px(3.);
+    let room = rect.height() as i32 - m.px(34.) - 2 * inset;
+    let pitch = m.px(30.) + m.px(2.);
+    ((room + m.px(2.)) / pitch).max(1) as usize
 }
 
 /// A line's icon: the mock-up's game pad for a game under the ROM folders,
@@ -393,18 +474,29 @@ fn line_icon(cx: &Cx, kind: Kind, roms: bool) -> Icon {
     }
 }
 
-/// One pane in `rect`.
+/// One pane in `rect`, its lines from `first`; `t` its texts (made again
+/// here when the pane changed).
 fn draw_pane(
     f: &mut Frame,
     cx: &Cx,
-    p: &mut Pane,
+    p: &Pane,
+    texts: &mut PaneTexts,
     rect: Rect,
-    path: &[String],
+    first: usize,
     focused: bool,
-    roms: bool,
 ) -> Result<(), String> {
     let m = &cx.m;
     let t = &cx.theme;
+    let n = p.listing.entries.len();
+    if texts.gen != Some(p.gen) {
+        texts.gen = Some(p.gen);
+        texts.count = cx
+            .i18n
+            .plural("arquivos.items", n as f64, &[("count", &n.to_string())]);
+        texts.sizes = (0..n)
+            .map(|i| p.size_of(i).map(|b| size_text(cx, b)))
+            .collect();
+    }
     let (fill, border, light) = glass(cx);
     let border = if focused { t.highlight_bg } else { border };
     f.panel(rect, m.r_item, (fill, border, light))?;
@@ -418,21 +510,20 @@ fn draw_pane(
     f.icon(Glyph::Folder, ui::square(x + icon / 2, mid, icon), ink)?;
     x += icon + m.px(8.);
     let count_st = style(Face::Regular, m.small_px, dim(t.muted, focused));
-    let n = p.listing.entries.len();
-    let count = cx
-        .i18n
-        .plural("arquivos.items", n as f64, &[("count", &n.to_string())]);
-    let count_w = f.measure(&count, count_st) as i32;
+    let count_w = f.measure(&texts.count, count_st) as i32;
     let right = rect.right() - pad;
     let lock_w = if p.lock { icon + m.px(6.) } else { 0 };
     let path_st = style(Face::Semibold, m.small_px, ink);
     let room = right - count_w - m.px(8.) - lock_w - x;
-    let shown = path_text(f, path, path_st, room);
+    if texts.path.as_ref().map(|(g, r, _)| (*g, *r)) != Some((p.gen, room)) {
+        texts.path = Some((p.gen, room, path_text(f, &p.parts, path_st, room)));
+    }
+    let shown = texts.path.as_ref().map_or("", |(_, _, s)| s.as_str());
     let lh = line_h(m.small_px) as i32;
     if !shown.is_empty() {
-        let w = f.measure(&shown, path_st) as i32;
+        let w = f.measure(shown, path_st) as i32;
         f.text(
-            &shown,
+            shown,
             path_st,
             Rect::new(x, mid - lh / 2, w as u32 + 1, lh as u32),
             Align::Left,
@@ -443,7 +534,7 @@ fn draw_pane(
         f.icon(Glyph::Lock, ui::square(x + icon / 2, mid, icon), ink)?;
     }
     f.text(
-        &count,
+        &texts.count,
         count_st,
         Rect::new(right - count_w, mid - lh / 2, count_w as u32 + 1, lh as u32),
         Align::Left,
@@ -472,7 +563,8 @@ fn draw_pane(
             "arquivos.empty"
         };
         let st = style(Face::Regular, m.small_px, dim(t.text_secondary, focused));
-        let text = fit(f, &cx.t(key), st, w);
+        let said = cx.t(key);
+        let text = fit(f, &said, st, w);
         let tw = f.measure(&text, st) as i32;
         return f.text(
             &text,
@@ -486,20 +578,11 @@ fn draw_pane(
             Align::Left,
         );
     }
-    let lines = (((bottom - top + m.px(2.)) / pitch).max(1)) as usize;
-    let first = p.scroll.view(n, 1, lines);
+    let rows = first..n.min(first + lines_in(cx, rect));
     let size_st = |ink| style(Face::Regular, m.small_px, ink);
     let lead = m.px(16.);
     // The space before the icon, after the size, between them and the name.
     let (in_pad, end_pad, in_gap) = (m.px(6.), m.px(4.), m.px(6.));
-    // Sizes show when every line in view keeps its whole name beside its
-    // size; a narrow pane (480x320) gives the room to the names.
-    let rows: Vec<usize> = (first..n).take(lines).collect();
-    let sizes: Vec<Option<String>> = rows
-        .iter()
-        .map(|&i| p.size_of(i).map(|b| size_text(cx, b)))
-        .collect();
-    let name_room = w - in_pad - end_pad - lead - in_gap;
     let name_face = |i: usize| {
         if focused && i == p.scroll.focus {
             Face::Semibold
@@ -507,15 +590,18 @@ fn draw_pane(
             Face::Regular
         }
     };
-    let with_sizes = rows.iter().zip(&sizes).all(|(&i, s)| {
-        let sw = s
+    // Sizes show when every line in view keeps its whole name beside its
+    // size; a narrow pane gives the room to the names.
+    let name_room = w - in_pad - end_pad - lead - in_gap;
+    let with_sizes = rows.clone().all(|i| {
+        let sw = texts.sizes[i]
             .as_ref()
             .map_or(0, |s| f.measure(s, size_st(t.text)) as i32 + in_gap);
         let st = style(name_face(i), m.small_px, t.text);
         f.measure(&p.listing.entries[i].name, st) as i32 <= name_room - sw
     });
     let mut y = top;
-    for (&i, size) in rows.iter().zip(&sizes) {
+    for i in rows {
         let e = &p.listing.entries[i];
         let r = Rect::new(x0, y, w as u32, row_h as u32);
         let cursor = i == p.scroll.focus;
@@ -566,11 +652,11 @@ fn draw_pane(
             } else {
                 dim(t.text_secondary, focused)
             };
-            ui::icon(f, line_icon(cx, e.kind, roms), at, ink)?;
+            ui::icon(f, line_icon(cx, e.kind, p.roms), at, ink)?;
         }
         x += lead + in_gap;
         let mut room = x0 + w - end_pad - x;
-        if let Some(s) = size.as_ref().filter(|_| with_sizes) {
+        if let Some(s) = texts.sizes[i].as_deref().filter(|_| with_sizes) {
             let sst = size_st(size_ink);
             let sw = f.measure(s, sst) as i32;
             let sr = x0 + w - end_pad;

@@ -352,3 +352,138 @@ fn installed_needs_the_script_and_the_marker() {
     fs::write(&marker, "outro\narquivos\n").unwrap();
     assert!(installed(&cx));
 }
+
+/// Polls the panes until they move to another screen (at most 5 s).
+fn until_nav(s: &mut PanesScreen, cx: &mut Cx) -> Nav {
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        let nav = s.poll(cx);
+        if !matches!(nav, Nav::Stay) || Instant::now() >= until {
+            return nav;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A pane on `storage/roms/usb`, a mount of its own (device `dev`), the
+/// mount table now without it.
+fn on_usb(dev: impl Fn(u64) -> u64) -> (tempfile::TempDir, Cx, PanesScreen) {
+    use std::os::unix::fs::MetadataExt;
+    let (dir, mut cx) = world();
+    let usb = dir.path().join("storage/roms/usb");
+    sized(&usb.join("jogo.gba"), 1);
+    let real_dev = fs::metadata(&usb).unwrap().dev();
+    let mut s = open(&mut cx, false);
+    {
+        let a = s.shared();
+        let mut a = a.borrow_mut();
+        a.mounts = vec![Mount {
+            root: PathBuf::from("/storage/roms/usb"),
+            dev: dev(real_dev),
+            source: "/dev/sda1".into(),
+            fs: Fs::Vfat,
+            read_only: false,
+        }];
+        a.mount_source = std::sync::Arc::new(Vec::new);
+        a.go(0, usb, None);
+    }
+    settle(&mut s, &mut cx);
+    cx.toast = None;
+    (dir, cx, s)
+}
+
+#[test]
+fn removed_device_says_so() {
+    let (dir, mut cx, mut s) = on_usb(|d| d);
+    fs::remove_dir_all(dir.path().join("storage/roms/usb")).unwrap();
+    assert!(matches!(
+        until_nav(&mut s, &mut cx),
+        Nav::Push(ScreenId::S40b)
+    ));
+    assert_eq!(toast(&cx).as_deref(), Some("O dispositivo foi removido"));
+    assert!(
+        s.shared().borrow().mounts.is_empty(),
+        "the table read again"
+    );
+}
+
+#[test]
+fn mount_point_left_behind_counts_as_removed() {
+    // The folder is still there, but no longer on the device it was on.
+    let (_dir, mut cx, mut s) = on_usb(|d| d + 1);
+    assert!(matches!(
+        until_nav(&mut s, &mut cx),
+        Nav::Push(ScreenId::S40b)
+    ));
+    assert_eq!(toast(&cx).as_deref(), Some("O dispositivo foi removido"));
+}
+
+#[test]
+fn a_modal_on_top_keeps_the_events_for_the_panes() {
+    let (dir, mut cx) = world();
+    let mut s = open(&mut cx, false);
+    fs::remove_dir_all(dir.path().join("storage/roms/snes")).unwrap();
+    // A modal over the panes ticks the shared state: the work goes on, the
+    // event waits.
+    let a = s.shared();
+    let until = Instant::now() + Duration::from_secs(5);
+    while a.borrow().events().is_empty() && Instant::now() < until {
+        a.borrow_mut().tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(a.borrow().events().len(), 1);
+    assert!(toast(&cx).is_none());
+    // Back on top, the panes act on it.
+    assert!(matches!(s.poll(&mut cx), Nav::Push(ScreenId::S40b)));
+    assert!(toast(&cx).is_some());
+    assert!(a.borrow().events().is_empty());
+}
+
+#[test]
+fn truncated_toast_only_when_the_folder_is_opened() {
+    let (dir, mut cx) = world();
+    let big = dir.path().join("storage/roms/big");
+    fs::create_dir_all(&big).unwrap();
+    for i in 0..4097 {
+        fs::File::create(big.join(format!("{i:05}.bin"))).unwrap();
+    }
+    let mut s = open(&mut cx, false);
+    cx.toast = None;
+    s.shared().borrow_mut().go(0, big.clone(), None);
+    settle(&mut s, &mut cx);
+    assert_eq!(
+        toast(&cx).as_deref(),
+        Some("Mostrando os primeiros 4096 itens")
+    );
+    cx.toast = None;
+    // Written from outside: listed again by the look, no toast again.
+    fs::File::create(big.join("nova.bin")).unwrap();
+    let until = Instant::now() + Duration::from_millis(2500);
+    while Instant::now() < until {
+        s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(toast(&cx), None);
+}
+
+#[test]
+fn the_mockup_capture_is_the_launchers_arquivos() {
+    let fx = archr_player::fixture::Mockups::create().unwrap();
+    let mut cx = Cx::fixture(640, 480);
+    fx.apply(&mut cx, ScreenId::S40a);
+    match &cx.pending {
+        Some(screens::Open::Arquivos(archr_player::arquivos::Shared(a))) => {
+            assert!(a.borrow().standalone, "the mock-up's header: Módulos")
+        }
+        _ => panic!("S40a's capture opens a standalone Arquivos"),
+    }
+}
+
+#[test]
+fn a_screen_not_built_yet_is_cheap_and_leaves() {
+    let mut cx = Cx::fixture(640, 480);
+    let mut s = screens::build(ScreenId::S40c, &mut cx);
+    assert!(!s.loading());
+    assert!(matches!(s.poll(&mut cx), Nav::Stay));
+    assert!(matches!(s.input(Button::B, &mut cx), Nav::Pop));
+}
