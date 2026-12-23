@@ -118,6 +118,20 @@ impl Arquivos {
     }
 }
 
+/// From the `poll` of an Arquivos screen with nothing of its own to ask
+/// (the panes, Locais): a paste's or a restore's question that no screen
+/// has opened S40f for (S40e or S40j left while the job ran) opens it from
+/// here, or the job would wait forever. `None`: nothing to ask.
+pub(super) fn ask_pending(a: &Rc<RefCell<Arquivos>>, cx: &mut Cx) -> Option<Nav> {
+    let mut s = a.borrow_mut();
+    if s.pose.question.is_some() || !s.question_once(is_asking) {
+        return None;
+    }
+    drop(s);
+    cx.pending = Some(Open::Arquivos(Shared(Rc::clone(a))));
+    Some(Nav::Push(ScreenId::S40f))
+}
+
 /// The work whose questions S40f answers: a paste or a restore.
 pub(super) fn is_asking(w: super::actions::Work) -> bool {
     matches!(

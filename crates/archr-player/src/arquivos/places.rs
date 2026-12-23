@@ -804,7 +804,8 @@ impl Screen for PlacesScreen {
     }
 
     fn wake_at(&self) -> Option<Instant> {
-        if self.loading() {
+        // An operation runs: its question is asked from here.
+        if self.loading() || self.a.borrow().busy() {
             return Some(Instant::now() + POLL_EVERY);
         }
         Some(self.next_look)
@@ -848,6 +849,12 @@ impl Screen for PlacesScreen {
                     "arquivos.folder_gone"
                 }));
             }
+        }
+        // S40j (pushed from here) left while its restore runs: its question
+        // is asked from Locais (B here is refused while it runs).
+        if let Some(nav) = super::transfer::ask_pending(&self.a, cx) {
+            self.dirty = true;
+            return nav;
         }
         let before = self.built.clone();
         self.rebuild(cx);

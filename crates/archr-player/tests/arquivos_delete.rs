@@ -638,3 +638,80 @@ fn no_purge_while_any_operation_runs() {
     }
     assert!(a.borrow_mut().auto_purge());
 }
+
+/// Polls the real stack until `done` holds (at most 5 s); false when the
+/// app would have exited.
+fn stack_until(
+    stack: &mut archr_player::nav::Stack,
+    cx: &mut Cx,
+    done: impl Fn(&mut archr_player::nav::Stack) -> bool,
+) -> bool {
+    let mut build = |id: ScreenId, cx: &mut Cx| archr_player::screens::build(id, cx);
+    let end = Instant::now() + Duration::from_secs(5);
+    while !done(stack) && Instant::now() < end {
+        if !stack.poll(cx, &mut build) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    true
+}
+
+#[test]
+fn restore_conflict_left_on_the_real_stack_is_asked_from_locais() {
+    use archr_player::arquivos::{Arquivos, Shared};
+    use archr_player::screens::Open;
+    let (dir, mut cx) = world();
+    trashed(
+        dir.path(),
+        "F-Zero (USA).sfc",
+        "roms/snes/F-Zero (USA).sfc",
+        days_ago(1),
+    );
+    let a = Arquivos::open(&cx, false).shared();
+    let ms = storage(false);
+    a.borrow_mut().mount_source = std::sync::Arc::new(move || ms.clone());
+    cx.pending = Some(Open::Arquivos(Shared(std::rc::Rc::clone(&a))));
+    let mut stack =
+        archr_player::nav::Stack::new(archr_player::screens::build(ScreenId::S40a, &mut cx));
+    let mut build = |id: ScreenId, cx: &mut Cx| archr_player::screens::build(id, cx);
+    stack_until(&mut stack, &mut cx, |s| !s.top().loading());
+    // snes → roms → Locais.
+    assert!(stack.input(Button::B, &mut cx, &mut build));
+    stack_until(&mut stack, &mut cx, |s| !s.top().loading());
+    assert!(stack.input(Button::B, &mut cx, &mut build));
+    assert_eq!(stack.top_id(), ScreenId::S40b);
+    stack_until(&mut stack, &mut cx, |s| !s.top().loading());
+    // Down to the last shortcut, Lixeira, and A: S40j.
+    for _ in 0..12 {
+        stack.input(Button::Down, &mut cx, &mut build);
+    }
+    assert!(stack.input(Button::A, &mut cx, &mut build));
+    assert_eq!(stack.top_id(), ScreenId::S40j);
+    stack_until(&mut stack, &mut cx, |s| !s.top().loading());
+    // A restores, B goes back to Locais before S40j could ask.
+    stack.input(Button::A, &mut cx, &mut build);
+    stack.input(Button::B, &mut cx, &mut build);
+    assert_eq!(stack.top_id(), ScreenId::S40b);
+    assert!(a.borrow().busy());
+    assert!(stack_until(&mut stack, &mut cx, |s| s.top_id() == ScreenId::S40f));
+    assert_eq!(stack.top_id(), ScreenId::S40f);
+    // Manter os dois: the restore ends, Locais is back on top.
+    stack.input(Button::A, &mut cx, &mut build);
+    stack_until(&mut stack, &mut cx, |s| {
+        s.top_id() == ScreenId::S40b && !a.borrow().busy()
+    });
+    assert!(!a.borrow().busy());
+    assert_eq!(stack.top_id(), ScreenId::S40b);
+    let snes = dir.path().join("storage/roms/snes");
+    assert!(snes.join("F-Zero (USA).sfc").is_file());
+    assert!(snes.join("F-Zero (USA) (1).sfc").is_file());
+    // Nothing runs: B on Locais leaves Arquivos.
+    cx.toast = None;
+    stack.input(Button::B, &mut cx, &mut build);
+    assert_ne!(
+        toast(&cx).as_deref(),
+        Some("Espere a operação em andamento")
+    );
+    assert!(a.borrow().leaving());
+}

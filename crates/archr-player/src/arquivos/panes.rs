@@ -473,18 +473,10 @@ impl Screen for PanesScreen {
         if was || !events.is_empty() {
             self.dirty = true;
         }
-        // A paste's or a restore's question no screen above asks any more
-        // (S40j left while its restore ran): S40f is opened from here, or
-        // the job would wait forever.
-        let posed = self.a.borrow().pose.question.is_some();
-        if !posed
-            && self
-                .a
-                .borrow_mut()
-                .question_once(super::transfer::is_asking)
-        {
+        // A question no screen above asks any more: S40f from here.
+        if let Some(nav) = super::transfer::ask_pending(&self.a, cx) {
             self.dirty = true;
-            return self.push(cx, ScreenId::S40f);
+            return nav;
         }
         let mut nav = Nav::Stay;
         for e in events {
