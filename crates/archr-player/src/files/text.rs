@@ -399,7 +399,6 @@ impl Buffer {
                     | Some(libc::EINVAL)
                     | Some(libc::ENOSYS)
                     | Some(libc::EOPNOTSUPP)
-                    | Some(libc::ENOTSUP)
             )
         };
         let result = (|| -> Result<(), SaveError> {
