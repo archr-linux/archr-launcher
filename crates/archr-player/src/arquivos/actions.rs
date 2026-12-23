@@ -76,6 +76,9 @@ pub enum Work {
     Restore,
     /// Esvaziar a lixeira (S40j).
     EmptyTrash,
+    /// Aplicar (S40i): the permission bits, then the owner and group.
+    Chmod,
+    Chown,
 }
 
 /// A name the keyboard (S40o) asks for.
@@ -372,6 +375,7 @@ pub fn finished_text(cx: &Cx, done: &Finished) -> String {
             Work::Rename => "player.files.done_rename",
             Work::Mkdir => "player.files.done_mkdir",
             Work::NewFile => "arquivos.done_new_file",
+            Work::Chmod | Work::Chown => "arquivos.done_perms",
             // Said by `delete::done_text`.
             Work::Trash | Work::Delete | Work::Restore | Work::EmptyTrash => {
                 "player.files.done_delete"

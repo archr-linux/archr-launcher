@@ -55,12 +55,14 @@ pub mod actions;
 pub mod delete;
 pub mod panes;
 pub mod places;
+pub mod props;
 pub mod transfer;
 
 pub use actions::{ActionsScreen, NameScreen, ViewScreen};
 pub use delete::{DeleteScreen, TrashScreen};
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
+pub use props::PropsScreen;
 pub use transfer::{ConflictScreen, TransferScreen};
 
 /// What the launcher hands off to (`archr-player --arquivos`).
@@ -267,6 +269,8 @@ enum Done {
     Saved(std::io::Result<()>),
     /// The trash's workers: S40g's check, S40j's listing, the purge.
     Trash(delete::Found),
+    /// S40i's workers: the item's properties, a folder's size.
+    Props(props::Found),
 }
 
 /// Something the panes' screen has to tell or do.
@@ -335,6 +339,8 @@ pub struct Arquivos {
     pub(crate) act: actions::Act,
     /// The trash's part: S40g's check, S40j's items, the purge ([`delete`]).
     pub(crate) del: delete::Del,
+    /// S40i's part: the item read, a folder's size ([`props`]).
+    pub(crate) props: props::Prop,
     /// The mock-ups' S40e and S40f figures (captures only).
     pub pose: transfer::Pose,
 }
@@ -404,6 +410,7 @@ impl Arquivos {
             next_look: Instant::now() + LOOK_EVERY,
             act: actions::Act::default(),
             del: delete::Del::default(),
+            props: props::Prop::default(),
             pose: transfer::Pose::default(),
         };
         a.roots = a.compute_roots();
@@ -839,6 +846,7 @@ impl Arquivos {
                     }
                 }
                 Done::Trash(found) => self.trash_done(key, found),
+                Done::Props(found) => self.props_done(key, found),
             }
         }
         self.poll_op();

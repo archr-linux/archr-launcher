@@ -81,12 +81,12 @@ fn ids_and_registered() {
         ScreenId::S40o,
         ScreenId::S40g,
         ScreenId::S40j,
+        ScreenId::S40i,
     ] {
         assert!(REGISTERED.contains(&id), "{id:?}");
     }
     for id in [
         ScreenId::S40h,
-        ScreenId::S40i,
         ScreenId::S40k,
         ScreenId::S40m,
         ScreenId::S40n,

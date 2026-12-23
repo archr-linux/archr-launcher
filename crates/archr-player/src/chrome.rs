@@ -535,6 +535,18 @@ pub fn footer_with(
     hints: &[(Hint, &'static str)],
     chip: bool,
 ) -> Result<(), String> {
+    footer_dimmed(f, cx, hints, chip, &[])
+}
+
+/// [`footer_with`], the hints of `dim` greyed (an action that does nothing
+/// here).
+pub fn footer_dimmed(
+    f: &mut Frame,
+    cx: &Cx,
+    hints: &[(Hint, &'static str)],
+    chip: bool,
+    dim: &[Hint],
+) -> Result<(), String> {
     let m = &cx.m;
     let pane = glass(cx);
     let top = m.h as i32 - m.foot_h;
@@ -572,9 +584,27 @@ pub fn footer_with(
             x += gap;
         }
         let lit = i == 0 && matches!(hint, Hint::A | Hint::B | Hint::X | Hint::Y);
-        glyph(f, cx, *hint, x, mid, lit)?;
+        let off = dim.contains(hint);
+        glyph(f, cx, *hint, x, mid, lit && !off)?;
+        if off {
+            // The glyph under a veil of the capsule's own glass.
+            let d = m.glyph;
+            f.fill(
+                Rect::new(x, mid - d / 2, (*gw).max(d) as u32, d as u32),
+                d as f32 / 2.,
+                Rgba {
+                    a: 0xA0,
+                    ..cx.theme.background
+                },
+            )?;
+        }
         x += gw + inner;
-        label(f, text, if i == 0 { first } else { rest }, x, mid)?;
+        let st = match (off, i == 0) {
+            (true, _) => style(Face::Regular, m.hint_px, cx.theme.muted),
+            (false, true) => first,
+            (false, false) => rest,
+        };
+        label(f, text, st, x, mid)?;
         x += tw;
     }
     Ok(())

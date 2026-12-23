@@ -1591,6 +1591,40 @@ impl Mockups {
         a
     }
 
+    /// S40i's Arquivos: Permissões on `ports/cuphead/start.sh` (posed, not
+    /// read): 612 bytes, 0755, root's, modified 21/12/2026 19:42 and created
+    /// 03/11/2026 08:10, on an ext4 card.
+    fn arquivos_props(cx: &Cx) -> crate::arquivos::Arquivos {
+        use crate::files::mounts::Fs;
+        use crate::files::props::Props;
+        use crate::files::trash::parse_date;
+        let mut a = crate::arquivos::Arquivos::open(cx, true);
+        let dir = a.real(Path::new("/storage/roms/ports/cuphead"));
+        let path = dir.join("start.sh");
+        a.ask_props(vec![path.clone()]);
+        let read = crate::arquivos::props::Read {
+            props: Props {
+                kind: crate::files::Kind::Script,
+                size: 612,
+                modified: parse_date("2026-12-21T19:42:00"),
+                created: parse_date("2026-11-03T08:10:00"),
+                mode: libc::S_IFREG | 0o755,
+                uid: 0,
+                gid: 0,
+                location: dir,
+                caps: Fs::Ext4.caps(),
+                read_only: false,
+            },
+            fs: Fs::Ext4,
+            owners: (
+                vec![(0, "root".into()), (1000, "archr".into())],
+                vec![(0, "root".into()), (1000, "archr".into())],
+            ),
+        };
+        a.pose_props(path, read);
+        a
+    }
+
     /// S40j's Arquivos: the mock-up's six items in the trash (posed, not
     /// listed): today 09:12 and 08:47, yesterday 22:30, then 19/12, 17/12
     /// and 15/12.
@@ -2044,6 +2078,10 @@ impl Mockups {
             // S40g: Apagar… on three items of roms/snes.
             ScreenId::S40g => Some(Open::Arquivos(crate::arquivos::Shared(
                 Self::arquivos_deleting(cx).shared(),
+            ))),
+            // S40i: Permissões on ports/cuphead/start.sh.
+            ScreenId::S40i => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_props(cx).shared(),
             ))),
             // S40j: the trash with the mock-up's six items.
             ScreenId::S40j => Some(Open::Arquivos(crate::arquivos::Shared(
@@ -3431,6 +3469,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         // S40g: Mover para a lixeira, the mock-up's lit button (Cancelar
         // has the focus at first).
         ScreenId::S40g => &[Button::Up, Button::Up],
+        // S40i: Grupo · GRAVAR, the mock-up's lit cell.
+        ScreenId::S40i => &[Button::Down, Button::Right],
         // The second track.
         ScreenId::S07e => &[Button::Down],
         // S08c: the third song of the queue.
