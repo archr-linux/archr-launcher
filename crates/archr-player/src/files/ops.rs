@@ -2052,6 +2052,14 @@ fn trash_op(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
         ok(trash::put_in(t, root, r, SystemTime::now()), r)?;
         cx.rep.item();
     }
+    // One flush of each infos folder for the whole batch.
+    let mut synced: Vec<&PathBuf> = Vec::new();
+    for (_, t, _) in &plan {
+        if !synced.contains(&t) {
+            synced.push(t);
+            ok(trash::sync_infos(t), t)?;
+        }
+    }
     Ok(())
 }
 
@@ -2061,7 +2069,7 @@ fn trash_op(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
 fn trash_item_ok(ms: &[Mount], it: &TrashItem) -> R<()> {
     let valid_name = trash::valid_stored(&it.stored);
     let known = ms.iter().any(|m| m.root.join(trash::DIR) == it.trash);
-    if !valid_name || !known || !trash::trash_sound(&it.trash) {
+    if !valid_name || !known || !writable(&it.trash) || !trash::trash_sound(&it.trash) {
         return Err(OpError::Protected(it.trash.join(&it.stored)).into());
     }
     Ok(())

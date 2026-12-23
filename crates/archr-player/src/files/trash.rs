@@ -11,7 +11,7 @@
 
 use super::mounts::{mount_of, Fs, Mount};
 use super::ops::{free_name_os, remove_tree};
-use super::protected;
+use super::{protected, writable};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -86,8 +86,12 @@ pub fn trash_sound(trash: &Path) -> bool {
     let Some(root) = trash.parent() else {
         return false;
     };
-    let Ok(rm) = fs::metadata(root) else {
-        return false;
+    let rm = match fs::metadata(root) {
+        Ok(m) => m,
+        // A mount top that is not there has nothing to check (and nothing to
+        // write into: `put_in` fails on it).
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return true,
+        Err(_) => return false,
     };
     for p in [trash.to_path_buf(), files_dir(trash), info_dir(trash)] {
         match fs::symlink_metadata(&p) {
@@ -101,14 +105,14 @@ pub fn trash_sound(trash: &Path) -> bool {
 }
 
 /// The trash folder that would hold `path`: the top of its mount. `None` on a
-/// read-only, tmpfs or squashfs mount, on a protected path (or mount top),
+/// read-only, tmpfs or squashfs mount, on a protected path, where the manager may not write the trash (a system tree),
 /// for a mount's own top, and for what is already inside a trash.
 pub fn trash_for(path: &Path, mounts: &[Mount]) -> Option<PathBuf> {
     let m = mount_of(path, mounts)?;
     if m.read_only || matches!(m.fs, Fs::Tmpfs | Fs::Squashfs) {
         return None;
     }
-    if path == m.root || protected(path) || protected(&m.root) {
+    if path == m.root || protected(path) || !writable(&m.root.join(DIR)) {
         return None;
     }
     let rel = path.strip_prefix(&m.root).ok()?;
@@ -300,9 +304,17 @@ pub(super) fn put_in(trash: &Path, root: &Path, src: &Path, now: SystemTime) -> 
         .file_name()
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     // `<stored>.trashinfo` must fit a name: a very long one is cut.
-    let mut cut = name.as_bytes().to_vec();
-    cut.truncate(200);
-    let base = OsString::from_vec(cut);
+    let base = match name.to_str() {
+        Some(s) if s.len() > 200 => {
+            let mut at = 200;
+            while !s.is_char_boundary(at) {
+                at -= 1;
+            }
+            OsString::from(&s[..at])
+        }
+        Some(_) => name.to_os_string(),
+        None => OsString::from_vec(name.as_bytes()[..name.len().min(200)].to_vec()),
+    };
     let text = info_text(rel, now);
     for _ in 0..1000 {
         let mut stored = leaf(free_name_os(&files, &base), &base);
@@ -325,12 +337,19 @@ pub(super) fn put_in(trash: &Path, root: &Path, src: &Path, now: SystemTime) -> 
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         };
-        if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
+        // The info dir is synced once per operation (`sync_infos`).
+        if let Err(e) = f.write_all(text.as_bytes()) {
             let _ = fs::remove_file(&info);
             return Err(e);
         }
-        return match fs::rename(src, files.join(&stored)) {
+        drop(f);
+        return match rename_noreplace(src, &files.join(&stored)) {
             Ok(()) => Ok(()),
+            // Something took the name since it was picked: pick again.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                let _ = fs::remove_file(&info);
+                continue;
+            }
             Err(e) => {
                 let _ = fs::remove_file(&info);
                 Err(e)
@@ -338,6 +357,47 @@ pub(super) fn put_in(trash: &Path, root: &Path, src: &Path, now: SystemTime) -> 
         };
     }
     Err(io::Error::other("no free name in the trash"))
+}
+
+/// `rename` that never replaces: `renameat2(RENAME_NOREPLACE)`; where the
+/// kernel or file system lacks it (EINVAL/ENOSYS), a check then a plain rename.
+fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    let (Ok(a), Ok(b)) = (
+        CString::new(from.as_os_str().as_bytes()),
+        CString::new(to.as_os_str().as_bytes()),
+    ) else {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    };
+    // SAFETY: both are valid NUL-terminated paths that outlive the call.
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if r == 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    match e.raw_os_error() {
+        Some(libc::EINVAL) | Some(libc::ENOSYS) => {
+            if fs::symlink_metadata(to).is_ok() {
+                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+            }
+            fs::rename(from, to)
+        }
+        _ => Err(e),
+    }
+}
+
+/// Flushes the `info/` folder of `trash` (once after a batch of `put_in`).
+pub(super) fn sync_infos(trash: &Path) -> io::Result<()> {
+    fs::File::open(info_dir(trash))?.sync_all()
 }
 
 // ---------------------------------------------------------------- listing
@@ -367,7 +427,7 @@ fn size_of(p: &Path, cancel: &AtomicBool) -> u64 {
 fn trash_dirs(mounts: &[Mount]) -> Vec<(PathBuf, &Mount)> {
     let mut out: Vec<(PathBuf, &Mount)> = Vec::new();
     for m in mounts {
-        if matches!(m.fs, Fs::Tmpfs | Fs::Squashfs) || protected(&m.root) {
+        if matches!(m.fs, Fs::Tmpfs | Fs::Squashfs) || !writable(&m.root.join(DIR)) {
             continue;
         }
         let t = m.root.join(DIR);
@@ -386,7 +446,14 @@ struct Slot {
 }
 
 /// Every item of one trash folder, sizes left 0.
-fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -> Vec<TrashItem> {
+/// An item found, and whether its `DeletionDate` was read (an item without
+/// one is never purged automatically).
+struct Found {
+    item: TrashItem,
+    dated: bool,
+}
+
+fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -> Vec<Found> {
     let mut slots: HashMap<OsString, Slot> = HashMap::new();
     let empty = || Slot {
         is_dir: false,
@@ -412,13 +479,17 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
     }
     if let Ok(rd) = fs::read_dir(info_dir(trash)) {
         for e in rd.flatten() {
-            if cap.is_some_and(|c| slots.len() >= c) || cancel.load(Ordering::Relaxed) {
+            if cancel.load(Ordering::Relaxed) {
                 break;
             }
             let n = e.file_name();
             if let Some(stem) = n.as_bytes().strip_suffix(INFO_EXT.as_bytes()) {
                 let name = OsString::from_vec(stem.to_vec());
-                if valid_stored(&name) {
+                // The cap counts new names only: the info of a file already
+                // read is always read.
+                if valid_stored(&name)
+                    && (slots.contains_key(&name) || !cap.is_some_and(|c| slots.len() >= c))
+                {
                     slots.entry(name).or_insert_with(empty).has_info = true;
                 }
             }
@@ -450,14 +521,17 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
         let parsed = path.map(|p| original_of(root, &p));
         let restorable = !matches!(parsed, Some(None));
         let original = parsed.flatten().unwrap_or_else(|| root.join(&stored));
-        out.push(TrashItem {
-            trash: trash.to_path_buf(),
-            original,
-            deleted: date.or(info_time).or(s.file_time).unwrap_or(UNIX_EPOCH),
-            size: 0,
-            dir: s.has_file && s.is_dir,
-            restorable,
-            stored,
+        out.push(Found {
+            dated: date.is_some(),
+            item: TrashItem {
+                trash: trash.to_path_buf(),
+                original,
+                deleted: date.or(info_time).or(s.file_time).unwrap_or(UNIX_EPOCH),
+                size: 0,
+                dir: s.has_file && s.is_dir,
+                restorable,
+                stored,
+            },
         });
     }
     out
@@ -466,9 +540,19 @@ fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -
 /// Everything in every trash, newest first, at most `MAX_ITEMS`; sizes are
 /// scanned for the items returned only.
 pub fn list(mounts: &[Mount], cancel: &AtomicBool) -> Vec<TrashItem> {
+    list_with_cap(mounts, cancel, RAW_CAP)
+}
+
+/// [`list`] reading at most `raw_cap` names per trash folder (the cap counts
+/// names found in `files/` first, then orphan infos).
+pub fn list_with_cap(mounts: &[Mount], cancel: &AtomicBool, raw_cap: usize) -> Vec<TrashItem> {
     let mut all = Vec::new();
     for (t, m) in trash_dirs(mounts) {
-        all.extend(collect(&t, &m.root, cancel, Some(RAW_CAP)));
+        all.extend(
+            collect(&t, &m.root, cancel, Some(raw_cap))
+                .into_iter()
+                .map(|f| f.item),
+        );
     }
     all.sort_by(|a, b| {
         b.deleted
@@ -503,6 +587,11 @@ pub(super) fn remove_item(it: &TrashItem) -> io::Result<()> {
     }
 }
 
+/// The earliest date a real `DeletionDate` can have (2026-01-01, local).
+pub fn clock_floor() -> Option<SystemTime> {
+    parse_date("2026-01-01T00:00:00")
+}
+
 /// Removes the items deleted more than `max_age` before `now` (files and
 /// infos; an orphan counts by its info's or file's date). Read-only mounts are
 /// left alone. Returns how many were removed; stops at `cancel`.
@@ -513,17 +602,26 @@ pub fn purge_older_than(
     cancel: &AtomicBool,
 ) -> usize {
     let mut removed = 0;
+    // A clock that has not been set yet (1970, the build date) would make
+    // every date look old or new: nothing is purged then.
+    let floor = clock_floor();
+    if floor.is_none_or(|f| now < f) {
+        return 0;
+    }
     for (t, m) in trash_dirs(mounts) {
         if m.read_only {
             continue;
         }
-        for it in collect(&t, &m.root, cancel, None) {
+        for Found { item: it, dated } in collect(&t, &m.root, cancel, None) {
             if cancel.load(Ordering::Relaxed) {
                 return removed;
             }
-            let old = now
-                .duration_since(it.deleted)
-                .is_ok_and(|age| age > max_age);
+            // Only a date that was read, is sane and is not in the future.
+            let old = dated
+                && floor.is_some_and(|f| it.deleted >= f)
+                && now
+                    .duration_since(it.deleted)
+                    .is_ok_and(|age| age > max_age);
             if old && remove_item(&it).is_ok() {
                 removed += 1;
             }

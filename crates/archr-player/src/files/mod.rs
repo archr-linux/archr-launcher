@@ -206,7 +206,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-const PROTECTED_EXACT: [&str; 23] = [
+const PROTECTED_EXACT: [&str; 24] = [
     "/",
     "/bin",
     "/boot",
@@ -229,6 +229,7 @@ const PROTECTED_EXACT: [&str; 23] = [
     "/roms2",
     "/home",
     "/media",
+    "/var/media",
     "/tmp",
 ];
 const PROTECTED_TREES: [&str; 11] = [
@@ -277,7 +278,16 @@ pub fn protected(p: &Path) -> bool {
         || n.starts_with("/lib64")
 }
 
-const WRITABLE_ROOTS: [&str; 6] = ["/storage", "/roms", "/roms2", "/home", "/media", "/tmp"];
+/// `/var/media/<x>` is where removable drives mount.
+const WRITABLE_ROOTS: [&str; 7] = [
+    "/storage",
+    "/roms",
+    "/roms2",
+    "/home",
+    "/media",
+    "/var/media",
+    "/tmp",
+];
 
 /// Where the manager may write: under the user's areas, never a protected path.
 pub fn writable(p: &Path) -> bool {

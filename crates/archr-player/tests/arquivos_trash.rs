@@ -648,7 +648,7 @@ fn a_link_inside_the_trash_is_removed_not_followed() {
     for n in ["folder", "toplink"] {
         write(
             &t.join(format!("info/{n}.trashinfo")),
-            b"[Trash Info]\nPath=x\nDeletionDate=2000-01-01T00:00:00\n",
+            b"[Trash Info]\nPath=x\nDeletionDate=2026-01-02T00:00:00\n",
         );
     }
     let ms = [mount(&r, Fs::Ext4, false)];
@@ -776,4 +776,187 @@ fn restore_through_a_symlinked_parent_is_refused() {
         "nothing written outside"
     );
     assert!(mnt.join(DIR).join("files/f.txt").exists());
+}
+
+// ------------------------------------------------------ review round 2
+
+#[test]
+fn trash_for_works_on_the_consoles_real_roots() {
+    let ms = |roots: &[&str]| -> Vec<Mount> {
+        roots
+            .iter()
+            .map(|r| mount(Path::new(r), Fs::Ext4, false))
+            .collect()
+    };
+    let one = ms(&["/storage"]);
+    assert_eq!(
+        trash::trash_for(Path::new("/storage/roms/snes/a.sfc"), &one),
+        Some(PathBuf::from("/storage/.Trash-0"))
+    );
+    let two = ms(&["/storage", "/storage/roms"]);
+    assert_eq!(
+        trash::trash_for(Path::new("/storage/roms/snes/a.sfc"), &two),
+        Some(PathBuf::from("/storage/roms/.Trash-0"))
+    );
+    assert_eq!(
+        trash::trash_for(Path::new("/storage/saves/x"), &two),
+        Some(PathBuf::from("/storage/.Trash-0"))
+    );
+    assert_eq!(
+        trash::trash_for(Path::new("/roms2/gba/a.gba"), &ms(&["/roms2"])),
+        Some(PathBuf::from("/roms2/.Trash-0"))
+    );
+    assert_eq!(
+        trash::trash_for(Path::new("/var/media/usb/a.gba"), &ms(&["/var/media/usb"])),
+        Some(PathBuf::from("/var/media/usb/.Trash-0"))
+    );
+    assert_eq!(
+        trash::trash_for(Path::new("/boot/x"), &ms(&["/boot"])),
+        None
+    );
+    assert_eq!(
+        trash::trash_for(Path::new("/flash/x"), &ms(&["/flash"])),
+        None
+    );
+    // A protected path itself is never trashed.
+    assert_eq!(trash::trash_for(Path::new("/storage/roms"), &two), None);
+}
+
+#[test]
+fn removable_drives_are_writable_for_restore_too() {
+    use archr_player::files::{protected, writable};
+    assert!(writable(Path::new("/var/media/usb/games/a.gba")));
+    assert!(writable(Path::new("/var/media/usb/.Trash-0")));
+    // The folder holding the drives, and the rest of /var, stay off limits.
+    assert!(protected(Path::new("/var/media")));
+    assert!(!writable(Path::new("/var/media")));
+    assert!(!writable(Path::new("/var/lib/x")));
+    assert!(!writable(Path::new("/var/log/x")));
+}
+
+#[test]
+fn restore_needs_no_trusted_root_under_a_user_area() {
+    let (_t, r) = root();
+    // tempdir lives under /tmp: writable by rule, no trusted_roots given.
+    write(&r.join("a/f.txt"), b"x");
+    let mut e = env_with(&[], vec![mount(&r, Fs::Ext4, false)]);
+    e.trusted_roots.clear();
+    done(run(
+        &Op::Trash(vec![r.join("a/f.txt")]),
+        &e,
+        &Control::new(),
+    ));
+    let o = run(
+        &Op::Restore {
+            items: list(&r),
+            policy: Policy::Ask,
+        },
+        &e,
+        &Control::new(),
+    );
+    assert_eq!(done(o), 1);
+    assert!(r.join("a/f.txt").exists());
+}
+
+#[test]
+fn raw_cap_still_reads_the_infos() {
+    let (_t, r) = root();
+    for n in 0..6 {
+        write(&r.join(format!("sub/f{n}.txt")), b"x");
+    }
+    done(run(
+        &Op::Trash((0..6).map(|n| r.join(format!("sub/f{n}.txt"))).collect()),
+        &env(&r),
+        &Control::new(),
+    ));
+    let ms = [mount(&r, Fs::Ext4, false)];
+    let items = trash::list_with_cap(&ms, &stop(), 3);
+    assert_eq!(items.len(), 3);
+    for i in &items {
+        assert_eq!(i.original.parent().unwrap(), r.join("sub"), "{i:?}");
+        assert!(
+            SystemTime::now()
+                .duration_since(i.deleted)
+                .unwrap_or_default()
+                < Duration::from_secs(60)
+        );
+    }
+}
+
+#[test]
+fn undated_items_are_never_purged() {
+    let (_t, r) = root();
+    let t = r.join(DIR);
+    // Orphan file (no info), info without a date, info with a bad date.
+    write(&t.join("files/orphan.txt"), b"o");
+    write(&t.join("files/nodate.txt"), b"n");
+    write(
+        &t.join("info/nodate.txt.trashinfo"),
+        b"[Trash Info]\nPath=nodate.txt\n",
+    );
+    write(&t.join("files/baddate.txt"), b"b");
+    write(
+        &t.join("info/baddate.txt.trashinfo"),
+        b"[Trash Info]\nPath=baddate.txt\nDeletionDate=soon\n",
+    );
+    let ms = [mount(&r, Fs::Ext4, false)];
+    let n = trash::purge_older_than(&ms, thirty(), far_future(), &stop());
+    assert_eq!(n, 0);
+    assert_eq!(list(&r).len(), 3, "still listed");
+    // But by hand they empty.
+    done(run(&Op::EmptyTrash(list(&r)), &env(&r), &Control::new()));
+    assert!(list(&r).is_empty());
+}
+
+#[test]
+fn purge_distrusts_an_unset_clock() {
+    let (_t, r) = root();
+    let t = r.join(DIR);
+    let floor = trash::clock_floor().unwrap();
+    let put = |name: &str, date: &str| {
+        write(&t.join(format!("files/{name}")), b"x");
+        write(
+            &t.join(format!("info/{name}.trashinfo")),
+            format!("[Trash Info]\nPath={name}\nDeletionDate={date}\n").as_bytes(),
+        );
+    };
+    put("epoch.txt", "1970-01-02T00:00:00");
+    put("future.txt", "2090-01-01T00:00:00");
+    put("real.txt", "2026-02-01T00:00:00");
+    let ms = [mount(&r, Fs::Ext4, false)];
+    let now = floor + Duration::from_secs(300 * 86_400);
+    assert_eq!(trash::purge_older_than(&ms, thirty(), now, &stop()), 1);
+    let mut left: Vec<OsString> = list(&r).into_iter().map(|i| i.stored).collect();
+    left.sort();
+    assert_eq!(left, vec![OsString::from("epoch.txt"), "future.txt".into()]);
+    // A console whose own clock is before the floor purges nothing.
+    let early = SystemTime::UNIX_EPOCH + Duration::from_secs(86_400 * 40);
+    assert_eq!(
+        trash::purge_older_than(&ms, Duration::ZERO, early, &stop()),
+        0
+    );
+    assert_eq!(list(&r).len(), 2);
+}
+
+#[test]
+fn long_utf8_names_are_cut_on_a_char_boundary() {
+    let (_t, r) = root();
+    // 200 bytes is mid-character for 2-byte letters only at odd offsets:
+    // 'é' x 99 + 'ab' + 'é' puts a boundary issue right at byte 200.
+    let name = format!("{}ab{}.txt", "é".repeat(99), "é".repeat(20));
+    assert!(name.len() > 200);
+    write(&r.join(&name), b"x");
+    done(run(
+        &Op::Trash(vec![r.join(&name)]),
+        &env(&r),
+        &Control::new(),
+    ));
+    let items = list(&r);
+    assert_eq!(items.len(), 1);
+    assert!(
+        items[0].stored.to_str().is_some(),
+        "stored stays valid UTF-8"
+    );
+    assert_eq!(items[0].original, r.join(&name));
+    assert!(items[0].stored.len() <= 200);
 }
