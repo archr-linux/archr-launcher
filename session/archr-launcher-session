@@ -429,8 +429,14 @@ while :; do
             if command -v archr-game-services >/dev/null 2>&1; then
                 setsid archr-game-services resume >/dev/null 2>&1 </dev/null &
             fi
-            printf '%s\n' "$game_status" >"$run_dir/last-exit.tmp" &&
-                mv -f "$run_dir/last-exit.tmp" "$run_dir/last-exit" || exit 1
+            # A port can take /run/archr-launcher away while it runs (an
+            # error report on 22/12): make it again, and never end the
+            # session over the game's exit code.
+            if ! { mkdir -p "$run_dir" &&
+                printf '%s\n' "$game_status" >"$run_dir/last-exit.tmp" &&
+                mv -f "$run_dir/last-exit.tmp" "$run_dir/last-exit"; }; then
+                session_log "Could not record the game's exit status in $run_dir"
+            fi
             ;;
         *) session_log 'Unknown instruction; ignoring' ;;
     esac
