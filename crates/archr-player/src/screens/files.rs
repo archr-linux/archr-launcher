@@ -1219,7 +1219,7 @@ pub fn name_error(dir: &Path, name: &str) -> Option<&'static str> {
 /// The engine's reason, in words.
 pub(crate) fn error_text(cx: &Cx, e: &OpError) -> String {
     match e {
-        OpError::Protected(p) => cx
+        OpError::Protected(p) | OpError::NoTrash(p) => cx
             .i18n
             .format("player.files.err_protected", &[("name", &name_of(p))]),
         OpError::IntoItself => cx.t("player.files.err_into_itself"),

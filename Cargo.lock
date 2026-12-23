@@ -169,6 +169,7 @@ name = "archr-player"
 version = "0.19.1"
 dependencies = [
  "archr-config",
+ "archr-index",
  "archr-io",
  "archr-player-proto",
  "archr-playerd",

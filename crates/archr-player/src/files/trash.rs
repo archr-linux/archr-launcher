@@ -1,0 +1,494 @@
+//! The trash (Arquivos, Task 5): the FreeDesktop layout as uid 0, one per
+//! file system, at the mount's top: `<mount root>/.Trash-0/{files,info}`.
+//! An item moves in by `rename(2)` on the same file system (never a copy), its
+//! `.trashinfo` records where it came from (`Path=` percent-encoded, relative
+//! to the mount root) and when (`DeletionDate=` in local time). There is no
+//! trash on read-only mounts, tmpfs, squashfs or protected paths.
+//!
+//! This module holds what needs no job (layout, listing, the 30-day purge and
+//! its once-a-day stamp); `ops` runs `Op::Trash`, `Op::Restore` and
+//! `Op::EmptyTrash` on top of it.
+
+use super::mounts::{mount_of, Fs, Mount};
+use super::ops::{free_name_os, remove_tree};
+use super::protected;
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::{self, Read, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The trash folder at a mount's top.
+pub const DIR: &str = ".Trash-0";
+/// Items older than this many days are removed automatically.
+pub const AUTO_EMPTY_DAYS: u64 = 30;
+/// `list` returns at most this many items (newest first).
+pub const MAX_ITEMS: usize = 1000;
+/// `list` reads at most this many entries per trash folder before sorting.
+const RAW_CAP: usize = 20_000;
+const INFO_EXT: &str = ".trashinfo";
+/// A `.trashinfo` is a few lines; this much is read at most.
+const INFO_MAX: u64 = 8 * 1024;
+const HEADER: &str = "[Trash Info]";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrashItem {
+    /// The `.Trash-0` folder holding it.
+    pub trash: PathBuf,
+    /// Its name inside `files/` (unique there).
+    pub stored: OsString,
+    /// Where it came from. An item without a readable `.trashinfo` (or with
+    /// a `Path` that leaves the mount) restores to the mount's top.
+    pub original: PathBuf,
+    pub deleted: SystemTime,
+    /// Bytes, a folder's by scan; 0 for an orphan `.trashinfo`.
+    pub size: u64,
+    pub dir: bool,
+}
+
+pub fn files_dir(trash: &Path) -> PathBuf {
+    trash.join("files")
+}
+
+pub fn info_dir(trash: &Path) -> PathBuf {
+    trash.join("info")
+}
+
+pub fn info_name(stored: &OsStr) -> OsString {
+    let mut n = stored.to_os_string();
+    n.push(INFO_EXT);
+    n
+}
+
+/// The trash folder that would hold `path`: the top of its mount. `None` on a
+/// read-only, tmpfs or squashfs mount, on a protected path (or mount top),
+/// for a mount's own top, and for what is already inside a trash.
+pub fn trash_for(path: &Path, mounts: &[Mount]) -> Option<PathBuf> {
+    let m = mount_of(path, mounts)?;
+    if m.read_only || matches!(m.fs, Fs::Tmpfs | Fs::Squashfs) {
+        return None;
+    }
+    if path == m.root || protected(path) || protected(&m.root) {
+        return None;
+    }
+    let rel = path.strip_prefix(&m.root).ok()?;
+    if rel.components().any(|c| c.as_os_str() == DIR) {
+        return None;
+    }
+    Some(m.root.join(DIR))
+}
+
+// ------------------------------------------------------------------ dates
+
+/// `YYYY-MM-DDThh:mm:ss` in local time.
+pub fn format_date(t: SystemTime) -> String {
+    let secs = match t.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_secs() as libc::time_t,
+        Err(e) => -(e.duration().as_secs() as libc::time_t),
+    };
+    // SAFETY: `tm` is a zeroed out buffer; localtime_r fills it and keeps no
+    // pointer to it.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let ok = unsafe { !libc::localtime_r(&secs, &mut tm).is_null() };
+    if !ok {
+        return "1970-01-01T00:00:00".into();
+    }
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    )
+}
+
+/// The inverse of [`format_date`] (local time).
+pub fn parse_date(s: &str) -> Option<SystemTime> {
+    let b = s.trim().as_bytes();
+    if b.len() != 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| -> Option<i32> {
+        let t = &b[r];
+        if t.iter().all(u8::is_ascii_digit) {
+            std::str::from_utf8(t).ok()?.parse().ok()
+        } else {
+            None
+        }
+    };
+    // SAFETY: a zeroed `tm` that mktime only reads and normalizes.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    tm.tm_year = num(0..4)? - 1900;
+    tm.tm_mon = num(5..7)? - 1;
+    tm.tm_mday = num(8..10)?;
+    tm.tm_hour = num(11..13)?;
+    tm.tm_min = num(14..16)?;
+    tm.tm_sec = num(17..19)?;
+    tm.tm_isdst = -1;
+    let t = unsafe { libc::mktime(&mut tm) };
+    if t == -1 {
+        return None;
+    }
+    Some(if t >= 0 {
+        UNIX_EPOCH + Duration::from_secs(t as u64)
+    } else {
+        UNIX_EPOCH - Duration::from_secs(t.unsigned_abs())
+    })
+}
+
+// ------------------------------------------------------- path encoding
+
+/// Percent-encodes raw bytes; `/` and the unreserved characters stay.
+pub fn encode_path(p: &Path) -> String {
+    let mut out = String::new();
+    for &c in p.as_os_str().as_bytes() {
+        if c.is_ascii_alphanumeric() || b"-_.~/".contains(&c) {
+            out.push(c as char);
+        } else {
+            out.push_str(&format!("%{c:02X}"));
+        }
+    }
+    out
+}
+
+pub fn decode_path(s: &str) -> PathBuf {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let h = std::str::from_utf8(&b[i + 1..i + 3])
+                .ok()
+                .and_then(|x| u8::from_str_radix(x, 16).ok());
+            if let Some(v) = h {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    PathBuf::from(OsString::from_vec(out))
+}
+
+fn info_text(rel: &Path, when: SystemTime) -> String {
+    format!(
+        "{HEADER}\nPath={}\nDeletionDate={}\n",
+        encode_path(rel),
+        format_date(when)
+    )
+}
+
+/// (`Path` as written, `DeletionDate`) of a `.trashinfo`.
+fn parse_info(text: &str) -> (Option<PathBuf>, Option<SystemTime>) {
+    let (mut path, mut date) = (None, None);
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("Path=") {
+            path.get_or_insert_with(|| decode_path(v));
+        } else if let Some(v) = line.strip_prefix("DeletionDate=") {
+            date = date.or_else(|| parse_date(v));
+        }
+    }
+    (path, date)
+}
+
+/// Where an item came from: `Path` read against the mount's top, `None` when
+/// it is empty or leaves the mount.
+fn original_of(root: &Path, rel: &Path) -> Option<PathBuf> {
+    let rel = rel.strip_prefix(root).unwrap_or(rel);
+    let rel = rel.strip_prefix("/").unwrap_or(rel);
+    if rel.as_os_str().is_empty()
+        || rel.components().any(|c| !matches!(c, Component::Normal(_)))
+        || rel
+            .components()
+            .next()
+            .is_some_and(|c| c.as_os_str() == DIR)
+    {
+        return None;
+    }
+    Some(root.join(rel))
+}
+
+/// The file name of a path made by `free_name_os`.
+fn leaf(p: PathBuf, fallback: &OsStr) -> OsString {
+    p.file_name().unwrap_or(fallback).to_os_string()
+}
+
+// ------------------------------------------------------------ moving in
+
+/// Moves `src` into `trash` (`<root>/.Trash-0`): the `.trashinfo` is created
+/// first with `O_EXCL`, then the item is renamed into `files/`; when the
+/// rename fails the info is removed again. `root` is the mount's top.
+pub(super) fn put_in(trash: &Path, root: &Path, src: &Path, now: SystemTime) -> io::Result<()> {
+    let (files, infos) = (files_dir(trash), info_dir(trash));
+    fs::create_dir_all(&files)?;
+    fs::create_dir_all(&infos)?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(trash, fs::Permissions::from_mode(0o700));
+    }
+    let rel = src
+        .strip_prefix(root)
+        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let name = src
+        .file_name()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    // `<stored>.trashinfo` must fit a name: a very long one is cut.
+    let mut cut = name.as_bytes().to_vec();
+    cut.truncate(200);
+    let base = OsString::from_vec(cut);
+    let text = info_text(rel, now);
+    for _ in 0..1000 {
+        let mut stored = leaf(free_name_os(&files, &base), &base);
+        // A name taken only by an orphan `.trashinfo` still counts as used.
+        let mut n = 0u32;
+        while infos.join(info_name(&stored)).symlink_metadata().is_ok() {
+            n += 1;
+            let mut numbered = base.as_bytes().to_vec();
+            numbered.extend_from_slice(format!(" ({n})").as_bytes());
+            let numbered = OsString::from_vec(numbered);
+            stored = leaf(free_name_os(&files, &numbered), &numbered);
+        }
+        let info = infos.join(info_name(&stored));
+        let mut f = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&info)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
+            let _ = fs::remove_file(&info);
+            return Err(e);
+        }
+        return match fs::rename(src, files.join(&stored)) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                let _ = fs::remove_file(&info);
+                Err(e)
+            }
+        };
+    }
+    Err(io::Error::other("no free name in the trash"))
+}
+
+// ---------------------------------------------------------------- listing
+
+fn size_of(p: &Path, cancel: &AtomicBool) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![p.to_path_buf()];
+    while let Some(q) = stack.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let Ok(m) = fs::symlink_metadata(&q) else {
+            continue;
+        };
+        if m.is_dir() {
+            if let Ok(rd) = fs::read_dir(&q) {
+                stack.extend(rd.flatten().map(|e| e.path()));
+            }
+        } else if m.is_file() {
+            total = total.saturating_add(m.len());
+        }
+    }
+    total
+}
+
+/// The trash folders that exist, one per mount top.
+fn trash_dirs(mounts: &[Mount]) -> Vec<(PathBuf, &Mount)> {
+    let mut out: Vec<(PathBuf, &Mount)> = Vec::new();
+    for m in mounts {
+        if matches!(m.fs, Fs::Tmpfs | Fs::Squashfs) || protected(&m.root) {
+            continue;
+        }
+        let t = m.root.join(DIR);
+        if t.is_dir() && !out.iter().any(|(p, _)| *p == t) {
+            out.push((t, m));
+        }
+    }
+    out
+}
+
+struct Slot {
+    is_dir: bool,
+    file_time: Option<SystemTime>,
+    has_file: bool,
+    has_info: bool,
+}
+
+/// Every item of one trash folder, sizes left 0.
+fn collect(trash: &Path, root: &Path, cancel: &AtomicBool, cap: Option<usize>) -> Vec<TrashItem> {
+    let mut slots: HashMap<OsString, Slot> = HashMap::new();
+    let empty = || Slot {
+        is_dir: false,
+        file_time: None,
+        has_file: false,
+        has_info: false,
+    };
+    if let Ok(rd) = fs::read_dir(files_dir(trash)) {
+        for e in rd.flatten() {
+            if cap.is_some_and(|c| slots.len() >= c) || cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            if let Ok(m) = fs::symlink_metadata(e.path()) {
+                let s = slots.entry(e.file_name()).or_insert_with(empty);
+                s.has_file = true;
+                s.is_dir = m.is_dir();
+                s.file_time = m.modified().ok();
+            }
+        }
+    }
+    if let Ok(rd) = fs::read_dir(info_dir(trash)) {
+        for e in rd.flatten() {
+            if cap.is_some_and(|c| slots.len() >= c) || cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let n = e.file_name();
+            if let Some(stem) = n.as_bytes().strip_suffix(INFO_EXT.as_bytes()) {
+                if !stem.is_empty() {
+                    let name = OsString::from_vec(stem.to_vec());
+                    slots.entry(name).or_insert_with(empty).has_info = true;
+                }
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(slots.len());
+    for (stored, s) in slots {
+        if cancel.load(Ordering::Relaxed) {
+            return out;
+        }
+        let (mut path, mut date, mut info_time) = (None, None, None);
+        if s.has_info {
+            if let Ok(f) = fs::File::open(info_dir(trash).join(info_name(&stored))) {
+                info_time = f.metadata().and_then(|m| m.modified()).ok();
+                let mut text = Vec::new();
+                if f.take(INFO_MAX).read_to_end(&mut text).is_ok() {
+                    (path, date) = parse_info(&String::from_utf8_lossy(&text));
+                }
+            }
+        }
+        let original = path
+            .and_then(|p| original_of(root, &p))
+            .unwrap_or_else(|| root.join(&stored));
+        out.push(TrashItem {
+            trash: trash.to_path_buf(),
+            original,
+            deleted: date.or(info_time).or(s.file_time).unwrap_or(UNIX_EPOCH),
+            size: 0,
+            dir: s.has_file && s.is_dir,
+            stored,
+        });
+    }
+    out
+}
+
+/// Everything in every trash, newest first, at most `MAX_ITEMS`; sizes are
+/// scanned for the items returned only.
+pub fn list(mounts: &[Mount], cancel: &AtomicBool) -> Vec<TrashItem> {
+    let mut all = Vec::new();
+    for (t, m) in trash_dirs(mounts) {
+        all.extend(collect(&t, &m.root, cancel, Some(RAW_CAP)));
+    }
+    all.sort_by(|a, b| {
+        b.deleted
+            .cmp(&a.deleted)
+            .then_with(|| a.stored.cmp(&b.stored))
+    });
+    all.truncate(MAX_ITEMS);
+    for it in &mut all {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        it.size = size_of(&files_dir(&it.trash).join(&it.stored), cancel);
+    }
+    all
+}
+
+// ----------------------------------------------------------- removing
+
+/// Removes one item (its file or folder, then its `.trashinfo`). What is
+/// already gone is fine.
+pub(super) fn remove_item(it: &TrashItem) -> io::Result<()> {
+    let file = files_dir(&it.trash).join(&it.stored);
+    if file.symlink_metadata().is_ok() {
+        remove_tree(&file)?;
+    }
+    match fs::remove_file(info_dir(&it.trash).join(info_name(&it.stored))) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Removes the items deleted more than `max_age` before `now` (files and
+/// infos; an orphan counts by its info's or file's date). Read-only mounts are
+/// left alone. Returns how many were removed; stops at `cancel`.
+pub fn purge_older_than(
+    mounts: &[Mount],
+    max_age: Duration,
+    now: SystemTime,
+    cancel: &AtomicBool,
+) -> usize {
+    let mut removed = 0;
+    for (t, m) in trash_dirs(mounts) {
+        if m.read_only {
+            continue;
+        }
+        for it in collect(&t, &m.root, cancel, None) {
+            if cancel.load(Ordering::Relaxed) {
+                return removed;
+            }
+            let old = now
+                .duration_since(it.deleted)
+                .is_ok_and(|age| age > max_age);
+            if old && remove_item(&it).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
+/// Whether the automatic purge has not run on `today` (`YYYY-MM-DD`, local)
+/// yet, by the day written in `stamp`. A missing or unreadable stamp is due.
+pub fn purge_due(stamp: &Path, today: &str) -> bool {
+    fs::read_to_string(stamp).map_or(true, |s| s.trim() != today)
+}
+
+/// Writes `today` to `stamp` atomically (temp file in the same folder, then
+/// rename).
+pub fn mark_purged(stamp: &Path, today: &str) -> io::Result<()> {
+    let dir = stamp.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let mut tmp_name = stamp
+        .file_name()
+        .map(OsStr::to_os_string)
+        .unwrap_or_default();
+    tmp_name.push(format!(".tmp{}", std::process::id()));
+    let tmp = dir.join(tmp_name);
+    let r = (|| {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(today.as_bytes())?;
+        f.write_all(b"\n")?;
+        f.sync_all()?;
+        fs::rename(&tmp, stamp)
+    })();
+    if r.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    r
+}

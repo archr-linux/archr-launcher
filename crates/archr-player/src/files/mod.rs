@@ -7,6 +7,7 @@ pub mod mounts;
 pub mod ops;
 pub mod run;
 pub mod search;
+pub mod trash;
 
 use crate::library::scan;
 use std::cmp::Ordering;
@@ -142,7 +143,7 @@ pub fn list(dir: &Path, show_hidden: bool) -> io::Result<Listing> {
         let e = e?;
         let name = e.file_name().to_string_lossy().into_owned();
         let hidden = name.starts_with('.');
-        if hidden && !show_hidden {
+        if (hidden && !show_hidden) || name == trash::DIR {
             continue;
         }
         if out.entries.len() == MAX_ENTRIES {

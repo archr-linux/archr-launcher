@@ -9,7 +9,8 @@
 //! - every error is returned as an `OpError`, none is swallowed.
 
 use super::archive::{self, Ran};
-use super::mounts::{self, Caps, Fs};
+use super::mounts::{self, Caps, Fs, Mount};
+use super::trash::{self, TrashItem};
 use super::{free_name, protected, valid_name_for, valid_name_in, writable};
 use archr_scraper::keyed::Secret;
 use std::collections::VecDeque;
@@ -112,6 +113,16 @@ pub enum Op {
         cut: bool,
         policy: Policy,
     },
+    /// Moves each item into the trash of its file system (by rename).
+    Trash(Vec<PathBuf>),
+    /// Puts trashed items back where they came from (the parent folder is
+    /// recreated); a name that exists is resolved by `policy`, as in a paste.
+    Restore {
+        items: Vec<TrashItem>,
+        policy: Policy,
+    },
+    /// Removes trashed items for good.
+    EmptyTrash(Vec<TrashItem>),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -150,6 +161,9 @@ pub enum OpError {
     /// Paste: the card or USB drive went away (ENODEV/ENXIO/EIO, or the
     /// pasted item vanished while it was being copied).
     Removed,
+    /// Trash: this item's file system has none (read-only, tmpfs, protected
+    /// path, or the item is already in a trash).
+    NoTrash(PathBuf),
     BadArchive,
     WrongPassword,
     Io(String),
@@ -183,6 +197,8 @@ pub struct Env {
     /// What the file system holding a folder can store. Read once per paste,
     /// for its destination.
     pub caps_of: Arc<dyn Fn(&Path) -> Caps + Send + Sync>,
+    /// The mount table the trash reads (tests give their own).
+    pub mounts: Arc<dyn Fn() -> Vec<Mount> + Send + Sync>,
 }
 
 impl Default for Env {
@@ -194,6 +210,7 @@ impl Default for Env {
             trusted_roots: Vec::new(),
             on_block: None,
             caps_of: Arc::new(caps_from_mounts),
+            mounts: Arc::new(mounts::mounts),
         }
     }
 }
@@ -455,6 +472,9 @@ pub fn run(op: &Op, env: &Env, ctl: &Control) -> Outcome {
             cut,
             policy,
         } => paste(&mut cx, from, to, *cut, *policy),
+        Op::Trash(paths) => trash_op(&mut cx, paths),
+        Op::Restore { items, policy } => restore(&mut cx, items, *policy),
+        Op::EmptyTrash(items) => empty_trash(&mut cx, items),
     };
     cx.rep.tick(true);
     match r {
@@ -1090,7 +1110,7 @@ fn pok<T>(r: io::Result<T>, at: &Path, top: &Site) -> R<T> {
 
 /// `free_name` on raw bytes: a name that is not UTF-8 keeps its bytes and
 /// gets the number before its extension too.
-fn free_name_os(dir: &Path, name: &OsStr) -> PathBuf {
+pub(super) fn free_name_os(dir: &Path, name: &OsStr) -> PathBuf {
     if let Some(s) = name.to_str() {
         return free_name(dir, s);
     }
@@ -1992,6 +2012,149 @@ fn place(staging: &Path, dir: &Path, into_existing: bool) -> R<()> {
             return Err(Stop::Err(io_err(&err, Some(&fin))));
         }
         placed.push(fin);
+    }
+    Ok(())
+}
+
+// --------------------------------------------------------------- trash
+
+/// Removes a tree (links are removed, not followed; no other file system is
+/// entered). For the trash's purge, which runs outside a job.
+pub(super) fn remove_tree(path: &Path) -> io::Result<()> {
+    let dev = fs::symlink_metadata(path)?.dev();
+    match rm(None, path, dev) {
+        Ok(()) => Ok(()),
+        Err(Stop::Cancel) => Err(io::Error::other("cancelled")),
+        Err(Stop::Err(e)) => Err(io::Error::other(format!("{e:?}"))),
+    }
+}
+
+fn trash_op(cx: &mut Cx, paths: &[PathBuf]) -> R<()> {
+    let ms = (cx.env.mounts)();
+    // Everything is checked before the first thing moves.
+    let mut plan = Vec::new();
+    for p in paths {
+        let r = resolve(cx, p, true)?;
+        if !exists(&r) {
+            return Err(OpError::NotFound.into());
+        }
+        refuse_mounts(cx, &r)?;
+        let t = trash::trash_for(&r, &ms).ok_or_else(|| OpError::NoTrash(r.clone()))?;
+        let root = mounts::mount_of(&r, &ms)
+            .map(|m| m.root.clone())
+            .ok_or_else(|| OpError::NoTrash(r.clone()))?;
+        plan.push((r, t, root));
+    }
+    cx.rep.totals(0, plan.len() as u32);
+    for (r, t, root) in &plan {
+        cx.check()?;
+        cx.rep.current(&name_of(r)?);
+        ok(trash::put_in(t, root, r, SystemTime::now()), r)?;
+        cx.rep.item();
+    }
+    Ok(())
+}
+
+/// An item as the caller gave it, checked against the mount table: its
+/// trash must be one of the mounts' (never an arbitrary folder) and its
+/// stored name a single path component.
+fn trash_item_ok(ms: &[Mount], it: &TrashItem) -> R<()> {
+    let valid_name = {
+        let mut c = Path::new(&it.stored).components();
+        matches!(c.next(), Some(Component::Normal(_))) && c.next().is_none()
+    };
+    let known = ms.iter().any(|m| m.root.join(trash::DIR) == it.trash);
+    if !valid_name || !known {
+        return Err(OpError::Protected(it.trash.join(&it.stored)).into());
+    }
+    Ok(())
+}
+
+fn restore(cx: &mut Cx, items: &[TrashItem], policy: Policy) -> R<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let ms = (cx.env.mounts)();
+    let mut plan = Vec::new();
+    for it in items {
+        trash_item_ok(&ms, it)?;
+        let src = trash::files_dir(&it.trash).join(&it.stored);
+        if !exists(&src) {
+            return Err(OpError::NotFound.into());
+        }
+        let (Some(dir), Some(name)) = (it.original.parent(), it.original.file_name()) else {
+            return Err(OpError::NameInvalid.into());
+        };
+        let root = it.trash.parent().unwrap_or(&it.trash);
+        plain_absolute(&it.original)?;
+        if !it.original.starts_with(root) {
+            return Err(OpError::Protected(it.original.clone()).into());
+        }
+        if !cx.trusted(&it.original) && !writable(&it.original) {
+            return Err(OpError::Protected(it.original.clone()).into());
+        }
+        plan.push((it, src, dir.to_path_buf(), name.to_os_string()));
+    }
+    cx.rep.totals(0, plan.len() as u32);
+    let mut st = Paste {
+        cut: true,
+        policy,
+        caps: Fs::Ext4.caps(),
+        dest: PathBuf::new(),
+    };
+    for (i, (it, src, dir, name)) in plan.iter().enumerate() {
+        cx.check()?;
+        cx.rep.current(&name.to_string_lossy());
+        ok(fs::create_dir_all(dir), dir)?;
+        let dest = target_dir(cx, dir)?;
+        st.caps = (cx.env.caps_of)(&dest);
+        st.dest = dest.clone();
+        if !valid_name_for(name, &st.caps) {
+            return Err(OpError::NameInvalidFor { name: name.clone() }.into());
+        }
+        let dm = ok(fs::metadata(&dest), &dest)?;
+        let dest_dev = (cx.env.dev)(&dest, &dm);
+        let sm = ok(fs::symlink_metadata(src), src)?;
+        let rename = (cx.env.dev)(src, &sm) == dest_dev;
+        let remaining = plan[i + 1..]
+            .iter()
+            .filter(|(o, ..)| exists(&o.original))
+            .count() as u32;
+        let site = Site {
+            top: src,
+            dest: &dest,
+            dest_dev,
+            dev: &*cx.env.dev,
+        };
+        match put(cx, &mut st, src, &dest, name, rename, remaining, &site)? {
+            Put::Done => {
+                cx.rep.item();
+                // The item is back: its record goes (it may be an orphan).
+                match fs::remove_file(trash::info_dir(&it.trash).join(trash::info_name(&it.stored)))
+                {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                        return Err(io_err(&e, None).into())
+                    }
+                    _ => {}
+                }
+            }
+            Put::Partial | Put::Skipped => {}
+        }
+    }
+    Ok(())
+}
+
+fn empty_trash(cx: &mut Cx, items: &[TrashItem]) -> R<()> {
+    let ms = (cx.env.mounts)();
+    for it in items {
+        trash_item_ok(&ms, it)?;
+    }
+    cx.rep.totals(0, items.len() as u32);
+    for it in items {
+        cx.check()?;
+        cx.rep.current(&it.stored.to_string_lossy());
+        ok(trash::remove_item(it), &it.trash)?;
+        cx.rep.item();
     }
     Ok(())
 }

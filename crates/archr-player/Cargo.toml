@@ -43,3 +43,5 @@ smithay-client-toolkit = { version = "0.19", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
+# The launcher's game scan, to prove it ignores the trash folder.
+archr-index = { path = "../archr-index" }

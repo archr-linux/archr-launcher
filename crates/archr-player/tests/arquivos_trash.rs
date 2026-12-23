@@ -1,0 +1,517 @@
+//! Arquivos trash (Task 5): the FreeDesktop trash per file system, restore
+//! with the paste's conflict questions, and the 30-day purge.
+
+use archr_player::files::mounts::{Fs, Mount};
+use archr_player::files::ops::{run, Choice, Control, Env, Op, OpError, Outcome, Policy};
+use archr_player::files::trash::{self, TrashItem, DIR};
+use std::ffi::OsString;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+fn root() -> (tempfile::TempDir, PathBuf) {
+    let td = tempfile::tempdir().unwrap();
+    let p = fs::canonicalize(td.path()).unwrap();
+    (td, p)
+}
+
+fn mount(at: &Path, fs: Fs, read_only: bool) -> Mount {
+    Mount {
+        root: at.to_path_buf(),
+        dev: 1,
+        source: "test".into(),
+        fs,
+        read_only,
+    }
+}
+
+fn env_with(roots: &[&Path], mounts: Vec<Mount>) -> Env {
+    let mut env = Env::default();
+    env.trusted_roots = roots.iter().map(|r| r.to_path_buf()).collect();
+    env.free = Arc::new(|_| Ok(u64::MAX / 2));
+    env.mounts = Arc::new(move || mounts.clone());
+    env
+}
+
+fn env(r: &Path) -> Env {
+    env_with(&[r], vec![mount(r, Fs::Ext4, false)])
+}
+
+fn write(p: &Path, bytes: &[u8]) {
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, bytes).unwrap();
+}
+
+fn stop() -> AtomicBool {
+    AtomicBool::new(false)
+}
+
+fn list(r: &Path) -> Vec<TrashItem> {
+    trash::list(&[mount(r, Fs::Ext4, false)], &stop())
+}
+
+fn done(o: Outcome) -> u32 {
+    match o {
+        Outcome::Done { items } => items,
+        other => panic!("expected Done, got {other:?}"),
+    }
+}
+
+/// Runs `op` and answers each question with `answers`, in order.
+fn run_answering(op: Op, env: Env, answers: Vec<(Choice, bool)>) -> (Outcome, usize) {
+    let ctl = Control::new();
+    let c = ctl.clone();
+    let t = std::thread::spawn(move || run(&op, &env, &c));
+    let mut answers = answers.into_iter();
+    let mut asked = 0;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !t.is_finished() {
+        assert!(Instant::now() < deadline, "the job never ended");
+        if ctl.question().is_some() {
+            asked += 1;
+            let (choice, all) = answers.next().expect("asked more than expected");
+            ctl.answer(choice, all);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    (t.join().unwrap(), asked)
+}
+
+#[test]
+fn trash_moves_by_rename_and_writes_info() {
+    let (_t, r) = root();
+    write(&r.join("games/my rom ü.gba"), b"rom");
+    let ino = fs::metadata(r.join("games/my rom ü.gba")).unwrap().ino();
+    let o = run(
+        &Op::Trash(vec![r.join("games/my rom ü.gba")]),
+        &env(&r),
+        &Control::new(),
+    );
+    assert_eq!(done(o), 1);
+    assert!(!r.join("games/my rom ü.gba").exists());
+    let stored = r.join(DIR).join("files/my rom ü.gba");
+    assert_eq!(fs::metadata(&stored).unwrap().ino(), ino, "a rename");
+    let info = fs::read_to_string(r.join(DIR).join("info/my rom ü.gba.trashinfo")).unwrap();
+    assert!(info.starts_with("[Trash Info]\n"));
+    let path_line = info.lines().find(|l| l.starts_with("Path=")).unwrap();
+    assert_eq!(path_line, "Path=games/my%20rom%20%C3%BC.gba");
+    assert_eq!(
+        trash::decode_path(&path_line["Path=".len()..]),
+        PathBuf::from("games/my rom ü.gba")
+    );
+    let date = info
+        .lines()
+        .find_map(|l| l.strip_prefix("DeletionDate="))
+        .unwrap();
+    let when = trash::parse_date(date).expect("the date parses back");
+    let age = SystemTime::now().duration_since(when).unwrap_or_default();
+    assert!(age < Duration::from_secs(60), "{date}");
+    let items = list(&r);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].original, r.join("games/my rom ü.gba"));
+    assert_eq!(items[0].size, 3);
+    assert!(!items[0].dir);
+}
+
+#[test]
+fn same_name_twice_gets_unique_stored_name() {
+    let (_t, r) = root();
+    for body in [b"one".as_slice(), b"three"] {
+        write(&r.join("a/x.txt"), body);
+        done(run(
+            &Op::Trash(vec![r.join("a/x.txt")]),
+            &env(&r),
+            &Control::new(),
+        ));
+    }
+    let items = list(&r);
+    assert_eq!(items.len(), 2);
+    assert_ne!(items[0].stored, items[1].stored);
+    assert!(items.iter().all(|i| i.original == r.join("a/x.txt")));
+    let mut sizes: Vec<u64> = items.iter().map(|i| i.size).collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![3, 5]);
+    for i in &items {
+        assert!(trash::info_dir(&i.trash)
+            .join(trash::info_name(&i.stored))
+            .exists());
+    }
+}
+
+#[test]
+fn restore_puts_back_and_recreates_parent() {
+    let (_t, r) = root();
+    write(&r.join("deep/er/f.bin"), b"data");
+    let e = env(&r);
+    done(run(&Op::Trash(vec![r.join("deep")]), &e, &Control::new()));
+    assert!(!r.join("deep").exists());
+    // Also an item whose parent is gone: trash a file, then its folder.
+    write(&r.join("p/q/g.txt"), b"g");
+    done(run(
+        &Op::Trash(vec![r.join("p/q/g.txt")]),
+        &e,
+        &Control::new(),
+    ));
+    fs::remove_dir_all(r.join("p")).unwrap();
+    let items = list(&r);
+    assert_eq!(items.len(), 2);
+    let o = run(
+        &Op::Restore {
+            items,
+            policy: Policy::Ask,
+        },
+        &e,
+        &Control::new(),
+    );
+    assert_eq!(done(o), 2);
+    assert_eq!(fs::read(r.join("deep/er/f.bin")).unwrap(), b"data");
+    assert_eq!(fs::read(r.join("p/q/g.txt")).unwrap(), b"g");
+    assert!(list(&r).is_empty());
+    let left: Vec<_> = fs::read_dir(r.join(DIR).join("info")).unwrap().collect();
+    assert!(left.is_empty(), "the infos went with the items");
+}
+
+#[test]
+fn restore_conflict_uses_policy() {
+    for (choice, orig, extra) in [
+        (Choice::Replace, "new", None),
+        (Choice::KeepBoth, "kept", Some("new")),
+        (Choice::Skip, "kept", None),
+    ] {
+        let (_t, r) = root();
+        write(&r.join("d/f.txt"), b"new");
+        let e = env(&r);
+        done(run(
+            &Op::Trash(vec![r.join("d/f.txt")]),
+            &e,
+            &Control::new(),
+        ));
+        write(&r.join("d/f.txt"), b"kept");
+        let items = list(&r);
+        let (o, asked) = run_answering(
+            Op::Restore {
+                items: items.clone(),
+                policy: Policy::Ask,
+            },
+            e.clone(),
+            vec![(choice, false)],
+        );
+        done(o);
+        assert_eq!(asked, 1, "{choice:?} asked once");
+        let got = fs::read_to_string(r.join("d/f.txt")).unwrap();
+        assert_eq!(
+            got,
+            if choice == Choice::Replace {
+                "new"
+            } else {
+                orig
+            }
+        );
+        match extra {
+            Some(body) => assert_eq!(fs::read_to_string(r.join("d/f (1).txt")).unwrap(), body),
+            None => assert!(!r.join("d/f (1).txt").exists()),
+        }
+        // Skip leaves the item in the trash; the others take it out.
+        assert_eq!(list(&r).len(), usize::from(choice == Choice::Skip));
+    }
+    // A policy of Always never asks.
+    let (_t, r) = root();
+    write(&r.join("f.txt"), b"new");
+    let e = env(&r);
+    done(run(&Op::Trash(vec![r.join("f.txt")]), &e, &Control::new()));
+    write(&r.join("f.txt"), b"kept");
+    let o = run(
+        &Op::Restore {
+            items: list(&r),
+            policy: Policy::Always(Choice::KeepBoth),
+        },
+        &e,
+        &Control::new(),
+    );
+    assert_eq!(done(o), 1);
+    assert_eq!(fs::read(r.join("f (1).txt")).unwrap(), b"new");
+}
+
+#[test]
+fn empty_removes_files_and_info() {
+    let (_t, r) = root();
+    write(&r.join("a.txt"), b"a");
+    write(&r.join("dir/b.txt"), b"b");
+    let e = env(&r);
+    done(run(
+        &Op::Trash(vec![r.join("a.txt"), r.join("dir")]),
+        &e,
+        &Control::new(),
+    ));
+    let items = list(&r);
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().any(|i| i.dir));
+    let o = run(&Op::EmptyTrash(items), &e, &Control::new());
+    assert_eq!(done(o), 2);
+    assert!(list(&r).is_empty());
+    for sub in ["files", "info"] {
+        assert_eq!(fs::read_dir(r.join(DIR).join(sub)).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn orphan_info_or_file_is_listed_and_emptyable() {
+    let (_t, r) = root();
+    let t = r.join(DIR);
+    // A file with no info, an info with no file.
+    write(&t.join("files/lost.txt"), b"lost");
+    write(
+        &t.join("info/ghost.txt.trashinfo"),
+        b"[Trash Info]\nPath=gone/ghost.txt\nDeletionDate=2020-01-02T03:04:05\n",
+    );
+    let items = list(&r);
+    assert_eq!(items.len(), 2);
+    let lost = items.iter().find(|i| i.stored == "lost.txt").unwrap();
+    assert_eq!(
+        lost.original,
+        r.join("lost.txt"),
+        "no info: the mount's top"
+    );
+    assert_eq!(lost.size, 4);
+    let ghost = items.iter().find(|i| i.stored == "ghost.txt").unwrap();
+    assert_eq!(ghost.original, r.join("gone/ghost.txt"));
+    assert_eq!(ghost.size, 0);
+    // A Path that climbs out of the mount is not believed.
+    write(
+        &t.join("info/evil.trashinfo"),
+        b"[Trash Info]\nPath=../../etc/passwd\nDeletionDate=2020-01-02T03:04:05\n",
+    );
+    write(&t.join("files/evil"), b"x");
+    let evil = list(&r).into_iter().find(|i| i.stored == "evil").unwrap();
+    assert_eq!(evil.original, r.join("evil"));
+    let o = run(&Op::EmptyTrash(list(&r)), &env(&r), &Control::new());
+    assert_eq!(done(o), 3);
+    assert!(list(&r).is_empty());
+    assert_eq!(fs::read_dir(t.join("info")).unwrap().count(), 0);
+}
+
+#[test]
+fn no_trash_on_read_only_mount() {
+    let (_t, r) = root();
+    let p = r.join("x.txt");
+    let ms = |fs, ro| vec![mount(&r, fs, ro)];
+    assert_eq!(
+        trash::trash_for(&p, &ms(Fs::Ext4, false)),
+        Some(r.join(DIR))
+    );
+    assert_eq!(trash::trash_for(&p, &ms(Fs::Ext4, true)), None);
+    assert_eq!(trash::trash_for(&p, &ms(Fs::Tmpfs, false)), None);
+    assert_eq!(trash::trash_for(&p, &ms(Fs::Squashfs, false)), None);
+    assert_eq!(
+        trash::trash_for(&r.join(DIR).join("files/x"), &ms(Fs::Ext4, false)),
+        None
+    );
+    // Protected paths and the filesystem root have none.
+    let sys = vec![mount(Path::new("/"), Fs::Ext4, false)];
+    assert_eq!(trash::trash_for(Path::new("/etc/hosts"), &sys), None);
+    assert_eq!(trash::trash_for(Path::new("/usr/bin/ls"), &sys), None);
+    // The longest mount wins: a second partition gets its own trash.
+    let two = vec![
+        mount(&r, Fs::Ext4, false),
+        mount(&r.join("roms"), Fs::Exfat, false),
+    ];
+    assert_eq!(
+        trash::trash_for(&r.join("roms/snes/a.sfc"), &two),
+        Some(r.join("roms").join(DIR))
+    );
+    assert_eq!(
+        trash::trash_for(&r.join("other/b"), &two),
+        Some(r.join(DIR))
+    );
+    // And the operation refuses with NoTrash.
+    write(&p, b"x");
+    let e = env_with(&[&r], ms(Fs::Ext4, true));
+    let o = run(&Op::Trash(vec![p.clone()]), &e, &Control::new());
+    assert_eq!(o, Outcome::Failed(OpError::NoTrash(p.clone())));
+    assert!(p.exists());
+}
+
+#[test]
+fn listing_hides_trash_dir() {
+    let (_t, r) = root();
+    write(&r.join("keep.txt"), b"k");
+    write(&r.join(".hidden"), b"h");
+    write(&r.join("gone.txt"), b"g");
+    done(run(
+        &Op::Trash(vec![r.join("gone.txt")]),
+        &env(&r),
+        &Control::new(),
+    ));
+    assert!(r.join(DIR).is_dir());
+    for show in [false, true] {
+        let l = archr_player::files::list(&r, show).unwrap();
+        let names: Vec<&str> = l.entries.iter().map(|e| e.name.as_str()).collect();
+        assert!(!names.contains(&DIR), "show_hidden={show}: {names:?}");
+        assert!(names.contains(&"keep.txt"));
+        assert_eq!(names.contains(&".hidden"), show);
+    }
+}
+
+#[test]
+fn trash_root_is_dot_folder_ignored_by_index() {
+    let (_t, r) = root();
+    let roms = r.join("roms");
+    write(&roms.join(DIR).join("files/snes/x.sfc"), b"x");
+    write(&roms.join("snes/a.sfc"), b"a");
+    let sys = archr_index::systems::SystemDef {
+        name: "snes".into(),
+        fullname: "Super Nintendo".into(),
+        manufacturer: String::new(),
+        release: String::new(),
+        path: roms.clone(),
+        external: None,
+        extensions: vec![".sfc".into()],
+        command: String::new(),
+        emulators: Vec::new(),
+    };
+    let games = archr_index::games::scan_system(&sys);
+    let names: Vec<_> = games.iter().map(|g| g.path.clone()).collect();
+    assert_eq!(names, vec![roms.join("snes/a.sfc")], "{names:?}");
+}
+
+fn set_date(item: &TrashItem, when: SystemTime) {
+    let p = trash::info_dir(&item.trash).join(trash::info_name(&item.stored));
+    let text = fs::read_to_string(&p).unwrap();
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.starts_with("DeletionDate="))
+        .collect();
+    fs::write(
+        &p,
+        format!(
+            "{}\nDeletionDate={}\n",
+            kept.join("\n"),
+            trash::format_date(when)
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn purge_removes_only_older_than_30_days() {
+    let (_t, r) = root();
+    let e = env(&r);
+    let day = Duration::from_secs(86_400);
+    let now = SystemTime::now();
+    for n in ["old", "edge", "fresh"] {
+        write(&r.join(format!("{n}.txt")), n.as_bytes());
+    }
+    write(&r.join("olddir/inner.txt"), b"i");
+    done(run(
+        &Op::Trash(
+            ["old.txt", "edge.txt", "fresh.txt", "olddir"]
+                .iter()
+                .map(|n| r.join(n))
+                .collect(),
+        ),
+        &e,
+        &Control::new(),
+    ));
+    for it in list(&r) {
+        let age = match it.stored.to_str().unwrap() {
+            "old.txt" => 31 * day,
+            "olddir" => 45 * day,
+            "edge.txt" => 29 * day,
+            _ => Duration::from_secs(0),
+        };
+        set_date(&it, now - age);
+    }
+    let ms = [mount(&r, Fs::Ext4, false)];
+    let max = Duration::from_secs(trash::AUTO_EMPTY_DAYS * 86_400);
+    assert_eq!(trash::AUTO_EMPTY_DAYS, 30);
+    let n = trash::purge_older_than(&ms, max, now, &stop());
+    assert_eq!(n, 2);
+    let mut left: Vec<OsString> = list(&r).into_iter().map(|i| i.stored).collect();
+    left.sort();
+    assert_eq!(left, vec![OsString::from("edge.txt"), "fresh.txt".into()]);
+    assert!(!r.join(DIR).join("info/old.txt.trashinfo").exists());
+    assert!(!r.join(DIR).join("files/olddir").exists());
+    // A read-only mount is left alone.
+    let ro = [mount(&r, Fs::Ext4, true)];
+    assert_eq!(
+        trash::purge_older_than(&ro, Duration::ZERO, now + 40 * day, &stop()),
+        0
+    );
+}
+
+#[test]
+fn purge_respects_cancel() {
+    let (_t, r) = root();
+    for n in 0..5 {
+        write(&r.join(format!("f{n}.txt")), b"x");
+    }
+    done(run(
+        &Op::Trash((0..5).map(|n| r.join(format!("f{n}.txt"))).collect()),
+        &env(&r),
+        &Control::new(),
+    ));
+    let now = SystemTime::now() + Duration::from_secs(40 * 86_400);
+    let cancelled = AtomicBool::new(true);
+    let ms = [mount(&r, Fs::Ext4, false)];
+    let max = Duration::from_secs(30 * 86_400);
+    assert_eq!(trash::purge_older_than(&ms, max, now, &cancelled), 0);
+    assert_eq!(list(&r).len(), 5);
+    assert_eq!(trash::purge_older_than(&ms, max, now, &stop()), 5);
+}
+
+#[test]
+fn purge_due_once_per_day() {
+    let (_t, r) = root();
+    let stamp = r.join("config/arquivos/trash-purge");
+    assert!(trash::purge_due(&stamp, "2026-12-23"), "no stamp: due");
+    trash::mark_purged(&stamp, "2026-12-23").unwrap();
+    assert!(!trash::purge_due(&stamp, "2026-12-23"));
+    assert!(trash::purge_due(&stamp, "2026-12-24"));
+    trash::mark_purged(&stamp, "2026-12-24").unwrap();
+    assert!(!trash::purge_due(&stamp, "2026-12-24"));
+    let names: Vec<_> = fs::read_dir(stamp.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(names, vec![OsString::from("trash-purge")], "no temp left");
+}
+
+#[test]
+fn date_round_trips_in_local_time() {
+    let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let s = trash::format_date(t);
+    assert_eq!(s.len(), 19);
+    assert_eq!(trash::parse_date(&s), Some(t));
+    assert_eq!(trash::parse_date("nonsense"), None);
+}
+
+#[test]
+fn restore_refuses_a_trash_that_is_not_a_mounts() {
+    let (_t, r) = root();
+    write(&r.join("x/files/y"), b"y");
+    let fake = TrashItem {
+        trash: r.join("x"),
+        stored: "y".into(),
+        original: r.join("y"),
+        deleted: SystemTime::now(),
+        size: 1,
+        dir: false,
+    };
+    let e = env(&r);
+    for op in [
+        Op::EmptyTrash(vec![fake.clone()]),
+        Op::Restore {
+            items: vec![fake],
+            policy: Policy::Ask,
+        },
+    ] {
+        assert!(matches!(
+            run(&op, &e, &Control::new()),
+            Outcome::Failed(OpError::Protected(_))
+        ));
+    }
+    assert!(r.join("x/files/y").exists());
+}
