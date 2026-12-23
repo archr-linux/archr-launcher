@@ -48,14 +48,14 @@ cheia sai com o código 43 e o `start_archplayer.sh` roda o pedido
 
 | Tela | O que é | Botões principais |
 |---|---|---|
-| **S40a** Painéis | dois painéis lado a lado, cada um com a pasta, o tamanho e a contagem de itens de subpastas | ↑↓ move · L1/R1 painel esquerdo/direito · A entra/abre · X marca · L2/R2 pula 8 linhas · Y ações · SELECT buscar · START exibir · B pasta acima (na raiz, abre Locais) |
+| **S40a** Painéis | dois painéis lado a lado, cada um com a pasta, o tamanho e a contagem de itens de subpastas | ↑↓ move · L1/R1 painel esquerdo/direito · A entra/abre · X marca · L2/R2 pula 8 linhas · Y ações · SELECT buscar · START exibir · B pasta acima (na raiz de um atalho, do cartão ou em `/`, abre Locais) |
 | **S40b** Locais | ATALHOS (Jogos, BIOS, Ports, Músicas, Vídeos, Configurações, 2º cartão, Pendrive, Sistema, e **Lixeira** no fim quando ela tem algo), FAVORITOS, RECENTES e o ARMAZENAMENTO de cada cartão | ‹› coluna · ↑↓ · A abre no painel · Y favorita · B sai do Arquivos |
 | **S40c** Ações | menu sobre os painéis: Copiar, Recortar, Colar aqui, Renomear, Apagar…, Novo arquivo ›, Nova pasta, Permissões, Propriedades, favoritos | A escolhe · B fecha; linhas indisponíveis ficam apagadas e o motivo aparece no rodapé |
 | **S40d** Novo arquivo | submenu: Texto `.txt`, Script `.sh` (`#!/bin/bash`, executável), Configuração `.cfg`/`.ini`, Lista de discos `.m3u` | A ou › escolhe · ‹ ou B volta |
 | **S40e** Progresso | "Copiando/Movendo N itens", arquivo atual, barra total, velocidade e tempo que falta; só aparece depois de 150 ms | B cancela |
 | **S40f** Conflito | "Já existe no destino": o que chega × o que está lá; Substituir (Mesclar para pastas), Manter os dois, Pular | A escolhe · X "Aplicar a todos" · B cancela tudo |
 | **S40g** Apagar | "Apagar N itens?": Mover para a lixeira, Apagar definitivamente, Cancelar (foco inicial) | A · B |
-| **S40h** Editor | editor de texto com números de linha, cores por tipo (shell, ini/cfg) e teclado na tela; também lê o teclado físico | START salva · L1 desfaz · R1 busca e substitui · SELECT vai para a linha · A/Y teclado · X menu · L2/R2 selecionam · B sai (pergunta se há mudanças) |
+| **S40h** Editor | editor de texto com números de linha, cores por tipo (shell, ini/cfg) e teclado na tela; também lê o teclado físico | START salva · L1 desfaz · R1 busca e substitui · SELECT vai para a linha · A/Y teclado · X menu (Copiar e colar) · L2/R2 selecionam · B sai (pergunta se há mudanças) |
 | **S40i** Permissões e propriedades | grade 3×3 (dono, grupo, outros × ler, gravar, executar), octal, dono e grupo; tipo, tamanho, local, datas e SHA-256 | A liga/desliga · X aplica · Y calcula o SHA-256 (só arquivos) · B volta |
 | **S40j** Lixeira | itens com origem e data de exclusão | A restaura · X marca · Y esvazia (pergunta) · B volta |
 | **S40k** Buscar | teclado de busca e, depois, os resultados em tela cheia, chegando enquanto a busca roda | A abre a pasta do resultado no painel · SELECT nova busca · B cancela e volta |
