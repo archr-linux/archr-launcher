@@ -96,6 +96,36 @@ impl SystemCfg {
         })
     }
 
+    /// Every key of one game's own (`system["rom"].*`), in file order.
+    pub fn game_keys(&self, system: &str, rom: &str) -> Vec<String> {
+        let prefix = rom_key(system, rom, "");
+        self.entries()
+            .map(|(key, _)| key)
+            .filter(|key| key.len() > prefix.len() && key.starts_with(&prefix))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Remove every key of one game's own under one lock and atomic
+    /// publish: the system's and the global settings apply to it again.
+    pub fn remove_game_and_save(
+        path: &Path,
+        lock: &Path,
+        system: &str,
+        rom: &str,
+    ) -> io::Result<()> {
+        let prefix = rom_key(system, rom, "");
+        Self::edit_with_timeout(path, lock, LOCK_TIMEOUT, |cfg| {
+            cfg.lines.retain(|line| {
+                let line = split_line_ending(line).0;
+                line.trim_start().starts_with('#')
+                    || !line.split_once('=').is_some_and(|(key, _)| {
+                        key.len() > prefix.len() && key.starts_with(&prefix)
+                    })
+            });
+        })
+    }
+
     /// Every `key=value` line, in file order (comments and blanks skipped).
     pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
         self.lines.iter().filter_map(|line| {
@@ -345,6 +375,45 @@ impl Drop for PidLock {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_games_own_keys_go_and_everything_else_stays() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("system.cfg");
+        let lock = dir.path().join(".system.cfg.lock");
+        let text = "# comment\r\n\
+            global.core=wrong\n\
+            neogeo.core=fbneo\n\
+            neogeo[\"kof98.zip\"].core=fbneo\n\
+            neogeo[\"kof98.zip\"].archr.mangohud.enabled=1\n\
+            neogeo[\"kof98.zip.bak\"].core=other\n\
+            neogeo[\"mslug.zip\"].core=fbneo\n\
+            mame[\"kof98.zip\"].core=mame2003\n\
+            neogeo[\"kof98.zip\"].npu_upscale=x2";
+        fs::write(&path, text).unwrap();
+        let cfg = SystemCfg::load(&path).unwrap();
+        assert_eq!(
+            cfg.game_keys("neogeo", "kof98.zip"),
+            [
+                "neogeo[\"kof98.zip\"].core",
+                "neogeo[\"kof98.zip\"].archr.mangohud.enabled",
+                "neogeo[\"kof98.zip\"].npu_upscale",
+            ]
+        );
+        SystemCfg::remove_game_and_save(&path, &lock, "neogeo", "kof98.zip").unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "# comment\r\n\
+            global.core=wrong\n\
+            neogeo.core=fbneo\n\
+            neogeo[\"kof98.zip.bak\"].core=other\n\
+            neogeo[\"mslug.zip\"].core=fbneo\n\
+            mame[\"kof98.zip\"].core=mame2003\n"
+        );
+        let cfg = SystemCfg::load(&path).unwrap();
+        assert!(cfg.game_keys("neogeo", "kof98.zip").is_empty());
+        assert!(!lock.exists());
+    }
 
     #[test]
     fn invalid_pid_waits_even_with_old_mtime() {

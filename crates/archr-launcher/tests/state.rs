@@ -385,6 +385,7 @@ fn quick_menu_collection_uses_real_game_and_restores_collection_cursor() {
         [
             QuickItem::Core,
             QuickItem::Details,
+            QuickItem::Restore,
             QuickItem::Delete(false)
         ]
     );
@@ -407,9 +408,9 @@ fn quick_menu_tools_and_ports_hide_core_and_power_lives_in_the_system_menu() {
         let mut app = in_games(system, 0);
         app.handle(Button::Y, &data);
         // Game menus open the details, then the list's search, folders,
-        // favorites first and Delete; only snes has a core choice.
+        // favorites first, Restore and Delete; only snes has a core choice.
         let items = app.quick_menu_items(&data);
-        assert_eq!(items.len(), 5 + usize::from(system == "snes"), "{system}");
+        assert_eq!(items.len(), 6 + usize::from(system == "snes"), "{system}");
         assert!(!items.contains(&QuickItem::Suspend), "{system}");
         assert!(!items.contains(&QuickItem::Reboot), "{system}");
         assert!(!items.contains(&QuickItem::Shutdown), "{system}");
@@ -440,7 +441,7 @@ fn quick_menu_up_down_clamp() {
     for _ in 0..10 {
         app.handle(Button::Down, &data);
     }
-    assert_eq!(app.cursor, 5);
+    assert_eq!(app.cursor, 6);
 }
 
 fn open_details(data: &FakeData, system: &str, game: usize) -> App {
@@ -1028,6 +1029,7 @@ fn achievements_open_from_the_game_menu_only_when_signed_in_and_page_with_l_r() 
             QuickItem::Search,
             QuickItem::Folders,
             QuickItem::FavoritesFirst,
+            QuickItem::Restore,
             QuickItem::Delete(false)
         ]
     );
@@ -1091,6 +1093,7 @@ fn mangohud_row_steps_through_the_systems_choices_for_this_game() {
             QuickItem::Search,
             QuickItem::Folders,
             QuickItem::FavoritesFirst,
+            QuickItem::Restore,
             QuickItem::Delete(false)
         ]
     );
@@ -1134,6 +1137,7 @@ fn npu_row_shows_only_for_listed_systems_and_steps_this_games_choice() {
             QuickItem::Search,
             QuickItem::Folders,
             QuickItem::FavoritesFirst,
+            QuickItem::Restore,
             QuickItem::Delete(false)
         ]
     );
@@ -1180,6 +1184,7 @@ fn output_scale_row_shows_where_supported_and_steps_this_games_choice() {
             QuickItem::Search,
             QuickItem::Folders,
             QuickItem::FavoritesFirst,
+            QuickItem::Restore,
             QuickItem::Delete(false)
         ]
     );
@@ -1768,4 +1773,71 @@ fn the_favorites_first_switch_keeps_the_game() {
     app.handle(Button::B, &data);
     assert_eq!(app.screen, Screen::games("snes"));
     assert_eq!(app.cursor, 3, "game 3 in plain order");
+}
+
+#[test]
+fn restore_this_games_settings_sits_above_delete_and_asks_first() {
+    use archr_launcher::state::Restore;
+    let data = FakeData::library();
+    let mut app = in_games("snes", 7);
+    app.handle(Button::Y, &data);
+    let items = app.quick_menu_items(&data);
+    let at = items
+        .iter()
+        .position(|i| *i == QuickItem::Restore)
+        .expect("the game menu restores its settings");
+    assert_eq!(items[at + 1], QuickItem::Delete(false), "{items:?}");
+    app.cursor = at;
+    // L/R do nothing on it; A asks the host what there is.
+    assert_eq!(app.handle(Button::R, &data), Outcome::None);
+    assert_eq!(
+        app.handle(Button::A, &data),
+        Outcome::AskRestore {
+            system: "snes".into(),
+            game: 7
+        }
+    );
+    assert_eq!(app.screen, Screen::games("snes"), "the menu closes");
+    // The host's question: Cancel first; A on Cancel and B change nothing.
+    let asked = Restore {
+        system: "snes".into(),
+        rom: "game-7.zip".into(),
+        name: "Game 7".into(),
+        shown: vec!["Snes9x/game-7.opt".into()],
+        keys: 1,
+        on_action: false,
+    };
+    app.restore = Some(asked.clone());
+    assert_eq!(app.handle(Button::A, &data), Outcome::None);
+    assert!(app.restore.is_none());
+    app.restore = Some(asked.clone());
+    assert_eq!(app.handle(Button::B, &data), Outcome::None);
+    assert!(app.restore.is_none() && app.screen == Screen::games("snes"));
+    app.restore = Some(asked.clone());
+    app.handle(Button::Right, &data);
+    assert_eq!(
+        app.handle(Button::A, &data),
+        Outcome::Restore(Box::new(Restore {
+            on_action: true,
+            ..asked
+        }))
+    );
+    assert!(app.restore.is_none());
+}
+
+#[test]
+fn restore_shows_in_every_game_menu_but_not_in_the_system_menu() {
+    let mut data = FakeData::library();
+    data.games.insert("ports".into(), games(1));
+    for system in ["nes", "ports"] {
+        let mut app = in_games(system, 0);
+        app.handle(Button::Y, &data);
+        assert!(
+            app.quick_menu_items(&data).contains(&QuickItem::Restore),
+            "{system}"
+        );
+    }
+    let mut app = App::new(5);
+    app.handle(Button::Y, &data);
+    assert!(!app.quick_menu_items(&data).contains(&QuickItem::Restore));
 }

@@ -748,6 +748,8 @@ impl Library {
             | Outcome::LaunchCompat { .. }
             | Outcome::AskRemove { .. }
             | Outcome::Remove(_)
+            | Outcome::AskRestore { .. }
+            | Outcome::Restore(_)
             | Outcome::Launcher(_) => return Err("error.operation".to_owned()),
         }
         Ok(false)
@@ -967,6 +969,89 @@ impl Library {
             Some(libc::ENOENT | libc::ENODEV | libc::EIO) => "remove.gone",
             _ => "remove.failed",
         })
+    }
+    /// The game menu's "Restore this game's settings": what the game has of
+    /// its own, for the question (empty: nothing to restore).
+    pub fn restore_plan(&self, system: &str, index: usize) -> Option<archr_ui::state::Restore> {
+        let game = self.games(system).get(index)?;
+        let rom = self.rom_name(system, index).ok()?;
+        let files = self.own_files(system, &game.path);
+        Some(archr_ui::state::Restore {
+            system: system.to_owned(),
+            rom: game.path.clone(),
+            name: game.name.clone(),
+            shown: files.into_iter().map(|(_, shown)| shown).collect(),
+            keys: self.own_keys(system, &rom).len(),
+            on_action: false,
+        })
+    }
+    /// Takes away what the game has of its own, as found now (the question
+    /// may be old): RetroArch's files at once, the launcher's keys in
+    /// system.cfg through the worker, after any choice still queued there.
+    /// Saves and states stay. Err: the toast's detail.
+    pub fn restore(&mut self, plan: &archr_ui::state::Restore) -> Result<(), &'static str> {
+        let system = plan.system.clone();
+        let index = self
+            .games(&system)
+            .iter()
+            .position(|g| g.path == plan.rom)
+            .ok_or("remove.gone")?;
+        let rom = self.rom_name(&system, index).map_err(|_| "remove.gone")?;
+        crate::restore::remove(&self.own_files(&system, &plan.rom))?;
+        let key = (system.clone(), rom.clone());
+        self.overrides.remove(&key);
+        self.mangohud.remove(&key);
+        self.npu.remove(&key);
+        self.output.remove(&key);
+        self.compat.remove(&key);
+        self.send(Work::Forget {
+            system,
+            rom,
+            error: "error.restore_save",
+        })
+        .map_err(|_| "remove.failed")?;
+        self.pending_writes += 1;
+        self.write_failed = false;
+        Ok(())
+    }
+    /// The game's own keys in system.cfg, and the choices made in the menu
+    /// still on their way there.
+    fn own_keys(&self, system: &str, rom: &str) -> Vec<String> {
+        let mut keys = self
+            .config
+            .as_ref()
+            .map(|cfg| cfg.game_keys(system, rom))
+            .unwrap_or_default();
+        let key = (system.to_owned(), rom.to_owned());
+        let queued = [
+            (self.overrides.contains_key(&key), "core"),
+            (self.mangohud.contains_key(&key), MANGOHUD),
+            (self.npu.contains_key(&key), NPU),
+            (self.output.contains_key(&key), OUTPUT_SCALE),
+            (self.compat.contains_key(&key), COMPAT),
+        ];
+        for (_, name) in queued.iter().filter(|(on, _)| *on) {
+            let full = archr_config::rom_key(system, rom, name);
+            if !keys.contains(&full) {
+                keys.push(full);
+            }
+        }
+        keys
+    }
+    /// RetroArch's files of this game under every core its system runs.
+    fn own_files(&self, system: &str, rom: &std::path::Path) -> Vec<(std::path::PathBuf, String)> {
+        let places = crate::restore::Places::new(&self.paths);
+        let mut names: Vec<String> = self
+            .definition(system)
+            .into_iter()
+            .flat_map(|d| &d.emulators)
+            .filter(|e| e.name == "retroarch")
+            .flat_map(|e| &e.cores)
+            .filter_map(|core| crate::restore::corename(&places.cores, &core.name))
+            .collect();
+        names.sort();
+        names.dedup();
+        crate::restore::files(&places, rom, &names)
     }
     fn forget_game(&mut self, system: &str, rom: &std::path::Path) {
         let Some(at) = self.games(system).iter().position(|g| g.path == rom) else {

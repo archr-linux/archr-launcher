@@ -865,7 +865,7 @@ impl Ui<'_, '_> {
             theme,
             (&question, &detail),
             (texture, name, &when),
-            (play, confirm.on_action),
+            (Answer::of_play(play), confirm.on_action),
         )
     }
 
@@ -916,7 +916,50 @@ impl Ui<'_, '_> {
             theme,
             (&question, &lines.join("\n")),
             (texture, &removal.name, &system),
-            (false, removal.on_action),
+            (Answer::Delete, removal.on_action),
+        )
+    }
+
+    /// Restore a game's settings (Restaurar-ajustes): its cover and name,
+    /// what goes, that the saves stay, Cancel and Restore.
+    pub(super) fn restore_question(
+        &mut self,
+        restore: &crate::state::Restore,
+        data: &dyn DataSource,
+        theme: &Theme,
+        art: Art<'_, '_>,
+    ) -> Result<(), String> {
+        const LISTED: usize = 3;
+        let question = self
+            .catalog
+            .format("restore.question", &[("name", &restore.name)]);
+        let mut lines: Vec<String> = restore.shown.iter().take(LISTED).cloned().collect();
+        let more = restore.shown.len().saturating_sub(LISTED);
+        if more > 0 {
+            let count = more.to_string();
+            let text = self
+                .catalog
+                .plural("remove.more", more as f64, &[("count", &count)]);
+            lines.push(text);
+        }
+        if restore.keys > 0 {
+            let (n, count) = (restore.keys as f64, restore.keys.to_string());
+            lines.push(self.catalog.plural("restore.keys", n, &[("count", &count)]));
+        }
+        lines.push(self.catalog.text("restore.detail"));
+        let system = super::system_title(&restore.system, data, &self.catalog);
+        let texture = data
+            .games(&restore.system)
+            .iter()
+            .find(|g| g.path == restore.rom)
+            .and_then(|g| g.image.as_ref())
+            .and_then(|path| art.covers.and_then(|cache| cache.peek(path)))
+            .or(art.cover);
+        self.question_card(
+            theme,
+            (&question, &lines.join("\n")),
+            (texture, &restore.name, &system),
+            (Answer::Restore, restore.on_action),
         )
     }
 
@@ -928,13 +971,14 @@ impl Ui<'_, '_> {
         theme: &Theme,
         (question, detail): (&str, &str),
         (texture, name, second): (Option<&Texture<'_>>, &str, &str),
-        (play, on_action): (bool, bool),
+        (answer, on_action): (Answer, bool),
     ) -> Result<(), String> {
+        let play = answer == Answer::Play;
         let Frame { width, height, .. } = self.frame;
         let footer = self.frame.size(theme.footer_height).round().max(1.) as u32;
         self.scrim(theme, 1.2)?;
         if theme.screens.dialog != crate::screens::DialogStyle::default() {
-            self.progress_alert((question, detail), (play, on_action), theme)?;
+            self.progress_alert((question, detail), (answer, on_action), theme)?;
             return self.question_footer(theme);
         }
         let w = self.question_width(theme, 360.);
@@ -981,7 +1025,7 @@ impl Ui<'_, '_> {
         };
         let circle = Rect::new(x, y + (title_h - badge) / 2, badge as u32, badge as u32);
         self.rounded(circle, badge as f32 / 2., Rgba { a: 36, ..accent }, None)?;
-        let glyph = if play { Glyph::Play } else { Glyph::Trash };
+        let glyph = answer.glyph();
         let side = self.px(18.);
         let icon = Rect::new(
             circle.x() + (badge - side) / 2,
@@ -1048,7 +1092,7 @@ impl Ui<'_, '_> {
         // Cancel, then the action; the focused one is filled.
         let half = ((inner as i32 - self.px(10.)) / 2).max(1) as u32;
         let radius = self.px(10.) as f32;
-        let action_key = if play { "hint.play" } else { "hint.delete" };
+        let action_key = answer.key();
         for (n, key) in ["hint.cancel", action_key].into_iter().enumerate() {
             let rect = Rect::new(
                 x + n as i32 * (half as i32 + self.px(10.)),
@@ -1126,9 +1170,10 @@ impl Ui<'_, '_> {
     fn progress_alert(
         &mut self,
         (question, detail): (&str, &str),
-        (play, on_action): (bool, bool),
+        (answer, on_action): (Answer, bool),
         theme: &Theme,
     ) -> Result<(), String> {
+        let play = answer == Answer::Play;
         let style = theme.screens.dialog;
         let Frame { width, height, .. } = self.frame;
         let footer = self.frame.size(theme.footer_height).round().max(1.) as i32;
@@ -1180,8 +1225,7 @@ impl Ui<'_, '_> {
                 side as u32,
                 side as u32,
             );
-            let glyph = if play { Glyph::Play } else { Glyph::Trash };
-            self.icon(glyph, icon, accent)?;
+            self.icon(answer.glyph(), icon, accent)?;
             y += lead;
         }
         for line in &titles {
@@ -1205,7 +1249,7 @@ impl Ui<'_, '_> {
         }
         y += self.px(18.);
         let half = ((inner as i32 - gap) / 2).max(1) as u32;
-        let action_key = if play { "hint.play" } else { "hint.delete" };
+        let action_key = answer.key();
         for (n, key) in ["hint.cancel", action_key].into_iter().enumerate() {
             let rect = Rect::new(x + n as i32 * (half as i32 + gap), y, half, button_h as u32);
             let focused = (n == 1) == on_action;
@@ -1298,5 +1342,37 @@ impl Ui<'_, '_> {
             (width, fy, footer),
         )?;
         Ok(())
+    }
+}
+
+/// The action of a question card: Play is the safe one; Delete and Restore
+/// take something away, in the danger colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Answer {
+    Play,
+    Delete,
+    Restore,
+}
+impl Answer {
+    fn of_play(play: bool) -> Self {
+        if play {
+            Self::Play
+        } else {
+            Self::Delete
+        }
+    }
+    fn glyph(self) -> Glyph {
+        match self {
+            Self::Play => Glyph::Play,
+            Self::Delete => Glyph::Trash,
+            Self::Restore => Glyph::RefreshCw,
+        }
+    }
+    fn key(self) -> &'static str {
+        match self {
+            Self::Play => "hint.play",
+            Self::Delete => "hint.delete",
+            Self::Restore => "hint.restore",
+        }
     }
 }

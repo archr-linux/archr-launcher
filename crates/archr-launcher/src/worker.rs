@@ -32,6 +32,12 @@ pub enum Work {
         entries: Vec<(&'static str, String)>,
         error: &'static str,
     },
+    /// Every key of this game's own goes (Restore this game's settings).
+    Forget {
+        system: String,
+        rom: String,
+        error: &'static str,
+    },
     /// Rescan a loaded system whose files changed (new scraped art).
     Reload(String),
     /// Count every system's games again (a module installed one).
@@ -238,6 +244,12 @@ pub fn start(paths: Paths, initial: Vec<SystemDef>) -> Worker {
                         .map_err(|error| error.to_string());
                     Update::GameSaved(system, rom, error, result)
                 }
+                Work::Forget { system, rom, error } => {
+                    let result = forget_game(&paths, &system, &rom)
+                        .map(|()| SystemCfg::load(&paths.config).ok())
+                        .map_err(|error| error.to_string());
+                    Update::GameSaved(system, rom, error, result)
+                }
             };
             if done.send(update).is_err() {
                 break;
@@ -270,6 +282,14 @@ fn next_work(
         })
         .unwrap_or(0);
     pending.remove(next).ok_or(RecvTimeoutError::Disconnected)
+}
+
+/// No system.cfg: nothing of the game's own to remove.
+fn forget_game(paths: &Paths, system: &str, rom: &str) -> std::io::Result<()> {
+    if !paths.config.is_file() {
+        return Ok(());
+    }
+    SystemCfg::remove_game_and_save(&paths.config, &paths.lock, system, rom)
 }
 
 fn save_game(

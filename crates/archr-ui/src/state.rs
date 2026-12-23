@@ -297,6 +297,15 @@ pub enum Outcome {
     /// The question was answered Delete: the files go and the game leaves
     /// the list.
     Remove(Box<Removal>),
+    /// The game menu's "Restore this game's settings": the host finds the
+    /// game's own settings and asks (`App::restore`), or says there are none.
+    AskRestore {
+        system: String,
+        game: usize,
+    },
+    /// The question was answered Restore: the game's own settings go, the
+    /// system's apply again.
+    Restore(Box<Restore>),
     /// List this system by folder, or not.
     ShowFolders {
         system: String,
@@ -329,6 +338,9 @@ pub enum QuickItem {
     OutputScale,
     /// A port's compatibility, where archr-compat-debian is.
     Compat,
+    /// Take this game's own settings away (its core options, overrides,
+    /// remaps and launch choices); its saves stay.
+    Restore,
     Move,
     RestoreOrder,
     /// Take the system the menu was opened on off the systems screen.
@@ -368,6 +380,27 @@ pub struct Removal {
     /// Every file and folder to delete, the game's own first.
     pub paths: Vec<PathBuf>,
     pub on_action: bool,
+}
+
+/// What restoring a game's settings takes, as the host found it, and the
+/// question's focus (Cancel first). The host looks again before it removes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Restore {
+    pub system: String,
+    /// The game's file: the list may move before the answer.
+    pub rom: PathBuf,
+    pub name: String,
+    /// The emulator files that go, as `<core>/<file>`.
+    pub shown: Vec<String>,
+    /// How many of the game's own launcher settings go.
+    pub keys: usize,
+    pub on_action: bool,
+}
+impl Restore {
+    /// Nothing of the game's own: there is nothing to restore.
+    pub fn is_empty(&self) -> bool {
+        self.shown.is_empty() && self.keys == 0
+    }
 }
 
 /// A port's compatibility choices in the game menu: automatic, Debian, Arch R.
@@ -662,6 +695,8 @@ pub struct App {
     pub compat_offer: Option<(String, usize)>,
     /// The question before a game or a port is deleted.
     pub removal: Option<Removal>,
+    /// The question before a game's own settings are taken away.
+    pub restore: Option<Restore>,
     /// States per page and the screenshot grid, reported by the renderer.
     pub saves_page: usize,
     pub shots_columns: usize,
@@ -817,6 +852,7 @@ impl App {
             gpu_offer: None,
             compat_offer: None,
             removal: None,
+            restore: None,
             saves_page: 1,
             shots_columns: 1,
             shots_page: 1,
@@ -971,6 +1007,9 @@ impl App {
             items.extend([Search, Folders, FavoritesFirst]);
         }
         items.extend(self.module_items(Context::Game, system));
+        if !system.starts_with('@') && !data.is_tools(system) {
+            items.push(Restore);
+        }
         if !from_details && Self::deletable(data, system, game) {
             items.push(Delete(system == "ports"));
         }
@@ -1155,6 +1194,22 @@ impl App {
                     let removal = self.removal.take().expect("open question");
                     if removal.on_action {
                         return Outcome::Remove(Box::new(removal));
+                    }
+                }
+                _ => {}
+            }
+            return Outcome::None;
+        }
+        if let Some(restore) = &mut self.restore {
+            match b {
+                Button::L | Button::R | Button::Up | Button::Down => {
+                    restore.on_action = !restore.on_action
+                }
+                Button::B => self.restore = None,
+                Button::A => {
+                    let restore = self.restore.take().expect("open question");
+                    if restore.on_action {
+                        return Outcome::Restore(Box::new(restore));
                     }
                 }
                 _ => {}
@@ -1457,6 +1512,12 @@ impl App {
                         self.back();
                         if let Some((system, game)) = game {
                             return Outcome::ForgetRecent { system, game };
+                        }
+                    }
+                    (Button::A, Some(QuickItem::Restore)) => {
+                        self.back();
+                        if let Some((system, game)) = game {
+                            return Outcome::AskRestore { system, game };
                         }
                     }
                     (Button::A, Some(QuickItem::Delete(_))) => {

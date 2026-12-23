@@ -315,6 +315,7 @@ pub(super) fn quick_key(item: &QuickItem) -> &'static str {
         QuickItem::Npu => "menu.npu",
         QuickItem::OutputScale => "menu.output_scale",
         QuickItem::Compat => "menu.compat",
+        QuickItem::Restore => "menu.restore",
         QuickItem::Move => "menu.move",
         QuickItem::RestoreOrder => "menu.restore_order",
         QuickItem::Hide => "menu.hide",
@@ -1740,6 +1741,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.convert_question(offer, theme)?;
             } else if let Some(removal) = &app.removal {
                 self.removal_question(removal, data, theme, art)?;
+            } else if let Some(restore) = &app.restore {
+                self.restore_question(restore, data, theme, art)?;
             } else if let Some((title, driver)) = &app.gpu_offer {
                 self.gpu_notice(title, *driver, theme)?;
             } else if app.compat_offer.is_some() {

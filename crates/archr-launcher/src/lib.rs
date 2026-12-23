@@ -21,6 +21,7 @@ pub mod raimport;
 pub mod remove;
 pub mod reports;
 pub mod rescrape;
+pub mod restore;
 pub mod resume;
 pub mod saves;
 pub mod wifi;

@@ -31,6 +31,7 @@ fn glyph(item: &QuickItem) -> Glyph {
         QuickItem::Npu => Glyph::Image,
         QuickItem::OutputScale => Glyph::Grid,
         QuickItem::Compat => Glyph::Puzzle,
+        QuickItem::Restore => Glyph::RefreshCw,
         QuickItem::Move => Glyph::ArrowUpDown,
         QuickItem::RestoreOrder => Glyph::List,
         QuickItem::Hide => Glyph::EyeOff,

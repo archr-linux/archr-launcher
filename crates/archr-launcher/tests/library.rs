@@ -820,3 +820,137 @@ fn missing_start_script_toasts() {
     assert_eq!(result, Err("modules.system_missing".to_owned()));
     assert!(!paths.run.join("next").exists());
 }
+
+/// The game's own settings, the ones it must keep, and what another game
+/// or the system has: `restore` takes only the first.
+fn own_settings(paths: &Paths) {
+    let write = |path: &str, text: &str| {
+        let path = paths.at(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write("/tmp/cores/fceumm_libretro.info", "corename = \"FCEUmm\"\n");
+    write(
+        "/tmp/cores/nestopia_libretro.info",
+        "corename = \"Nestopia\"\n",
+    );
+    write(
+        "/tmp/cores/gambatte_libretro.info",
+        "corename = \"Gambatte\"\n",
+    );
+    let config = "/storage/.config/retroarch/config";
+    for own in [
+        "FCEUmm/A.opt",
+        "FCEUmm/A.cfg",
+        "FCEUmm/A.slangp",
+        "Nestopia/A.opt",
+    ] {
+        write(&format!("{config}/{own}"), "x = \"1\"\n");
+    }
+    write("/storage/remappings/FCEUmm/A.rmp", "input = \"1\"\n");
+    for kept in [
+        // The core's options and the folder's, another game's, and a
+        // core this system does not run.
+        "FCEUmm/FCEUmm.opt",
+        "FCEUmm/nes.opt",
+        "FCEUmm/B.opt",
+        "Gambatte/A.opt",
+    ] {
+        write(&format!("{config}/{kept}"), "x = \"1\"\n");
+    }
+    write("/storage/roms/nes/A.srm", "save");
+    write("/storage/roms/savestates/nes/A.state", "state");
+    fs::write(
+        &paths.config,
+        "global.core=wrong\nnes.emulator=retroarch\nnes.core=fceumm\n\
+         nes[\"A.nes\"].core=nestopia\nnes[\"A.nes\"].archr.mangohud.enabled=1\n\
+         nes[\"B.nes\"].core=nestopia\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn restore_takes_the_games_own_settings_and_keeps_its_saves() {
+    let (_dir, paths) = fixture();
+    own_settings(&paths);
+    let mut library = ready(&paths, Some("nes"));
+    let plan = library.restore_plan("nes", 0).expect("the game is there");
+    assert_eq!(plan.keys, 2, "core and MangoHud under the ROM");
+    assert_eq!(
+        plan.shown,
+        [
+            "FCEUmm/A.cfg",
+            "FCEUmm/A.opt",
+            "FCEUmm/A.rmp",
+            "FCEUmm/A.slangp",
+            "Nestopia/A.opt",
+        ]
+    );
+    assert_eq!(plan.name, "A");
+    assert!(!plan.is_empty());
+    library.restore(&plan).unwrap();
+    wait(&mut library, |library| library.pending_writes == 0);
+    assert!(!library.write_failed);
+    let config = "/storage/.config/retroarch/config";
+    for gone in [
+        "FCEUmm/A.opt",
+        "FCEUmm/A.cfg",
+        "FCEUmm/A.slangp",
+        "Nestopia/A.opt",
+    ] {
+        assert!(!paths.at(&format!("{config}/{gone}")).exists(), "{gone}");
+    }
+    assert!(!paths.at("/storage/remappings/FCEUmm/A.rmp").exists());
+    for kept in [
+        "FCEUmm/FCEUmm.opt",
+        "FCEUmm/nes.opt",
+        "FCEUmm/B.opt",
+        "Gambatte/A.opt",
+    ] {
+        assert!(paths.at(&format!("{config}/{kept}")).exists(), "{kept}");
+    }
+    assert!(paths.at("/storage/roms/nes/A.srm").exists());
+    assert!(paths.at("/storage/roms/savestates/nes/A.state").exists());
+    assert_eq!(
+        fs::read_to_string(&paths.config).unwrap(),
+        "global.core=wrong\nnes.emulator=retroarch\nnes.core=fceumm\n\
+         nes[\"B.nes\"].core=nestopia\n"
+    );
+    // Back to the system's core, and nothing left to restore.
+    assert_eq!(
+        library.current_core("nes", 0),
+        Some(("retroarch".into(), "fceumm".into()))
+    );
+    assert!(library.restore_plan("nes", 0).unwrap().is_empty());
+}
+
+#[test]
+fn a_choice_made_in_the_menu_is_restored_before_it_reaches_the_file() {
+    let (_dir, paths) = fixture();
+    let mut library = ready(&paths, Some("nes"));
+    fs::write(&paths.config, "nes.core=fceumm\n").unwrap();
+    library
+        .handle(
+            Outcome::SetCore {
+                system: "nes".into(),
+                game: 0,
+                emulator: "retroarch".into(),
+                core: "nestopia".into(),
+            },
+            "",
+        )
+        .unwrap();
+    // Queued, not written yet: it still counts, and it still goes.
+    let plan = library.restore_plan("nes", 0).unwrap();
+    assert!(!plan.is_empty());
+    library.restore(&plan).unwrap();
+    wait(&mut library, |library| library.pending_writes == 0);
+    assert_eq!(
+        fs::read_to_string(&paths.config).unwrap(),
+        "nes.core=fceumm\n"
+    );
+    assert_eq!(
+        library.current_core("nes", 0),
+        Some(("retroarch".into(), "fceumm".into()))
+    );
+}

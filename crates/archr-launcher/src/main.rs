@@ -1830,6 +1830,43 @@ fn run(
                     app.removal = library.removal(&system, game);
                     Outcome::None
                 }
+                Outcome::AskRestore { system, game } => {
+                    match library.restore_plan(&system, game) {
+                        Some(plan) if !plan.is_empty() => app.restore = Some(plan),
+                        plan => {
+                            let name = plan.map(|p| p.name).unwrap_or_default();
+                            let toast = Toast::new(
+                                Kind::Info,
+                                Category::Storage,
+                                ui.catalog.text("toast.restore_none"),
+                            )
+                            .detail(
+                                ui.catalog
+                                    .format("toast.restore_none_detail", &[("name", &name)]),
+                            );
+                            ui.toasts.push(toast, Instant::now());
+                        }
+                    }
+                    Outcome::None
+                }
+                Outcome::Restore(plan) => {
+                    let name = [("name", plan.name.as_str())];
+                    let toast = match library.restore(&plan) {
+                        Ok(()) => Toast::new(
+                            Kind::Done,
+                            Category::Storage,
+                            ui.catalog.format("toast.restored", &name),
+                        ),
+                        Err(key) => Toast::new(
+                            Kind::Error,
+                            Category::Errors,
+                            ui.catalog.format("toast.restore_failed", &name),
+                        )
+                        .detail(ui.catalog.text(key)),
+                    };
+                    ui.toasts.push(toast, Instant::now());
+                    Outcome::None
+                }
                 Outcome::Remove(removal) => {
                     let name = [("name", removal.name.as_str())];
                     let toast = match library.remove(&removal) {

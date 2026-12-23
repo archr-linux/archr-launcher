@@ -131,7 +131,7 @@ fn grafite_layout_motion_glyphs_and_untrusted_text_render_offscreen() {
         rgba[2] <= 14,
         "quick-menu backdrop needs roughly 72% scrim opacity"
     );
-    let offset = (222 * 640 + 170) * 4;
+    let offset = (182 * 640 + 170) * 4;
     assert_eq!(
         &rgba[offset..offset + 3],
         &[30, 136, 255],

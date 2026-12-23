@@ -2180,13 +2180,15 @@ Nessas, `width`, `radius` e `style` mudam o painel, e `buttons = "row"` troca
 os botões pelos de cápsula.
 
 A resposta que destrói ou reinicia (apagar, esquecer, remover, reiniciar,
-trocar o driver, converter por cima de saves) sai em vermelho (`danger`): o
+restaurar os ajustes de um jogo, trocar o driver, converter por cima de
+saves) sai em vermelho (`danger`): o
 botão inteiro quando está em foco, só a palavra quando não está.
 
-A pergunta de apagar ou carregar um save e a de apagar uma captura (Saves
-e Capturas, botão X ou A) viram um alerta centralizado quando o tema tem
-`[dialog]`: a largura, os cantos e o vidro da tabela; com `icon = true`, a
-lixeira (ou o Play) num círculo da cor da ação; a pergunta (16 px) e o que
+A pergunta de apagar ou carregar um save, a de apagar uma captura (Saves
+e Capturas, botão X ou A), a de apagar um jogo e a de restaurar os ajustes
+de um jogo viram um alerta centralizado quando o tema tem `[dialog]`: a
+largura, os cantos e o vidro da tabela; com `icon = true`, a lixeira (o
+Play, ou as setas de restaurar) num círculo da cor da ação; a pergunta (16 px) e o que
 acontece embaixo dela, centralizados; e Cancelar e a ação lado a lado. Com
 `buttons = "row"` são cápsulas de 40 px: a ação sempre preenchida, em
 vermelho (`danger`) quando apaga e na cor de destaque quando joga;
