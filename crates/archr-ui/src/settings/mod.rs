@@ -2606,6 +2606,9 @@ impl Settings {
                     _ if Self::text_input(row.id) => {
                         &[(Key('A'), "settings.edit"), (Key('B'), "hint.back")]
                     }
+                    kind if Self::list_only(row.id) && self.listable(row.id, kind) => {
+                        &[(Key('A'), "settings.list"), (Key('B'), "hint.back")]
+                    }
                     kind if self.listable(row.id, kind) => &[
                         (Pair('L', 'R'), "settings.change"),
                         (Key('A'), "settings.list"),
@@ -2858,6 +2861,10 @@ impl Settings {
                     if self.open_picker(*row) {
                         return Effect::None;
                     }
+                }
+                // Its value comes from the list only: L/R would run each one.
+                if row.kind == Kind::Value && Self::list_only(row.id) {
+                    return Effect::None;
                 }
                 // A colour row leaving its own colour keeps it to come back to.
                 if let Some(rgb) = appearance::parse_hex(self.value(row.id))

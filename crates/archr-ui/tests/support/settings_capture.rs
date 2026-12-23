@@ -884,7 +884,18 @@ fn lists() -> Vec<(&'static str, Settings)> {
     let mut system = games.clone();
     system.cursor = at(&system, Id::GameSystem);
     system.handle(Button::A);
+    // Network › USB cable function: the row (no arrows) and its list.
+    let mut usb_row = ready();
+    usb_row.open(Page::Network);
+    usb_row.values.insert(Id::UsbMode, "disabled".into());
+    usb_row.cursor = usb_row.row_of(Id::UsbMode);
+    let mut usb_list = usb_row.clone();
+    usb_list.handle(Button::A);
+    usb_list.handle(Button::Down);
+    usb_list.handle(Button::Down);
     vec![
+        ("list-usb-row", usb_row),
+        ("list-usb-mode", usb_list),
         ("list-region-hint", region),
         ("list-timezone", timezone),
         ("list-games-core", core),

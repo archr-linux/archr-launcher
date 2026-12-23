@@ -2247,6 +2247,7 @@ impl View<'_, '_, '_> {
                     && !state.disabled(id)
                     && !state.fixed(id)
                     && id != Id::ScraperSource;
+                let list_only = chevrons && Settings::list_only(id) && state.listable(id, kind);
                 // A long list opens on A: its mark ends the row.
                 let w = if chevrons && state.listable(id, kind) {
                     let mark = self.rect((x + w - 14., y + (h - 14.) / 2., 14., 14.));
@@ -2255,6 +2256,8 @@ impl View<'_, '_, '_> {
                 } else {
                     w
                 };
+                // A value taken from the list only: its mark, no arrows.
+                let chevrons = chevrons && !list_only;
                 if chevrons {
                     // "‹ value ›" hugs the value, as in the mockups.
                     let face = selection(selected, Face::Regular, Face::Semibold);

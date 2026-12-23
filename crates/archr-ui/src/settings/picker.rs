@@ -72,6 +72,12 @@ impl Settings {
             _ => self.value(id),
         }
     }
+    /// Rows whose every value runs something (`usbgadget` for the USB cable
+    /// function): L/R would apply each value on the way, so the value comes
+    /// from the list only, however short.
+    pub fn list_only(id: Id) -> bool {
+        id == Id::UsbMode
+    }
     /// A value row whose choices are many enough for a list on A.
     pub fn listable(&self, id: Id, kind: Kind) -> bool {
         let count = match id {
@@ -83,7 +89,7 @@ impl Settings {
                 .map_or_else(|| self.cycle_choices(id).len(), Vec::len),
         };
         kind == Kind::Value
-            && count >= MIN
+            && (count >= MIN || (Self::list_only(id) && count > 1))
             && id != Id::Accent
             && id != Id::LedsColor
             // Picture: A keeps the value, it opens no list.
@@ -396,6 +402,73 @@ mod tests {
         assert!(state.listable(Id::Idle, Kind::Value));
         assert!(!state.listable(Id::Governor, Kind::Value));
         assert!(!state.listable(Id::Idle, Kind::Toggle));
+    }
+    /// Network › USB cable function: every step of L/R would run
+    /// `usbgadget`, so the row takes its value from the list only.
+    fn usb() -> Settings {
+        let mut state = ready(Page::Region);
+        state.home();
+        state.open(Page::Network);
+        state.values.insert(Id::UsbMode, "disabled".into());
+        focus(&mut state, Id::UsbMode);
+        state
+    }
+    #[test]
+    fn the_usb_function_is_chosen_from_the_list_never_stepped() {
+        let mut state = usb();
+        assert!(Settings::list_only(Id::UsbMode));
+        assert!(
+            state.listable(Id::UsbMode, Kind::Value),
+            "four choices, still a list"
+        );
+        // L/R change nothing and run nothing.
+        for button in [Button::L, Button::R, Button::R] {
+            assert_eq!(state.handle(button), Effect::None);
+        }
+        assert_eq!(state.value(Id::UsbMode), "disabled");
+        assert_eq!(state.pending, None);
+        let hints = state.hints();
+        assert!(hints.iter().any(|h| h.1 == "settings.list"));
+        assert!(
+            !hints.iter().any(|h| h.1 == "settings.change"),
+            "no L/R hint"
+        );
+        // A opens the core picker's list on the value; browsing runs nothing.
+        assert_eq!(state.handle(Button::A), Effect::None);
+        let picker = state.picker.as_ref().expect("the list opens");
+        assert_eq!(
+            picker.choices,
+            ["disabled", "network", "internet", "file_transfer"]
+        );
+        assert_eq!(picker.cursor, 0);
+        assert!(!picker.full() && picker.groups.is_empty());
+        for button in [Button::Down, Button::Down, Button::Down, Button::Up] {
+            assert_eq!(state.handle(button), Effect::None);
+            assert_eq!(state.pending, None);
+            assert_eq!(state.value(Id::UsbMode), "disabled");
+        }
+        // Only the chosen function is applied, once.
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Set(Id::UsbMode, "internet".into())
+        );
+        assert!(state.picker.is_none());
+        assert_eq!(state.pending, Some(Id::UsbMode));
+    }
+    #[test]
+    fn b_closes_the_usb_list_without_applying() {
+        let mut state = usb();
+        state.handle(Button::A);
+        state.handle(Button::Down);
+        assert_eq!(state.handle(Button::B), Effect::None);
+        assert!(state.picker.is_none());
+        assert_eq!(state.value(Id::UsbMode), "disabled");
+        assert_eq!(state.pending, None);
+        assert_eq!(state.page(), Page::Network);
+        // Choosing the value it has already writes nothing either.
+        state.handle(Button::A);
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert_eq!(state.pending, None);
     }
     #[test]
     fn the_panel_opens_on_the_value_moves_wraps_and_chooses_like_l_r() {
