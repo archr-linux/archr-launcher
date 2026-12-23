@@ -188,17 +188,46 @@ fn hash_file(
     cancel: &AtomicBool,
     on_block: Option<&(dyn Fn() + Send + Sync)>,
 ) -> Option<Result<String, OpError>> {
+    use std::os::unix::fs::OpenOptionsExt;
     let io = |e: io::Error| OpError::Io(format!("{}: {e}", path.display()));
-    let mut f = match File::open(path) {
+    let kind = |m: &std::fs::Metadata| -> Result<(), OpError> {
+        if m.is_dir() {
+            Err(OpError::Io(format!("{}: is a folder", path.display())))
+        } else if !m.is_file() {
+            // A FIFO would block the hash thread forever; a device has no end.
+            Err(OpError::Io(format!(
+                "{}: not a regular file",
+                path.display()
+            )))
+        } else {
+            Ok(())
+        }
+    };
+    let gone = |e: io::Error| {
+        if e.raw_os_error() == Some(libc::ENOENT) {
+            OpError::NotFound
+        } else {
+            io(e)
+        }
+    };
+    if let Err(e) = std::fs::metadata(path).map_err(gone).and_then(|m| kind(&m)) {
+        return Some(Err(e));
+    }
+    // O_NONBLOCK: what took the name since is opened without waiting, then
+    // refused by its own metadata.
+    let opened = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path);
+    let mut f = match opened {
         Ok(f) => f,
-        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => return Some(Err(OpError::NotFound)),
-        Err(e) => return Some(Err(io(e))),
+        Err(e) => return Some(Err(gone(e))),
     };
     match f.metadata() {
-        Ok(m) if m.is_dir() => {
-            return Some(Err(OpError::Io(format!("{}: is a folder", path.display()))))
-        }
-        Ok(m) => total.store(m.len(), Ordering::Relaxed),
+        Ok(m) => match kind(&m) {
+            Ok(()) => total.store(m.len(), Ordering::Relaxed),
+            Err(e) => return Some(Err(e)),
+        },
         Err(e) => return Some(Err(io(e))),
     }
     let mut h = Sha256::new();

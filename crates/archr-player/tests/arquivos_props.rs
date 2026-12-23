@@ -359,3 +359,31 @@ fn props_of_file_and_folder() {
     assert_eq!((d.kind, d.size), (Kind::Dir, 0));
     assert!(props(&r.join("none"), &mounts).is_err());
 }
+
+#[test]
+fn hash_refuses_a_fifo_at_once_and_follows_a_link_to_a_file() {
+    use std::os::unix::ffi::OsStrExt;
+    let (_t, r) = root();
+    let fifo = r.join("pipe");
+    let c = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+    // SAFETY: a valid NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    let j = sha256_job(fifo);
+    let end = Instant::now() + Duration::from_secs(3);
+    while !j.finished() {
+        // A FIFO with no writer would block the hash thread forever.
+        assert!(Instant::now() < end, "the hash waited on the FIFO");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(matches!(j.result(), Some(Err(OpError::Io(_)))));
+    fs::write(r.join("a.txt"), b"abc").unwrap();
+    std::os::unix::fs::symlink(r.join("a.txt"), r.join("link")).unwrap();
+    let j = sha256_job(r.join("link"));
+    wait(&j);
+    assert_eq!(
+        j.result(),
+        Some(Ok(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()
+        ))
+    );
+}
