@@ -748,3 +748,178 @@ fn cut_same_fs_refuses_bad_name_before_moving() {
     assert_eq!(tree(&r.join("src")), ["a?.gba", "ok.gba"]);
     assert!(tree(&r.join("dest")).is_empty());
 }
+
+/// Many small files (5000 × 4 KiB in nested folders): Arquivos' paste
+/// against S16's copy plus one `syncfs` (what S16 leaves unflushed), on
+/// one file system (not run by default; the worktree's target by default,
+/// `ARQ_BENCH_DIR` for another disk):
+/// `cargo test --test arquivos_paste -- --ignored --nocapture small_files`
+#[test]
+#[ignore]
+fn paste_small_files_speed_vs_copy() {
+    use std::os::fd::AsRawFd;
+    let base = std::env::var_os("ARQ_BENCH_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_TARGET_TMPDIR")));
+    let td = tempfile::tempdir_in(base).unwrap();
+    let r = fs::canonicalize(td.path()).unwrap();
+    let block: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+    for i in 0..5000u32 {
+        let p = r.join(format!("src/tree/d{}/e{}/f{i}.bin", i % 10, (i / 10) % 10));
+        write(&p, &block);
+    }
+    let syncfs = |p: &Path| {
+        let d = fs::File::open(p).unwrap();
+        // SAFETY: a valid open descriptor.
+        assert_eq!(unsafe { libc::syncfs(d.as_raw_fd()) }, 0);
+    };
+    syncfs(&r);
+    let env = env_for(&[&r]);
+    let (mut copy_total, mut paste_total) = (Duration::ZERO, Duration::ZERO);
+    for round in 0..4 {
+        for label in ["copy", "paste"] {
+            let to = r.join(format!("{label}{round}"));
+            fs::create_dir(&to).unwrap();
+            let from = vec![r.join("src/tree")];
+            let op = match label {
+                "copy" => Op::Copy {
+                    from,
+                    to: to.clone(),
+                },
+                _ => paste(from, &to, false, Policy::Ask),
+            };
+            syncfs(&r);
+            let t = Instant::now();
+            assert!(matches!(
+                run(&op, &env, &Control::new()),
+                Outcome::Done { .. }
+            ));
+            if label == "copy" {
+                // S16's copy leaves its data in the page cache.
+                syncfs(&to);
+            }
+            let took = t.elapsed();
+            eprintln!("{label} round {round}: {took:?}");
+            if round > 0 {
+                match label {
+                    "copy" => copy_total += took,
+                    _ => paste_total += took,
+                }
+            }
+        }
+    }
+    eprintln!(
+        "mean of rounds 1-3: copy+syncfs {:?}, paste {:?}",
+        copy_total / 3,
+        paste_total / 3
+    );
+}
+
+/// What the `syncfs` hook saw: each folder it was called on, and whether
+/// `watch` (a cut source) was still there at that moment.
+type Synced = Arc<std::sync::Mutex<Vec<(PathBuf, bool)>>>;
+
+fn watch_syncfs(env: &mut Env, watch: &Path) -> Synced {
+    let seen: Synced = Arc::default();
+    let (s, w) = (Arc::clone(&seen), watch.to_path_buf());
+    env.syncfs = Arc::new(move |p: &Path| {
+        s.lock().unwrap().push((p.to_path_buf(), w.exists()));
+        Ok(())
+    });
+    seen
+}
+
+#[test]
+fn cut_across_devices_flushes_the_destination_before_deleting() {
+    let (_t, r) = root();
+    let (a, b) = (r.join("a"), r.join("b"));
+    write(&a.join("pasta/sub/deep/f.bin"), b"deep");
+    write(&a.join("pasta/g.bin"), b"top");
+    fs::create_dir_all(&b).unwrap();
+    let mut env = two_devices(&a, &b);
+    let seen = watch_syncfs(&mut env, &a.join("pasta"));
+    let o = run(
+        &paste(vec![a.join("pasta")], &b, true, Policy::Ask),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Done { items: 1 });
+    assert!(!a.join("pasta").exists());
+    assert_eq!(fs::read(b.join("pasta/sub/deep/f.bin")).unwrap(), b"deep");
+    let seen = seen.lock().unwrap().clone();
+    // The destination's file system flushed while the source was still
+    // there (vfat writes nested folders' entries only on a full flush).
+    assert!(
+        seen.iter().any(|(p, there)| p.starts_with(&b) && *there),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn cut_keeps_its_source_when_the_flush_fails() {
+    let (_t, r) = root();
+    let (a, b) = (r.join("a"), r.join("b"));
+    write(&a.join("pasta/sub/f.bin"), b"data");
+    fs::create_dir_all(&b).unwrap();
+    let mut env = two_devices(&a, &b);
+    env.syncfs = Arc::new(|_: &Path| Err(std::io::Error::from_raw_os_error(libc::EIO)));
+    let o = run(
+        &paste(vec![a.join("pasta")], &b, true, Policy::Ask),
+        &env,
+        &Control::new(),
+    );
+    assert!(matches!(o, Outcome::Failed(_)), "{o:?}");
+    assert_eq!(fs::read(a.join("pasta/sub/f.bin")).unwrap(), b"data");
+}
+
+#[test]
+fn copy_paste_flushes_once_at_the_end() {
+    let (_t, r) = root();
+    for i in 0..20 {
+        write(&r.join(format!("src/d{}/f{i}", i % 4)), b"x");
+    }
+    write(&r.join("one.txt"), b"y");
+    fs::create_dir_all(r.join("dst")).unwrap();
+    let mut env = env_for(&[&r]);
+    let seen = watch_syncfs(&mut env, &r.join("src"));
+    let o = run(
+        &paste(
+            vec![r.join("src"), r.join("one.txt")],
+            &r.join("dst"),
+            false,
+            Policy::Ask,
+        ),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Done { items: 2 });
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(seen[0].0.starts_with(r.join("dst")), "{seen:?}");
+    assert_eq!(tree(&r.join("dst/src")).len(), 24);
+}
+
+#[test]
+fn copy_leaves_out_a_trash_and_a_mount_inside() {
+    let (_t, r) = root();
+    write(&r.join("usb/jogo.gba"), b"rom");
+    write(&r.join("usb/.Trash-0/files/velho.gba"), b"old");
+    write(&r.join("usb/mnt/outro.bin"), b"other fs");
+    write(&r.join("usb/sub/a.txt"), b"a");
+    fs::create_dir_all(r.join("dst")).unwrap();
+    let mut env = env_for(&[&r]);
+    env.dev = Arc::new(|p: &Path, m: &fs::Metadata| {
+        if p.ends_with("usb/mnt") {
+            0xBEEF
+        } else {
+            m.dev()
+        }
+    });
+    let o = run(
+        &paste(vec![r.join("usb")], &r.join("dst"), false, Policy::Ask),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Done { items: 1 });
+    assert_eq!(tree(&r.join("dst/usb")), ["jogo.gba", "sub", "sub/a.txt"]);
+}

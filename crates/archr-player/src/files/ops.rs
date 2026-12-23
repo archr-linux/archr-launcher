@@ -238,6 +238,10 @@ pub struct Env {
     pub caps_of: Arc<dyn Fn(&Path) -> Caps + Send + Sync>,
     /// The mount table the trash reads (tests give their own).
     pub mounts: Arc<dyn Fn() -> Vec<Mount> + Send + Sync>,
+    /// Flushes the whole file system holding a folder (`syncfs(2)`): a paste
+    /// calls it before it deletes a cut source and once at its end, the
+    /// trash once per batch. Tests watch or fail it here.
+    pub syncfs: Arc<dyn Fn(&Path) -> io::Result<()> + Send + Sync>,
 }
 
 impl Default for Env {
@@ -250,7 +254,21 @@ impl Default for Env {
             on_block: None,
             caps_of: Arc::new(caps_from_mounts),
             mounts: Arc::new(mounts::mounts),
+            syncfs: Arc::new(syncfs_at),
         }
+    }
+}
+
+/// `syncfs(2)` on the file system holding `dir` (a folder, opened to get
+/// a descriptor on it).
+pub fn syncfs_at(dir: &Path) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let d = fs::File::open(dir)?;
+    // SAFETY: a valid open descriptor for the call's duration.
+    if unsafe { libc::syncfs(d.as_raw_fd()) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
 
@@ -1235,14 +1253,36 @@ fn sync_range(f: &fs::File, at: u64, len: u64, flags: libc::c_uint) -> io::Resul
     }
 }
 
-fn sync_dir(dir: &Path, top: &Site) -> R<()> {
-    pok(fs::File::open(dir).and_then(|d| d.sync_all()), dir, top)
+/// The whole file system holding `dir` flushed (`Env::syncfs`): every
+/// file, folder and folder entry written to it so far is on the disk (vfat
+/// keeps nested folders' entries in memory until then).
+fn flush_fs(cx: &Cx, dir: &Path, top: &Site) -> R<()> {
+    pok((cx.env.syncfs)(dir), dir, top)
 }
 
 /// Before anything is written: every name valid for the destination, every
 /// file within its size cap, no link where links cannot be stored. Returns
 /// the bytes to copy.
 fn survey(st: &Paste, cx: &Cx, path: &Path, stack: &mut Vec<(u64, u64)>) -> R<u64> {
+    let m = ok(fs::symlink_metadata(path), path)?;
+    let root_dev = (cx.env.dev)(path, &m);
+    survey_in(st, cx, path, &m, root_dev, stack)
+}
+
+/// What `copy_tree` leaves out of a pasted folder: a trash folder, and a
+/// folder on another device than the pasted item (a mount inside it).
+fn skipped_inside(cx: &Cx, name: &OsStr, p: &Path, m: &fs::Metadata, root_dev: u64) -> bool {
+    name == trash::DIR || (m.is_dir() && (cx.env.dev)(p, m) != root_dev)
+}
+
+fn survey_in(
+    st: &Paste,
+    cx: &Cx,
+    path: &Path,
+    m: &fs::Metadata,
+    root_dev: u64,
+    stack: &mut Vec<(u64, u64)>,
+) -> R<u64> {
     if cx.ctl.cancel.load(Ordering::Relaxed) {
         return Err(Stop::Cancel);
     }
@@ -1253,7 +1293,6 @@ fn survey(st: &Paste, cx: &Cx, path: &Path, stack: &mut Vec<(u64, u64)>) -> R<u6
         }
         .into());
     }
-    let m = ok(fs::symlink_metadata(path), path)?;
     let ft = m.file_type();
     if ft.is_symlink() {
         if !st.caps.symlinks {
@@ -1285,7 +1324,12 @@ fn survey(st: &Paste, cx: &Cx, path: &Path, stack: &mut Vec<(u64, u64)>) -> R<u6
     let mut bytes = 0u64;
     for e in ok(fs::read_dir(path), path)? {
         let e = ok(e, path)?;
-        bytes = bytes.saturating_add(survey(st, cx, &e.path(), stack)?);
+        let p = e.path();
+        let cm = ok(fs::symlink_metadata(&p), &p)?;
+        if skipped_inside(cx, &e.file_name(), &p, &cm, root_dev) {
+            continue;
+        }
+        bytes = bytes.saturating_add(survey_in(st, cx, &p, &cm, root_dev, stack)?);
     }
     stack.pop();
     Ok(bytes)
@@ -1367,6 +1411,29 @@ fn paste(cx: &mut Cx, from: &[PathBuf], to: &Path, cut: bool, policy: Policy) ->
         }
         if put(cx, &mut st, s, &dest, name, *rename, remaining, &site)? != Put::Skipped {
             cx.rep.item();
+        }
+    }
+    // "Done" means safe to unplug: what was written (and, for a cut, what
+    // was deleted on another file system) is on the disk.
+    let site = Site {
+        top: &dest,
+        dest: &dest,
+        dest_dev,
+        dev: &*cx.env.dev,
+    };
+    flush_fs(cx, &dest, &site)?;
+    if cut {
+        let mut flushed = vec![dest_dev];
+        for (s, rename) in &plan {
+            let Some(dir) = s.parent().filter(|_| !rename) else {
+                continue;
+            };
+            let Ok(m) = fs::metadata(dir) else { continue };
+            let dev = (cx.env.dev)(dir, &m);
+            if !flushed.contains(&dev) {
+                flushed.push(dev);
+                flush_fs(cx, dir, &site)?;
+            }
         }
     }
     Ok(())
@@ -1470,7 +1537,7 @@ fn put(
     copy_into(cx, st, src, &sm, dir, &fin, replaces.as_ref(), top)?;
     if st.cut {
         // Flushed and in place: only now is the source deleted.
-        sync_dir(dir, top)?;
+        flush_fs(cx, dir, top)?;
         let cancel = cx.ctl.cancel.clone();
         if scan(src, &cancel, &mut Vec::new())? != scan(&fin, &cancel, &mut Vec::new())? {
             return Err(OpError::Io(format!(
@@ -1495,11 +1562,27 @@ fn merge(
     top: &Site,
 ) -> R<Put> {
     let mut names = Vec::new();
+    let mut whole = true;
+    let src_dev = if rename {
+        None
+    } else {
+        let m = pok(fs::symlink_metadata(src), src, top)?;
+        Some((cx.env.dev)(src, &m))
+    };
     for e in pok(fs::read_dir(src), src, top)? {
-        names.push(pok(e, src, top)?.file_name());
+        let e = pok(e, src, top)?;
+        // A copy leaves out what `copy_tree` would (a trash, a mount).
+        if let Some(dev) = src_dev {
+            let p = e.path();
+            let cm = pok(fs::symlink_metadata(&p), &p, top)?;
+            if skipped_inside(cx, &e.file_name(), &p, &cm, dev) {
+                whole = false;
+                continue;
+            }
+        }
+        names.push(e.file_name());
     }
     let conflicts: Vec<bool> = names.iter().map(|n| exists(&target.join(n))).collect();
-    let mut whole = true;
     for (i, n) in names.iter().enumerate() {
         let remaining = conflicts[i + 1..].iter().filter(|c| **c).count() as u32;
         if put(cx, st, &src.join(n), target, n, rename, remaining, top)? != Put::Done {
@@ -1607,7 +1690,13 @@ fn copy_into(
     top: &Site,
 ) -> R<()> {
     let tmp = dir.join(arq_tmp());
-    let r = copy_tree(cx, st, src, sm, &tmp, top, &mut Vec::new()).and_then(|()| {
+    // A file put over an existing one is flushed before the rename (the old
+    // one is gone after it); a new one waits for the paste's `syncfs`.
+    let tree = Tree {
+        sync: replaces.is_some(),
+        root_dev: (cx.env.dev)(src, sm),
+    };
+    let r = copy_tree(cx, st, &tree, src, sm, &tmp, top, &mut Vec::new()).and_then(|()| {
         if top.gone() {
             return Err(OpError::Removed.into());
         }
@@ -1624,9 +1713,20 @@ fn copy_into(
     r
 }
 
+/// How `copy_tree` copies one pasted item.
+struct Tree {
+    /// Each file `fdatasync`ed before it is closed.
+    sync: bool,
+    /// The item's device: a folder on another one (a mount inside) is not
+    /// entered.
+    root_dev: u64,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn copy_tree(
     cx: &mut Cx,
     st: &Paste,
+    tree: &Tree,
     src: &Path,
     m: &fs::Metadata,
     dst: &Path,
@@ -1649,7 +1749,10 @@ fn copy_tree(
             let e = pok(e, src, top)?;
             let p = e.path();
             let cm = pok(fs::symlink_metadata(&p), &p, top)?;
-            copy_tree(cx, st, &p, &cm, &dst.join(e.file_name()), top, stack)?;
+            if skipped_inside(cx, &e.file_name(), &p, &cm, tree.root_dev) {
+                continue;
+            }
+            copy_tree(cx, st, tree, &p, &cm, &dst.join(e.file_name()), top, stack)?;
         }
         stack.pop();
         if st.caps.perms {
@@ -1659,7 +1762,7 @@ fn copy_tree(
             let _ = fs::File::open(dst).and_then(|f| f.set_modified(t));
         }
     } else if ft.is_file() {
-        durable_copy(cx, st, src, m, dst, top)?;
+        durable_copy(cx, st, tree.sync, src, m, dst, top)?;
     } else {
         return Err(OpError::Io(format!(
             "{}: not a regular file",
@@ -1670,18 +1773,22 @@ fn copy_tree(
     Ok(())
 }
 
-/// One file: written whole, flushed every `SYNC_EVERY` and once at the end,
-/// then mode (when the file system keeps it) and time.
+/// One file: written whole, flushed every `SYNC_EVERY` and, with `sync`,
+/// once at the end (`fdatasync`), then mode (when the file system keeps it)
+/// and time. Without `sync` a file that had windows only starts the
+/// write-back of its tail; the paste's `syncfs` makes it durable.
 ///
 /// The periodic flush is pipelined so the copy is not slower than S16's
 /// (which never waits for the disk): at each `SYNC_EVERY` mark the window
 /// just written starts its write-back, and the job waits only for the window
 /// before it (written back meanwhile), whose pages are then dropped from the
-/// cache on both sides. At most two windows (64 MiB) are ever unflushed. The
-/// end is a full `fdatasync` before the rename.
+/// cache on both sides. At most two windows (64 MiB) per file are ever
+/// unflushed.
+#[allow(clippy::too_many_arguments)]
 fn durable_copy(
     cx: &mut Cx,
     st: &Paste,
+    sync: bool,
     src: &Path,
     m: &fs::Metadata,
     dst: &Path,
@@ -1731,8 +1838,16 @@ fn durable_copy(
             }
             cx.block()?;
         }
-        pok(output.sync_data(), dst, top)?;
-        fadvise_dontneed(&output, 0, 0);
+        if sync {
+            pok(output.sync_data(), dst, top)?;
+            fadvise_dontneed(&output, 0, 0);
+        } else if done >= SYNC_EVERY {
+            pok(
+                sync_range(&output, mark, 0, libc::SYNC_FILE_RANGE_WRITE),
+                dst,
+                top,
+            )?;
+        }
         fadvise_dontneed(&input, 0, 0);
         if st.caps.perms {
             pok(
