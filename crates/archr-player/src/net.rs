@@ -571,6 +571,13 @@ impl<T: Send + 'static> Jobs<T> {
         Arc::clone(&self.token.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
+    /// [`Jobs::spawn`] would take a job now (fewer than [`JOB_QUEUE`]
+    /// wait). Exact for a caller that is the only one spawning here: the
+    /// workers only ever shorten the queue.
+    pub fn has_room(&self) -> bool {
+        self.lock().jobs.len() < JOB_QUEUE
+    }
+
     /// Nothing waits or runs (results may still be unread).
     pub fn idle(&self) -> bool {
         let q = self.lock();

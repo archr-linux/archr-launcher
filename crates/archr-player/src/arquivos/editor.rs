@@ -821,6 +821,12 @@ impl EditorScreen {
             cx.say(cx.t("arquivos.ed_saved"));
             return;
         }
+        // The job owns the buffer: a queue that would refuse it (and drop
+        // the buffer with it) is found out before it is taken.
+        if !self.jobs.has_room() {
+            cx.say(cx.t("arquivos.why_busy"));
+            return;
+        }
         let Some(buf) = self.buf.take() else { return };
         let first = self.top;
         let n = self.rows.max(1) + 1;
@@ -842,7 +848,9 @@ impl EditorScreen {
         if queued {
             self.phase = Phase::Saving { leave };
         } else {
-            // The worker would not take it: nothing saved.
+            // Not reached (the room was looked at, only this screen spawns
+            // here): nothing saved, the buffer went with the job.
+            log::error!("Arquivos: the save of {} was refused", self.path.display());
             cx.say(cx.t("arquivos.why_busy"));
         }
     }
@@ -2419,6 +2427,51 @@ mod tests {
             selected_chars(&v, (Pos { line: 0, col: 1 }, Pos { line: 2, col: 1 })),
             10
         );
+    }
+
+    /// A save the worker will not take leaves the buffer (and its edits)
+    /// in the editor.
+    #[test]
+    fn a_refused_save_keeps_the_buffer() {
+        use crate::nav::Screen;
+        use std::sync::{Arc, Condvar, Mutex};
+        let dir = tempfile::tempdir().unwrap();
+        let mut cx = crate::app::Cx::fixture(640, 480);
+        cx.root = Some(dir.path().to_path_buf());
+        let file = cx.at("/storage/roms/notas.txt");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "abc\n").unwrap();
+        let a = super::super::Arquivos::open(&cx, false).shared();
+        a.borrow_mut().edit(file.clone());
+        let mut e = EditorScreen::on(Rc::clone(&a));
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !e.ready() && std::time::Instant::now() < end {
+            e.poll(&mut cx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(e.ready());
+        // Every worker busy and the queue full.
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        for _ in 0..crate::net::JOB_QUEUE + crate::net::JOB_WORKERS {
+            let (g, f) = (Arc::clone(&gate), file.clone());
+            let queued = e.jobs.spawn(0, move || {
+                let (open, cv) = &*g;
+                let mut o = open.lock().unwrap();
+                while !*o {
+                    o = cv.wait(o).unwrap();
+                }
+                Done::Loaded(Buffer::load(&f))
+            });
+            assert!(queued);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        e.save(&mut cx, true, false);
+        assert!(e.buf.is_some(), "the buffer was dropped with the job");
+        assert!(e.frozen.is_none());
+        assert!(e.ready());
+        let (open, cv) = &*gate;
+        *open.lock().unwrap() = true;
+        cv.notify_all();
     }
 
     #[test]
