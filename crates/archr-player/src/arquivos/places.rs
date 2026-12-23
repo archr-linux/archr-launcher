@@ -1075,7 +1075,9 @@ impl PlacesScreen {
         // Scrolled to the focused item (with its heading when it is the
         // first of its group).
         let off = &mut self.offsets[n];
-        if let Some(fi) = focus {
+        // Before the places are known every column is only its heading: the
+        // focus (heading + 1) has no row yet.
+        if let Some(fi) = focus.filter(|fi| *fi < items.len()) {
             let (fy, fh) = at[fi];
             let fy = if fi > 0 && matches!(items[fi - 1], Item::Head(_)) {
                 at[fi - 1].0

@@ -840,3 +840,13 @@ fn a_listing_on_a_pulled_device_reads_the_mounts_again() {
         "the table read again"
     );
 }
+
+#[test]
+fn places_draw_before_the_places_are_known() {
+    // B on Jogos pushes Locais at once: its first frame comes before the
+    // worker has looked at the shortcuts (every column empty).
+    let (_dir, mut cx) = world();
+    let s = open(&mut cx, true);
+    let mut p = PlacesScreen::on(s.shared());
+    archr_player::app::draw_ms(&mut p, &cx, 1).expect("an off-screen canvas");
+}
