@@ -182,6 +182,8 @@ enum Done {
     Opened {
         state: State,
         mounts: Vec<Mount>,
+        /// `--dir`'s folder (real path) when it is one.
+        start: Option<PathBuf>,
     },
     Listed {
         pane: usize,
@@ -271,6 +273,13 @@ impl Arquivos {
     /// Jogos, else `/`). The state file and the mount table are read, and
     /// both panes listed, on workers: nothing here touches the disk.
     pub fn open(cx: &Cx, standalone: bool) -> Self {
+        Self::open_at(cx, standalone, None)
+    }
+
+    /// [`Self::open`] with the focused pane on `dir` (a console path,
+    /// `archr-player --arquivos --dir D`) when it is a folder; the saved
+    /// one otherwise. Looked at on the same worker as the state.
+    pub fn open_at(cx: &Cx, standalone: bool, dir: Option<PathBuf>) -> Self {
         let mount_source: MountSource = if cx.root.is_none() {
             Arc::new(mounts::mounts)
         } else {
@@ -296,11 +305,13 @@ impl Arquivos {
         a.roots = a.compute_roots();
         let path = cx.at(STATE);
         let source = Arc::clone(&a.mount_source);
+        let start = dir.map(|d| a.real(&d));
         a.seq += 1;
         let key = a.seq;
         let queued = a.jobs.spawn(key, move || Done::Opened {
             state: State::load(&path),
             mounts: source(),
+            start: start.filter(|d| d.is_dir()),
         });
         a.opening = queued.then_some(key);
         a
@@ -555,7 +566,11 @@ impl Arquivos {
     pub fn tick(&mut self) {
         for (key, done) in self.jobs.poll() {
             match done {
-                Done::Opened { state, mounts } => {
+                Done::Opened {
+                    state,
+                    mounts,
+                    mut start,
+                } => {
                     if self.opening != Some(key) {
                         continue;
                     }
@@ -569,8 +584,15 @@ impl Arquivos {
                         } else {
                             self.state.right.clone()
                         };
-                        let dir = self.real(&saved);
-                        self.go_or(pane, dir, None, self.homes());
+                        let saved = self.real(&saved);
+                        match start.take_if(|_| pane == self.focus) {
+                            Some(dir) => {
+                                let mut fallbacks = vec![saved];
+                                fallbacks.extend(self.homes());
+                                self.go_or(pane, dir, None, fallbacks);
+                            }
+                            None => self.go_or(pane, saved, None, self.homes()),
+                        }
                     }
                 }
                 Done::Listed {

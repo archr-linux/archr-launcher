@@ -1130,6 +1130,20 @@ pub struct Options {
     /// A file to play at once (`start_archplayer.sh FILE`): the app sends
     /// the Load itself, so it owns a video as when picked in the library.
     pub open: Option<(archr_player_proto::Kind, PathBuf)>,
+    /// Arquivos alone (`--arquivos`, start_archfiles.sh): no splash, no
+    /// first-run steps, no home; the panes (S40a) are the root and B at
+    /// Locais leaves the app.
+    pub arquivos: bool,
+    /// `--dir D`: the folder the focused pane opens on, when it is one.
+    pub dir: Option<PathBuf>,
+}
+
+/// The stack of `--arquivos [--dir D]`: the panes (S40a) alone, in
+/// standalone mode.
+pub fn arquivos_stack(cx: &mut Cx, dir: Option<PathBuf>) -> Stack {
+    let a = crate::arquivos::Arquivos::open_at(cx, true, dir).shared();
+    cx.pending = Some(Open::Arquivos(crate::arquivos::Shared(a)));
+    Stack::new(screens::build(ScreenId::S40a, cx))
 }
 
 /// What `--open` plays: a list's songs that are on the card (the
@@ -1440,6 +1454,7 @@ pub fn run(options: Options) -> Result<i32, String> {
     // `--open`, `--screen`) over it: B there goes home. A start puts the
     // first run's steps over the home instead (F001-F008).
     let mut stack = match options.screen {
+        _ if options.arquivos => arquivos_stack(&mut cx, options.dir.clone()),
         Some(id) => screens::stack_on(id, &mut cx),
         None => crate::screens::onboarding::first_stack(
             &mut cx,

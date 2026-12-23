@@ -101,7 +101,9 @@ impl Card {
 
 /// The screen a card opens. Casa Smart's is the devices (S18a); the home
 /// goes to the Smart Life user code (S18c) instead when the daemon has
-/// said there is no account ([`screens::smart::entry`]).
+/// said there is no account ([`screens::smart::entry`]). Files' is the
+/// player's own (S16a); the home opens Arquivos (S40a) instead when it is
+/// installed and on ([`files_target`]).
 pub fn card_target(card: Card) -> Option<ScreenId> {
     match card {
         Card::Library => Some(ScreenId::S07a),
@@ -110,6 +112,18 @@ pub fn card_target(card: Card) -> Option<ScreenId> {
         Card::NewsScores => Some(ScreenId::S13a),
         Card::Files => Some(ScreenId::S16a),
         Card::SmartHome => Some(ScreenId::S18a),
+    }
+}
+
+/// The Files card's screen: Arquivos' panes (S40a) when it is installed
+/// and switched on ([`crate::arquivos::installed`], a stat and a small
+/// read: asked when the card is chosen, never while drawing), else the
+/// player's own files (S16a).
+pub fn files_target(cx: &Cx) -> ScreenId {
+    if crate::arquivos::installed(cx) {
+        ScreenId::S40a
+    } else {
+        ScreenId::S16a
     }
 }
 
@@ -529,6 +543,7 @@ impl Home {
             (Card::Radio, Some(id)) => notices::gate(cx, Notice::Radio, id),
             (Card::Iptv, Some(id)) => notices::gate(cx, Notice::Iptv, id),
             (Card::SmartHome, _) => Nav::Push(screens::smart::entry(cx)),
+            (Card::Files, _) => screens::open(files_target(cx)),
             (_, Some(id)) if screens::REGISTERED.contains(&id) => Nav::Push(id),
             _ => Self::soon(cx),
         }

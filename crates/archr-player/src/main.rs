@@ -1,5 +1,6 @@
 //! archr-player [--screen <id>] [--window WxH]
 //! archr-player --open <file>
+//! archr-player --arquivos [--dir <folder>]
 //! archr-player --capture <id> --size WxH --out <png>
 //! archr-player --list
 //! archr-player --thumb <audio> --side <px> --out <png>
@@ -11,6 +12,9 @@
 //! `--screen` opens on that screen; `--open` plays a file and opens on the
 //! music (S08a) or video (S09a) player (start_archplayer.sh FILE), no
 //! splash;
+//! `--arquivos` opens Arquivos alone (start_archfiles.sh, from the
+//! launcher): the two panes (S40a), no splash and no home; `--dir` puts
+//! the focused pane on that folder when it is one; B at Locais quits;
 //! `--capture` draws one screen off-screen with fixture data and writes its
 //! PNG (tools/arch-player/compare.sh). ARCH_PLAYER_FRAMES=1 logs ms/frame.
 //! `--thumb` writes the cover of a song at most `px` a side for the
@@ -50,6 +54,7 @@ fn main_() -> Result<(), String> {
     let (mut start, mut capture, mut wanted, mut out) = (None, None, None, None);
     let (mut thumb, mut thumb_url, mut side) = (None, None, None);
     let mut open: Option<PathBuf> = None;
+    let (mut arquivos, mut dir) = (false, None);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -60,6 +65,8 @@ fn main_() -> Result<(), String> {
             "--thumb" => thumb = Some(PathBuf::from(value()?)),
             "--thumb-url" => thumb_url = Some(value()?),
             "--open" => open = Some(PathBuf::from(value()?)),
+            "--arquivos" => arquivos = true,
+            "--dir" => dir = Some(PathBuf::from(value()?)),
             "--side" => {
                 let text = value()?;
                 side = Some(
@@ -89,7 +96,7 @@ fn main_() -> Result<(), String> {
                 return Ok(());
             }
             "-h" | "--help" => {
-                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>\narchr-player --thumb-url <url> --side <px> --out <png>\narchr-player --now");
+                println!("archr-player [--screen <id>] [--window WxH]\narchr-player --open <file>\narchr-player --arquivos [--dir <folder>]\narchr-player --capture <id> --size WxH --out <png>\narchr-player --list\narchr-player --thumb <audio> --side <px> --out <png>\narchr-player --thumb-url <url> --side <px> --out <png>\narchr-player --now");
                 return Ok(());
             }
             other => return Err(format!("unknown argument {other:?}")),
@@ -141,6 +148,12 @@ fn main_() -> Result<(), String> {
         }])?;
         return Ok(());
     }
+    if dir.is_some() && !arquivos {
+        return Err("--dir needs --arquivos".into());
+    }
+    if arquivos && (open.is_some() || start.is_some()) {
+        return Err("--arquivos goes alone (with --dir and --window only)".into());
+    }
     let open = match open {
         None => None,
         Some(path) => {
@@ -161,6 +174,8 @@ fn main_() -> Result<(), String> {
         screen: start,
         window: wanted,
         open,
+        arquivos,
+        dir,
     })?;
     // Arquivos' "executar" leaves with archr_player::files::run::EXIT_RUN:
     // the start script reads the request and runs it.

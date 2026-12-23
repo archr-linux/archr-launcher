@@ -487,3 +487,103 @@ fn a_screen_not_built_yet_is_cheap_and_leaves() {
     assert!(matches!(s.poll(&mut cx), Nav::Stay));
     assert!(matches!(s.input(Button::B, &mut cx), Nav::Pop));
 }
+
+// ---- Task 21: the player's Files card and the standalone entry ----
+
+/// The player's Files card (the home's second), chosen with A.
+fn files_card(cx: &mut Cx) -> Nav {
+    use archr_player::screens::home::{Card, Focus, Home};
+    let mut home = Home::new(cx);
+    Screen::input(&mut home, Button::Right, cx);
+    assert_eq!(home.focus(), Focus::Card(Card::Files));
+    Screen::input(&mut home, Button::A, cx)
+}
+
+#[test]
+fn home_files_opens_s40a_when_marker() {
+    let (_dir, mut cx) = world();
+    sized(&cx.at(archr_player::arquivos::START_SCRIPT), 10);
+    // No marker yet: Arquivos is on by default.
+    assert!(matches!(files_card(&mut cx), Nav::Push(ScreenId::S40a)));
+    let marker = cx.at(archr_player::arquivos::SYSTEM_APPS);
+    sized(&marker, 0);
+    fs::write(&marker, "arquivos\n").unwrap();
+    assert!(matches!(files_card(&mut cx), Nav::Push(ScreenId::S40a)));
+}
+
+#[test]
+fn home_files_opens_s16a_without_marker() {
+    let (_dir, mut cx) = world();
+    // Not installed (no start script): the player's own files (S16a).
+    assert!(matches!(files_card(&mut cx), Nav::Push(ScreenId::S16a)));
+    // Installed but switched off (the marker does not list it).
+    sized(&cx.at(archr_player::arquivos::START_SCRIPT), 10);
+    sized(&cx.at(archr_player::arquivos::SYSTEM_APPS), 0);
+    assert!(matches!(files_card(&mut cx), Nav::Push(ScreenId::S16a)));
+}
+
+/// Polls the stack's top until it stops loading (at most 10 s).
+fn settle_stack(stack: &mut archr_player::nav::Stack, cx: &mut Cx) {
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut build = |id: ScreenId, cx: &mut Cx| screens::build(id, cx);
+    while Instant::now() < until {
+        assert!(stack.poll(cx, &mut build));
+        if !stack.top().loading() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn standalone_starts_on_the_panes_and_quits_at_places() {
+    let (_dir, mut cx) = world();
+    let mut stack = archr_player::app::arquivos_stack(&mut cx, None);
+    // No splash, no first-run steps, no home under it.
+    assert_eq!(stack.depth(), 1);
+    assert_eq!(stack.top_id(), ScreenId::S40a);
+    settle_stack(&mut stack, &mut cx);
+    let mut build = |id: ScreenId, cx: &mut Cx| screens::build(id, cx);
+    // snes → roms (a Locais root) → Locais; B there leaves the app.
+    assert!(stack.input(Button::B, &mut cx, &mut build));
+    settle_stack(&mut stack, &mut cx);
+    assert!(stack.input(Button::B, &mut cx, &mut build));
+    assert_eq!(stack.top_id(), ScreenId::S40b);
+    // B at Locais quits (at once, or once Locais has saved the state).
+    let mut alive = stack.input(Button::B, &mut cx, &mut build);
+    let until = Instant::now() + Duration::from_secs(5);
+    while alive && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+        alive = stack.poll(&mut cx, &mut build);
+    }
+    assert!(!alive, "B at Locais quits");
+    assert_eq!(cx.exit_code, 0);
+}
+
+#[test]
+fn standalone_dir_opens_in_the_focused_pane() {
+    use archr_player::arquivos::Arquivos;
+    let (dir, mut cx) = world();
+    let gba = PathBuf::from("/storage/roms/gba");
+    let a = Arquivos::open_at(&cx, true, Some(gba)).shared();
+    let mut s = PanesScreen::on(a);
+    settle(&mut s, &mut cx);
+    {
+        let a = s.shared();
+        let a = a.borrow();
+        assert!(a.standalone);
+        assert_eq!(a.focus, 0);
+        assert_eq!(a.panes[0].dir, dir.path().join("storage/roms/gba"));
+        assert_eq!(a.names(0), ["Golden Sun (USA).gba"]);
+        // The other pane stays on its saved folder.
+        assert_eq!(a.panes[1].dir, dir.path().join("storage/roms/gba"));
+    }
+    // A folder that is not there: the saved one.
+    let a = Arquivos::open_at(&cx, true, Some(PathBuf::from("/storage/roms/nope"))).shared();
+    let mut s = PanesScreen::on(a);
+    settle(&mut s, &mut cx);
+    assert_eq!(
+        s.shared().borrow().panes[0].dir,
+        dir.path().join("storage/roms/snes")
+    );
+}
