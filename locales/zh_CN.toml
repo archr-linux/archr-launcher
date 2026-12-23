@@ -3520,3 +3520,6 @@
 "player.smart.region_screen" = "不支持该地区。{guide}"
 "player.smart.cause_region" = "不支持账号所在地区"
 "player.smart.cause_code" = "Smart Life 不接受该用户代码"
+"arquivos.err_name_here" = "Invalid name on this card: {name}"
+"arquivos.err_too_big" = "{name} is too big for this card (FAT holds at most 4 GB per file)"
+"arquivos.err_removed" = "The card or USB drive was removed"

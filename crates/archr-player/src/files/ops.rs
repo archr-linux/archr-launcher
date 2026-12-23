@@ -9,17 +9,18 @@
 //! - every error is returned as an `OpError`, none is swallowed.
 
 use super::archive::{self, Ran};
-use super::{free_name, protected, valid_name_in, writable};
+use super::mounts::{self, Caps, Fs};
+use super::{free_name, protected, valid_name_for, valid_name_in, writable};
 use archr_scraper::keyed::Secret;
 use std::collections::VecDeque;
-use std::ffi::{CString, OsString};
+use std::ffi::{CString, OsStr, OsString};
 use std::fs;
 use std::io::{self, BufWriter, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -28,6 +29,51 @@ pub const PROGRESS_EVERY: Duration = Duration::from_millis(90);
 /// Room that must stay free after a copy, on top of its size.
 pub const SPACE_MARGIN: u64 = 16 * 1024 * 1024;
 const SPEED_WINDOW: Duration = Duration::from_secs(2);
+/// A paste flushes what it wrote (and drops it from the page cache) after
+/// this many bytes, so a removed card loses little and RAM stays free.
+pub const SYNC_EVERY: u64 = 32 * 1024 * 1024;
+/// How often a job waiting for an answer looks at the cancel flag (a cancel
+/// through `Control::cancel` wakes it at once; this covers the bare flag).
+const ASK_POLL: Duration = Duration::from_millis(50);
+
+/// What to do with an item whose name exists at the destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// Over the existing file (atomically, by rename); for two folders, the
+    /// folders are merged (the UI calls it "Mesclar").
+    Replace,
+    /// Next to it, under a numbered name.
+    KeepBoth,
+    Skip,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Policy {
+    /// Ask through `Control::question` / `Control::answer`.
+    Ask,
+    Always(Choice),
+}
+
+/// One side of a conflict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Facts {
+    /// Bytes; a folder's is the sum of what it holds.
+    pub size: u64,
+    pub modified: Option<SystemTime>,
+    pub dir: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub name: OsString,
+    /// The existing path.
+    pub dest: PathBuf,
+    pub incoming: Facts,
+    pub existing: Facts,
+    /// Conflicts already known to follow this one in the same folder (the
+    /// pasted items, or a merged folder's entries); 0 for the last one.
+    pub remaining: u32,
+}
 
 #[derive(Debug, Clone)]
 pub enum Op {
@@ -57,6 +103,15 @@ pub enum Op {
         from: PathBuf,
         name: String,
     },
+    /// Arquivos' paste: `cut` moves. A name that exists is resolved by
+    /// `policy` (a question per conflict when `Ask`); every file is written
+    /// to a temp name, flushed and renamed into place.
+    Paste {
+        from: Vec<PathBuf>,
+        to: PathBuf,
+        cut: bool,
+        policy: Policy,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -69,6 +124,11 @@ pub struct Progress {
     /// Bytes per second, a moving average over 2 s.
     pub speed: u64,
     pub eta: Option<Duration>,
+    /// The file being written: bytes done and its size (paste only).
+    pub file_bytes: u64,
+    pub file_total: u64,
+    /// Conflicts answered with `Skip` (paste only).
+    pub skipped: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +138,18 @@ pub enum OpError {
     NoSpace,
     NotFound,
     NameInvalid,
+    /// Paste: `name` cannot be created on the destination's file system
+    /// (FAT characters, a non-UTF-8 name on FAT, ...).
+    NameInvalidFor {
+        name: OsString,
+    },
+    /// Paste: `name` is larger than the destination's file system allows.
+    TooBigForFs {
+        name: OsString,
+    },
+    /// Paste: the card or USB drive went away (ENODEV/ENXIO/EIO, or the
+    /// pasted item vanished while it was being copied).
+    Removed,
     BadArchive,
     WrongPassword,
     Io(String),
@@ -108,6 +180,9 @@ pub struct Env {
     pub trusted_roots: Vec<PathBuf>,
     /// Called after each block copied or compressed (tests cancel from it).
     pub on_block: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// What the file system holding a folder can store. Read once per paste,
+    /// for its destination.
+    pub caps_of: Arc<dyn Fn(&Path) -> Caps + Send + Sync>,
 }
 
 impl Default for Env {
@@ -118,8 +193,17 @@ impl Default for Env {
             dev: Arc::new(|_, m| m.dev()),
             trusted_roots: Vec::new(),
             on_block: None,
+            caps_of: Arc::new(caps_from_mounts),
         }
     }
+}
+
+/// The capabilities of the mount holding `p`; ext4's when none matches.
+fn caps_from_mounts(p: &Path) -> Caps {
+    let all = mounts::mounts();
+    mounts::mount_of(p, &all)
+        .map(|m| m.fs.caps())
+        .unwrap_or_else(|| Fs::Ext4.caps())
 }
 
 fn statvfs_free(p: &Path) -> io::Result<u64> {
@@ -138,6 +222,14 @@ fn statvfs_free(p: &Path) -> io::Result<u64> {
 pub struct Control {
     cancel: Arc<AtomicBool>,
     progress: Arc<Mutex<Progress>>,
+    ask: Arc<(Mutex<Asking>, Condvar)>,
+}
+
+/// A paste's open question and the answer given to it.
+#[derive(Default)]
+struct Asking {
+    question: Option<Question>,
+    answer: Option<(Choice, bool)>,
 }
 
 impl Default for Control {
@@ -151,10 +243,34 @@ impl Control {
         Control {
             cancel: Arc::new(AtomicBool::new(false)),
             progress: Arc::default(),
+            ask: Arc::default(),
         }
     }
+    /// Stops the operation; a job waiting for an answer wakes at once.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
+        let (lock, cv) = &*self.ask;
+        drop(lock.lock().unwrap_or_else(|e| e.into_inner()));
+        cv.notify_all();
+    }
+    /// The conflict a paste is waiting on, if any.
+    pub fn question(&self) -> Option<Question> {
+        self.ask
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .question
+            .clone()
+    }
+    /// Answers the open question; `all` applies `choice` to every conflict
+    /// that follows in this paste. Ignored when nothing is asked.
+    pub fn answer(&self, choice: Choice, all: bool) {
+        let (lock, cv) = &*self.ask;
+        let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if g.question.take().is_some() {
+            g.answer = Some((choice, all));
+            cv.notify_all();
+        }
     }
     pub fn cancel_flag(&self) -> Arc<AtomicBool> {
         self.cancel.clone()
@@ -266,6 +382,16 @@ impl<'a> Rep<'a> {
         self.p.items += 1;
         self.tick(false);
     }
+    /// A new file starts (paste).
+    fn file(&mut self, name: &OsStr, size: u64) {
+        self.p.current = name.to_string_lossy().into_owned();
+        self.p.file_bytes = 0;
+        self.p.file_total = size;
+    }
+    fn add_file(&mut self, n: u64) {
+        self.p.file_bytes += n;
+        self.add(n);
+    }
     fn tick(&mut self, force: bool) {
         let now = Instant::now();
         if force || now.duration_since(self.last) >= PROGRESS_EVERY {
@@ -323,6 +449,12 @@ pub fn run(op: &Op, env: &Env, ctl: &Control) -> Outcome {
         } => extract(&mut cx, archive, to, password.as_ref()),
         Op::Mkdir(p) => mkdir(&mut cx, p),
         Op::Rename { from, name } => rename(&mut cx, from, name),
+        Op::Paste {
+            from,
+            to,
+            cut,
+            policy,
+        } => paste(&mut cx, from, to, *cut, *policy),
     };
     cx.rep.tick(true);
     match r {
@@ -384,6 +516,14 @@ impl Job {
 
     pub fn cancel(&self) {
         self.ctl.cancel();
+    }
+
+    pub fn question(&self) -> Option<Question> {
+        self.ctl.question()
+    }
+
+    pub fn answer(&self, choice: Choice, all: bool) {
+        self.ctl.answer(choice, all);
     }
 
     pub fn outcome(&self) -> Option<Outcome> {
@@ -871,6 +1011,600 @@ fn verify(made: &[(PathBuf, PathBuf)], cancel: &AtomicBool) -> R<()> {
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- paste
+
+/// The state one paste carries from item to item.
+struct Paste {
+    cut: bool,
+    policy: Policy,
+    /// The destination's file system, read once.
+    caps: Caps,
+    /// The destination folder (for the /storage/roms name rule).
+    dest: PathBuf,
+}
+
+/// How an item went.
+#[derive(PartialEq, Eq)]
+enum Put {
+    Done,
+    /// A merged folder in which something was skipped.
+    Partial,
+    Skipped,
+}
+
+/// `.arq_<pid>_<n>`: where a paste writes before the rename into place.
+fn arq_tmp() -> OsString {
+    static N: AtomicU32 = AtomicU32::new(0);
+    format!(
+        ".arq_{}_{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    )
+    .into()
+}
+
+/// An error met while pasting `top`: a vanished card or source reads as
+/// `Removed` (the media errors, or a missing path once `top` itself is gone).
+fn paste_err(e: &io::Error, at: &Path, top: &Path) -> OpError {
+    match e.raw_os_error() {
+        Some(libc::ENODEV) | Some(libc::ENXIO) | Some(libc::EIO) => OpError::Removed,
+        Some(libc::ENOENT) if !exists(top) => OpError::Removed,
+        _ => io_err(e, Some(at)),
+    }
+}
+
+fn pok<T>(r: io::Result<T>, at: &Path, top: &Path) -> R<T> {
+    r.map_err(|e| Stop::Err(paste_err(&e, at, top)))
+}
+
+/// `free_name` on raw bytes: a name that is not UTF-8 keeps its bytes and
+/// gets the number before its extension too.
+fn free_name_os(dir: &Path, name: &OsStr) -> PathBuf {
+    if let Some(s) = name.to_str() {
+        return free_name(dir, s);
+    }
+    let first = dir.join(name);
+    if !exists(&first) {
+        return first;
+    }
+    let b = name.as_bytes();
+    let lower = b.to_ascii_lowercase();
+    let cut = lower
+        .windows(5)
+        .rposition(|w| w == b".tar.")
+        .filter(|&i| i > 0)
+        .or_else(|| {
+            b.iter()
+                .rposition(|&c| c == b'.')
+                .filter(|&i| i > 0 && i + 1 < b.len())
+        })
+        .unwrap_or(b.len());
+    let (stem, ext) = b.split_at(cut);
+    (1u32..)
+        .map(|n| {
+            let mut v = stem.to_vec();
+            v.extend_from_slice(format!(" ({n})").as_bytes());
+            v.extend_from_slice(ext);
+            dir.join(OsStr::from_bytes(&v))
+        })
+        .find(|p| !exists(p))
+        .unwrap_or(first)
+}
+
+fn facts(p: &Path, m: &fs::Metadata, cancel: &AtomicBool) -> Facts {
+    let dir = m.is_dir();
+    let size = if dir {
+        scan(p, cancel, &mut Vec::new()).map_or(0, |(b, _)| b)
+    } else {
+        m.len()
+    };
+    Facts {
+        size,
+        modified: m.modified().ok(),
+        dir,
+    }
+}
+
+/// Drops `[at, at + len)` (0 = to the end) of `f` from the page cache.
+fn fadvise_dontneed(f: &fs::File, at: u64, len: u64) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a valid open descriptor; the call only drops cached pages.
+    unsafe {
+        libc::posix_fadvise(
+            f.as_raw_fd(),
+            at as libc::off_t,
+            len as libc::off_t,
+            libc::POSIX_FADV_DONTNEED,
+        )
+    };
+}
+
+/// `sync_file_range(2)` over `[at, at + len)` of `f`.
+fn sync_range(f: &fs::File, at: u64, len: u64, flags: libc::c_uint) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a valid open descriptor and a plain range.
+    let r = unsafe { libc::sync_file_range(f.as_raw_fd(), at as i64, len as i64, flags) };
+    if r == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+fn sync_dir(dir: &Path, top: &Path) -> R<()> {
+    pok(fs::File::open(dir).and_then(|d| d.sync_all()), dir, top)
+}
+
+/// Before anything is written: every name valid for the destination, every
+/// file within its size cap, no link where links cannot be stored. Returns
+/// the bytes to copy.
+fn survey(st: &Paste, cx: &Cx, path: &Path, stack: &mut Vec<(u64, u64)>) -> R<u64> {
+    if cx.ctl.cancel.load(Ordering::Relaxed) {
+        return Err(Stop::Cancel);
+    }
+    let name = path.file_name().ok_or(OpError::NameInvalid)?;
+    if !valid_name_for(name, &st.caps) || !valid_name_in(&st.dest, &name.to_string_lossy()) {
+        return Err(OpError::NameInvalidFor {
+            name: name.to_os_string(),
+        }
+        .into());
+    }
+    let m = ok(fs::symlink_metadata(path), path)?;
+    let ft = m.file_type();
+    if ft.is_symlink() {
+        if !st.caps.symlinks {
+            return Err(OpError::Io(format!(
+                "{}: links cannot be stored here",
+                name.to_string_lossy()
+            ))
+            .into());
+        }
+        return Ok(0);
+    }
+    if ft.is_file() {
+        if st.caps.max_file.is_some_and(|max| m.len() > max) {
+            return Err(OpError::TooBigForFs {
+                name: name.to_os_string(),
+            }
+            .into());
+        }
+        return Ok(m.len());
+    }
+    if !ft.is_dir() {
+        return Err(OpError::Io(format!("{}: not a regular file", name.to_string_lossy())).into());
+    }
+    let id = (m.dev(), m.ino());
+    if stack.contains(&id) {
+        return Err(OpError::Io(format!("directory loop at {}", path.display())).into());
+    }
+    stack.push(id);
+    let mut bytes = 0u64;
+    for e in ok(fs::read_dir(path), path)? {
+        let e = ok(e, path)?;
+        bytes = bytes.saturating_add(survey(st, cx, &e.path(), stack)?);
+    }
+    stack.pop();
+    Ok(bytes)
+}
+
+fn paste(cx: &mut Cx, from: &[PathBuf], to: &Path, cut: bool, policy: Policy) -> R<()> {
+    if from.is_empty() {
+        return Ok(());
+    }
+    let mut srcs = Vec::new();
+    for p in from {
+        let r = resolve(cx, p, cut)?;
+        if !exists(&r) {
+            return Err(OpError::NotFound.into());
+        }
+        if cut {
+            refuse_mounts(cx, &r)?;
+        }
+        srcs.push(r);
+    }
+    let dest = target_dir(cx, to)?;
+    for s in &srcs {
+        if fs::symlink_metadata(s).is_ok_and(|m| m.is_dir()) && (dest == *s || dest.starts_with(s))
+        {
+            return Err(OpError::IntoItself.into());
+        }
+    }
+    let st = Paste {
+        cut,
+        policy,
+        caps: (cx.env.caps_of)(&dest),
+        dest: dest.clone(),
+    };
+    let dm = ok(fs::metadata(&dest), &dest)?;
+    let dest_dev = (cx.env.dev)(&dest, &dm);
+    // Preflight: nothing is written until every item passed.
+    let mut plan = Vec::new();
+    let mut bytes = 0u64;
+    for s in &srcs {
+        let m = ok(fs::symlink_metadata(s), s)?;
+        let rename = cut && (cx.env.dev)(s, &m) == dest_dev;
+        if rename {
+            // Same file system: only the name is new there.
+            let name = s.file_name().ok_or(OpError::NameInvalid)?;
+            if !valid_name_for(name, &st.caps) {
+                return Err(OpError::NameInvalidFor {
+                    name: name.to_os_string(),
+                }
+                .into());
+            }
+        } else {
+            bytes = bytes.saturating_add(survey(&st, cx, s, &mut Vec::new())?);
+        }
+        plan.push((s, rename));
+    }
+    if plan.iter().any(|(_, rename)| !rename) {
+        need_space(cx, &dest, bytes)?;
+    }
+    cx.rep.totals(bytes, plan.len() as u32);
+    cx.check()?;
+    let mut st = st;
+    let conflicts: Vec<bool> = plan
+        .iter()
+        .map(|(s, _)| s.file_name().is_some_and(|n| exists(&dest.join(n))))
+        .collect();
+    for (i, (s, rename)) in plan.iter().enumerate() {
+        let name = s.file_name().ok_or(OpError::NameInvalid)?;
+        cx.rep.current(&name.to_string_lossy());
+        let remaining = conflicts[i + 1..].iter().filter(|c| **c).count() as u32;
+        if put(cx, &mut st, s, &dest, name, *rename, remaining, s)? != Put::Skipped {
+            cx.rep.item();
+        }
+    }
+    Ok(())
+}
+
+/// The policy's choice, or the user's: the job waits on the condvar until
+/// `Control::answer` or a cancel.
+fn decide(cx: &mut Cx, st: &mut Paste, q: Question) -> R<Choice> {
+    if let Policy::Always(c) = st.policy {
+        return Ok(c);
+    }
+    cx.rep.tick(true);
+    let (lock, cv) = &*cx.ctl.ask;
+    let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    g.answer = None;
+    g.question = Some(q);
+    cv.notify_all();
+    loop {
+        if cx.ctl.cancel.load(Ordering::SeqCst) {
+            g.question = None;
+            return Err(Stop::Cancel);
+        }
+        if let Some((c, all)) = g.answer.take() {
+            g.question = None;
+            if all {
+                st.policy = Policy::Always(c);
+            }
+            return Ok(c);
+        }
+        g = cv
+            .wait_timeout(g, ASK_POLL)
+            .unwrap_or_else(|e| e.into_inner())
+            .0;
+    }
+}
+
+/// Puts `src` into `dir` as `name`: renamed (`rename`, same file system and
+/// cut) or copied; a cut copy deletes its source once the copy is flushed.
+#[allow(clippy::too_many_arguments)]
+fn put(
+    cx: &mut Cx,
+    st: &mut Paste,
+    src: &Path,
+    dir: &Path,
+    name: &OsStr,
+    rename: bool,
+    remaining: u32,
+    top: &Path,
+) -> R<Put> {
+    cx.check()?;
+    let sm = pok(fs::symlink_metadata(src), src, top)?;
+    let target = dir.join(name);
+    let mut fin = target.clone();
+    let mut replaces: Option<fs::Metadata> = None;
+    if let Ok(tm) = fs::symlink_metadata(&target) {
+        if tm.dev() == sm.dev() && tm.ino() == sm.ino() {
+            // The item itself: a cut leaves it, a copy goes beside it.
+            if st.cut {
+                return Ok(Put::Done);
+            }
+            fin = free_name_os(dir, name);
+        } else {
+            let incoming = facts(src, &sm, &cx.ctl.cancel);
+            let q = Question {
+                name: name.to_os_string(),
+                dest: target.clone(),
+                incoming: incoming.clone(),
+                existing: facts(&target, &tm, &cx.ctl.cancel),
+                remaining,
+            };
+            match decide(cx, st, q)? {
+                Choice::Skip => {
+                    cx.rep.p.skipped += 1;
+                    if !rename {
+                        cx.rep.p.total = cx.rep.p.total.saturating_sub(incoming.size);
+                    }
+                    cx.rep.tick(false);
+                    return Ok(Put::Skipped);
+                }
+                Choice::KeepBoth => fin = free_name_os(dir, name),
+                Choice::Replace if sm.is_dir() && tm.is_dir() => {
+                    return merge(cx, st, src, &target, rename, top);
+                }
+                Choice::Replace => replaces = Some(tm),
+            }
+        }
+    }
+    if rename {
+        if rename_into(st, src, dir, &fin, replaces.as_ref(), top)? {
+            return Ok(Put::Done);
+        }
+        // EXDEV (a bind mount: one device number, two file systems): copy.
+        let b = survey(st, cx, src, &mut Vec::new())?;
+        need_space(cx, dir, b)?;
+        cx.rep.p.total = cx.rep.p.total.saturating_add(b);
+    }
+    copy_into(cx, st, src, &sm, dir, &fin, replaces.as_ref(), top)?;
+    if st.cut {
+        // Flushed and in place: only now is the source deleted.
+        sync_dir(dir, top)?;
+        let cancel = cx.ctl.cancel.clone();
+        if scan(src, &cancel, &mut Vec::new())? != scan(&fin, &cancel, &mut Vec::new())? {
+            return Err(OpError::Io(format!(
+                "{}: the copy does not match the original",
+                name.to_string_lossy()
+            ))
+            .into());
+        }
+        rm(None, src, sm.dev())?;
+    }
+    Ok(Put::Done)
+}
+
+/// Two folders with one name: what `src` holds goes into `target`, each
+/// entry through the same question.
+fn merge(
+    cx: &mut Cx,
+    st: &mut Paste,
+    src: &Path,
+    target: &Path,
+    rename: bool,
+    top: &Path,
+) -> R<Put> {
+    let mut names = Vec::new();
+    for e in pok(fs::read_dir(src), src, top)? {
+        names.push(pok(e, src, top)?.file_name());
+    }
+    let conflicts: Vec<bool> = names.iter().map(|n| exists(&target.join(n))).collect();
+    let mut whole = true;
+    for (i, n) in names.iter().enumerate() {
+        let remaining = conflicts[i + 1..].iter().filter(|c| **c).count() as u32;
+        if put(cx, st, &src.join(n), target, n, rename, remaining, top)? != Put::Done {
+            whole = false;
+        }
+    }
+    if !exists(top) {
+        return Err(OpError::Removed.into());
+    }
+    if st.cut && whole {
+        // Emptied by the move; something skipped keeps it.
+        match fs::remove_dir(src) {
+            Ok(()) => {}
+            Err(e) if e.raw_os_error() == Some(libc::ENOTEMPTY) => whole = false,
+            Err(e) => return Err(Stop::Err(paste_err(&e, src, top))),
+        }
+    }
+    Ok(if whole { Put::Done } else { Put::Partial })
+}
+
+/// `rename(2)` into place. Over an item of the same kind it is one atomic
+/// rename; over another kind the item goes to a temp name, the old one is
+/// removed, then the rename. A name that only changes case on a
+/// case-insensitive file system goes through a temp name. `Ok(false)`: EXDEV,
+/// nothing moved, the caller copies instead.
+fn rename_into(
+    st: &Paste,
+    src: &Path,
+    dir: &Path,
+    fin: &Path,
+    replaces: Option<&fs::Metadata>,
+    top: &Path,
+) -> R<bool> {
+    // Ok(false) when the file systems differ.
+    let first = |r: io::Result<()>, at: &Path| -> R<bool> {
+        match r {
+            Err(e) if e.raw_os_error() == Some(libc::EXDEV) => Ok(false),
+            r => pok(r, at, top).map(|()| true),
+        }
+    };
+    let incoming_dir = fs::symlink_metadata(src).is_ok_and(|m| m.is_dir());
+    let case_only = st.caps.case_insensitive
+        && src != fin
+        && src.to_string_lossy().to_lowercase() == fin.to_string_lossy().to_lowercase();
+    match replaces {
+        Some(old) if old.is_dir() || incoming_dir => {
+            let tmp = dir.join(arq_tmp());
+            if !first(fs::rename(src, &tmp), &tmp)? {
+                return Ok(false);
+            }
+            if let Err(e) = rm(None, fin, old.dev()) {
+                // Put it back where it was.
+                let _ = fs::rename(&tmp, src);
+                return Err(e);
+            }
+            pok(fs::rename(&tmp, fin), fin, top).map(|()| true)
+        }
+        _ if case_only => {
+            let tmp = dir.join(arq_tmp());
+            if !first(fs::rename(src, &tmp), &tmp)? {
+                return Ok(false);
+            }
+            pok(fs::rename(&tmp, fin), fin, top).map(|()| true)
+        }
+        _ => first(fs::rename(src, fin), fin),
+    }
+}
+
+/// Copies `src` to a temp name in `dir`, then renames it to `fin` (over a
+/// file it replaces; another kind is removed first, after the copy is whole).
+/// On any error or cancel the temp is removed.
+#[allow(clippy::too_many_arguments)]
+fn copy_into(
+    cx: &mut Cx,
+    st: &Paste,
+    src: &Path,
+    sm: &fs::Metadata,
+    dir: &Path,
+    fin: &Path,
+    replaces: Option<&fs::Metadata>,
+    top: &Path,
+) -> R<()> {
+    let tmp = dir.join(arq_tmp());
+    let r = copy_tree(cx, st, src, sm, &tmp, top, &mut Vec::new()).and_then(|()| {
+        if !exists(top) {
+            return Err(OpError::Removed.into());
+        }
+        if let Some(old) = replaces {
+            if old.is_dir() || sm.is_dir() {
+                rm(None, fin, old.dev())?;
+            }
+        }
+        pok(fs::rename(&tmp, fin), fin, top)
+    });
+    if r.is_err() {
+        cleanup(&tmp);
+    }
+    r
+}
+
+fn copy_tree(
+    cx: &mut Cx,
+    st: &Paste,
+    src: &Path,
+    m: &fs::Metadata,
+    dst: &Path,
+    top: &Path,
+    stack: &mut Vec<(u64, u64)>,
+) -> R<()> {
+    cx.check()?;
+    let ft = m.file_type();
+    if ft.is_symlink() {
+        let target = pok(fs::read_link(src), src, top)?;
+        pok(symlink(&target, dst), dst, top)?;
+    } else if ft.is_dir() {
+        let id = (m.dev(), m.ino());
+        if stack.contains(&id) {
+            return Err(OpError::Io(format!("directory loop at {}", src.display())).into());
+        }
+        stack.push(id);
+        pok(fs::create_dir(dst), dst, top)?;
+        for e in pok(fs::read_dir(src), src, top)? {
+            let e = pok(e, src, top)?;
+            let p = e.path();
+            let cm = pok(fs::symlink_metadata(&p), &p, top)?;
+            copy_tree(cx, st, &p, &cm, &dst.join(e.file_name()), top, stack)?;
+        }
+        stack.pop();
+        if st.caps.perms {
+            let _ = fs::set_permissions(dst, fs::Permissions::from_mode(m.mode() & 0o7777));
+        }
+        if let Ok(t) = m.modified() {
+            let _ = fs::File::open(dst).and_then(|f| f.set_modified(t));
+        }
+    } else if ft.is_file() {
+        durable_copy(cx, st, src, m, dst, top)?;
+    } else {
+        return Err(OpError::Io(format!(
+            "{}: not a regular file",
+            src.file_name().unwrap_or_default().to_string_lossy()
+        ))
+        .into());
+    }
+    Ok(())
+}
+
+/// One file: written whole, flushed every `SYNC_EVERY` and once at the end,
+/// then mode (when the file system keeps it) and time.
+///
+/// The periodic flush is pipelined so the copy is not slower than S16's
+/// (which never waits for the disk): at each `SYNC_EVERY` mark the window
+/// just written starts its write-back, and the job waits only for the window
+/// before it (written back meanwhile), whose pages are then dropped from the
+/// cache on both sides. At most two windows (64 MiB) are ever unflushed. The
+/// end is a full `fdatasync` before the rename.
+fn durable_copy(
+    cx: &mut Cx,
+    st: &Paste,
+    src: &Path,
+    m: &fs::Metadata,
+    dst: &Path,
+    top: &Path,
+) -> R<()> {
+    use std::os::fd::AsRawFd;
+    let mut input = pok(fs::File::open(src), src, top)?;
+    let mut output = pok(
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode_600()
+            .open(dst),
+        dst,
+        top,
+    )?;
+    // SAFETY: a valid open descriptor; a hint only.
+    unsafe { libc::posix_fadvise(input.as_raw_fd(), 0, 0, libc::POSIX_FADV_SEQUENTIAL) };
+    cx.rep.file(src.file_name().unwrap_or_default(), m.len());
+    let mut buf = std::mem::take(&mut cx.buf);
+    buf.resize(BLOCK, 0);
+    let r = (|| -> R<()> {
+        let (mut done, mut mark, mut prev) = (0u64, 0u64, None::<u64>);
+        loop {
+            let n = pok(input.read(&mut buf), src, top)?;
+            if n == 0 {
+                break;
+            }
+            pok(output.write_all(&buf[..n]), dst, top)?;
+            cx.rep.add_file(n as u64);
+            done += n as u64;
+            if done - mark >= SYNC_EVERY {
+                pok(
+                    sync_range(&output, mark, done - mark, libc::SYNC_FILE_RANGE_WRITE),
+                    dst,
+                    top,
+                )?;
+                if let Some(p) = prev {
+                    let all = libc::SYNC_FILE_RANGE_WAIT_BEFORE
+                        | libc::SYNC_FILE_RANGE_WRITE
+                        | libc::SYNC_FILE_RANGE_WAIT_AFTER;
+                    pok(sync_range(&output, p, mark - p, all), dst, top)?;
+                    fadvise_dontneed(&output, p, mark - p);
+                    fadvise_dontneed(&input, p, mark - p);
+                }
+                (prev, mark) = (Some(mark), done);
+            }
+            cx.block()?;
+        }
+        pok(output.sync_data(), dst, top)?;
+        fadvise_dontneed(&output, 0, 0);
+        fadvise_dontneed(&input, 0, 0);
+        if st.caps.perms {
+            pok(
+                output.set_permissions(fs::Permissions::from_mode(m.mode() & 0o7777)),
+                dst,
+                top,
+            )?;
+        }
+        pok(output.set_modified(pok(mtime_of(m), src, top)?), dst, top)
+    })();
+    cx.buf = buf;
+    r
 }
 
 // ------------------------------------------------------------ mkdir etc.

@@ -3513,3 +3513,6 @@
 "player.smart.region_screen" = "Регион не поддерживается. {guide}"
 "player.smart.cause_region" = "регион аккаунта не поддерживается"
 "player.smart.cause_code" = "Smart Life не принял код пользователя"
+"arquivos.err_name_here" = "Invalid name on this card: {name}"
+"arquivos.err_too_big" = "{name} is too big for this card (FAT holds at most 4 GB per file)"
+"arquivos.err_removed" = "The card or USB drive was removed"

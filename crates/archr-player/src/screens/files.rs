@@ -1226,6 +1226,14 @@ pub(crate) fn error_text(cx: &Cx, e: &OpError) -> String {
         OpError::NoSpace => cx.t("player.files.err_no_space"),
         OpError::NotFound => cx.t("player.files.err_not_found"),
         OpError::NameInvalid => cx.t("player.files.err_name"),
+        OpError::NameInvalidFor { name } => cx.i18n.format(
+            "arquivos.err_name_here",
+            &[("name", &name.to_string_lossy())],
+        ),
+        OpError::TooBigForFs { name } => cx
+            .i18n
+            .format("arquivos.err_too_big", &[("name", &name.to_string_lossy())]),
+        OpError::Removed => cx.t("arquivos.err_removed"),
         OpError::BadArchive => cx.t("player.files.err_archive"),
         OpError::WrongPassword => cx.t("player.files.err_password"),
         OpError::Io(reason) => cx.i18n.format("player.files.err_io", &[("reason", reason)]),

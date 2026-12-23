@@ -1723,6 +1723,7 @@ impl Mockups {
                 current: "Trilha Serra do Cipó.mkv".into(),
                 speed: 13_002_342,
                 eta: Some(std::time::Duration::from_secs(19)),
+                ..Default::default()
             })),
             // S16b: Fotos 2025.zip (312 MB): two folders and the mock-up's
             // files (7-Zip is not run: the listing is given).
