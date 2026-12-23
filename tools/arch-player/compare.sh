@@ -8,6 +8,10 @@
 # (archr-player --capture) and writes target/arch-player-compare/index.html,
 # each capture beside docs/arch-player/maquetes/png/<id>-<WxH>.png. A
 # mock-up PNG that is missing is rendered with `node build.js <code>` first.
+# Codes starting with s40 (Arquivos) take the mock-up from
+# docs/arquivos/maquetes/png/<code>-640x480.png (tools/arquivos/render-mockups.sh),
+# are also captured at 480x320, and the other sizes read
+# "sem maquete: conferir proporção" on the mock-up side.
 # PREFIX keeps only the screens whose code starts with it (s07, s08a).
 # The approved mock-up is the contract: look at every pair.
 set -euo pipefail
@@ -16,6 +20,8 @@ repo=$(cd "${here}/../.." && pwd)
 maquetes=${repo}/docs/arch-player/maquetes
 out=${repo}/target/arch-player-compare
 sizes=(640x480 720x720 1024x768)
+s40_sizes=(640x480 480x320 720x720 1024x768)
+arquivos=${repo}/docs/arquivos/maquetes/png
 
 cd "${repo}"
 systemd-run --user --scope -q -p MemoryMax=12G \
@@ -39,16 +45,26 @@ rows=""
 count=0
 while read -r code slug; do
 	wanted "${code}" || continue
-	for size in "${sizes[@]}"; do
-		mock=${maquetes}/png/${slug}-${size}.png
-		if [ ! -s "${mock}" ]; then
+	size_list=("${sizes[@]}")
+	[[ ${code} == s40* ]] && size_list=("${s40_sizes[@]}")
+	for size in "${size_list[@]}"; do
+		nomock=0
+		if [[ ${code} == s40* ]]; then
+			mock=${arquivos}/${code}-${size}.png
+			[ "${size}" = 640x480 ] || nomock=1
+		else
+			mock=${maquetes}/png/${slug}-${size}.png
+		fi
+		if [ "${nomock}" = 0 ] && [[ ${code} != s40* ]] && [ ! -s "${mock}" ]; then
 			(cd "${maquetes}" && node build.js "${code}") >&2 ||
 				echo "compare: cannot render the mock-up ${slug} (node build.js)" >&2
 		fi
 		"${bin}" --capture "${code}" --size "${size}" --out "${out}/cap/${slug}-${size}.png"
 		mock_cell="<p class=miss>mock-up missing</p>"
-		if [ -s "${mock}" ]; then
-			cp "${mock}" "${out}/mock/"
+		if [ "${nomock}" = 1 ]; then
+			mock_cell="<p class=miss>sem maquete: conferir proporção</p>"
+		elif [ -s "${mock}" ]; then
+			cp "${mock}" "${out}/mock/${slug}-${size}.png"
 			mock_cell="<img src=\"mock/${slug}-${size}.png\" alt=\"mock-up\">"
 		fi
 		rows+="<section><h2>${slug} · ${size}</h2><div class=pair>"
