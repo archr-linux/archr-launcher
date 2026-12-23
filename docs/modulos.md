@@ -6,11 +6,11 @@ conversa por JSON. O módulo **declara** no `module.toml` o que acrescenta
 receber) e o launcher desenha tudo com os próprios componentes. O módulo nunca
 desenha pixels, nunca lê o controle e nunca roda como root.
 
-Este guia descreve a **API 4**. Módulos com `api_version` de 1 a 3
+Este guia descreve a **API 5**. Módulos com `api_version` de 1 a 3
 continuam rodando; as permissões `config_write`, `hooks`, `system` e `launch`
 exigem `api_version = 2`; o `cpu-tune` e a página de detalhe exigem
 `api_version = 3` (seção 9); o app com telas próprias e a permissão `install`
-exigem `api_version = 4` (seção 10). A especificação completa das fases 2 e 3 (ameaças,
+exigem `api_version = 4` (seção 10); os apps do sistema, como o Arquivos, exigem `api_version = 5` (seção 11). A especificação completa das fases 2 e 3 (ameaças,
 mitigações, o que ainda aguarda) está em
 `docs/superpowers/specs/2026-10-29-modulos-fases-2-3.md`. Linguagens garantidas na imagem:
 **sh/bash + `jq`** e **binários aarch64**. Python pode existir na imagem, mas
@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 4
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.19.1), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.20.0), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -209,6 +209,7 @@ usuário do próprio módulo. O valor também chega no `initialize` e no
 | `launch = true` | `game.launch` logo após o usuário escolher uma ação do módulo (API 2) | "Abre jogos" |
 | `install = ["gb", ...]` | `rom.install`/`rom.list`/`rom.remove` nesses sistemas, `port.*` com `"ports"`, só para o que o próprio módulo instalou (API 4) | "Instala jogos em: Game Boy, …, Ports (PortMaster)" (âmbar) |
 | `[app]` | um item próprio no carrossel e telas do módulo (API 4) | "Tem telas próprias" |
+| `files = true` | só com `runtime = "system"`: o app do sistema lê e escreve nos seus arquivos, com as regras dele (API 5; seção 11) | "Lê, muda e apaga todos os seus arquivos; roda como o sistema" (âmbar) |
 
 As permissões em âmbar aparecem primeiro na lista.
 
@@ -1248,3 +1249,84 @@ ele. Desde o launcher 0.5.0 a lista traz também `screen.transfer` (a espera no
 detalhe), `button.hint` e `button.disabled`: um launcher anterior ignora esses
 campos, então o app só deve contar com eles (mudar os botões durante uma
 espera, por exemplo) quando estão na lista.
+
+## 11. API 5 — apps do sistema
+
+Um **app do sistema** é um programa que o próprio sistema traz (hoje, só o
+**Arquivos**, veja `docs/arquivos.md`). O código dele vem no pacote
+`arch-player`, junto com a imagem e as atualizações do sistema; o módulo da
+Loja com o mesmo id **não tem código nenhum**: só liga e desliga o app e mostra
+a lista de permissões. Por isso a API 5 existe: sem ela, um app que mexe nos
+arquivos do usuário teria de ser um processo de módulo, isolado demais para
+isso, ou ficar fora da Loja e do menu de módulos, sem como ser desligado.
+
+### 11.1 O manifesto
+
+```toml
+id = "arquivos"
+name = "Arquivos"
+version = "1.0.0"
+api_version = 5
+
+[run]
+runtime = "system"
+entry = "arquivos"          # igual ao id; é a chave da lista fixa abaixo
+
+[app]
+label = "Arquivos"
+subtitle = "Gerenciador de arquivos"
+icon = "icons/folder-open.svg"
+
+[permissions]
+files = true
+```
+
+Regras (o launcher recusa o pacote se alguma falhar):
+
+- `runtime = "system"` exige `api_version = 5`. Não há `run.mode` nem
+  `run.entry` de arquivo: nada roda.
+- `entry` precisa ser um app da **lista fixa compilada no launcher** e igual ao
+  `id`. Hoje a lista tem uma linha: `arquivos` → `/usr/bin/start_archfiles.sh`.
+  Um módulo comum não pode usar um id reservado dessa lista.
+- `[app]` é obrigatório (`label`, `subtitle`, `icon`; sem `home` nem `art`).
+- `permissions.files = true` é obrigatório, e nenhuma outra permissão é aceita.
+  `files` só vale com `runtime = "system"`. A linha da permissão sai em **âmbar**,
+  a primeira da lista.
+- `hooks`, `start`, `quick`, `settings` e `limits` são recusados.
+- `--check-module` aceita um pacote sem código.
+
+### 11.2 O launcher nunca roda um processo
+
+O launcher **nunca** inicia um processo para um app do sistema: não há daemon,
+nem oneshot, nem sandbox, nem `initialize`. O item do carrossel entrega a tela
+ao script de início, do mesmo jeito que entrega a um jogo
+(`game '/usr/bin/start_archfiles.sh'`). Se o script não existe (sistema mais
+velho que o app), o launcher mostra o aviso "Precisa de uma atualização do
+sistema" e fica onde está. O item só aparece com o script presente, a não ser
+que o módulo da Loja esteja instalado (aí a linha aparece e o aviso explica).
+
+### 11.3 Ligado por padrão e o marcador
+
+- **O app vem ligado.** Sem registro do módulo, o app está ligado: o jogador
+  não precisa instalar nada.
+- **A Loja liga e desliga.** Instalar o módulo "Arquivos" da Loja é só o botão
+  do app; o módulo instalado manda (a chave e o consentimento dele, como em
+  qualquer módulo). Remover o módulo da Loja desliga o app e deixa o script do
+  sistema intacto; instalar de novo liga.
+- **O marcador** `/storage/.config/archr-launcher/system-apps` lista, um id por
+  linha, os apps do sistema ligados. O launcher **sempre** o escreve (a cada
+  `reload`, só quando o conteúdo muda), para o lado do sistema, o `arch-player`,
+  saber se o Arquivos está ligado:
+  - arquivo **ausente** = o padrão, **ligado**;
+  - arquivo com `arquivos` = ligado;
+  - arquivo **vazio** (e não removido) = **tudo desligado**.
+- No player, `arquivos::installed` pede o script `/usr/bin/start_archfiles.sh`
+  **e** (marcador ausente **ou** com a linha `arquivos`).
+
+### 11.4 `ARCHR_API_VERSION`
+
+A variável `ARCHR_API_VERSION` que o launcher passa a um módulo é a **API do
+launcher** (hoje 5), não a do módulo; os módulos de API 1 a 4 continuam rodando
+sem mudança. Um launcher mais velho recusa um `api_version = 5` ("API mais nova
+que a do launcher"), então um módulo de app do sistema não instala em
+launchers anteriores à 0.20.0.
