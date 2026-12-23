@@ -160,7 +160,7 @@ fn undo_cap_by_bytes() {
     while b.undo() {
         n += 1;
     }
-    assert!((2..12).contains(&n), "{n}");
+    assert_eq!(n, 7);
 }
 
 #[test]
@@ -329,12 +329,13 @@ fn save_detects_change_on_disk() {
 fn save_missing_parent_fails_with_message() {
     let dir = tempfile::tempdir().unwrap();
     let mut b = Buffer::from_text("hi");
+    b.insert("!");
     let path = dir.path().join("gone").join("a.txt");
     match b.save(&path, false) {
         Err(SaveError::Io(m)) => assert!(!m.is_empty()),
         other => panic!("{other:?}"),
     }
-    assert!(b.dirty() || !b.dirty()); // state untouched, no panic
+    assert!(b.dirty());
 }
 
 #[test]
@@ -350,15 +351,102 @@ fn save_new_file_and_no_temp_left() {
 
 #[test]
 fn save_keeps_mode() {
-    let (_d, path, mut b) = load_bytes(b"#!/bin/sh\n");
+    let (_d, path, b) = load_bytes(b"#!/bin/sh\n");
+    drop(b);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-    // the permission change updates ctime only; reload to refresh the stamp
-    let mut b2 = Buffer::load(&path).unwrap();
-    b2.insert("# ");
-    b2.save(&path, false).unwrap();
+    // chmod touches ctime only, but reload anyway to be independent of it
+    let mut b = Buffer::load(&path).unwrap();
+    b.insert("# ");
+    b.save(&path, false).unwrap();
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o755
     );
-    let _ = &mut b;
+}
+
+#[test]
+fn save_detects_deleted_file() {
+    let (_d, path, mut b) = load_bytes(b"one\n");
+    b.insert("x");
+    fs::remove_file(&path).unwrap();
+    assert!(matches!(
+        b.save(&path, false),
+        Err(SaveError::ChangedOnDisk)
+    ));
+    assert!(!path.exists());
+    b.save(&path, true).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"xone\n");
+}
+
+#[test]
+fn save_detects_mtime_only_change() {
+    let (_d, path, mut b) = load_bytes(b"one\n");
+    b.insert("x");
+    let f = fs::OpenOptions::new().write(true).open(&path).unwrap();
+    f.set_modified(SystemTime::now() + Duration::from_secs(3600))
+        .unwrap();
+    drop(f);
+    assert_eq!(fs::read(&path).unwrap().len(), 4); // same size
+    assert!(matches!(
+        b.save(&path, false),
+        Err(SaveError::ChangedOnDisk)
+    ));
+}
+
+#[test]
+fn lone_cr_at_end_roundtrips() {
+    let (_d, path, mut b) = load_bytes(b"a\nb\r");
+    assert_eq!(b.line(1), "b\r");
+    b.save(&path, false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"a\nb\r");
+    let (_d2, path2, mut c) = load_bytes(b"a\r\nb\r\n");
+    assert_eq!(c.line(1), "b");
+    c.save(&path2, false).unwrap();
+    assert_eq!(fs::read(&path2).unwrap(), b"a\r\nb\r\n");
+}
+
+#[test]
+fn dirty_follows_the_save_point() {
+    let (_d, path, mut b) = load_bytes(b"one\n");
+    assert!(!b.dirty());
+    b.insert("x");
+    assert!(b.dirty());
+    assert!(b.undo());
+    assert!(!b.dirty());
+    assert!(b.redo());
+    assert!(b.dirty());
+    b.save(&path, false).unwrap();
+    assert!(!b.dirty());
+    b.insert("y"); // must not merge into the saved step
+    assert!(b.dirty());
+    assert!(b.undo());
+    assert!(!b.dirty());
+    assert_eq!(b.line(0), "xone");
+    assert!(b.undo());
+    assert!(b.dirty());
+}
+
+#[test]
+fn undo_cap_holds_while_typing_merges() {
+    let mut b = Buffer::from_text("");
+    let big = "y".repeat(1 << 20);
+    for _ in 0..5 {
+        b.insert(&big);
+        b.move_to(Pos { line: 0, col: 0 }, false);
+    }
+    let mut n = 0;
+    while b.undo() {
+        n += 1;
+    }
+    assert!(n <= 4, "{n}");
+}
+
+#[test]
+fn save_keeps_new_file_umask_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("n.txt");
+    Buffer::from_text("x").save(&path, false).unwrap();
+    let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode & 0o600, 0o600);
+    assert_eq!(mode & !0o666, 0);
 }

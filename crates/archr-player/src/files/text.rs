@@ -163,6 +163,8 @@ struct Edit {
     after: Pos,
     /// A single typed character: may merge with the next one.
     typing: bool,
+    /// Unique per state change; `dirty` compares the top id to the saved one.
+    id: u64,
 }
 
 impl Edit {
@@ -195,7 +197,9 @@ pub struct Buffer {
     redo: Vec<Edit>,
     /// The last edit was a typed char and nothing moved since.
     group_open: bool,
-    dirty: bool,
+    /// Id of the top undo step when the file was loaded/saved (0 = none).
+    saved: u64,
+    next_id: u64,
     encoding: Encoding,
     encoding_changed: bool,
     eol: Eol,
@@ -214,7 +218,8 @@ impl Buffer {
             undo_bytes: 0,
             redo: Vec::new(),
             group_open: false,
-            dirty: false,
+            saved: 0,
+            next_id: 1,
             encoding: Encoding::Utf8,
             encoding_changed: false,
             eol: Eol::Lf,
@@ -235,11 +240,19 @@ impl Buffer {
         let lf = text.matches('\n').count() - crlf;
         self.eol = if crlf > lf { Eol::CrLf } else { Eol::Lf };
         self.final_newline = text.ends_with('\n');
-        let body = text.strip_suffix('\n').unwrap_or(text);
-        self.lines = body
-            .split('\n')
-            .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
-            .collect();
+        // Strip '\r' only from lines that end with '\n'; a lone CR at the
+        // very end of the file stays (byte-exact round trip).
+        let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+        let n = lines.len();
+        for l in &mut lines[..n - 1] {
+            if l.ends_with('\r') {
+                l.pop();
+            }
+        }
+        if self.final_newline {
+            lines.pop();
+        }
+        self.lines = lines;
     }
 
     pub fn load(path: &Path) -> Result<Buffer, LoadError> {
@@ -335,60 +348,93 @@ impl Buffer {
             )));
         }
         let existing = fs::metadata(&target).ok();
-        if !force && existing.is_some() {
+        if !force {
             let now = stamp_of(&target);
             let known = self
                 .stamp
                 .as_ref()
                 .filter(|(p, _)| p == path)
                 .map(|(_, s)| *s);
-            if now != known {
+            // A loaded file that vanished or changed, or an existing file
+            // that is not the one loaded, asks first. A new file does not.
+            if (known.is_some() || now.is_some()) && now != known {
                 return Err(SaveError::ChangedOnDisk);
             }
         }
         let bytes = self.encode();
-        let tmp = parent.join(format!(".arq_edit_{}", std::process::id()));
-        let result = (|| -> Result<(), SaveError> {
-            let mut f = fs::OpenOptions::new()
+        // New files: 0o666 so the umask applies. Existing: 0o600 until the
+        // original mode is copied over.
+        let create_mode = if existing.is_some() { 0o600 } else { 0o666 };
+        let mut tmp = parent.join(format!(".arq_edit_{}", std::process::id()));
+        let mut file = None;
+        for n in 0..32 {
+            if n > 0 {
+                tmp = parent.join(format!(".arq_edit_{}_{n}", std::process::id()));
+            }
+            // create_new never follows a symlink planted at the temp name.
+            match fs::OpenOptions::new()
                 .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
+                .create_new(true)
+                .mode(create_mode)
                 .open(&tmp)
-                .map_err(|e| io("não foi possível criar o arquivo temporário", e))?;
-            f.write_all(&bytes).map_err(|e| io("falha ao gravar", e))?;
-            f.sync_all().map_err(|e| io("falha ao sincronizar", e))?;
-            let mode = existing
-                .as_ref()
-                .map_or(0o644, |m| m.permissions().mode() & 0o7777);
-            f.set_permissions(fs::Permissions::from_mode(mode))
-                .map_err(|e| io("falha ao copiar as permissões", e))?;
+            {
+                Ok(f) => {
+                    file = Some(f);
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(io("não foi possível criar o arquivo temporário", e)),
+            }
+        }
+        let Some(mut f) = file else {
+            return Err(SaveError::Io(
+                "não foi possível criar o arquivo temporário".into(),
+            ));
+        };
+        // vfat/exFAT and unprivileged users cannot chown/chmod: not errors.
+        let soft = |e: &std::io::Error| {
+            matches!(
+                e.raw_os_error(),
+                Some(libc::EPERM)
+                    | Some(libc::EINVAL)
+                    | Some(libc::ENOSYS)
+                    | Some(libc::EOPNOTSUPP)
+                    | Some(libc::ENOTSUP)
+            )
+        };
+        let result = (|| -> Result<(), SaveError> {
             if let Some(m) = &existing {
-                // Filesystems without owners (FAT/exFAT) or no privilege:
-                // not an error.
+                // Owner first: chown clears setuid/setgid, chmod restores.
                 let r = unsafe { libc::fchown(f.as_raw_fd(), m.uid(), m.gid()) };
                 if r != 0 {
                     let e = std::io::Error::last_os_error();
-                    if !matches!(
-                        e.raw_os_error(),
-                        Some(libc::EPERM)
-                            | Some(libc::EINVAL)
-                            | Some(libc::ENOSYS)
-                            | Some(libc::EOPNOTSUPP)
-                    ) {
+                    if !soft(&e) {
                         return Err(io("falha ao copiar o dono", e));
                     }
                 }
+                let mode = m.permissions().mode() & 0o7777;
+                if let Err(e) = f.set_permissions(fs::Permissions::from_mode(mode)) {
+                    if !soft(&e) {
+                        return Err(io("falha ao copiar as permissões", e));
+                    }
+                }
             }
-            drop(f);
+            f.write_all(&bytes).map_err(|e| io("falha ao gravar", e))?;
+            f.sync_all().map_err(|e| io("falha ao sincronizar", e))?;
             fs::rename(&tmp, &target).map_err(|e| io("falha ao substituir o arquivo", e))
         })();
+        drop(f);
         if let Err(e) = result {
             let _ = fs::remove_file(&tmp);
             return Err(e);
         }
+        // Make the rename itself durable.
+        if let Ok(d) = fs::File::open(&parent) {
+            let _ = d.sync_all();
+        }
         self.stamp = stamp_of(&target).map(|s| (path.to_path_buf(), s));
-        self.dirty = false;
+        self.saved = self.top_id();
+        self.group_open = false;
         Ok(())
     }
 
@@ -432,6 +478,19 @@ impl Buffer {
     fn push_undo(&mut self, e: Edit) {
         self.undo_bytes += e.cost();
         self.undo.push_back(e);
+        self.enforce_cap();
+    }
+
+    fn top_id(&self) -> u64 {
+        self.undo.back().map_or(0, |e| e.id)
+    }
+
+    fn fresh_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn enforce_cap(&mut self) {
         while self.undo.len() > 1 && (self.undo.len() > UNDO_STEPS || self.undo_bytes > UNDO_BYTES)
         {
             if let Some(old) = self.undo.pop_front() {
@@ -461,13 +520,18 @@ impl Buffer {
                 .back()
                 .is_some_and(|l| l.typing && l.after == a && before == a);
         if merged {
+            let id = self.fresh_id();
             if let Some(last) = self.undo.back_mut() {
                 last.inserted.push_str(ins);
                 last.after = end;
+                last.id = id;
             }
             self.undo_bytes += ins.len();
+            self.enforce_cap();
         } else {
+            let id = self.fresh_id();
             self.push_undo(Edit {
+                id,
                 at: a,
                 removed,
                 inserted: ins.to_string(),
@@ -480,7 +544,6 @@ impl Buffer {
         self.cursor = end;
         self.anchor = None;
         self.want_col = None;
-        self.dirty = true;
     }
 
     // --- editing --------------------------------------------------------
@@ -772,7 +835,6 @@ impl Buffer {
         self.anchor = None;
         self.group_open = false;
         self.want_col = None;
-        self.dirty = true;
         self.redo.push(e);
         true
     }
@@ -787,7 +849,6 @@ impl Buffer {
         self.anchor = None;
         self.group_open = false;
         self.want_col = None;
-        self.dirty = true;
         self.push_undo(e);
         true
     }
@@ -919,7 +980,7 @@ impl Buffer {
     }
 
     pub fn dirty(&self) -> bool {
-        self.dirty
+        self.top_id() != self.saved
     }
 
     pub fn encoding(&self) -> Encoding {
