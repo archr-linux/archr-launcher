@@ -3627,3 +3627,22 @@
 "arquivos.conflict_all" = "Apply to all"
 "arquivos.conflict_left" = { one = "({count} left)", few = "({count} left)", many = "({count} left)", other = "({count} left)" }
 "arquivos.conflict_when" = "{month}/{day} {hour}:{minute}"
+"arquivos.delete_title" = { one = "Delete {count} item?", few = "Delete {count} items?", many = "Delete {count} items?", other = "Delete {count} items?" }
+"arquivos.delete_trash" = "Move to trash"
+"arquivos.delete_trash_sub" = "Can be restored later"
+"arquivos.delete_forever" = "Delete permanently"
+"arquivos.delete_forever_sub" = "Cannot be undone"
+"arquivos.done_trash" = { one = "{count} item moved to the trash", few = "{count} items moved to the trash", many = "{count} items moved to the trash", other = "{count} items moved to the trash" }
+"arquivos.done_delete" = { one = "{count} item deleted", few = "{count} items deleted", many = "{count} items deleted", other = "{count} items deleted" }
+"arquivos.done_restore" = { one = "{count} item restored", few = "{count} items restored", many = "{count} items restored", other = "{count} items restored" }
+"arquivos.done_empty" = "Trash emptied"
+"arquivos.hint_restore" = "Restore"
+"arquivos.hint_empty" = "Empty trash"
+"arquivos.trash_col_item" = "ITEM · ORIGIN"
+"arquivos.trash_col_deleted" = "DELETED"
+"arquivos.trash_today" = "today {time}"
+"arquivos.trash_yesterday" = "yesterday {time}"
+"arquivos.trash_empty" = "The trash is empty"
+"arquivos.trash_not_restorable" = "This item cannot be restored"
+"arquivos.empty_title" = "Empty the trash?"
+"arquivos.empty_confirm" = "Empty trash"

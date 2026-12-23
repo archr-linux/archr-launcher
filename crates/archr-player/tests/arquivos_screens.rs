@@ -79,14 +79,14 @@ fn ids_and_registered() {
         ScreenId::S40f,
         ScreenId::S40l,
         ScreenId::S40o,
+        ScreenId::S40g,
+        ScreenId::S40j,
     ] {
         assert!(REGISTERED.contains(&id), "{id:?}");
     }
     for id in [
-        ScreenId::S40g,
         ScreenId::S40h,
         ScreenId::S40i,
-        ScreenId::S40j,
         ScreenId::S40k,
         ScreenId::S40m,
         ScreenId::S40n,
@@ -499,7 +499,7 @@ fn the_mockup_capture_is_the_launchers_arquivos() {
 #[test]
 fn a_screen_not_built_yet_is_cheap_and_leaves() {
     let mut cx = Cx::fixture(640, 480);
-    let mut s = screens::build(ScreenId::S40g, &mut cx);
+    let mut s = screens::build(ScreenId::S40h, &mut cx);
     assert!(!s.loading());
     assert!(matches!(s.poll(&mut cx), Nav::Stay));
     assert!(matches!(s.input(Button::B, &mut cx), Nav::Pop));

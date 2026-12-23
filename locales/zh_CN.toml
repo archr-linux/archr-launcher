@@ -3634,3 +3634,22 @@
 "arquivos.conflict_all" = "Apply to all"
 "arquivos.conflict_left" = { other = "({count} left)" }
 "arquivos.conflict_when" = "{month}/{day} {hour}:{minute}"
+"arquivos.delete_title" = { other = "Delete {count} items?" }
+"arquivos.delete_trash" = "Move to trash"
+"arquivos.delete_trash_sub" = "Can be restored later"
+"arquivos.delete_forever" = "Delete permanently"
+"arquivos.delete_forever_sub" = "Cannot be undone"
+"arquivos.done_trash" = { other = "{count} items moved to the trash" }
+"arquivos.done_delete" = { other = "{count} items deleted" }
+"arquivos.done_restore" = { other = "{count} items restored" }
+"arquivos.done_empty" = "Trash emptied"
+"arquivos.hint_restore" = "Restore"
+"arquivos.hint_empty" = "Empty trash"
+"arquivos.trash_col_item" = "ITEM · ORIGIN"
+"arquivos.trash_col_deleted" = "DELETED"
+"arquivos.trash_today" = "today {time}"
+"arquivos.trash_yesterday" = "yesterday {time}"
+"arquivos.trash_empty" = "The trash is empty"
+"arquivos.trash_not_restorable" = "This item cannot be restored"
+"arquivos.empty_title" = "Empty the trash?"
+"arquivos.empty_confirm" = "Empty trash"

@@ -52,11 +52,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 pub mod actions;
+pub mod delete;
 pub mod panes;
 pub mod places;
 pub mod transfer;
 
 pub use actions::{ActionsScreen, NameScreen, ViewScreen};
+pub use delete::{DeleteScreen, TrashScreen};
 pub use panes::PanesScreen;
 pub use places::{Column, PlacesScreen};
 pub use transfer::{ConflictScreen, TransferScreen};
@@ -263,6 +265,8 @@ enum Done {
     Placed(Box<places::Found>),
     /// The state file was written (or not).
     Saved(std::io::Result<()>),
+    /// The trash's workers: S40g's check, S40j's listing, the purge.
+    Trash(delete::Found),
 }
 
 /// Something the panes' screen has to tell or do.
@@ -329,6 +333,8 @@ pub struct Arquivos {
     /// The actions' operation, the name asked for, what the next screen
     /// works on ([`actions`]).
     pub(crate) act: actions::Act,
+    /// The trash's part: S40g's check, S40j's items, the purge ([`delete`]).
+    pub(crate) del: delete::Del,
     /// The mock-ups' S40e and S40f figures (captures only).
     pub pose: transfer::Pose,
 }
@@ -397,6 +403,7 @@ impl Arquivos {
             looking: None,
             next_look: Instant::now() + LOOK_EVERY,
             act: actions::Act::default(),
+            del: delete::Del::default(),
             pose: transfer::Pose::default(),
         };
         a.roots = a.compute_roots();
@@ -719,6 +726,9 @@ impl Arquivos {
                             None => self.go_or(pane, saved, None, self.homes(), false),
                         }
                     }
+                    // Opened: the trash's old items go, once a day (after
+                    // the listings, on a worker).
+                    self.auto_purge();
                 }
                 Done::Listed {
                     pane,
@@ -828,9 +838,11 @@ impl Arquivos {
                         self.save_state();
                     }
                 }
+                Done::Trash(found) => self.trash_done(key, found),
             }
         }
         self.poll_op();
+        self.guard_purge();
         self.look();
     }
 

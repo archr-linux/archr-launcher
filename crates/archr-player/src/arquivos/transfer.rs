@@ -91,10 +91,13 @@ impl Arquivos {
         )
     }
 
-    /// The running paste's job.
+    /// The running paste's job, or a restore's (S40j): S40f answers the
+    /// questions of both.
     fn paste_job(&self) -> Option<&Job> {
         match self.running_job() {
-            Some((job, super::actions::Work::Paste { .. })) => Some(job),
+            Some((job, super::actions::Work::Paste { .. } | super::actions::Work::Restore)) => {
+                Some(job)
+            }
             _ => None,
         }
     }
@@ -255,12 +258,19 @@ fn when_text(cx: &Cx, t: Option<SystemTime>) -> String {
 }
 
 /// A text size of the mock-ups (css px), rounded up as the layout's are.
-fn tpx(cx: &Cx, reference: f32) -> u16 {
+pub(super) fn tpx(cx: &Cx, reference: f32) -> u16 {
     ((reference * cx.m.scale - 0.01).ceil() as u16).max(1)
 }
 
 /// One line of text at (x, y) in a box `lh` high, as wide as it is.
-fn text_at(f: &mut Frame, s: &str, st: Style, x: i32, y: i32, lh: i32) -> Result<(), String> {
+pub(super) fn text_at(
+    f: &mut Frame,
+    s: &str,
+    st: Style,
+    x: i32,
+    y: i32,
+    lh: i32,
+) -> Result<(), String> {
     if s.is_empty() {
         return Ok(());
     }
@@ -269,7 +279,7 @@ fn text_at(f: &mut Frame, s: &str, st: Style, x: i32, y: i32, lh: i32) -> Result
 }
 
 /// `s` with its right edge at `right`; its width.
-fn text_right(
+pub(super) fn text_right(
     f: &mut Frame,
     s: &str,
     st: Style,
@@ -308,21 +318,21 @@ fn bar(f: &mut Frame, cx: &Cx, r: Rect, frac: f64) -> Result<(), String> {
 
 /// The dialog's card: opaque under the theme's glass (nothing of the
 /// panes shows through), as the actions' cards are.
-fn card(f: &mut Frame, cx: &Cx, r: Rect) -> Result<(), String> {
+pub(super) fn card(f: &mut Frame, cx: &Cx, r: Rect) -> Result<(), String> {
     let radius = 16. * cx.m.scale;
     f.fill(r, radius, cx.theme.background)?;
     f.panel(r, radius, glass(cx))
 }
 
 /// A box inside the card (the current file, O QUE CHEGA).
-fn inset(f: &mut Frame, cx: &Cx, r: Rect, radius: f32) -> Result<(), String> {
+pub(super) fn inset(f: &mut Frame, cx: &Cx, r: Rect, radius: f32) -> Result<(), String> {
     let bg = cx.theme.background;
     f.panel(r, radius, (Rgba { a: 0xB0, ..bg }, cx.theme.border, None))
 }
 
 /// Where the dialog goes: centred between the header and the footer,
 /// higher when it is too tall for that.
-fn place(cx: &Cx, w: i32, h: i32) -> Rect {
+pub(super) fn place(cx: &Cx, w: i32, h: i32) -> Rect {
     let m = &cx.m;
     let x = (m.w as i32 - w) / 2;
     let (top, bottom) = (m.top_h, m.h as i32 - m.foot_h);
@@ -337,7 +347,7 @@ fn place(cx: &Cx, w: i32, h: i32) -> Rect {
 /// The head of both dialogs: an icon, the title and the line under it
 /// (`sub_dim`, then `sub_lit` in the text's ink); its height.
 #[allow(clippy::too_many_arguments)]
-fn head(
+pub(super) fn head(
     f: &mut Frame,
     cx: &Cx,
     icon: Icon,

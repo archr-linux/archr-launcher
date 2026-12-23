@@ -62,10 +62,20 @@ const MAX_FINISHED: usize = 4;
 /// What an operation of the actions does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Work {
-    Paste { cut: bool },
+    Paste {
+        cut: bool,
+    },
     Rename,
     Mkdir,
     NewFile,
+    /// Mover para a lixeira (S40g).
+    Trash,
+    /// Apagar definitivamente (S40g).
+    Delete,
+    /// Restaurar (S40j); its conflicts are asked in S40f.
+    Restore,
+    /// Esvaziar a lixeira (S40j).
+    EmptyTrash,
 }
 
 /// A name the keyboard (S40o) asks for.
@@ -112,7 +122,7 @@ pub struct Act {
     /// The file the editor (S40h) opens.
     editing: Option<PathBuf>,
     /// What Apagar… (S40g) and Permissões/Propriedades (S40i) work on.
-    subject: Vec<PathBuf>,
+    pub(super) subject: Vec<PathBuf>,
     /// S40i opens on the permissions (else the properties).
     perms: bool,
 }
@@ -217,11 +227,15 @@ impl Arquivos {
     }
 
     /// The engine's world: the file systems' capabilities from the mounts
-    /// Arquivos knows (a test's or the console's).
+    /// Arquivos knows (a test's or the console's), and the mount table the
+    /// trash's operations read, in real paths.
     fn env(&self) -> Env {
         let mounts = self.mounts.clone();
         let prefix = self.prefix.clone();
+        let source = Arc::clone(&self.mount_source);
+        let at = self.prefix.clone();
         Env {
+            mounts: Arc::new(move || super::delete::real_mounts(&at, source())),
             caps_of: Arc::new(move |real: &Path| {
                 let console = match prefix.as_deref().map(|root| real.strip_prefix(root)) {
                     Some(Ok(rel)) => Path::new("/").join(rel),
@@ -260,6 +274,10 @@ impl Arquivos {
             // Moved: nothing is left to paste.
             self.clip = None;
         }
+        if matches!(run.work, Work::Trash | Work::Restore | Work::EmptyTrash) {
+            // Locais' next look looks whether the trash holds something.
+            self.trash_due = true;
+        }
         for pane in 0..2 {
             self.refresh(pane);
         }
@@ -283,7 +301,10 @@ impl Arquivos {
         self.take_finished_if(|_| true)
     }
 
-    fn take_finished_if(&mut self, want: impl Fn(&Finished) -> bool) -> Option<Finished> {
+    pub(super) fn take_finished_if(
+        &mut self,
+        want: impl Fn(&Finished) -> bool,
+    ) -> Option<Finished> {
         let at = self.act.finished.iter().position(want)?;
         let done = self.act.finished.remove(at);
         if self.act.finished.is_empty() {
@@ -339,6 +360,11 @@ pub fn finished_text(cx: &Cx, done: &Finished) -> String {
             return super::transfer::paste_text(cx, cut, &done.outcome, done.counts);
         }
     }
+    if let (Outcome::Done { items }, Some(key)) =
+        (&done.outcome, super::delete::done_key(done.work))
+    {
+        return super::delete::done_text(cx, key, done.work, *items, done.counts);
+    }
     match &done.outcome {
         Outcome::Done { .. } => cx.t(match done.work {
             Work::Paste { cut: false } => "player.files.done_copy",
@@ -346,6 +372,10 @@ pub fn finished_text(cx: &Cx, done: &Finished) -> String {
             Work::Rename => "player.files.done_rename",
             Work::Mkdir => "player.files.done_mkdir",
             Work::NewFile => "arquivos.done_new_file",
+            // Said by `delete::done_text`.
+            Work::Trash | Work::Delete | Work::Restore | Work::EmptyTrash => {
+                "player.files.done_delete"
+            }
         }),
         Outcome::Cancelled => cx.t("player.files.cancelled"),
         Outcome::NeedsPassword => cx.t("player.files.err_password"),

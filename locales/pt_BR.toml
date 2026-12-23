@@ -3627,3 +3627,22 @@
 "arquivos.conflict_all" = "Aplicar a todos"
 "arquivos.conflict_left" = { one = "({count} restante)", other = "({count} restantes)" }
 "arquivos.conflict_when" = "{day}/{month} {hour}:{minute}"
+"arquivos.delete_title" = { one = "Apagar {count} item?", other = "Apagar {count} itens?" }
+"arquivos.delete_trash" = "Mover para a lixeira"
+"arquivos.delete_trash_sub" = "Dá para restaurar depois"
+"arquivos.delete_forever" = "Apagar definitivamente"
+"arquivos.delete_forever_sub" = "Não dá para desfazer"
+"arquivos.done_trash" = { one = "{count} item movido para a lixeira", other = "{count} itens movidos para a lixeira" }
+"arquivos.done_delete" = { one = "{count} item apagado", other = "{count} itens apagados" }
+"arquivos.done_restore" = { one = "{count} item restaurado", other = "{count} itens restaurados" }
+"arquivos.done_empty" = "Lixeira esvaziada"
+"arquivos.hint_restore" = "Restaurar"
+"arquivos.hint_empty" = "Esvaziar lixeira"
+"arquivos.trash_col_item" = "ITEM · ORIGEM"
+"arquivos.trash_col_deleted" = "APAGADO"
+"arquivos.trash_today" = "hoje {time}"
+"arquivos.trash_yesterday" = "ontem {time}"
+"arquivos.trash_empty" = "A lixeira está vazia"
+"arquivos.trash_not_restorable" = "Este item não pode ser restaurado"
+"arquivos.empty_title" = "Esvaziar a lixeira?"
+"arquivos.empty_confirm" = "Esvaziar lixeira"

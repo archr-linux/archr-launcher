@@ -1565,6 +1565,109 @@ impl Mockups {
         a
     }
 
+    /// S40g's Arquivos: the panes posed, Apagar… on Donkey Kong Country,
+    /// EarthBound and imagens (10,1 MB in roms/snes), `/storage` an ext4
+    /// card with a trash.
+    fn arquivos_deleting(cx: &Cx) -> crate::arquivos::Arquivos {
+        use crate::files::mounts::{Fs, Mount};
+        let mut a = Self::arquivos_posed(cx);
+        let mounts = vec![Mount {
+            root: PathBuf::from("/storage"),
+            dev: 0,
+            source: "/dev/mmcblk0p2".into(),
+            fs: Fs::Ext4,
+            read_only: false,
+        }];
+        a.mount_source = std::sync::Arc::new(move || mounts.clone());
+        let snes = a.panes[0].dir.clone();
+        let paths = [
+            "Donkey Kong Country (USA).sfc",
+            "EarthBound (USA).sfc",
+            "imagens",
+        ]
+        .map(|n| snes.join(n))
+        .to_vec();
+        a.ask_delete(paths);
+        a
+    }
+
+    /// S40j's Arquivos: the mock-up's six items in the trash (posed, not
+    /// listed): today 09:12 and 08:47, yesterday 22:30, then 19/12, 17/12
+    /// and 15/12.
+    fn arquivos_trash(cx: &Cx) -> crate::arquivos::Arquivos {
+        use crate::files::trash::{parse_date, TrashItem, DIR};
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        const MB: f64 = 1_048_576.;
+        let mut a = crate::arquivos::Arquivos::open(cx, true);
+        let storage = a.real(Path::new("/storage"));
+        let trash = storage.join(DIR);
+        // Today's midnight, local.
+        let now = SystemTime::now();
+        let secs = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let midnight = archr_ui::status::local_time(secs).map_or(now, |tm| {
+            let into = (tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec) as u64;
+            now - Duration::from_secs(into)
+        });
+        let at = |h: u64, m: u64| midnight + Duration::from_secs(h * 3600 + m * 60);
+        let yesterday = midnight - Duration::from_secs(90 * 60);
+        let day = |s: &str| parse_date(s).unwrap_or(now);
+        let items: [(&str, f64, SystemTime, bool); 6] = [
+            (
+                "roms/psx/Crash Bandicoot (USA).chd",
+                412. * MB,
+                at(9, 12),
+                false,
+            ),
+            (
+                "saves/snes/Super Mario World (USA).srm",
+                8. * 1024.,
+                at(8, 47),
+                false,
+            ),
+            (
+                ".config/retroarch/retroarch.cfg.bak",
+                46. * 1024.,
+                yesterday,
+                false,
+            ),
+            (
+                "roms/snes/imagens",
+                3.1 * MB,
+                day("2026-12-19T18:05:00"),
+                true,
+            ),
+            (
+                "ports/doom/doom2.wad",
+                14.6 * MB,
+                day("2026-12-17T21:50:00"),
+                false,
+            ),
+            (
+                "ports/Cuphead",
+                1.4 * 1024. * MB,
+                day("2026-12-15T13:02:00"),
+                true,
+            ),
+        ];
+        let items = items
+            .into_iter()
+            .map(|(path, size, deleted, dir)| {
+                let original = storage.join(path);
+                TrashItem {
+                    trash: trash.clone(),
+                    stored: original.file_name().unwrap_or_default().to_owned(),
+                    original,
+                    deleted,
+                    size: size as u64,
+                    dir,
+                    restorable: true,
+                }
+            })
+            .collect();
+        a.pose_trash(items);
+        a
+    }
+
     /// S40b's Arquivos: opened by the launcher, the mock-up's three
     /// storages (main card, 2nd card, pendrive) and their free/total.
     fn arquivos_places(cx: &Cx) -> crate::arquivos::Arquivos {
@@ -1938,6 +2041,14 @@ impl Mockups {
                 }
                 Some(Open::Arquivos(crate::arquivos::Shared(a.shared())))
             }
+            // S40g: Apagar… on three items of roms/snes.
+            ScreenId::S40g => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_deleting(cx).shared(),
+            ))),
+            // S40j: the trash with the mock-up's six items.
+            ScreenId::S40j => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_trash(cx).shared(),
+            ))),
             // S40e, S40f: a paste of five games from roms/snes into
             // roms/gba, its figures and its question posed (nothing is
             // copied).
@@ -3317,6 +3428,9 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
         ScreenId::S07d => &[Button::Right],
         // S40f: Aplicar a todos on.
         ScreenId::S40f => &[Button::X],
+        // S40g: Mover para a lixeira, the mock-up's lit button (Cancelar
+        // has the focus at first).
+        ScreenId::S40g => &[Button::Up, Button::Up],
         // The second track.
         ScreenId::S07e => &[Button::Down],
         // S08c: the third song of the queue.
