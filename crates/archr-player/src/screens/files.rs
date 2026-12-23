@@ -1753,6 +1753,20 @@ pub(crate) fn draw_sheet(
     title: &str,
     ext: Option<&str>,
 ) -> Result<(), String> {
+    draw_sheet_sel(f, cx, kb, title, ext, false)
+}
+
+/// [`draw_sheet`]; `selected`: the field's text is selected (Arquivos'
+/// new file, S40o: the next letter typed replaces it), drawn on the
+/// theme's highlight.
+pub(crate) fn draw_sheet_sel(
+    f: &mut Frame,
+    cx: &Cx,
+    kb: &Keyboard,
+    title: &str,
+    ext: Option<&str>,
+    selected: bool,
+) -> Result<(), String> {
     let m = &cx.m;
     let s = m.scale;
     f.fill(Rect::new(0, 0, m.w, m.h), 0., ui::SCRIM)?;
@@ -1858,6 +1872,18 @@ pub(crate) fn draw_sheet(
     }
     let tw = f.measure(shown, st) as i32;
     let mut cursor = x;
+    if selected && !shown.is_empty() {
+        let lh = line_h(st.size) as i32;
+        let pad = m.px(3.);
+        f.fill(
+            Rect::new(x - pad, mid - lh / 2, (tw + 2 * pad) as u32, lh as u32),
+            4. * s,
+            Rgba {
+                a: 0x80,
+                ..cx.theme.highlight_bg
+            },
+        )?;
+    }
     if !shown.is_empty() {
         ui::line(f, shown, st, x, mid - line_h(st.size) as i32 / 2, tw + 1)?;
         cursor += tw + m.px(8.);

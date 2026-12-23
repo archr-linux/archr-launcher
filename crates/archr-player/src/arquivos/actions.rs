@@ -32,7 +32,7 @@ use crate::files::places::{Sort, MAX_FAVORITES};
 use crate::files::props::Template;
 use crate::files::{self, Kind};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
-use crate::screens::files::{draw_sheet, error_text};
+use crate::screens::files::error_text;
 use crate::screens::ui::{self, Icon, Scroll};
 use crate::screens::{icons, Open, REGISTERED};
 use archr_ui::keyboard::{Key, Mode};
@@ -71,10 +71,10 @@ pub enum Work {
 /// A name the keyboard (S40o) asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Naming {
-    /// The stem of `path`'s name; `ext` stays.
+    /// The stem of `path`'s name; `ext` (its bytes, as on disk) stays.
     Rename {
         path: PathBuf,
-        ext: String,
+        ext: OsString,
     },
     Mkdir,
     NewFile {
@@ -97,6 +97,9 @@ pub struct Finished {
     pub outcome: Outcome,
     /// What it made (the renamed item, the new folder or file).
     pub path: Option<PathBuf>,
+    /// A paste's last figures: the items put in place, of how many, and
+    /// the ones skipped (its toast counts them, cancelled too).
+    pub counts: super::transfer::Counts,
 }
 
 /// The actions' part of the shared state.
@@ -118,6 +121,12 @@ impl Arquivos {
     /// An operation of the actions is running.
     pub fn busy(&self) -> bool {
         self.act.running.is_some()
+    }
+
+    /// The running operation's job and what it does (S40e and S40f look at
+    /// its progress and its questions).
+    pub(super) fn running_job(&self) -> Option<(&Job, Work)> {
+        self.act.running.as_ref().map(|r| (&r.job, r.work))
     }
 
     /// The file the editor opens (a new file).
@@ -245,6 +254,8 @@ impl Arquivos {
             return;
         };
         let done = matches!(outcome, Outcome::Done { .. });
+        // Published with the outcome: the job's last figures.
+        let counts = super::transfer::Counts::of(&run.job.progress());
         if done && run.work == (Work::Paste { cut: true }) {
             // Moved: nothing is left to paste.
             self.clip = None;
@@ -262,6 +273,7 @@ impl Arquivos {
             work: run.work,
             outcome,
             path: run.focus.map(|(_, p)| p),
+            counts,
         });
         self.event(Event::Finished);
     }
@@ -278,6 +290,30 @@ impl Arquivos {
             self.events.retain(|e| *e != Event::Finished);
         }
         Some(done)
+    }
+}
+
+/// `name` split as [`files::split_name`] does, on its bytes: a name that is
+/// not UTF-8 keeps them (the stem and the extension as on disk).
+fn split_os(name: &std::ffi::OsStr) -> (&std::ffi::OsStr, &std::ffi::OsStr) {
+    use std::os::unix::ffi::OsStrExt;
+    let b = name.as_bytes();
+    let lower = b.to_ascii_lowercase();
+    let at = lower
+        .windows(5)
+        .rposition(|w| w == b".tar.")
+        .filter(|&i| i > 0)
+        .or_else(|| {
+            b.iter()
+                .rposition(|&c| c == b'.')
+                .filter(|&i| i > 0 && i + 1 < b.len())
+        });
+    match at {
+        Some(i) => (
+            std::ffi::OsStr::from_bytes(&b[..i]),
+            std::ffi::OsStr::from_bytes(&b[i..]),
+        ),
+        None => (name, std::ffi::OsStr::new("")),
     }
 }
 
@@ -298,6 +334,11 @@ fn template_ext(t: Template) -> &'static str {
 
 /// What an ended operation did, or why it did not, in words.
 pub fn finished_text(cx: &Cx, done: &Finished) -> String {
+    if let Work::Paste { cut } = done.work {
+        if !matches!(done.outcome, Outcome::Failed(_)) {
+            return super::transfer::paste_text(cx, cut, &done.outcome, done.counts);
+        }
+    }
     match &done.outcome {
         Outcome::Done { .. } => cx.t(match done.work {
             Work::Paste { cut: false } => "player.files.done_copy",
@@ -851,9 +892,11 @@ impl ActionsScreen {
                     };
                     let e = &a.panes[pane].listing.entries[n];
                     let ext = if e.kind == Kind::Dir {
-                        String::new()
+                        OsString::new()
                     } else {
-                        files::split_name(&e.name).1.to_owned()
+                        e.path
+                            .file_name()
+                            .map_or_else(OsString::new, |n| split_os(n).1.to_owned())
                     };
                     let path = e.path.clone();
                     a.act.naming = Some(Naming::Rename { path, ext });
@@ -986,6 +1029,8 @@ fn menu_of(cx: &Cx, a: &Arquivos) -> Menu {
                 Action::Paste if a.clip.is_none() => why("arquivos.why_no_clip"),
                 Action::Rename if targets.len() > 1 => why("arquivos.why_one"),
                 Action::Perms if !caps.perms => why("arquivos.err_unsupported"),
+                // Read anywhere, changed only where the folder can be.
+                Action::Perms if lock => why("arquivos.why_locked"),
                 Action::Perms => None,
                 _ if lock => why("arquivos.why_locked"),
                 Action::Paste if a.busy() => why("arquivos.why_busy"),
@@ -1210,6 +1255,11 @@ pub struct NameScreen {
     naming: Naming,
     pane: usize,
     title: String,
+    /// What the field started with: typed back unchanged, nothing is done
+    /// (a name that is not UTF-8 shows lossy and must not be renamed so).
+    start: String,
+    /// The extension as shown (lossy).
+    ext_shown: String,
     /// The new file's stem is selected: the first key typed replaces it.
     fresh: bool,
     /// The operation started: its end is waited for.
@@ -1227,24 +1277,36 @@ impl NameScreen {
         };
         let (start, fresh, title) = match &naming {
             Naming::Rename { path, ext } => {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let stem = name.strip_suffix(ext.as_str()).unwrap_or(&name).to_owned();
-                (stem, false, "arquivos.act_rename")
+                let name = path.file_name().unwrap_or_default();
+                let stem = if ext.is_empty() {
+                    name
+                } else {
+                    split_os(name).0
+                };
+                (
+                    stem.to_string_lossy().into_owned(),
+                    false,
+                    "arquivos.act_rename",
+                )
             }
             Naming::Mkdir => (String::new(), false, "arquivos.act_mkdir"),
             // `novo.<ext>`, the stem selected.
             Naming::NewFile { .. } => (cx.t("arquivos.new_stem"), true, "arquivos.act_new_file"),
         };
+        let ext_shown = match &naming {
+            Naming::Rename { ext, .. } => ext.to_string_lossy().into_owned(),
+            Naming::Mkdir => String::new(),
+            Naming::NewFile { ext, .. } => (*ext).to_owned(),
+        };
         NameScreen {
             under: PanesScreen::on(Rc::clone(&a)),
             a,
-            kb: Keyboard::new(Mode::FileName, start),
+            kb: Keyboard::new(Mode::FileName, start.clone()),
             naming,
             pane,
             title: cx.t(title),
+            start,
+            ext_shown,
             fresh,
             waiting: false,
             dirty: true,
@@ -1266,11 +1328,18 @@ impl NameScreen {
         &self.kb
     }
 
-    fn ext(&self) -> &str {
+    /// The new file's stem is selected: the next letter typed replaces it.
+    pub fn selected(&self) -> bool {
+        self.fresh
+    }
+
+    /// The extension kept, as text; None when it is not UTF-8 (a new
+    /// name cannot carry it).
+    fn ext(&self) -> Option<&str> {
         match &self.naming {
-            Naming::Rename { ext, .. } => ext,
-            Naming::Mkdir => "",
-            Naming::NewFile { ext, .. } => ext,
+            Naming::Rename { ext, .. } => ext.to_str(),
+            Naming::Mkdir => Some(""),
+            Naming::NewFile { ext, .. } => Some(ext),
         }
     }
 
@@ -1290,19 +1359,21 @@ impl NameScreen {
         if typed.is_empty() || self.waiting {
             return Nav::Stay;
         }
-        let name = format!("{typed}{}", self.ext());
+        if matches!(self.naming, Naming::Rename { .. }) && typed == self.start.trim() {
+            // Unchanged: nothing to do (the name on disk keeps its bytes).
+            self.a.borrow_mut().act.naming = None;
+            return Nav::Pop;
+        }
+        let name = format!("{typed}{}", self.ext_shown);
         let mut a = self.a.borrow_mut();
         let pane = self.pane;
         let dir = a.panes[pane].dir.clone();
-        if let Naming::Rename { path, .. } = &self.naming {
-            if path.file_name().is_some_and(|n| n == name.as_str()) {
-                // Unchanged: nothing to do.
-                a.act.naming = None;
-                return Nav::Pop;
-            }
-        }
         let caps = a.caps(pane);
-        if !files::valid_name_for(std::ffi::OsStr::new(&name), &caps) {
+        // U+FFFD stands for bytes that are not UTF-8: never a name to make.
+        if typed.contains('\u{FFFD}')
+            || self.ext().is_none()
+            || !files::valid_name_for(std::ffi::OsStr::new(&name), &caps)
+        {
             drop(a);
             cx.say(cx.i18n.format("arquivos.err_name_here", &[("name", &name)]));
             return Nav::Stay;
@@ -1371,7 +1442,7 @@ impl Screen for NameScreen {
                 self.a.borrow_mut().act.naming = None;
                 return Nav::Pop;
             }
-            Button::X => {
+            Button::X | Button::Y => {
                 if std::mem::take(&mut self.fresh) {
                     self.clear();
                 } else {
@@ -1379,7 +1450,7 @@ impl Screen for NameScreen {
                 }
                 return Nav::Stay;
             }
-            // Y is the keyboard's own erase too, SELECT nothing.
+            // SELECT does nothing.
             Button::Select => return Nav::Stay,
             Button::A => {
                 let (r, c) = self.kb.selected();
@@ -1402,8 +1473,14 @@ impl Screen for NameScreen {
 
     fn draw(&mut self, f: &mut Frame, cx: &Cx) -> Result<(), String> {
         self.under.draw_under(f, cx)?;
-        let ext = self.ext().to_owned();
-        draw_sheet(f, cx, &self.kb, &self.title, Some(&ext))?;
+        crate::screens::files::draw_sheet_sel(
+            f,
+            cx,
+            &self.kb,
+            &self.title,
+            Some(&self.ext_shown),
+            self.fresh,
+        )?;
         ui::toast(f, cx)?;
         self.dirty = false;
         Ok(())

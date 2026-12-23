@@ -193,6 +193,7 @@ fn menu_greys_writes_in_a_protected_place() {
         "Apagar…",
         "Novo arquivo",
         "Nova pasta",
+        "Permissões",
     ] {
         assert_eq!(
             why(&menu, &cx, label).as_deref(),
@@ -201,6 +202,7 @@ fn menu_greys_writes_in_a_protected_place() {
         );
     }
     assert_eq!(why(&menu, &cx, "Copiar"), None);
+    assert_eq!(why(&menu, &cx, "Propriedades"), None);
 }
 
 #[test]
@@ -662,4 +664,118 @@ fn view_sheet_opens_places_and_trash() {
         choose(&mut v, &mut cx, &all, "Lixeira"),
         Nav::Replace(ScreenId::S40j)
     ));
+}
+
+// ---------------------------------------------------- fix round (review)
+
+/// The panes with `caf\xE9.sfc` (not UTF-8) in snes, the focus on it, and
+/// Renomear chosen: the name keyboard on it.
+fn rename_latin1(cx: &mut Cx, dir: &Path) -> (PanesScreen, NameScreen, PathBuf) {
+    use std::os::unix::ffi::OsStrExt;
+    let odd = dir
+        .join("storage/roms/snes")
+        .join(std::ffi::OsStr::from_bytes(b"caf\xe9.sfc"));
+    sized(&odd, 3);
+    let mut s = panes(cx);
+    {
+        let a = s.shared();
+        let mut a = a.borrow_mut();
+        let at = a.panes[0]
+            .listing
+            .entries
+            .iter()
+            .position(|e| e.path == odd)
+            .expect("listed");
+        a.panes[0].scroll.focus = at;
+    }
+    let mut menu = actions(&mut s, cx);
+    let all = labels(&menu, cx);
+    assert!(matches!(
+        choose(&mut menu, cx, &all, "Renomear"),
+        Nav::Replace(ScreenId::S40o)
+    ));
+    let name = NameScreen::open(cx, s.shared());
+    (s, name, odd)
+}
+
+#[test]
+fn unchanged_rename_keeps_a_non_utf8_name() {
+    let (dir, mut cx) = world();
+    let (s, mut name, odd) = rename_latin1(&mut cx, dir.path());
+    assert_eq!(name.text(), "caf\u{FFFD}");
+    // START with nothing typed: nothing renamed, the bytes stay.
+    let typed = name.text().to_owned();
+    assert!(matches!(name.submit(&mut cx, &typed), Nav::Pop));
+    assert!(!s.shared().borrow().busy());
+    assert!(odd.is_file());
+    let names: Vec<_> = fs::read_dir(dir.path().join("storage/roms/snes"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert!(!names
+        .iter()
+        .any(|n| n.to_string_lossy().contains('\u{FFFD}') && n != odd.file_name().unwrap()));
+}
+
+#[test]
+fn a_typed_replacement_char_is_refused() {
+    let (dir, mut cx) = world();
+    let (_s, mut name, odd) = rename_latin1(&mut cx, dir.path());
+    cx.toast = None;
+    assert!(matches!(name.submit(&mut cx, "caf\u{FFFD}2"), Nav::Stay));
+    assert_eq!(
+        toast(&cx).as_deref(),
+        Some("Nome inválido neste cartão: caf\u{FFFD}2.sfc")
+    );
+    assert!(odd.is_file());
+}
+
+#[test]
+fn edited_rename_of_a_non_utf8_name_works() {
+    let (dir, mut cx) = world();
+    let (_s, mut name, odd) = rename_latin1(&mut cx, dir.path());
+    assert!(matches!(name.submit(&mut cx, "cafe"), Nav::Stay));
+    assert!(matches!(until_nav(&mut name, &mut cx), Nav::Pop));
+    assert!(!odd.exists());
+    assert!(dir.path().join("storage/roms/snes/cafe.sfc").is_file());
+}
+
+/// The name keyboard of a new .txt file over the panes.
+fn new_txt(cx: &mut Cx) -> (PanesScreen, NameScreen) {
+    let mut s = panes(cx);
+    let mut menu = new_file_menu(&mut s, cx);
+    assert!(matches!(
+        press(&mut menu, cx, Button::A),
+        Nav::Replace(ScreenId::S40o)
+    ));
+    let name = NameScreen::open(cx, s.shared());
+    (s, name)
+}
+
+#[test]
+fn the_new_files_stem_is_selected() {
+    let (_dir, mut cx) = world();
+    let (_s, mut name) = new_txt(&mut cx);
+    assert_eq!(name.text(), "novo");
+    assert!(name.selected());
+    // Moving over the keys keeps it (the field has no caret to move).
+    press(&mut name, &mut cx, Button::Right);
+    press(&mut name, &mut cx, Button::Down);
+    assert!(name.selected());
+    // A on a letter types over the stem.
+    press(&mut name, &mut cx, Button::A);
+    assert!(!name.selected());
+    assert_eq!(name.text().chars().count(), 1);
+    assert_ne!(name.text(), "n");
+}
+
+#[test]
+fn erase_on_the_selected_stem_takes_it_all() {
+    for erase in [Button::Y, Button::X] {
+        let (_dir, mut cx) = world();
+        let (_s, mut name) = new_txt(&mut cx);
+        press(&mut name, &mut cx, erase);
+        assert_eq!(name.text(), "");
+        assert!(!name.selected());
+    }
 }
