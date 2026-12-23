@@ -2,7 +2,7 @@
 //! for the console's file system (`Cx::root`), as files_screens.rs drives
 //! S16. Nothing here touches a path outside the temp tree.
 use archr_player::app::Cx;
-use archr_player::arquivos::{installed, Clip, PanesScreen};
+use archr_player::arquivos::{installed, Arquivos, Clip, Column, PanesScreen, PlacesScreen, Probe};
 use archr_player::files::mounts::{Fs, Mount};
 use archr_player::files::places::{State, STATE};
 use archr_player::nav::{Button, Nav, Screen, ScreenId};
@@ -71,8 +71,8 @@ fn toast(cx: &Cx) -> Option<String> {
 #[test]
 fn ids_and_registered() {
     assert!(REGISTERED.contains(&ScreenId::S40a));
+    assert!(REGISTERED.contains(&ScreenId::S40b));
     for id in [
-        ScreenId::S40b,
         ScreenId::S40c,
         ScreenId::S40d,
         ScreenId::S40e,
@@ -289,7 +289,13 @@ fn standalone_b_at_places_exits() {
     ));
     let mut places = screens::build(ScreenId::S40b, &mut cx);
     assert_eq!(places.id(), ScreenId::S40b);
-    assert!(matches!(places.input(Button::B, &mut cx), Nav::Exit));
+    settle(places.as_mut(), &mut cx);
+    // Locais is Arquivos' top level: B leaves the app (once the state is
+    // saved).
+    assert!(matches!(
+        press(places.as_mut(), &mut cx, Button::B),
+        Nav::Exit
+    ));
 }
 
 #[test]
@@ -302,7 +308,14 @@ fn in_player_b_at_places_pops() {
         Nav::Push(ScreenId::S40b)
     ));
     let mut places = screens::build(ScreenId::S40b, &mut cx);
-    assert!(matches!(places.input(Button::B, &mut cx), Nav::Pop));
+    settle(places.as_mut(), &mut cx);
+    assert!(matches!(
+        press(places.as_mut(), &mut cx, Button::B),
+        Nav::Pop
+    ));
+    // The panes under it leave too: back to the screen that opened
+    // Arquivos, no trap between the panes and Locais.
+    assert!(matches!(s.poll(&mut cx), Nav::Pop));
 }
 
 #[test]
@@ -585,5 +598,245 @@ fn standalone_dir_opens_in_the_focused_pane() {
     assert_eq!(
         s.shared().borrow().panes[0].dir,
         dir.path().join("storage/roms/snes")
+    );
+}
+
+// ---------------------------------------------------------------- S40b
+
+const GIB: u64 = 1 << 30;
+
+fn mount(root: &str, source: &str, fs: Fs) -> Mount {
+    Mount {
+        root: PathBuf::from(root),
+        dev: 0,
+        source: source.into(),
+        fs,
+        read_only: false,
+    }
+}
+
+/// The main card, and the 2nd card when `card2` (its folder made).
+fn card_mounts(dir: &Path, card2: bool) -> Vec<Mount> {
+    let mut m = vec![mount("/storage", "/dev/mmcblk0", Fs::Ext4)];
+    if card2 {
+        fs::create_dir_all(dir.join("roms2")).unwrap();
+        m.push(mount("/roms2", "/dev/mmcblk1", Fs::Exfat));
+    }
+    m
+}
+
+/// The shortcuts' folders of the fixture tree (a missing one is hidden).
+fn shortcut_dirs(dir: &Path) {
+    for d in ["bios", "ports", "music", "videos"] {
+        fs::create_dir_all(dir.join("storage/roms").join(d)).unwrap();
+    }
+    fs::create_dir_all(dir.join("storage/.config")).unwrap();
+}
+
+/// The panes, then Locais over them (as B at a root pushes it), with
+/// `mounts` as the console's table and the mock-up's free/total.
+fn places_over(
+    dir: &Path,
+    cx: &mut Cx,
+    standalone: bool,
+    mounts: Vec<Mount>,
+) -> (PanesScreen, PlacesScreen) {
+    shortcut_dirs(dir);
+    let s = open(cx, standalone);
+    {
+        let a = s.shared();
+        let mut a = a.borrow_mut();
+        a.mount_source = std::sync::Arc::new(move || mounts.clone());
+        a.probe = Probe {
+            space: std::sync::Arc::new(|root: &Path| {
+                if root.ends_with("roms2") {
+                    (201 * GIB, 238 * GIB)
+                } else {
+                    ((58.2 * GIB as f64) as u64, 119 * GIB)
+                }
+            }),
+            label: std::sync::Arc::new(|source: &str| {
+                (source == "/dev/mmcblk0").then(|| "ROMS".to_owned())
+            }),
+        };
+    }
+    let mut p = PlacesScreen::on(s.shared());
+    settle(&mut p, cx);
+    (s, p)
+}
+
+#[test]
+fn places_hide_missing_card2() {
+    let (dir, mut cx) = world();
+    let (_s, p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), false));
+    let names = p.names(Column::Shortcuts);
+    assert_eq!(
+        names,
+        [
+            "Jogos",
+            "BIOS",
+            "Ports",
+            "Músicas",
+            "Vídeos",
+            "Configurações",
+            "Sistema"
+        ]
+    );
+    let (dir, mut cx) = world();
+    let (_s, p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), true));
+    assert!(p.names(Column::Shortcuts).iter().any(|n| n == "2º cartão"));
+}
+
+#[test]
+fn a_opens_in_focused_pane() {
+    let (dir, mut cx) = world();
+    let (mut s, mut p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), false));
+    s.shared().borrow_mut().focus = 1;
+    // BIOS, the second shortcut.
+    press(&mut p, &mut cx, Button::Down);
+    assert!(matches!(press(&mut p, &mut cx, Button::A), Nav::Pop));
+    settle(&mut s, &mut cx);
+    let a = s.shared();
+    let a = a.borrow();
+    assert_eq!(a.panes[1].dir, cx.at("/storage/roms/bios"));
+    assert_eq!(a.panes[0].dir, cx.at("/storage/roms/snes"));
+    // Going there is the user's: it is the first recent.
+    assert_eq!(a.state.recents[0], PathBuf::from("/storage/roms/bios"));
+}
+
+#[test]
+fn y_toggles_favorite_and_saves() {
+    let (dir, mut cx) = world();
+    let (s, mut p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), false));
+    // Into the panes' recents: snes and gba were visited (B up to roms).
+    {
+        let a = s.shared();
+        let mut a = a.borrow_mut();
+        let snes = cx.at("/storage/roms/snes");
+        a.go(0, snes, None);
+    }
+    settle(&mut p, &mut cx);
+    assert!(p.names(Column::Favorites).is_empty());
+    assert_eq!(p.names(Column::Recents)[0], "snes");
+    // → to the favorites (empty: skipped), the recents; Y on snes.
+    press(&mut p, &mut cx, Button::Right);
+    assert_eq!(p.column(), Column::Recents);
+    press(&mut p, &mut cx, Button::Y);
+    assert_eq!(toast(&cx).as_deref(), Some("Adicionado aos favoritos"));
+    assert_eq!(p.names(Column::Favorites), ["snes"]);
+    let saved = State::load(&cx.at(STATE));
+    assert_eq!(saved.favorites, [PathBuf::from("/storage/roms/snes")]);
+    // Y on the favorite takes it off, and that is saved too.
+    press(&mut p, &mut cx, Button::Left);
+    assert_eq!(p.column(), Column::Favorites);
+    press(&mut p, &mut cx, Button::Y);
+    assert_eq!(toast(&cx).as_deref(), Some("Removido dos favoritos"));
+    assert!(p.names(Column::Favorites).is_empty());
+    assert!(State::load(&cx.at(STATE)).favorites.is_empty());
+}
+
+#[test]
+fn storage_band_shows_free_of_total() {
+    let (dir, mut cx) = world();
+    let (_s, p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), true));
+    let cards = p.storage_lines();
+    assert_eq!(cards.len(), 2);
+    assert_eq!(
+        cards[0],
+        [
+            "Cartão principal",
+            "mmcblk0 · ROMS",
+            "58,2 GB livres",
+            "de 119 GB"
+        ]
+    );
+    assert_eq!(
+        cards[1],
+        ["2º cartão", "mmcblk1 · exFAT", "201 GB livres", "de 238 GB"]
+    );
+    // The bar: what is used.
+    let used = p.storage_used();
+    assert!((used[0] - (1. - 58.2 / 119.)).abs() < 0.01, "{used:?}");
+}
+
+#[test]
+fn lixeira_row_only_when_trash_not_empty() {
+    let (dir, mut cx) = world();
+    let (_s, p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), false));
+    assert_eq!(
+        p.names(Column::Shortcuts).last().map(String::as_str),
+        Some("Sistema")
+    );
+    // Something in the main card's trash.
+    let (dir, mut cx) = world();
+    let trash = dir.path().join("storage/.Trash-0");
+    sized(&trash.join("files/velho.txt"), 3);
+    fs::create_dir_all(trash.join("info")).unwrap();
+    fs::write(
+        trash.join("info/velho.txt.trashinfo"),
+        "[Trash Info]\nPath=/storage/roms/velho.txt\nDeletionDate=2026-12-20T10:00:00\n",
+    )
+    .unwrap();
+    let (_s, mut p) = places_over(dir.path(), &mut cx, false, card_mounts(dir.path(), false));
+    let names = p.names(Column::Shortcuts);
+    assert_eq!(names.last().map(String::as_str), Some("Lixeira"));
+    for _ in 1..names.len() {
+        press(&mut p, &mut cx, Button::Down);
+    }
+    assert!(matches!(
+        press(&mut p, &mut cx, Button::A),
+        Nav::Push(ScreenId::S40j)
+    ));
+}
+
+#[test]
+fn a_quick_exit_never_saves_the_defaults() {
+    let (_dir, cx) = world();
+    let before = fs::read(cx.at(STATE)).unwrap();
+    // Still opening (the state not read yet): nothing is saved.
+    let mut a = Arquivos::open(&cx, true);
+    assert!(!a.save_state());
+    drop(a);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(fs::read(cx.at(STATE)).unwrap(), before);
+}
+
+#[test]
+fn opening_keeps_the_recents_order() {
+    let (_dir, mut cx) = world();
+    let state = State {
+        left: PathBuf::from("/storage/roms/snes"),
+        right: PathBuf::from("/storage/roms/gone"),
+        recents: vec![
+            PathBuf::from("/storage/roms/gba"),
+            PathBuf::from("/storage/roms/x"),
+            PathBuf::from("/storage/roms/snes"),
+        ],
+        ..State::default()
+    };
+    state.save(&cx.at(STATE)).unwrap();
+    let s = open(&mut cx, false);
+    let a = s.shared();
+    let a = a.borrow();
+    // The right pane fell back to Jogos; nothing was visited.
+    assert_eq!(a.panes[1].dir, cx.at("/storage/roms"));
+    assert_eq!(a.state.recents, state.recents);
+}
+
+#[test]
+fn a_listing_on_a_pulled_device_reads_the_mounts_again() {
+    let (dir, mut cx, mut s) = on_usb(|d| d);
+    let usb = dir.path().join("storage/roms/usb");
+    fs::remove_dir_all(&usb).unwrap();
+    // Opened by the user before the look saw it: the listing fails.
+    s.shared().borrow_mut().go(0, usb, None);
+    assert!(matches!(
+        until_nav(&mut s, &mut cx),
+        Nav::Push(ScreenId::S40b)
+    ));
+    assert_eq!(toast(&cx).as_deref(), Some("O dispositivo foi removido"));
+    assert!(
+        s.shared().borrow().mounts.is_empty(),
+        "the table read again"
     );
 }

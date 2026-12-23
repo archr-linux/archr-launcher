@@ -384,6 +384,10 @@ impl Screen for PanesScreen {
     fn poll(&mut self, cx: &mut Cx) -> Nav {
         let (was, events) = {
             let mut a = self.a.borrow_mut();
+            // B on Locais left Arquivos: back to the screen that opened it.
+            if a.leaving() {
+                return Nav::Pop;
+            }
             let was = a.loading();
             a.tick();
             (was, a.take_events())
@@ -417,7 +421,7 @@ impl Screen for PanesScreen {
 
 /// `text` cut at its end with "…" to fit `room` (nothing when not even the
 /// mark fits).
-fn fit<'a>(f: &mut Frame, text: &'a str, st: Style, room: i32) -> Cow<'a, str> {
+pub(crate) fn fit<'a>(f: &mut Frame, text: &'a str, st: Style, room: i32) -> Cow<'a, str> {
     if f.measure(text, st) as i32 <= room {
         return Cow::Borrowed(text);
     }

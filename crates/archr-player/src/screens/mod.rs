@@ -196,6 +196,7 @@ pub const REGISTERED: &[ScreenId] = &[
     ScreenId::S33m,
     ScreenId::S33n,
     ScreenId::S40a,
+    ScreenId::S40b,
 ];
 
 /// What a pushed screen opens, handed over in [`Cx::pending`].
@@ -386,8 +387,9 @@ pub fn build(id: ScreenId, cx: &mut Cx) -> Box<dyn Screen> {
         S33a | S33b | S33c | S33d | S33e | S33f | S33g | S33h | S33i | S33j | S33k | S33l
         | S33m | S33n => spotify_lib::build(id, cx),
         S40a => Box::new(crate::arquivos::PanesScreen::build(cx)),
-        S40b | S40c | S40d | S40e | S40f | S40g | S40h | S40i | S40j | S40k | S40l | S40m
-        | S40n | S40o | S40q => Box::new(crate::arquivos::Unbuilt::open(cx, id)),
+        S40b => Box::new(crate::arquivos::PlacesScreen::build(cx)),
+        S40c | S40d | S40e | S40f | S40g | S40h | S40i | S40j | S40k | S40l | S40m | S40n
+        | S40o | S40q => Box::new(crate::arquivos::Unbuilt::open(cx, id)),
     }
 }
 

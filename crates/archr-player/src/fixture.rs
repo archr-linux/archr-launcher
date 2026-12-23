@@ -1449,13 +1449,77 @@ impl Mockups {
                     .map_err(io)?;
             }
         }
+        // Locais (`Arquivos-atalhos.dc.html`): the shortcuts' folders, the
+        // 2nd card's and the pendrive's mount points, the favorites (Final
+        // Fantasy VII a file: its line says the folder it is in).
+        for dir in [
+            "storage/roms/bios",
+            "storage/roms/ports/Cuphead",
+            "storage/roms/music",
+            "storage/roms/videos",
+            "storage/.config/retroarch",
+            "roms2",
+            "var/media/sda1",
+        ] {
+            std::fs::create_dir_all(root.join(dir)).map_err(io)?;
+        }
+        sized(&roms.join("psx/Final Fantasy VII"), 0)?;
+        let p = PathBuf::from;
         let state = crate::files::places::State {
-            left: PathBuf::from("/storage/roms/snes"),
-            right: PathBuf::from("/storage/roms/gba"),
+            left: p("/storage/roms/snes"),
+            right: p("/storage/roms/gba"),
+            favorites: vec![
+                p("/storage/roms/psx/Final Fantasy VII"),
+                p("/storage/roms/ports/Cuphead"),
+                p("/storage/.config/retroarch"),
+            ],
+            recents: vec![
+                p("/storage/roms/snes"),
+                p("/storage/roms/gba"),
+                p("/storage/roms/bios"),
+                p("/storage/roms/music"),
+            ],
             ..Default::default()
         };
         let at = root.join(crate::files::places::STATE.trim_start_matches('/'));
         state.save(&at).map_err(io)
+    }
+
+    /// S40b's Arquivos: opened by the launcher, the mock-up's three
+    /// storages (main card, 2nd card, pendrive) and their free/total.
+    fn arquivos_places(cx: &Cx) -> crate::arquivos::Arquivos {
+        use crate::files::mounts::{Fs, Mount};
+        const GIB: f64 = (1u64 << 30) as f64;
+        let mount = |root: &str, source: &str, fs: Fs| Mount {
+            root: PathBuf::from(root),
+            dev: 0,
+            source: source.into(),
+            fs,
+            read_only: false,
+        };
+        let mounts = vec![
+            mount("/storage", "/dev/mmcblk0", Fs::Ext4),
+            mount("/roms2", "/dev/mmcblk1", Fs::Exfat),
+            mount("/var/media/sda1", "/dev/sda1", Fs::Vfat),
+        ];
+        let mut a = crate::arquivos::Arquivos::open(cx, true);
+        a.mount_source = std::sync::Arc::new(move || mounts.clone());
+        a.probe = crate::arquivos::Probe {
+            space: std::sync::Arc::new(|root: &Path| {
+                let (free, total) = if root.ends_with("roms2") {
+                    (201., 238.)
+                } else if root.ends_with("sda1") {
+                    (12.4, 29.8)
+                } else {
+                    (58.2, 119.)
+                };
+                ((free * GIB) as u64, (total * GIB) as u64)
+            }),
+            label: std::sync::Arc::new(|source: &str| {
+                (source == "/dev/mmcblk0").then(|| "ROMS".to_owned())
+            }),
+        };
+        a
     }
 
     pub fn create() -> Result<Self, String> {
@@ -1780,6 +1844,10 @@ impl Mockups {
             // S40a: the mock-up is Arquivos opened by the launcher ("Módulos").
             ScreenId::S40a => Some(Open::Arquivos(crate::arquivos::Shared(
                 crate::arquivos::Arquivos::open(cx, true).shared(),
+            ))),
+            // S40b: the same, with the mock-up's storages.
+            ScreenId::S40b => Some(Open::Arquivos(crate::arquivos::Shared(
+                Self::arquivos_places(cx).shared(),
             ))),
             // S16i: 418 of 652 MB, 12,4 MB/s, 19 s left (nothing is copied).
             ScreenId::S16i => Some(Open::FileProgress(crate::files::ops::Progress {
@@ -3312,6 +3380,8 @@ pub fn pose(id: ScreenId) -> &'static [Button] {
             Button::Down,
             Button::L,
         ],
+        // S40b: the focus on Jogos, the first shortcut (Locais opens there).
+        ScreenId::S40b => &[],
         // S32c: Salvar (the bottom row's last key).
         // S33a, s33g: the first playlist (Viagem de carro); s33j: Quintal
         // de Domingo; s33l: the second song.

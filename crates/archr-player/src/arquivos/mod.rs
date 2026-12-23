@@ -23,10 +23,19 @@
 //!   screen's `draw` or `input` (a modal drawing S40a underneath must drop
 //!   its own `borrow`/`borrow_mut` first): S40a borrows it itself and a
 //!   held `borrow_mut` would panic.
+//! - Leaving: B on Locais (S40b) leaves Arquivos. It saves the state
+//!   ([`Arquivos::leave`]), waits for the save, and pops (or exits the app
+//!   in standalone mode). [`Arquivos::leaving`] is then set: every Arquivos
+//!   screen that comes back on top pops in its `poll` at once, so the
+//!   player lands on the screen that opened Arquivos.
+//! - The state is saved on a worker ([`Arquivos::save_state`]), atomically,
+//!   one save at a time, never while Arquivos is still opening (it holds
+//!   the defaults then). Only the user's navigation ([`Arquivos::go`])
+//!   adds a recent; opening on the saved folders or falling back does not.
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style};
 use crate::files::mounts::{self, Mount};
-use crate::files::places::{self, State, STATE};
+use crate::files::places::{self as engine, State, STATE};
 use crate::files::{self, Entry, Kind, Listing};
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
@@ -43,8 +52,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 pub mod panes;
+pub mod places;
 
 pub use panes::PanesScreen;
+pub use places::{Column, PlacesScreen};
 
 /// What the launcher hands off to (`archr-player --arquivos`).
 pub const START_SCRIPT: &str = "/usr/bin/start_archfiles.sh";
@@ -160,6 +171,39 @@ impl Pane {
 /// fake). Called on a worker only.
 pub type MountSource = Arc<dyn Fn() -> Vec<Mount> + Send + Sync>;
 
+/// How Locais learns about a storage, on a worker only: `space` gives
+/// (free, total) bytes of the file system at a real path (statvfs), `label`
+/// the name of a device (`/dev/mmcblk0p2`) when it has one
+/// (`/dev/disk/by-label`). A test or the mock-up's fixture gives its own.
+#[derive(Clone)]
+pub struct Probe {
+    pub space: SpaceFn,
+    pub label: LabelFn,
+}
+
+/// (free, total) bytes of the file system at a real path.
+pub type SpaceFn = Arc<dyn Fn(&Path) -> (u64, u64) + Send + Sync>;
+/// A device's label (`/dev/mmcblk0p2` → `ROMS`).
+pub type LabelFn = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+impl Probe {
+    /// The console's: statvfs and `/dev/disk/by-label`.
+    pub fn system() -> Self {
+        Probe {
+            space: Arc::new(|p| mounts::free_total(p).unwrap_or((0, 0))),
+            label: Arc::new(places::disk_label),
+        }
+    }
+
+    /// A PC fixture's (`Cx::root` set): statvfs, no labels.
+    fn unlabelled() -> Self {
+        Probe {
+            space: Arc::new(|p| mounts::free_total(p).unwrap_or((0, 0))),
+            label: Arc::new(|_| None),
+        }
+    }
+}
+
 /// The errors that mean the folder, or the device under it, is gone: not
 /// there, a pulled pendrive's I/O errors, a dropped network mount.
 fn gone(errno: Option<i32>) -> bool {
@@ -197,6 +241,8 @@ enum Done {
         can_write: bool,
         /// A cut listing is said (a folder opened, not one listed again).
         announce: bool,
+        /// Read again when the folder was gone.
+        mounts: Option<Vec<Mount>>,
     },
     Sized {
         pane: usize,
@@ -209,6 +255,10 @@ enum Done {
         /// Read again when a folder was gone.
         mounts: Option<Vec<Mount>>,
     },
+    /// What Locais shows (the storages, the trash, which places are there).
+    Placed(Box<places::Found>),
+    /// The state file was written (or not).
+    Saved(std::io::Result<()>),
 }
 
 /// Something the panes' screen has to tell or do.
@@ -237,6 +287,25 @@ pub struct Arquivos {
     pub standalone: bool,
     /// Where the mounts are read from, on a worker.
     pub mount_source: MountSource,
+    /// Where Locais' free/total and device labels come from, on a worker.
+    pub probe: Probe,
+    /// What Locais last found (none before its first look).
+    pub(crate) found: Option<places::Found>,
+    /// Moves when `found` does.
+    pub(crate) found_gen: u64,
+    /// Moves when the favorites or recents change.
+    pub(crate) state_gen: u64,
+    /// The state file (`Cx::at(STATE)`).
+    state_path: PathBuf,
+    /// Locais' look in flight.
+    placing: Option<u64>,
+    /// The mounts changed: Locais' next look looks in the trash folders too.
+    trash_due: bool,
+    /// The save in flight, and whether another is due after it.
+    saving: Option<u64>,
+    save_again: bool,
+    /// B on Locais left Arquivos: every Arquivos screen pops.
+    leaving: bool,
     /// `Cx::root`: console paths live under it.
     prefix: Option<PathBuf>,
     /// The Locais roots (real paths), set when the mounts are.
@@ -293,6 +362,20 @@ impl Arquivos {
             mounts: Vec::new(),
             standalone,
             mount_source,
+            probe: if cx.root.is_none() {
+                Probe::system()
+            } else {
+                Probe::unlabelled()
+            },
+            found: None,
+            found_gen: 0,
+            state_gen: 0,
+            state_path: cx.at(STATE),
+            placing: None,
+            trash_due: true,
+            saving: None,
+            save_again: false,
+            leaving: false,
             prefix: cx.root.clone(),
             roots: Vec::new(),
             events: Vec::new(),
@@ -303,7 +386,7 @@ impl Arquivos {
             next_look: Instant::now() + LOOK_EVERY,
         };
         a.roots = a.compute_roots();
-        let path = cx.at(STATE);
+        let path = a.state_path.clone();
         let source = Arc::clone(&a.mount_source);
         let start = dir.map(|d| a.real(&d));
         a.seq += 1;
@@ -348,11 +431,11 @@ impl Arquivos {
     }
 
     fn compute_roots(&self) -> Vec<PathBuf> {
-        let mut out: Vec<PathBuf> = places::shortcuts(&self.mounts)
+        let mut out: Vec<PathBuf> = engine::shortcuts(&self.mounts)
             .into_iter()
             .map(|(_, p)| p)
             .chain(
-                places::storages_with(&self.mounts, |_| (0, 0))
+                engine::storages_with(&self.mounts, |_| (0, 0))
                     .into_iter()
                     .map(|s| s.root),
             )
@@ -444,6 +527,16 @@ impl Arquivos {
         std::mem::take(&mut self.events)
     }
 
+    /// Takes the [`Event::Vanished`] ones only: Locais, where a pane whose
+    /// folder is gone sends the user, tells them itself.
+    pub fn take_vanished(&mut self) -> Vec<Event> {
+        let (gone, rest) = std::mem::take(&mut self.events)
+            .into_iter()
+            .partition(|e| matches!(e, Event::Vanished { .. }));
+        self.events = rest;
+        gone
+    }
+
     fn event(&mut self, e: Event) {
         if !self.events.contains(&e) {
             self.events.push(e);
@@ -453,20 +546,24 @@ impl Arquivos {
     // ---- listing ----
 
     /// Goes to `dir` in `pane`: nothing marked, the focus on `focus` when it
-    /// is there. The folder becomes the pane's saved one and a recent.
+    /// is there. The folder becomes the pane's saved one and a recent (the
+    /// user went there).
     pub fn go(&mut self, pane: usize, dir: PathBuf, focus: Option<PathBuf>) {
-        self.go_or(pane, dir, focus, Vec::new());
+        self.go_or(pane, dir, focus, Vec::new(), true);
     }
 
-    /// [`Self::go`], listing the first of `fallbacks` there when `dir` is gone.
+    /// [`Self::go`], listing the first of `fallbacks` there when `dir` is
+    /// gone; `visit`: the folder becomes a recent (the user's navigation,
+    /// not Arquivos opening on the saved folders or falling back).
     fn go_or(
         &mut self,
         pane: usize,
         dir: PathBuf,
         focus: Option<PathBuf>,
         fallbacks: Vec<PathBuf>,
+        visit: bool,
     ) {
-        self.save_pane(pane, &dir);
+        self.save_pane(pane, &dir, visit);
         let p = &mut self.panes[pane];
         p.dir = dir;
         p.marked.clear();
@@ -481,9 +578,12 @@ impl Arquivos {
         self.list(pane, true, fallbacks);
     }
 
-    fn save_pane(&mut self, pane: usize, dir: &Path) {
+    fn save_pane(&mut self, pane: usize, dir: &Path, visit: bool) {
         let console = self.console(dir);
-        self.state.visit(&console);
+        if visit {
+            self.state.visit(&console);
+            self.state_gen += 1;
+        }
         if pane == 0 {
             self.state.left = console;
         } else {
@@ -514,6 +614,7 @@ impl Arquivos {
         let dir = self.panes[pane].dir.clone();
         let (hidden, sort, descending) =
             (self.state.hidden, self.state.sort, self.state.descending);
+        let source = Arc::clone(&self.mount_source);
         let queued = self.jobs.spawn(key, move || {
             let mut job = list_job(pane, dir, hidden, sort, descending, &token);
             for other in fallbacks {
@@ -524,8 +625,18 @@ impl Arquivos {
                     _ => break,
                 }
             }
-            if let Done::Listed { announce: a, .. } = &mut job {
+            if let Done::Listed {
+                announce: a,
+                result,
+                mounts,
+                ..
+            } = &mut job
+            {
                 *a = announce;
+                // Gone: the device may be gone with it (as the look finds).
+                if matches!(result, Err(e) if gone(*e)) {
+                    *mounts = Some(source());
+                }
             }
             job
         });
@@ -589,9 +700,9 @@ impl Arquivos {
                             Some(dir) => {
                                 let mut fallbacks = vec![saved];
                                 fallbacks.extend(self.homes());
-                                self.go_or(pane, dir, None, fallbacks);
+                                self.go_or(pane, dir, None, fallbacks, false);
                             }
-                            None => self.go_or(pane, saved, None, self.homes()),
+                            None => self.go_or(pane, saved, None, self.homes(), false),
                         }
                     }
                 }
@@ -602,6 +713,7 @@ impl Arquivos {
                     result,
                     can_write,
                     announce,
+                    mounts,
                 } => {
                     if self.panes[pane].pending != Some(key) {
                         continue;
@@ -609,12 +721,21 @@ impl Arquivos {
                     self.panes[pane].pending = None;
                     if dir != self.panes[pane].dir {
                         // A fallback was listed: the saved folder was gone.
-                        self.save_pane(pane, &dir);
+                        self.save_pane(pane, &dir, false);
                         self.panes[pane].dir = dir;
                         self.label(pane);
                     }
+                    let old = mounts.as_ref().map(|_| self.mounts.clone());
+                    if let Some(m) = mounts {
+                        self.set_mounts(m);
+                    }
                     match result {
-                        Err(e) if gone(e) => self.vanished(pane, false),
+                        Err(e) if gone(e) => {
+                            let removed = old
+                                .as_deref()
+                                .is_some_and(|old| self.removed(&self.panes[pane].dir, old));
+                            self.vanished(pane, removed)
+                        }
                         result => {
                             self.arrived(pane, mtime, result, can_write);
                             if announce && self.panes[pane].listing.truncated {
@@ -648,8 +769,7 @@ impl Arquivos {
                     self.looking = None;
                     let old = mounts.as_ref().map(|_| self.mounts.clone());
                     if let Some(m) = mounts {
-                        self.mounts = m;
-                        self.roots = self.compute_roots();
+                        self.set_mounts(m);
                     }
                     for pane in 0..2 {
                         if self.panes[pane].dir != dirs[pane] || self.panes[pane].pending.is_some()
@@ -660,26 +780,156 @@ impl Arquivos {
                             Look::Same => {}
                             Look::Changed => self.refresh(pane),
                             Look::Gone => {
-                                // Removed with its device: the mount it was
-                                // on is no longer in the table.
-                                let console = self.console(&dirs[pane]);
-                                let removed = old.as_deref().is_some_and(|old| {
-                                    mounts::mount_of(&console, old).is_some_and(|m| {
-                                        m.root != Path::new("/")
-                                            && !self
-                                                .mounts
-                                                .iter()
-                                                .any(|n| n.root == m.root && n.dev == m.dev)
-                                    })
-                                });
+                                let removed = old
+                                    .as_deref()
+                                    .is_some_and(|old| self.removed(&dirs[pane], old));
                                 self.vanished(pane, removed);
                             }
                         }
                     }
                 }
+                Done::Placed(found) => {
+                    if self.placing != Some(key) {
+                        continue;
+                    }
+                    self.placing = None;
+                    let mut found = *found;
+                    self.set_mounts(std::mem::take(&mut found.mounts));
+                    // Not looked at this time: what the last look found.
+                    if found.trash.is_none() {
+                        found.trash = self.found.as_ref().and_then(|f| f.trash);
+                    }
+                    self.found = Some(found);
+                    self.found_gen += 1;
+                }
+                Done::Saved(result) => {
+                    if self.saving != Some(key) {
+                        continue;
+                    }
+                    self.saving = None;
+                    if let Err(e) = result {
+                        log::warn!("Arquivos: {}: {e}", self.state_path.display());
+                    }
+                    if std::mem::take(&mut self.save_again) {
+                        self.save_state();
+                    }
+                }
             }
         }
         self.look();
+    }
+
+    /// The mount table read again: the Locais roots follow it.
+    fn set_mounts(&mut self, m: Vec<Mount>) {
+        if m != self.mounts {
+            self.mounts = m;
+            self.roots = self.compute_roots();
+            self.trash_due = true;
+        }
+    }
+
+    /// `dir` (gone) was removed with its device: the mount it was on in
+    /// `old` (other than `/`) is no longer in the table now.
+    fn removed(&self, dir: &Path, old: &[Mount]) -> bool {
+        let console = self.console(dir);
+        mounts::mount_of(&console, old).is_some_and(|m| {
+            m.root != Path::new("/")
+                && !self
+                    .mounts
+                    .iter()
+                    .any(|n| n.root == m.root && n.dev == m.dev)
+        })
+    }
+
+    // ---- the state file, Locais, leaving ----
+
+    /// Saves the state on a worker (atomic: a temp file renamed); one save
+    /// at a time, the next one after it. False, and nothing saved, while
+    /// Arquivos is opening: the state is still the defaults then.
+    pub fn save_state(&mut self) -> bool {
+        if self.opening.is_some() {
+            return false;
+        }
+        if self.saving.is_some() {
+            self.save_again = true;
+            return true;
+        }
+        let state = self.state.clone();
+        let path = self.state_path.clone();
+        self.seq += 1;
+        let key = self.seq;
+        let queued = self.jobs.spawn(key, move || Done::Saved(state.save(&path)));
+        self.saving = queued.then_some(key);
+        queued
+    }
+
+    /// A save is under way (or due after the one under way).
+    pub fn saving(&self) -> bool {
+        self.saving.is_some()
+    }
+
+    /// Adds `console` to the favorites or takes it off, and saves: true when
+    /// it is a favorite now, None when the list is full
+    /// ([`engine::MAX_FAVORITES`]) and nothing changed.
+    pub fn toggle_favorite(&mut self, console: &Path) -> Option<bool> {
+        let was = self.state.favorites.iter().any(|f| f == console);
+        let now = self.state.toggle_favorite(console);
+        if !was && !now {
+            return None;
+        }
+        self.state_gen += 1;
+        self.save_state();
+        Some(now)
+    }
+
+    /// Locais' look, on a worker: the mount table, each storage's free and
+    /// total, whether a trash holds something, which shortcuts, favorites
+    /// and recents are there. The trash folders are looked in when `trash`
+    /// (Locais opening) or the mounts changed since. Not while Arquivos
+    /// opens or a look is under way.
+    pub fn look_places(&mut self, trash: bool) {
+        if self.opening.is_some() || self.placing.is_some() {
+            return;
+        }
+        let ask = places::Ask {
+            prefix: self.prefix.clone(),
+            paths: places::asked(&self.state),
+            source: Arc::clone(&self.mount_source),
+            probe: self.probe.clone(),
+            trash: trash || self.trash_due,
+        };
+        self.seq += 1;
+        let key = self.seq;
+        let queued = self
+            .jobs
+            .spawn(key, move || Done::Placed(Box::new(places::look(ask))));
+        self.placing = queued.then_some(key);
+        if queued && (trash || self.trash_due) {
+            self.trash_due = false;
+        }
+    }
+
+    /// Locais' look is under way.
+    pub fn placing(&self) -> bool {
+        self.placing.is_some()
+    }
+
+    /// The state and the mounts are still being read.
+    pub fn opening(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    /// B on Locais: Arquivos is being left (every Arquivos screen pops),
+    /// the state saved first; false when no save was started (nothing to
+    /// wait for).
+    pub fn leave(&mut self) -> bool {
+        self.leaving = true;
+        self.save_state()
+    }
+
+    /// Arquivos is being left: an Arquivos screen back on top pops.
+    pub fn leaving(&self) -> bool {
+        self.leaving
     }
 
     fn arrived(
@@ -728,7 +978,7 @@ impl Arquivos {
         log::info!("Arquivos: {} is gone", self.panes[pane].dir.display());
         let mut homes = self.homes();
         let first = homes.remove(0);
-        self.go_or(pane, first, None, homes);
+        self.go_or(pane, first, None, homes, false);
         self.event(Event::Vanished { pane, removed });
     }
 
@@ -826,7 +1076,7 @@ fn list_job(
     pane: usize,
     dir: PathBuf,
     hidden: bool,
-    sort: places::Sort,
+    sort: engine::Sort,
     descending: bool,
     cancel: &AtomicBool,
 ) -> Done {
@@ -837,7 +1087,7 @@ fn list_job(
         files::list(&dir, hidden).map_err(|e| e.raw_os_error())
     };
     let result = result.map(|mut l| {
-        places::sort(&mut l.entries, sort, descending);
+        engine::sort(&mut l.entries, sort, descending);
         l
     });
     Done::Listed {
@@ -847,6 +1097,7 @@ fn list_job(
         mtime,
         result,
         announce: false,
+        mounts: None,
     }
 }
 
@@ -915,10 +1166,9 @@ pub fn size_text(cx: &Cx, bytes: u64) -> String {
     cx.i18n.format(key, &[("value", &number)])
 }
 
-/// A screen of Arquivos whose task has not built it yet (S40b-S40q): the
-/// panes push its id, it says so and B leaves it. S40b's B leaves the app
-/// in standalone mode (Locais is Arquivos' top level there) and goes back
-/// to the panes in the player. Never in `REGISTERED`, never captured.
+/// A screen of Arquivos whose task has not built it yet (S40c-S40q): the
+/// panes push its id, it says so and B leaves it. Never in `REGISTERED`,
+/// never captured.
 pub struct Unbuilt {
     id: ScreenId,
     /// The panes' state when they pushed it (none: opened alone, the
@@ -955,7 +1205,6 @@ impl Screen for Unbuilt {
     fn input(&mut self, b: Button, _cx: &mut Cx) -> Nav {
         self.dirty = true;
         match b {
-            Button::B if self.id == ScreenId::S40b && self.standalone() => Nav::Exit,
             Button::B => Nav::Pop,
             _ => Nav::Stay,
         }
@@ -999,7 +1248,11 @@ impl Screen for Unbuilt {
     fn poll(&mut self, _cx: &mut Cx) -> Nav {
         // On top of the panes: their work goes on, its events wait for them.
         if let Some(a) = &self.a {
-            a.borrow_mut().tick();
+            let mut a = a.borrow_mut();
+            if a.leaving() {
+                return Nav::Pop;
+            }
+            a.tick();
         }
         Nav::Stay
     }
