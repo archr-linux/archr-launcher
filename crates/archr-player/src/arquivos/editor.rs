@@ -216,7 +216,20 @@ fn bak_of(path: &Path) -> PathBuf {
 }
 
 fn save_job(mut buf: Buffer, path: PathBuf, force: bool, backup: bool) -> Done {
+    let fail = |e| match e {
+        SaveError::ChangedOnDisk => Fail::Changed,
+        SaveError::Io(m) => Fail::Io(m),
+    };
     let mut backed = false;
+    // A save that would be refused (changed on disk, no folder) writes no
+    // `.bak`: the older copy stays as it was.
+    if let Err(e) = buf.check_save(&path, force) {
+        return Done::Saved {
+            buf,
+            result: Err(fail(e)),
+            backed,
+        };
+    }
     if backup {
         match std::fs::copy(&path, bak_of(&path)) {
             Ok(_) => backed = true,
@@ -231,10 +244,7 @@ fn save_job(mut buf: Buffer, path: PathBuf, force: bool, backup: bool) -> Done {
             }
         }
     }
-    let result = buf.save(&path, force).map_err(|e| match e {
-        SaveError::ChangedOnDisk => Fail::Changed,
-        SaveError::Io(m) => Fail::Io(m),
-    });
+    let result = buf.save(&path, force).map_err(fail);
     Done::Saved {
         buf,
         result,
@@ -523,7 +533,7 @@ const CLIPS: [Clip; 6] = [
 ];
 
 /// The status line's two halves and what they were made for.
-type StatusKey = (u64, Pos, Option<(Pos, Pos)>, String, bool);
+type StatusKey = (u64, Pos, Option<(Pos, Pos)>, bool);
 
 pub struct EditorScreen {
     a: Rc<RefCell<Arquivos>>,
@@ -557,7 +567,8 @@ pub struct EditorScreen {
     goto: Option<Keyboard>,
     find: Option<FindBar>,
     cache: Cache,
-    status: Option<(StatusKey, String, String)>,
+    /// The status line's key, its language, its two halves.
+    status: Option<(StatusKey, String, String, String)>,
     pose: Option<Pose>,
     dirty: bool,
 }
@@ -655,6 +666,13 @@ impl EditorScreen {
 
     pub fn read_only(&self) -> bool {
         self.access == Access::ReadOnly
+    }
+
+    /// S40q's Buscar and Substituir por, while the bar is open.
+    pub fn find_words(&self) -> Option<(&str, &str)> {
+        self.find
+            .as_ref()
+            .map(|b| (b.needle.as_str(), b.with.as_str()))
     }
 
     /// The question up: its buttons and the one focused.
@@ -956,15 +974,18 @@ impl EditorScreen {
         let Some(bar) = &self.find else { return };
         let (needle, with, case) = (bar.needle.clone(), bar.with.clone(), bar.case);
         let hit = self.buf.as_ref().is_some_and(|b| {
-            let s = b.selected_text();
-            !s.is_empty()
-                && if case {
-                    s == needle
-                } else {
-                    s.to_lowercase() == needle.to_lowercase()
-                }
+            b.selection()
+                .is_some_and(|sel| b.is_match(sel, &needle, case))
         });
-        if hit && !self.change(cx, |b| b.insert(&with)) {
+        // An empty Substituir por removes the match (`insert("")` keeps it).
+        let put = |b: &mut Buffer| {
+            if with.is_empty() {
+                b.delete();
+            } else {
+                b.insert(&with);
+            }
+        };
+        if hit && !self.change(cx, put) {
             return;
         }
         self.find_next(cx, false);
@@ -1030,12 +1051,9 @@ impl EditorScreen {
     /// A key the code keyboard or a physical keyboard gives, on the text or
     /// the bar's field.
     fn key(&mut self, k: TextKey, cx: &mut Cx) -> Nav {
-        let on_field = self.find.is_some()
-            && match self.target {
-                Target::Find | Target::With => self.typing,
-                Target::Text => !self.typing,
-            };
-        if on_field {
+        // While S40q is open its fields take the keys, keyboard docked or
+        // not (the code keyboard types only into the bar then).
+        if self.find.is_some() {
             return self.field_key(k, cx);
         }
         match k {
@@ -1968,6 +1986,11 @@ impl Screen for EditorScreen {
 
     fn text(&mut self, k: TextKey, cx: &mut Cx) -> Nav {
         self.dirty = true;
+        // Shift is followed whatever is up, so it never sticks.
+        if let TextKey::Select(on) = k {
+            self.shift = on;
+            return Nav::Stay;
+        }
         // The questions and the menu read the keys as the pad's.
         if self.ask.is_some() || self.menu.is_some() {
             let b = match k {
@@ -2077,17 +2100,21 @@ impl Screen for EditorScreen {
                 self.rev,
                 self.cursor(),
                 self.selection(),
-                cx.i18n.language().to_owned(),
                 matches!(self.phase, Phase::Saving { .. }),
             );
-            if self.status.as_ref().map(|(k, ..)| k) != Some(&key) {
+            let lang = cx.i18n.language();
+            let fresh = self
+                .status
+                .as_ref()
+                .is_some_and(|(k, l, ..)| *k == key && l == lang);
+            if !fresh {
                 let (mut l, r) = self.status_texts(cx);
                 if matches!(self.phase, Phase::Saving { .. }) {
                     l = cx.t("arquivos.ed_saving");
                 }
-                self.status = Some((key, l, r));
+                self.status = Some((key, lang.to_owned(), l, r));
             }
-            if let Some((_, l, r)) = &self.status {
+            if let Some((_, _, l, r)) = &self.status {
                 let room = m.w as i32 - 2 * m.pad;
                 let rw = f.measure(r, sst) as i32;
                 let r_shown = fit(f, r, sst, room / 2).into_owned();

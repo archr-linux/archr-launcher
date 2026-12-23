@@ -458,3 +458,128 @@ fn changed_on_disk_asks_to_replace() {
     assert_eq!(read(&cx, SCRIPT), format!("x{LINES}"));
     assert!(!e.dirty_dot());
 }
+
+#[test]
+fn bar_keeps_physical_typing_after_the_keyboard_hides() {
+    let (_d, mut cx) = world();
+    let (_a, mut e) = editor(&mut cx, SCRIPT);
+    press(&mut e, &mut cx, Button::R);
+    press(&mut e, &mut cx, Button::Y);
+    assert!(e.typing());
+    press(&mut e, &mut cx, Button::B);
+    assert!(!e.typing());
+    assert_eq!(e.id(), ScreenId::S40q);
+    key(&mut e, &mut cx, TextKey::Insert("x".into()));
+    key(&mut e, &mut cx, TextKey::Insert("y".into()));
+    key(&mut e, &mut cx, TextKey::Backspace);
+    assert_eq!(e.find_words(), Some(("x", "")));
+    assert_eq!(e.line(0), "#!/bin/bash");
+    assert!(!e.dirty_dot());
+    // The arrows move over the bar, not the caret.
+    key(&mut e, &mut cx, TextKey::Down);
+    assert_eq!(e.cursor(), pos(0, 0));
+    // The keyboard's OK hides it the same way.
+    press(&mut e, &mut cx, Button::Up);
+    press(&mut e, &mut cx, Button::Right);
+    press(&mut e, &mut cx, Button::A);
+    assert!(e.typing());
+    press(&mut e, &mut cx, Button::Start);
+    press(&mut e, &mut cx, Button::B);
+    key(&mut e, &mut cx, TextKey::Insert("z".into()));
+    assert_eq!(e.find_words(), Some(("x", "z")));
+    assert!(!e.dirty_dot());
+}
+
+#[test]
+fn shift_released_under_a_question_does_not_stick() {
+    let (_d, mut cx) = world();
+    let (_a, mut e) = editor(&mut cx, SCRIPT);
+    key(&mut e, &mut cx, TextKey::Insert("x".into()));
+    key(&mut e, &mut cx, TextKey::Select(true));
+    // Esc with changes: the question; Shift comes up under it.
+    key(&mut e, &mut cx, TextKey::Escape);
+    assert!(e.asking().is_some());
+    key(&mut e, &mut cx, TextKey::Select(false));
+    // Cancelar (focused).
+    key(&mut e, &mut cx, TextKey::Enter);
+    assert!(e.asking().is_none());
+    key(&mut e, &mut cx, TextKey::Right);
+    assert_eq!(e.selection(), None);
+}
+
+#[test]
+fn changed_on_disk_cancelled_keeps_the_older_bak() {
+    let (_d, mut cx) = world();
+    let bak = cx.at("/storage/.config/retroarch/retroarch.cfg.bak");
+    fs::write(&bak, "old").unwrap();
+    let (_a, mut e) = through_warning(&mut cx, 2);
+    key(&mut e, &mut cx, TextKey::Insert("a".into()));
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(cx.at(CONFIG), "mudou fora\ncom outro tamanho\n").unwrap();
+    key(&mut e, &mut cx, TextKey::Shortcut('s'));
+    assert!(e.asking().is_some());
+    // Cancelar: nothing written, the older copy untouched.
+    press(&mut e, &mut cx, Button::A);
+    assert_eq!(fs::read_to_string(&bak).unwrap(), "old");
+    assert_eq!(read(&cx, CONFIG), "mudou fora\ncom outro tamanho\n");
+    // Substituir: the copy is what was on disk, then the save.
+    key(&mut e, &mut cx, TextKey::Shortcut('s'));
+    press(&mut e, &mut cx, Button::Up);
+    press(&mut e, &mut cx, Button::A);
+    assert_eq!(
+        fs::read_to_string(&bak).unwrap(),
+        "mudou fora\ncom outro tamanho\n"
+    );
+    assert!(read(&cx, CONFIG).starts_with("avideo_driver"));
+}
+
+#[test]
+fn replace_takes_exactly_what_find_selected() {
+    let (_d, mut cx) = world();
+    // "İ" lowercases to "i̇" (two chars); the engine folds it to "i".
+    write(&cx.at("/storage/roms/i.txt"), "xİx\n".as_bytes());
+    let (_a, mut e) = editor(&mut cx, "/storage/roms/i.txt");
+    press(&mut e, &mut cx, Button::R);
+    key(&mut e, &mut cx, TextKey::Insert("i".into()));
+    key(&mut e, &mut cx, TextKey::Enter);
+    assert_eq!(e.selection(), Some((pos(0, 1), pos(0, 2))));
+    // Substituir (focus 5) with an empty Substituir por.
+    press(&mut e, &mut cx, Button::Down);
+    for _ in 0..3 {
+        press(&mut e, &mut cx, Button::Right);
+    }
+    press(&mut e, &mut cx, Button::A);
+    assert_eq!(e.line(0), "xx");
+}
+
+#[test]
+fn save_into_a_missing_folder_says_why() {
+    let (_d, mut cx) = world();
+    let (_a, mut e) = editor(&mut cx, SCRIPT);
+    key(&mut e, &mut cx, TextKey::Insert("x".into()));
+    fs::remove_dir_all(cx.at("/storage/roms/ports/cuphead")).unwrap();
+    cx.toast = None;
+    key(&mut e, &mut cx, TextKey::Shortcut('s'));
+    assert!(e.asking().is_none());
+    let t = toast(&cx).unwrap_or_default();
+    assert!(
+        t.contains("Não deu para salvar") && t.contains("pasta"),
+        "{t}"
+    );
+    assert!(e.dirty_dot());
+}
+
+#[test]
+fn a_file_deleted_while_open_is_recreated_by_substituir() {
+    let (_d, mut cx) = world();
+    let (_a, mut e) = editor(&mut cx, SCRIPT);
+    key(&mut e, &mut cx, TextKey::Insert("x".into()));
+    fs::remove_file(cx.at(SCRIPT)).unwrap();
+    key(&mut e, &mut cx, TextKey::Shortcut('s'));
+    let (labels, _) = e.asking().expect("the question");
+    assert_eq!(labels, ["Substituir", "Cancelar"]);
+    press(&mut e, &mut cx, Button::Up);
+    press(&mut e, &mut cx, Button::A);
+    assert_eq!(read(&cx, SCRIPT), format!("x{LINES}"));
+    assert!(!e.dirty_dot());
+}

@@ -324,11 +324,8 @@ impl Buffer {
         out
     }
 
-    /// Writes a temp file in the same folder, fsyncs it, copies mode and
-    /// owner, renames it over `path` and refreshes the stamp. Unless
-    /// `force`, a target whose size/mtime differ from the load (or that was
-    /// not the loaded file) gives `ChangedOnDisk`.
-    pub fn save(&mut self, path: &Path, force: bool) -> Result<(), SaveError> {
+    /// Where a save of `path` writes (a symlink's target) and its folder.
+    fn target_of(path: &Path) -> Result<(PathBuf, PathBuf), SaveError> {
         let io = |what: &str, e: std::io::Error| SaveError::Io(format!("{what}: {e}"));
         // Write through a symlink instead of replacing it.
         let target = match fs::symlink_metadata(path) {
@@ -347,7 +344,15 @@ impl Buffer {
                 parent.display()
             )));
         }
-        let existing = fs::metadata(&target).ok();
+        Ok((target, parent))
+    }
+
+    /// What [`Buffer::save`] would refuse before writing anything: the
+    /// folder missing (`Io`), or (unless `force`) the file changed on disk
+    /// since the load (`ChangedOnDisk`). The editor asks this before it
+    /// keeps a `.bak`, so a refused save leaves the older copy alone.
+    pub fn check_save(&self, path: &Path, force: bool) -> Result<(), SaveError> {
+        let (target, _) = Self::target_of(path)?;
         if !force {
             let now = stamp_of(&target);
             let known = self
@@ -361,6 +366,18 @@ impl Buffer {
                 return Err(SaveError::ChangedOnDisk);
             }
         }
+        Ok(())
+    }
+
+    /// Writes a temp file in the same folder, fsyncs it, copies mode and
+    /// owner, renames it over `path` and refreshes the stamp. Unless
+    /// `force`, a target whose size/mtime differ from the load (or that was
+    /// not the loaded file) gives `ChangedOnDisk`.
+    pub fn save(&mut self, path: &Path, force: bool) -> Result<(), SaveError> {
+        let io = |what: &str, e: std::io::Error| SaveError::Io(format!("{what}: {e}"));
+        self.check_save(path, force)?;
+        let (target, parent) = Self::target_of(path)?;
+        let existing = fs::metadata(&target).ok();
         let bytes = self.encode();
         // New files: 0o666 so the umask applies. Existing: 0o600 until the
         // original mode is copied over.
@@ -908,6 +925,16 @@ impl Buffer {
             }
         }
         None
+    }
+
+    /// `(a, b)` is a match of `needle` as [`Buffer::find`] matches it
+    /// (the same folding): what Substituir may replace.
+    pub fn is_match(&self, (a, b): (Pos, Pos), needle: &str, case: bool) -> bool {
+        if needle.is_empty() || needle.contains('\n') || a.line != b.line {
+            return false;
+        }
+        let nd: Vec<char> = needle.chars().map(|c| fold(c, case)).collect();
+        b.col == a.col + nd.len() && matches_in(self.line(a.line), &nd, case).contains(&a.col)
     }
 
     /// Replaces every match (left to right, no overlap) as ONE undo step.
