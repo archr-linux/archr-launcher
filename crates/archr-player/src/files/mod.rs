@@ -3,6 +3,7 @@
 //! `archive` talks to 7-Zip.
 
 pub mod archive;
+pub mod mounts;
 pub mod ops;
 pub mod run;
 
