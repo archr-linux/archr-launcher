@@ -1107,6 +1107,73 @@ pub fn draw_ms(
     Ok(times)
 }
 
+/// Drives `stack` as the app's loop does, on one off-screen software
+/// canvas of `cx`'s size whose caches (texts, covers, pictures) live for
+/// the whole run: `step` acts (a button, a poll) until it returns false,
+/// and the top screen is drawn after each step it left dirty (tests of
+/// what a long session keeps). The frames drawn.
+pub fn drive(
+    stack: &mut Stack,
+    cx: &mut Cx,
+    mut step: impl FnMut(&mut Stack, &mut Cx) -> bool,
+) -> Result<u64, String> {
+    std::env::set_var("SDL_VIDEODRIVER", "dummy");
+    let sdl = sdl2::init()?;
+    let video = sdl.video()?;
+    let ttf = sdl2::ttf::init().map_err(|e| e.to_string())?;
+    let look = Look::mockups();
+    let status = fixture_status();
+    let window = video
+        .window("arch-player-drive", cx.m.w, cx.m.h)
+        .hidden()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut canvas = window
+        .into_canvas()
+        .software()
+        .build()
+        .map_err(|e| e.to_string())?;
+    canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
+    let creator = canvas.texture_creator();
+    let prepared = PreparedText::new(
+        &ttf,
+        font_paths(&look.theme, None, &look.default_dir),
+        Default::default(),
+    );
+    let mut text = TextCache::from_prepared(&creator, prepared)?;
+    let mut shapes = Geometry::new();
+    shapes.style(
+        look.theme.corners,
+        ((look.theme.border_width * cx.m.scale).round() as u32).max(1),
+    );
+    let mut covers = CoverCache::new(&creator, &cx.m);
+    let mut art = RemoteArt::new(Arc::clone(&cx.net));
+    let mut adult_art = RemoteArt::new(Arc::clone(&cx.adult_net));
+    let mut frames = 0;
+    while step(stack, cx) {
+        if covers.poll() || art.poll(&creator) {
+            stack.top().touch();
+        }
+        if !stack.top().dirty() {
+            continue;
+        }
+        let mut frame = Frame {
+            canvas: &mut canvas,
+            text: &mut text,
+            shapes: &mut shapes,
+            status: &status,
+            covers: &mut covers,
+            art: &mut art,
+            adult_art: &mut adult_art,
+            boxes: None,
+        };
+        crate::chrome::background(&mut frame, cx)?;
+        stack.top().draw(&mut frame, cx)?;
+        frames += 1;
+    }
+    Ok(frames)
+}
+
 fn save_png(canvas: &Canvas<Window>, path: &Path) -> Result<(), String> {
     use sdl2::image::SaveSurface;
     use sdl2::pixels::PixelFormatEnum;
