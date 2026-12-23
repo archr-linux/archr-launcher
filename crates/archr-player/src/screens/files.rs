@@ -1234,6 +1234,7 @@ pub(crate) fn error_text(cx: &Cx, e: &OpError) -> String {
             .i18n
             .format("arquivos.err_too_big", &[("name", &name.to_string_lossy())]),
         OpError::Removed => cx.t("arquivos.err_removed"),
+        OpError::Unsupported => cx.t("arquivos.err_unsupported"),
         OpError::BadArchive => cx.t("player.files.err_archive"),
         OpError::WrongPassword => cx.t("player.files.err_password"),
         OpError::Io(reason) => cx.i18n.format("player.files.err_io", &[("reason", reason)]),

@@ -6,6 +6,7 @@ pub mod archive;
 pub mod mounts;
 pub mod ops;
 pub mod props;
+pub mod props;
 pub mod places;
 pub mod run;
 pub mod search;

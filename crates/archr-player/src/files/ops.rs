@@ -10,6 +10,7 @@
 
 use super::archive::{self, Ran};
 use super::mounts::{self, Caps, Fs, Mount};
+use super::props::Template;
 use super::trash::{self, TrashItem};
 use super::{free_name, protected, valid_name_for, valid_name_in, writable};
 use archr_scraper::keyed::Secret;
@@ -123,6 +124,24 @@ pub enum Op {
     },
     /// Removes trashed items for good.
     EmptyTrash(Vec<TrashItem>),
+    /// Sets the permission bits (`mode & 0o7777`); a file system that keeps
+    /// none gives `Unsupported`.
+    Chmod {
+        path: PathBuf,
+        mode: u32,
+    },
+    /// Sets the owner and group; `Unsupported` where the file system has none.
+    Chown {
+        path: PathBuf,
+        uid: u32,
+        gid: u32,
+    },
+    /// Creates `dir/name` from a template; never overwrites (`O_EXCL`).
+    NewFile {
+        dir: PathBuf,
+        name: OsString,
+        template: Template,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -161,6 +180,8 @@ pub enum OpError {
     /// Paste: the card or USB drive went away (ENODEV/ENXIO/EIO, or the
     /// pasted item vanished while it was being copied).
     Removed,
+    /// Chmod/Chown: the file system does not keep permissions or owners.
+    Unsupported,
     /// Trash: this item's file system has none (read-only, tmpfs, protected
     /// path, or the item is already in a trash).
     NoTrash(PathBuf),
@@ -475,6 +496,13 @@ pub fn run(op: &Op, env: &Env, ctl: &Control) -> Outcome {
         Op::Trash(paths) => trash_op(&mut cx, paths),
         Op::Restore { items, policy } => restore(&mut cx, items, *policy),
         Op::EmptyTrash(items) => empty_trash(&mut cx, items),
+        Op::Chmod { path, mode } => chmod(&mut cx, path, *mode),
+        Op::Chown { path, uid, gid } => chown(&mut cx, path, *uid, *gid),
+        Op::NewFile {
+            dir,
+            name,
+            template,
+        } => new_file(&mut cx, dir, name, *template),
     };
     cx.rep.tick(true);
     match r {
@@ -1702,6 +1730,90 @@ fn mkdir(cx: &mut Cx, p: &Path) -> R<()> {
     let real = resolve(cx, p, true)?;
     cx.check()?;
     ok(fs::create_dir(&real), &real)?;
+    cx.rep.item();
+    Ok(())
+}
+
+/// The item to change the metadata of: guarded like any change, a symlink
+/// refused (its target is not the item), the holding folder's caps returned.
+fn meta_target(cx: &Cx, path: &Path) -> R<(PathBuf, Caps)> {
+    let real = resolve(cx, path, true)?;
+    let m = ok(fs::symlink_metadata(&real), &real)?;
+    if m.file_type().is_symlink() {
+        return Err(OpError::Io(format!("{}: is a link", name_of(&real)?)).into());
+    }
+    let dir = real.parent().ok_or(OpError::NameInvalid)?;
+    let caps = (cx.env.caps_of)(dir);
+    Ok((real, caps))
+}
+
+fn chmod(cx: &mut Cx, path: &Path, mode: u32) -> R<()> {
+    let (real, caps) = meta_target(cx, path)?;
+    if !caps.perms {
+        return Err(OpError::Unsupported.into());
+    }
+    cx.check()?;
+    ok(
+        fs::set_permissions(&real, fs::Permissions::from_mode(mode & 0o7777)),
+        &real,
+    )?;
+    cx.rep.item();
+    Ok(())
+}
+
+fn chown(cx: &mut Cx, path: &Path, uid: u32, gid: u32) -> R<()> {
+    let (real, caps) = meta_target(cx, path)?;
+    if !caps.owner {
+        return Err(OpError::Unsupported.into());
+    }
+    cx.check()?;
+    let c = CString::new(real.as_os_str().as_bytes()).map_err(|_| OpError::NameInvalid)?;
+    // SAFETY: `c` is a valid NUL-terminated path.
+    if unsafe { libc::lchown(c.as_ptr(), uid, gid) } != 0 {
+        return ok(Err(io::Error::last_os_error()), &real);
+    }
+    cx.rep.item();
+    Ok(())
+}
+
+fn new_file(cx: &mut Cx, dir: &Path, name: &OsStr, template: Template) -> R<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let real_dir = target_dir(cx, dir)?;
+    let caps = (cx.env.caps_of)(&real_dir);
+    if !valid_name_for(name, &caps) || !valid_name_in(&real_dir, &name.to_string_lossy()) {
+        return Err(OpError::NameInvalid.into());
+    }
+    let to = real_dir.join(name);
+    cx.check()?;
+    let mode = if template == Template::Sh && !caps.exec_bit {
+        0o644
+    } else {
+        template.mode()
+    };
+    let mut f = match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&to)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(OpError::NameInvalid.into())
+        }
+        Err(e) => return ok(Err(e), &to),
+    };
+    let w = f.write_all(template.content());
+    // The umask may have trimmed the mode a script needs.
+    let p = if caps.perms {
+        f.set_permissions(fs::Permissions::from_mode(mode))
+    } else {
+        Ok(())
+    };
+    drop(f);
+    if let Err(e) = w.and(p) {
+        let _ = fs::remove_file(&to);
+        return ok(Err(e), &to);
+    }
     cx.rep.item();
     Ok(())
 }
