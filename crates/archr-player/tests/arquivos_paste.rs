@@ -991,3 +991,22 @@ fn stale_paste_temps_are_swept_when_the_folder_is_listed() {
     want.sort();
     assert_eq!(left, want);
 }
+
+#[test]
+fn cut_across_devices_of_a_folder_holding_a_trash() {
+    let (_t, r) = root();
+    let (a, b) = (r.join("a"), r.join("b"));
+    write(&a.join("pasta/jogo.gba"), b"rom");
+    write(&a.join("pasta/.Trash-0/files/x"), b"old");
+    fs::create_dir_all(&b).unwrap();
+    let env = two_devices(&a, &b);
+    let o = run(
+        &paste(vec![a.join("pasta")], &b, true, Policy::Ask),
+        &env,
+        &Control::new(),
+    );
+    assert_eq!(o, Outcome::Done { items: 1 });
+    assert!(!a.join("pasta").exists(), "the source went");
+    assert_eq!(tree(&b.join("pasta")), ["jogo.gba"]);
+    assert!(no_temp(&b));
+}

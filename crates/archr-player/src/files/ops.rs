@@ -1619,17 +1619,75 @@ fn put(
     if st.cut {
         // Flushed and in place: only now is the source deleted.
         flush_fs(cx, dir, top)?;
-        let cancel = cx.ctl.cancel.clone();
-        if scan(src, &cancel, &mut Vec::new())? != scan(&fin, &cancel, &mut Vec::new())? {
-            return Err(OpError::Io(format!(
-                "{}: the copy does not match the original",
-                name.to_string_lossy()
-            ))
-            .into());
+        // The copy is in place now: whatever goes wrong from here leaves
+        // both, and says so (no cancel: the source is all that is left).
+        let both = |why: String| -> Stop {
+            log::error!(
+                "paste: {} kept beside its copy {}: {why}",
+                src.display(),
+                fin.display()
+            );
+            Stop::Err(OpError::Io(format!(
+                "{}: copied to {}, original kept ({why})",
+                name.to_string_lossy(),
+                fin.display()
+            )))
+        };
+        let src_dev = (cx.env.dev)(src, &sm);
+        let copied = scan_kept(cx, src, src_dev, &mut Vec::new());
+        let fm = fs::symlink_metadata(&fin).map_err(|e| both(e.to_string()))?;
+        let placed = scan_kept(cx, &fin, (cx.env.dev)(&fin, &fm), &mut Vec::new());
+        match (copied, placed) {
+            (Ok(c), Ok(p)) if c == p => {}
+            (Ok(_), Ok(_)) => return Err(both("the copy does not match the original".into())),
+            (Err(e), _) | (_, Err(e)) => return Err(both(format!("{e:?}"))),
         }
-        rm(None, src, sm.dev())?;
+        if let Err(e) = rm(None, src, sm.dev()) {
+            let why = match e {
+                Stop::Err(e) => format!("{e:?}"),
+                Stop::Cancel => "cancelled".into(),
+            };
+            return Err(both(format!("the original could not be removed: {why}")));
+        }
     }
     Ok(Put::Done)
+}
+
+/// `scan` of what a paste copies of a tree (what `copy_tree` leaves out is
+/// left out here too): (bytes, nodes), links as nodes. Compares a cut's
+/// copy with its source; S16's `scan` stays as it is.
+fn scan_kept(
+    cx: &Cx,
+    path: &Path,
+    root_dev: u64,
+    stack: &mut Vec<(u64, u64)>,
+) -> io::Result<(u64, u32)> {
+    let m = fs::symlink_metadata(path)?;
+    if !m.is_dir() {
+        return Ok((if m.is_file() { m.len() } else { 0 }, 1));
+    }
+    let id = (m.dev(), m.ino());
+    if stack.contains(&id) {
+        return Err(io::Error::other(format!(
+            "directory loop at {}",
+            path.display()
+        )));
+    }
+    stack.push(id);
+    let (mut bytes, mut nodes) = (0u64, 1u32);
+    for e in fs::read_dir(path)? {
+        let e = e?;
+        let p = e.path();
+        let cm = fs::symlink_metadata(&p)?;
+        if skipped_inside(cx, &e.file_name(), &p, &cm, root_dev) {
+            continue;
+        }
+        let (b, n) = scan_kept(cx, &p, root_dev, stack)?;
+        bytes = bytes.saturating_add(b);
+        nodes = nodes.saturating_add(n);
+    }
+    stack.pop();
+    Ok((bytes, nodes))
 }
 
 /// Two folders with one name: what `src` holds goes into `target`, each
@@ -1743,7 +1801,7 @@ fn put_back(tmp: &Path, src: &Path, failed: Stop) -> Stop {
         Ok(()) => failed,
         Err(e) => {
             log::error!(
-                "paste: {} could not go back to {}: {e}",
+                "paste: moved item parked at {} (recover it from there): could not go back to {}: {e}",
                 tmp.display(),
                 src.display()
             );
