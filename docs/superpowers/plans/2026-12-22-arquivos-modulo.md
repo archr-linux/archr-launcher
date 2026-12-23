@@ -975,3 +975,10 @@ in the RK3562 tree. `PKG_LONGDESC` adds "and Arquivos".
 4. **Trash policy.** Should the trash empty itself after N days or above
    N % of the card? The plan has no automatic emptying. And should Locais
    show a "Lixeira" row when the trash is not empty?
+
+## Owner's answers (2026-12-23 01:46, binding; they override any earlier assumption in this plan)
+
+1. The Arquivos code ships with the system (normal updates, `arch-player` package); the Loja entry only switches it on. Approved.
+2. 480×320 is **required** in this version: add captures and layouts at 480×320 for every Arquivos screen.
+3. Arquivos is **on by default** (new images and existing consoles after the update); the Loja entry can still switch it off.
+4. Trash empties itself: items older than 30 days are removed automatically (at most once a day, never while a copy is running), and the "Locais" list shows a "Lixeira" row when the trash is not empty.
