@@ -778,3 +778,45 @@ fn archer_player_is_a_native_app_on_the_carousel_and_the_apps_shelf() {
     );
     assert_eq!(library.collection_len("@recent"), 0);
 }
+
+#[test]
+fn open_system_app_hands_off_start_script() {
+    use archr_ui::state::Button;
+    let (_dir, paths) = fixture();
+    let start = paths.at("/usr/bin/start_archfiles.sh");
+    fs::create_dir_all(start.parent().unwrap()).unwrap();
+    fs::write(&start, "#!/bin/sh\n").unwrap();
+    let mut library = ready(&paths, None);
+    // The module host's row for Arquivos, as `View::apps` gives it.
+    library.apps = archr_launcher::library::app_rows(
+        &paths,
+        vec![archr_ui::apps::Row {
+            key: archr_ui::apps::row("arquivos"),
+            name: "Arquivos".into(),
+            ..Default::default()
+        }],
+    );
+    let mut app = App::new(5);
+    app.cursor = App::system_rows(&library)
+        .iter()
+        .position(|r| r == "@app:arquivos")
+        .unwrap();
+    let open = app.handle(Button::A, &library);
+    assert_eq!(
+        open,
+        Outcome::SystemApp("/usr/bin/start_archfiles.sh".into())
+    );
+    assert!(library.handle(open, "").unwrap());
+    let next = fs::read_to_string(paths.run.join("next")).unwrap();
+    assert_eq!(next, format!("game '{}'\n", start.display()));
+    assert!(next.ends_with("/usr/bin/start_archfiles.sh'\n"));
+}
+
+#[test]
+fn missing_start_script_toasts() {
+    let (_dir, paths) = fixture();
+    let mut library = ready(&paths, None);
+    let result = library.handle(Outcome::SystemApp("/usr/bin/start_archfiles.sh".into()), "");
+    assert_eq!(result, Err("modules.system_missing".to_owned()));
+    assert!(!paths.run.join("next").exists());
+}

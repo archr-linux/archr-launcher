@@ -13,11 +13,25 @@ use std::{path::PathBuf, sync::Arc};
 pub const PREFIX: &str = "@app:";
 /// Reserved id: a module id cannot contain a colon.
 pub const PLAYER: &str = ":archer-player";
+/// System apps (module API 5): code the system ships, switched on and off
+/// by a codeless module of the same id. Id and start script; the row is
+/// `@app:<id>` and no other module may take the id.
+pub const SYSTEM_APPS: &[(&str, &str)] = &[("arquivos", "/usr/bin/start_archfiles.sh")];
+/// The system app a start script belongs to.
+pub fn system_app_of(start: &std::path::Path) -> Option<&'static str> {
+    SYSTEM_APPS
+        .iter()
+        .find(|(_, s)| std::path::Path::new(s) == start)
+        .map(|(id, _)| *id)
+}
 
 pub(crate) fn open(id: &str) -> crate::state::Outcome {
     use crate::state::Outcome;
     if id == PLAYER {
         Outcome::ArcherPlayer
+    } else if let Some((_, start)) = SYSTEM_APPS.iter().find(|(app, _)| *app == id) {
+        // Never a module process: the system's own program takes the screen.
+        Outcome::SystemApp(PathBuf::from(start))
     } else {
         Outcome::Module(crate::modules::Request::OpenApp(id.to_owned()))
     }

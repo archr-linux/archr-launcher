@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, fs, path::Path};
 use toml::{Table, Value};
 
 /// The newest API this launcher speaks; every one from 1 up runs.
-pub const API_VERSION: i64 = 4;
+pub const API_VERSION: i64 = 5;
 /// The API that brought `config_write`, `hooks`, `system` and `launch`.
 const API_2: i64 = 2;
 /// The API that brought `cpu-tune`, the detail page and the rows and
@@ -16,6 +16,8 @@ const API_2: i64 = 2;
 pub const API_3: i64 = 3;
 /// The API that brought apps (`[app]`) and `install`.
 pub const API_4: i64 = 4;
+/// The API that brought system apps (`runtime = "system"`, `files`).
+pub use super::system_app::API_5;
 pub const FILE: &str = "module.toml";
 /// Path aliases a module may read; never a free path.
 pub const ALIASES: &[(&str, &str)] = &[
@@ -82,6 +84,9 @@ pub enum Runtime {
     Sh,
     Bash,
     Native,
+    /// API 5: a system app; `entry` is its id in `system_app::KNOWN` and
+    /// the module has no code and never a process.
+    System,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -106,6 +111,9 @@ pub struct Permissions {
     pub launch: bool,
     /// Systems `rom.install` may write to (API 4); `ports` is PortMaster.
     pub install: Vec<String>,
+    /// API 5, system apps only: the app reads, changes and deletes all the
+    /// user's files and runs as the system.
+    pub files: bool,
 }
 impl Permissions {
     fn lists(&self) -> [(&'static str, &Vec<String>); 6] {
@@ -125,7 +133,11 @@ impl Permissions {
             .iter()
             .flat_map(|(name, list)| list.iter().map(move |v| format!("{name}:{v}")))
             .collect();
-        for (on, token) in [(self.net, "net"), (self.launch, "launch")] {
+        for (on, token) in [
+            (self.net, "net"),
+            (self.launch, "launch"),
+            (self.files, "files"),
+        ] {
             if on {
                 tokens.insert(token.into());
             }
@@ -150,6 +162,7 @@ impl Permissions {
             system: new("system", &self.system),
             launch: self.launch && !has("launch"),
             install: new("install", &self.install),
+            files: self.files && !has("files"),
         }
     }
     /// Only what `granted` already holds.
@@ -167,6 +180,7 @@ impl Permissions {
             system: old(&self.system, &new.system),
             launch: self.launch && !new.launch,
             install: old(&self.install, &new.install),
+            files: self.files && !new.files,
         }
     }
     /// Anything API 1 did not have.
@@ -390,11 +404,16 @@ pub fn parse(source: &str) -> Result<(Manifest, Vec<String>), Vec<String>> {
         Some("sh") => Some(Runtime::Sh),
         Some("bash") => Some(Runtime::Bash),
         Some("native") => Some(Runtime::Native),
+        Some("system") => Some(Runtime::System),
         _ => None,
     };
-    let mode = match run.text("mode").as_deref() {
+    let system = runtime == Some(Runtime::System);
+    let asked_mode = run.text("mode");
+    let mode = match asked_mode.as_deref() {
         Some("daemon") => Some(Mode::Daemon),
         Some("oneshot") => Some(Mode::Oneshot),
+        // A system app has no process: nothing ever starts it.
+        None if system => Some(Mode::Oneshot),
         _ => None,
     };
     let entry = run.text("entry").filter(|e| {
@@ -403,13 +422,23 @@ pub fn parse(source: &str) -> Result<(Manifest, Vec<String>), Vec<String>> {
             && e.split('/').all(|part| !part.is_empty() && part != "..")
     });
     for (ok, problem) in [
-        (runtime.is_some(), "run.runtime: sh, bash or native"),
+        (runtime.is_some(), "run.runtime: sh, bash, native or system"),
         (mode.is_some(), "run.mode: daemon or oneshot"),
         (entry.is_some(), "run.entry: a file inside the module"),
     ] {
         if !ok {
             errors.push(problem.to_owned());
         }
+    }
+    if system {
+        system_rules(
+            &table,
+            (api_version, id.as_deref(), entry.as_deref()),
+            asked_mode.is_some(),
+            &mut errors,
+        );
+    } else if id.as_deref().is_some_and(super::system_app::reserved) {
+        errors.push("id: reserved for a system app (runtime = \"system\")".into());
     }
     let mut limits = reader(&limits, "limits.", &mut warnings);
     limits.check(&["memory_mb"]);
@@ -433,8 +462,15 @@ pub fn parse(source: &str) -> Result<(Manifest, Vec<String>), Vec<String>> {
     if !permissions.install.is_empty() && api_version.is_some_and(|v| v < API_4) {
         errors.push(format!("permissions.install: needs api_version = {API_4}"));
     }
+    if permissions.files && !system {
+        errors.push("permissions.files: only for a system app (runtime = \"system\")".into());
+    }
     let api = api_version.unwrap_or(1);
-    let app = app.and_then(|app| read_app(&app, api, mode, &mut warnings, &mut errors));
+    let app = match app {
+        Some(app) if system => Some(read_system_app(&app, &mut warnings)),
+        Some(app) => read_app(&app, api, mode, &mut warnings, &mut errors),
+        None => None,
+    };
     let hooks = hooks
         .iter()
         .filter_map(|hook| {
@@ -540,6 +576,7 @@ fn read_permissions(
             "system",
             "launch",
             "install",
+            "files",
         ]
         .contains(&key.as_str())
         {
@@ -549,6 +586,7 @@ fn read_permissions(
     let mut reader = reader(table, "permissions.", warnings);
     let net = reader.flag("net").unwrap_or(false);
     let launch = reader.flag("launch").unwrap_or(false);
+    let files = reader.flag("files").unwrap_or(false);
     let mut list = |key: &str, allowed: &[&str]| -> Vec<String> {
         let values = reader.texts(key);
         for value in &values {
@@ -583,6 +621,7 @@ fn read_permissions(
         system,
         launch,
         install,
+        files,
     }
 }
 /// Systems whose entries are programs the device runs: never `install`.
@@ -605,6 +644,63 @@ pub fn system_ok(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
+}
+
+/// What a system app (API 5) may hold: `[app]` for its row and
+/// `permissions.files`, nothing else. No code, no mode, no process.
+fn system_rules(
+    table: &Table,
+    (api, id, entry): (Option<i64>, Option<&str>, Option<&str>),
+    mode: bool,
+    errors: &mut Vec<String>,
+) {
+    if api.is_some_and(|v| v < API_5) {
+        errors.push(format!("run.runtime: system needs api_version = {API_5}"));
+    }
+    match entry {
+        Some(entry) if super::system_app::reserved(entry) => {
+            if id.is_some_and(|id| id != entry) {
+                errors.push(format!("id: a system app's id is its run.entry ({entry})"));
+            }
+        }
+        _ => errors.push("run.entry: not a system app of this launcher".into()),
+    }
+    if mode {
+        errors.push("run.mode: a system app has no process".into());
+    }
+    if !table.contains_key("app") {
+        errors.push("app: required for a system app (its carousel row)".into());
+    }
+    let permissions = table.get("permissions").and_then(Value::as_table);
+    if permissions
+        .and_then(|p| p.get("files"))
+        .and_then(Value::as_bool)
+        != Some(true)
+    {
+        errors.push("permissions.files: required for a system app".into());
+    }
+    for key in permissions.into_iter().flat_map(|p| p.keys()) {
+        if key != "files" {
+            errors.push(format!("permissions.{key}: not for a system app"));
+        }
+    }
+    for key in ["hooks", "start", "quick", "settings", "limits"] {
+        if table.contains_key(key) {
+            errors.push(format!("{key}: not for a system app"));
+        }
+    }
+}
+/// A system app's `[app]`: the row's texts and icon; no screens.
+fn read_system_app(table: &Table, warnings: &mut Vec<String>) -> App {
+    let mut app = reader(table, "app.", warnings);
+    app.check(&["label", "subtitle", "icon"]);
+    App {
+        label: app.text("label").unwrap_or_default(),
+        subtitle: app.text("subtitle").unwrap_or_default(),
+        icon: app.text("icon").filter(|i| icon_ok(i)),
+        art: None,
+        home: String::new(),
+    }
 }
 
 /// `[app]`: API 4 and a daemon only; an older manifest gets a warning.
@@ -1052,8 +1148,11 @@ pub fn check(dir: &Path) -> Result<(Manifest, Vec<String>), Vec<String>> {
     if dir.file_name().and_then(|n| n.to_str()) != Some(manifest.id.as_str()) {
         errors.push(format!("the folder must be named {}", manifest.id));
     }
+    // A system app's code ships with the system, never in the module.
     let entry = dir.join(&manifest.entry);
-    if !fs::symlink_metadata(&entry).is_ok_and(|m| m.is_file()) {
+    if manifest.runtime != Runtime::System
+        && !fs::symlink_metadata(&entry).is_ok_and(|m| m.is_file())
+    {
         errors.push(format!("run.entry: {} is not a file", manifest.entry));
     }
     if locale(dir, "en").is_none() {
@@ -1270,7 +1369,7 @@ id = "jogos"
                 .join("\n");
             assert!(parse(&bad).is_err(), "{line}");
         }
-        assert!(api_ok(1) && api_ok(3) && api_ok(4) && !api_ok(5) && !api_ok(0));
+        assert!(api_ok(1) && api_ok(3) && api_ok(4) && api_ok(5) && !api_ok(6) && !api_ok(0));
     }
 
     #[test]

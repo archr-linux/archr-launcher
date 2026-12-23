@@ -642,6 +642,22 @@ impl Library {
                 write_next(&self.paths.run, &command).map_err(|error| error.to_string())?;
                 return Ok(true);
             }
+            Outcome::SystemApp(start) => {
+                // Only a start script the launcher knows, never a path a
+                // module chose; an older system lacks it.
+                let known = start
+                    .to_str()
+                    .filter(|_| archr_ui::apps::system_app_of(&start).is_some())
+                    .ok_or("error.operation")?;
+                let script = self.paths.at(known);
+                if !script.is_file() {
+                    return Err(crate::modules::system_app::MISSING.into());
+                }
+                let command = crate::handoff::quote(script.to_str().ok_or("error.operation")?);
+                self.flush_store()?;
+                write_next(&self.paths.run, &command).map_err(|error| error.to_string())?;
+                return Ok(true);
+            }
             Outcome::MoonlightStream(stream) => {
                 let command = crate::moonlight::stream_command(&self.paths, &stream)?;
                 self.flush_store()?;

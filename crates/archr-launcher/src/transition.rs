@@ -121,7 +121,10 @@ pub fn apply(
         Ok(exit) => Ok(exit),
         Err(error) => {
             log::warn!("Operation failed: {error}");
-            ui.banner = Some(ui.catalog.text(if error.starts_with("error.") {
+            // The system lacks a system app's start script: it needs an
+            // update, which the user can do.
+            let missing = error == archr_launcher::modules::system_app::MISSING;
+            ui.banner = Some(ui.catalog.text(if error.starts_with("error.") || missing {
                 &error
             } else {
                 "error.operation"
@@ -138,6 +141,7 @@ pub fn is_terminal(outcome: &Outcome) -> bool {
         Outcome::Launch { .. }
             | Outcome::Netplay(_)
             | Outcome::ArcherPlayer
+            | Outcome::SystemApp(_)
             | Outcome::MoonlightStream(_)
             | Outcome::Action(_)
     )
@@ -147,6 +151,16 @@ fn message(outcome: Option<&Outcome>, data: &dyn DataSource, catalog: &I18n) -> 
         None => catalog.text("notice.closing"),
         Some(Outcome::ArcherPlayer) => {
             catalog.format("notice.opening", &[("game", "Archer Player")])
+        }
+        Some(Outcome::SystemApp(start)) => {
+            let id = archr_ui::apps::system_app_of(start).unwrap_or_default();
+            let key = archr_ui::apps::row(id);
+            let name = data
+                .apps()
+                .iter()
+                .find(|row| row.key == key)
+                .map_or(id, |row| row.name.as_str());
+            catalog.format("notice.opening", &[("game", name)])
         }
         Some(Outcome::MoonlightStream(stream)) => {
             catalog.format("notice.opening", &[("game", &stream.app)])

@@ -2017,9 +2017,12 @@ fn run(
             // No module runs while a game has the screen.
             let game = match &outcome {
                 Some(Outcome::Launch { system, game }) => Some((system.clone(), *game)),
-                Some(Outcome::ArcherPlayer | Outcome::Netplay(_) | Outcome::MoonlightStream(_)) => {
-                    Some((String::new(), 0))
-                }
+                Some(
+                    Outcome::ArcherPlayer
+                    | Outcome::SystemApp(_)
+                    | Outcome::Netplay(_)
+                    | Outcome::MoonlightStream(_),
+                ) => Some((String::new(), 0)),
                 _ => None,
             };
             // No preview outlives the launcher's screen, nor an app.

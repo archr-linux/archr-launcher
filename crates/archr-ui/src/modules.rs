@@ -273,6 +273,9 @@ pub struct View {
     pub items: BTreeMap<(String, String), Vec<Item>>,
     /// `value` rows by module id and key, as `ui.update` left them.
     pub rows: BTreeMap<(String, String), RowState>,
+    /// The carousel rows of the system apps that are on (API 5), installed
+    /// from the Loja or not.
+    pub system_apps: Vec<crate::apps::Row>,
 }
 
 /// One row of a `list` row, as the module sent it, or one entry of the
@@ -389,6 +392,7 @@ impl View {
                 row.summary = self.value(&m.id, "app:summary").unwrap_or("").to_owned();
                 Some(row)
             })
+            .chain(self.system_apps.iter().cloned())
             .collect()
     }
     /// The modules the Modules row lists: on, with a Settings page, and

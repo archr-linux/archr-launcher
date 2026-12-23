@@ -516,6 +516,7 @@ pub fn browse(
         | Outcome::PlayFrom { .. }
         | Outcome::Netplay(_)
         | Outcome::ArcherPlayer
+        | Outcome::SystemApp(_)
         | Outcome::MoonlightStream(_) => return Some(Event::Launch),
         Outcome::ToggleFavorite { .. } => return Some(Event::Favorite),
         _ => return Some(Event::Select),

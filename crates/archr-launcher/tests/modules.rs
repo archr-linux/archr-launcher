@@ -1935,3 +1935,225 @@ done
     let seen = fs::read_to_string(&log).unwrap();
     assert!(!seen.contains("\"id\":\"l1\""), "{seen}");
 }
+
+// ---- API 5: system apps (Arquivos) ----
+
+/// The Loja's codeless module: it only switches the system's Arquivos on.
+const SYSTEM_APP: &str = "id = \"arquivos\"\nversion = \"1.0.0\"\napi_version = 5\n\
+    name = \"@name\"\n[run]\nruntime = \"system\"\nentry = \"arquivos\"\n\
+    [app]\nlabel = \"@app\"\n[permissions]\nfiles = true\n";
+fn system_module(base: &Path, toml: &str) {
+    let dir = base.join("modules/arquivos");
+    fs::create_dir_all(dir.join("locales")).unwrap();
+    fs::write(dir.join("module.toml"), toml).unwrap();
+    fs::write(
+        dir.join("locales/en.toml"),
+        "\"name\" = \"Arquivos\"\n\"app\" = \"My files\"\n",
+    )
+    .unwrap();
+}
+/// What the system package ships: /usr/bin/start_archfiles.sh.
+fn start_script(base: &Path) {
+    fs::create_dir_all(base.join("bin")).unwrap();
+    fs::write(base.join("bin/start_archfiles.sh"), "#!/bin/sh\n").unwrap();
+}
+fn marker(base: &Path) -> Option<String> {
+    fs::read_to_string(base.join("system-apps")).ok()
+}
+fn parse_errors(toml: &str) -> Vec<String> {
+    archr_launcher::modules::manifest::parse(toml).unwrap_err()
+}
+
+#[test]
+fn system_runtime_needs_api_5() {
+    assert!(archr_launcher::modules::manifest::parse(SYSTEM_APP).is_ok());
+    let errors = parse_errors(&SYSTEM_APP.replace("api_version = 5", "api_version = 4"));
+    assert!(
+        errors.iter().any(|e| e.contains("api_version = 5")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn system_entry_must_be_known() {
+    let errors = parse_errors(&SYSTEM_APP.replace("entry = \"arquivos\"", "entry = \"x\""));
+    assert!(errors.iter().any(|e| e.contains("run.entry")), "{errors:?}");
+    // The reserved id belongs to the system app alone.
+    let errors = parse_errors(
+        &SYSTEM_APP
+            .replace(
+                "runtime = \"system\"",
+                "runtime = \"bash\"\nmode = \"daemon\"",
+            )
+            .replace("files = true", "net = true")
+            .replace("label = \"@app\"", "home = \"main\""),
+    );
+    assert!(errors.iter().any(|e| e.contains("id")), "{errors:?}");
+    // No process: a mode, or `files` without the system runtime, is refused.
+    let errors = parse_errors(&SYSTEM_APP.replace("[app]", "mode = \"daemon\"\n[app]"));
+    assert!(errors.iter().any(|e| e.contains("run.mode")), "{errors:?}");
+    let errors = parse_errors(
+        "id = \"outro\"\nversion = \"1.0.0\"\napi_version = 5\n[run]\nruntime = \"bash\"\n\
+         entry = \"main.sh\"\nmode = \"oneshot\"\n[permissions]\nfiles = true\n",
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("permissions.files")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn system_refuses_other_permissions() {
+    for extra in [
+        "net = true",
+        "read = [\"roms\"]",
+        "launch = true",
+        "config_read = [\"system.language\"]",
+    ] {
+        let toml = SYSTEM_APP.replace("files = true", &format!("files = true\n{extra}"));
+        assert!(!parse_errors(&toml).is_empty(), "{extra}");
+    }
+    let errors = parse_errors(&SYSTEM_APP.replace("files = true", ""));
+    assert!(
+        errors.iter().any(|e| e.contains("permissions.files")),
+        "{errors:?}"
+    );
+    let pages = format!(
+        "{SYSTEM_APP}[[settings.pages]]\nid = \"main\"\n\
+         [[settings.pages.rows]]\ntype = \"toggle\"\nkey = \"k\"\ndefault = true\n"
+    );
+    assert!(!parse_errors(&pages).is_empty());
+    let tiles = format!("{SYSTEM_APP}[[start.tiles]]\nid = \"t\"\nlabel = \"x\"\naction = \"a\"\n");
+    assert!(!parse_errors(&tiles).is_empty());
+    let (manifest, _) = archr_launcher::modules::manifest::parse(SYSTEM_APP).unwrap();
+    let lines = archr_launcher::modules::registry::permissions(&manifest, &Default::default());
+    assert_eq!(lines[0].key, "modules.perm_files");
+    assert!(lines[0].sensitive, "the files line is amber");
+    assert!(manifest.permissions.tokens().contains("files"));
+}
+
+#[test]
+fn system_module_never_spawns() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    start_script(base);
+    system_module(base, SYSTEM_APP);
+    allow(base, &[("arquivos", &["files"])]);
+    let runs = Arc::new(Sandboxes::default());
+    let modules = start_with(base, runs.clone(), None, None);
+    let mut probe = Probe {
+        modules,
+        view: Arc::default(),
+        notices: Vec::new(),
+        launches: Vec::new(),
+        configs: 0,
+    };
+    probe.wait(|v, _| v.modules.iter().any(|m| m.id == "arquivos" && m.active()));
+    probe.request(Request::OpenApp("arquivos".into()));
+    probe.invoke("arquivos", "anything");
+    probe.request(Request::Enable {
+        module: "arquivos".into(),
+        on: true,
+        grant: true,
+    });
+    std::thread::sleep(Duration::from_millis(800));
+    probe.wait(|_, _| true);
+    assert!(runs.0.lock().unwrap().is_empty(), "a system module ran");
+    assert!(!base.join("module-data/arquivos").exists());
+}
+
+#[test]
+fn arquivos_on_by_default_without_loja_install() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    start_script(base);
+    let mut probe = Probe::new(base);
+    let view = probe.wait(|v, _| !v.system_apps.is_empty());
+    let [row] = view.system_apps.as_slice() else {
+        panic!("{:?}", view.system_apps)
+    };
+    assert_eq!(row.key, "@app:arquivos");
+    assert_eq!(row.name, "Files");
+    assert!(row.icon.as_deref().is_some_and(|i| i.contains("<svg")));
+    assert!(view.apps().iter().any(|r| r.key == "@app:arquivos"));
+    assert_eq!(marker(base).as_deref(), Some("arquivos\n"));
+    // Without the system's code there is no row; the switch is still on.
+    let other = tempfile::tempdir().unwrap();
+    let mut probe = Probe::new(other.path());
+    probe.wait(|_, _| marker(other.path()).is_some());
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(probe.wait(|_, _| true).system_apps.is_empty());
+    assert_eq!(marker(other.path()).as_deref(), Some("arquivos\n"));
+}
+
+#[test]
+fn switch_off_writes_empty_marker() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    start_script(base);
+    system_module(base, SYSTEM_APP);
+    allow(base, &[("arquivos", &["files"])]);
+    let mut probe = Probe::new(base);
+    let view = probe.wait(|v, _| !v.system_apps.is_empty());
+    // The installed module's own label names the row.
+    assert_eq!(view.system_apps[0].name, "My files");
+    assert_eq!(marker(base).as_deref(), Some("arquivos\n"));
+    probe.request(Request::Enable {
+        module: "arquivos".into(),
+        on: false,
+        grant: false,
+    });
+    probe.wait(|v, _| v.system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+    // A restart keeps the user's switch.
+    drop(probe);
+    let mut probe = Probe::new(base);
+    probe.wait(|v, _| !v.modules.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+    assert!(probe.wait(|_, _| true).system_apps.is_empty());
+}
+
+#[test]
+fn marker_lists_enabled_consented_system_apps() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    start_script(base);
+    // Copied by hand, never accepted: off until the user consents.
+    system_module(base, SYSTEM_APP);
+    let mut probe = Probe::new(base);
+    probe.wait(|v, _| !v.modules.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+    probe.request(Request::Enable {
+        module: "arquivos".into(),
+        on: true,
+        grant: true,
+    });
+    probe.wait(|v, _| !v.system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some("arquivos\n"));
+    // Removing it from the Loja switches it off; the system's code stays.
+    probe.request(Request::Remove {
+        module: "arquivos".into(),
+        data: true,
+    });
+    probe.wait(|v, _| v.modules.is_empty() && v.system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+    assert!(base.join("bin/start_archfiles.sh").exists());
+    assert!(!base.join("modules/arquivos").exists());
+    drop(probe);
+    let mut probe = Probe::new(base);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(probe.wait(|_, _| true).system_apps.is_empty());
+    assert_eq!(marker(base).as_deref(), Some(""));
+}
+
+#[test]
+fn check_module_accepts_codeless_system_manifest() {
+    let root = tempfile::tempdir().unwrap();
+    system_module(root.path(), SYSTEM_APP);
+    let dir = root.path().join("modules/arquivos");
+    let warnings = archr_launcher::modules::check_module(&dir).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(fs::read_dir(&dir)
+        .unwrap()
+        .all(|e| e.unwrap().file_name() != "main.sh"));
+}

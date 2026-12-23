@@ -188,6 +188,9 @@ pub enum Outcome {
     ToggleBluetooth,
     Moonlight,
     ArcherPlayer,
+    /// A system app (module API 5): the start script the system ships,
+    /// run in place of a game (`/usr/bin/start_archfiles.sh`).
+    SystemApp(PathBuf),
     MoonlightStream(crate::moonlight::Stream),
     Launch {
         system: String,

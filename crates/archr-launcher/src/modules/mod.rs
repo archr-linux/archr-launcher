@@ -7,6 +7,7 @@ pub mod manifest;
 pub mod process;
 pub mod registry;
 pub mod store;
+pub mod system_app;
 
 use archr_ui::modules::{Call, Request, StoreAction, StoreReply, View};
 use manifest::Mode;
@@ -497,6 +498,8 @@ struct Host {
     porting: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// The systems' full names, for the permission lines.
     names: BTreeMap<String, String>,
+    /// The launcher's own labels of the system apps, in this language.
+    system_labels: Option<(String, Vec<String>)>,
 }
 
 impl Host {
@@ -571,6 +574,7 @@ impl Host {
             copying: false,
             porting: None,
             names: BTreeMap::new(),
+            system_labels: None,
             config,
             inbox,
             out,
@@ -699,8 +703,69 @@ impl Host {
                 f.iter().filter(|at| at.elapsed() < PUNISH_WINDOW).count()
             });
         }
+        self.system_apps();
         self.publish();
         self.reconcile();
+    }
+    /// The system apps that are on (API 5): their rows, and the marker the
+    /// system's side reads. A row needs the start script, unless the user
+    /// installed the module: then opening it says the system needs an
+    /// update.
+    fn system_apps(&mut self) {
+        let language = self.config.language.clone();
+        if self
+            .system_labels
+            .as_ref()
+            .is_none_or(|(l, _)| *l != language)
+        {
+            let dir = self.config.library.as_ref().map_or_else(
+                || PathBuf::from("/nonexistent"),
+                |p| p.at("/usr/share/archr-launcher/locales"),
+            );
+            let catalog = archr_ui::i18n::I18n::load(&dir, Some(&language), None);
+            let labels = system_app::KNOWN
+                .iter()
+                .map(|(id, _)| catalog.text(&system_app::label_key(id)))
+                .collect();
+            self.system_labels = Some((language.clone(), labels));
+        }
+        let labels = self.system_labels.as_ref().map(|(_, l)| l.clone());
+        let mut on = Vec::new();
+        let mut rows = Vec::new();
+        for (n, (id, start)) in system_app::KNOWN.iter().enumerate() {
+            let module = self.module(id);
+            if !system_app::enabled(module, self.state.modules.get(*id)) {
+                continue;
+            }
+            on.push((*id).to_owned());
+            let script = std::path::Path::new(start)
+                .file_name()
+                .map(|name| self.config.bin.join(name));
+            if module.is_none() && !script.is_some_and(|s| s.is_file()) {
+                continue;
+            }
+            let label = labels.as_ref().and_then(|l| l.get(n)).cloned();
+            rows.push(registry::system_row(
+                id,
+                self.find(id),
+                &language,
+                &label.unwrap_or_else(|| (*id).to_owned()),
+            ));
+        }
+        self.view.system_apps = rows;
+        if let Some(dir) = self.config.dirs.state.parent() {
+            if let Err(error) = system_app::sync_marker(dir, &on) {
+                log::warn!("Cannot write {}: {error}", system_app::MARKER);
+            }
+        }
+    }
+    /// A system app's module (API 5): never a process of its own.
+    fn system(&self, id: &str) -> bool {
+        system_app::reserved(id)
+            || self
+                .find(id)
+                .and_then(|i| i.manifest.as_ref())
+                .is_some_and(|m| m.runtime == manifest::Runtime::System)
     }
     /// The badge, always derived: the last reconciliation found the kept
     /// reviewed list valid and naming this package, with its files on disk
@@ -1301,7 +1366,13 @@ impl Host {
             let _ = fs::remove_dir_all(pictures(dirs, id));
             self.state.uids.remove(id);
         }
-        self.state.modules.remove(id);
+        if self.system(id) {
+            // Removed from the Loja, a system app is switched off; its
+            // code stays the system's.
+            *registry::record(&mut self.state, id) = registry::Record::default();
+        } else {
+            self.state.modules.remove(id);
+        }
         self.save_state();
         self.failures.remove(id);
         self.reload();
@@ -1409,6 +1480,9 @@ impl Host {
     fn plan(&self, key: &str, unit: String) -> Option<Plan> {
         let id = module_id(key);
         let app = key != id;
+        if self.system(id) {
+            return None;
+        }
         let (installed, manifest) = self.active(id)?;
         let dirs = &self.config.dirs;
         let uid = self.state.uids.get(id).copied()?;
@@ -1419,6 +1493,7 @@ impl Host {
             manifest::Runtime::Sh => vec!["/bin/sh".into(), entry.into_os_string()],
             manifest::Runtime::Bash => vec!["/bin/bash".into(), entry.into_os_string()],
             manifest::Runtime::Native => vec![entry.into_os_string()],
+            manifest::Runtime::System => return None,
         };
         let path = |p: &PathBuf| p.display().to_string();
         let env = [
@@ -1537,6 +1612,9 @@ impl Host {
         let id = module_id(key).to_owned();
         let app = key != id;
         let daemons = self.daemons.keys().filter(|k| module_id(k) == *k).count();
+        if self.system(&id) {
+            return;
+        }
         if self.daemons.contains_key(key) || (!app && daemons >= DAEMONS) || !self.prepare(&id) {
             return;
         }
@@ -1681,7 +1759,9 @@ impl Host {
     /// The user opened an app's row: its process starts and is told to
     /// show its first screen once it answered `initialize`.
     fn open_app(&mut self, id: &str) {
-        let has_app = self.active(id).is_some_and(|(_, m)| m.app.is_some());
+        // A system app's row hands the screen to its start script
+        // (`Outcome::SystemApp`); its module never runs.
+        let has_app = self.active(id).is_some_and(|(_, m)| m.app.is_some()) && !self.system(id);
         if self.stopped || !has_app {
             let _ = self.out.send(Event::AppClosed(id.to_owned()));
             return;
@@ -1729,7 +1809,7 @@ impl Host {
         self.end_daemon(&key, false);
     }
     fn oneshot(&mut self, id: &str, message: Json, request: Option<(u64, String)>) {
-        if !self.prepare(id) {
+        if self.system(id) || !self.prepare(id) {
             return;
         }
         self.ran(id);

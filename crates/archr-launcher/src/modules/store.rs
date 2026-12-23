@@ -589,7 +589,9 @@ impl Shop {
                 entries: ENTRIES,
                 bytes: EXTRACTED_LIMIT,
                 depth: 8,
-                executable: Some(&manifest.entry),
+                // A system app has no code: nothing in it may run.
+                executable: (manifest.runtime != manifest::Runtime::System)
+                    .then_some(manifest.entry.as_str()),
             };
             unpack(&tarball, &unpacked, &rules).map_err(module_key)?;
             let shown = self.standalone(card, &tag, &assets)?;

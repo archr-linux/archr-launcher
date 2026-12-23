@@ -361,6 +361,10 @@ pub fn permissions(manifest: &Manifest, names: &BTreeMap<String, String>) -> Vec
     };
     let granted = &manifest.permissions;
     let mut list = Vec::new();
+    // A system app (API 5): every file of the user, as the system.
+    if granted.files {
+        list.push(line("modules.perm_files", "", true));
+    }
     if granted.net {
         list.push(line("modules.perm_net", "modules.perm_net_detail", true));
     }
@@ -747,22 +751,71 @@ pub fn module(
             })
             .collect(),
         settings: settings(dirs, manifest),
-        app: manifest.app.as_ref().map(|app| archr_ui::apps::Row {
-            key: archr_ui::apps::row(&manifest.id),
-            name: Some(tr(&app.label))
-                .filter(|l| !l.is_empty())
-                .or_else(|| Some(installed.names(manifest.name.as_ref(), language)))
-                .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| manifest.id.clone()),
-            subtitle: tr(&app.subtitle),
-            summary: String::new(),
-            icon: app
-                .icon
-                .as_deref()
-                .or(manifest.icon.as_deref())
-                .and_then(svg),
-            art: app.art.as_ref().map(|art| installed.dir.join(art)),
-        }),
+        // A system app's row is the host's (`View::system_apps`): on by
+        // default even without this module, and never a module process.
+        app: manifest
+            .app
+            .as_ref()
+            .filter(|_| manifest.runtime != manifest::Runtime::System)
+            .map(|app| archr_ui::apps::Row {
+                key: archr_ui::apps::row(&manifest.id),
+                name: Some(tr(&app.label))
+                    .filter(|l| !l.is_empty())
+                    .or_else(|| Some(installed.names(manifest.name.as_ref(), language)))
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| manifest.id.clone()),
+                subtitle: tr(&app.subtitle),
+                summary: String::new(),
+                icon: app
+                    .icon
+                    .as_deref()
+                    .or(manifest.icon.as_deref())
+                    .and_then(svg),
+                art: app.art.as_ref().map(|art| installed.dir.join(art)),
+            }),
+    }
+}
+
+/// A system app's carousel row (API 5): the installed module's label and
+/// icon, else the launcher's own (`builtin`, already translated).
+pub fn system_row(
+    id: &str,
+    installed: Option<&Installed>,
+    language: &str,
+    builtin: &str,
+) -> archr_ui::apps::Row {
+    let found = installed.and_then(|i| {
+        let manifest = i.manifest.as_ref()?;
+        (manifest.runtime == manifest::Runtime::System).then_some((i, manifest))
+    });
+    let (mut name, mut subtitle, mut icon) = (builtin.to_owned(), String::new(), None);
+    if let Some((installed, manifest)) = found {
+        let app = manifest.app.as_ref();
+        if let Some(own) = app
+            .map(|a| installed.tr(&a.label))
+            .filter(|l| !l.is_empty())
+            .or_else(|| Some(installed.names(manifest.name.as_ref(), language)))
+            .filter(|n| !n.is_empty())
+        {
+            name = own;
+        }
+        subtitle = app.map(|a| installed.tr(&a.subtitle)).unwrap_or_default();
+        icon = app
+            .and_then(|a| a.icon.as_deref())
+            .or(manifest.icon.as_deref())
+            .and_then(|name| {
+                let path = installed.dir.join("icons").join(format!("{name}.svg"));
+                read_utf8(&path, 16 << 10, Symlinks::Reject).ok()
+            })
+            .map(Into::into);
+    }
+    archr_ui::apps::Row {
+        key: archr_ui::apps::row(id),
+        name,
+        subtitle,
+        summary: String::new(),
+        icon: icon.or_else(|| Some(super::system_app::ICON.into())),
+        art: None,
     }
 }
 
