@@ -29,6 +29,33 @@ pub enum Mode {
     /// capitals on the keys; aA lasts (lowercase) instead of one letter;
     /// 32 bytes.
     UserCode,
+    /// Arquivos' text editor (S40h): letters, digits and the symbols
+    /// sh/ini files take; keys go out through [`Keyboard::key`] as
+    /// [`TextKey`]s, the editor owns the text.
+    Code,
+}
+/// What the editor receives from the code keyboard or a physical keyboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TextKey {
+    Insert(String),
+    Backspace,
+    Delete,
+    Enter,
+    Tab,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    /// Ctrl plus a letter (always lowercase).
+    Shortcut(char),
+    Escape,
+    /// Shift went down (`true`) or up (`false`): the editor keeps the flag
+    /// and extends its selection on the moves that follow.
+    Select(bool),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -256,6 +283,45 @@ const FILE_NAME_SYMBOLS: Layer = &[
     &[Key::Char("{"), Key::Char("}"), Key::Char("`"), Key::Back],
     FILE_NAME[4],
 ];
+/// Code keyboard (S40h): the bottom row ABC, #+=, Tab, espaço, ←, →, ⏎, ⌫, OK.
+/// Tab, ←, → and ⏎ are `Char` keys the code mode turns into [`TextKey`]s,
+/// so no other keyboard drawer needs to know them.
+const CODE: Layer = &[
+    SEARCH[0],
+    SEARCH[1],
+    chars!("a" "s" "d" "f" "g" "h" "j" "k" "l" "_"),
+    &[
+        Key::Shift,
+        Key::Char("z"),
+        Key::Char("x"),
+        Key::Char("c"),
+        Key::Char("v"),
+        Key::Char("b"),
+        Key::Char("n"),
+        Key::Char("m"),
+        Key::Char("."),
+        Key::Char("/"),
+    ],
+    &[
+        Key::Layer(0, "ABC"),
+        Key::Layer(1, "#+="),
+        Key::Char("Tab"),
+        Key::Space,
+        Key::Char("←"),
+        Key::Char("→"),
+        Key::Char("⏎"),
+        Key::Back,
+        Key::Submit,
+    ],
+];
+/// The #+= layer: what sh and ini files need beyond letters.
+const CODE_SYMBOLS: Layer = &[
+    SEARCH[0],
+    chars!("$" "{" "}" "[" "]" "|" "&" ";" "<" ">"),
+    chars!("\"" "'" "`" "~" "\\" "/" "=" "-" "_" "#"),
+    chars!("(" ")" ":" "!" "?" "*" "%" "@" "+" ","),
+    CODE[4],
+];
 const IPV4: Layer = &[
     chars!("1" "2" "3" "4" "5" "6" "7" "8" "9" "0"),
     &[Key::Char("."), Key::Back, Key::Submit],
@@ -377,6 +443,12 @@ impl Keyboard {
             (Mode::FileName, Key::Layer(..)) => 64.,
             (Mode::FileName, Key::Space) => 160.,
             (Mode::FileName, Key::Submit) => 80.,
+            // Nine keys on the bottom row.
+            (Mode::Code, Key::Layer(..)) => 56.,
+            (Mode::Code, Key::Space) => 104.,
+            (Mode::Code, Key::Submit) => 64.,
+            (Mode::Code, Key::Back) => 48.,
+            (Mode::Code, Key::Char(t)) if t.len() > 1 => 48.,
             _ => key.width(),
         }
     }
@@ -396,6 +468,8 @@ impl Keyboard {
             (Mode::Name, _) => NAME,
             (Mode::FileName, 1) => FILE_NAME_SYMBOLS,
             (Mode::FileName, _) => FILE_NAME,
+            (Mode::Code, 1) => CODE_SYMBOLS,
+            (Mode::Code, _) => CODE,
             (_, 1) => SYMBOLS,
             (_, 2) => MORE,
             _ => LETTERS,
@@ -449,7 +523,7 @@ impl Keyboard {
         // The search keyboard's rows fill the width of ten letters.
         let gaps = 6. * (keys.len() as f32 - 1.);
         let fill = match self.mode {
-            Mode::Search | Mode::Url | Mode::Key | Mode::FileName | Mode::UserCode => {
+            Mode::Search | Mode::Url | Mode::Key | Mode::FileName | Mode::UserCode | Mode::Code => {
                 (454. - gaps) / keys.iter().map(|k| self.width(*k)).sum::<f32>()
             }
             _ => 1.,
@@ -469,6 +543,63 @@ impl Keyboard {
             })
             .unwrap_or(0);
         self.row = row;
+    }
+    /// Code mode: one button of the pad, answered as what the editor does
+    /// with it. Moves over the keys, ABC/#+= and ⇧ answer `None`; a letter
+    /// or symbol is `Insert` (capital once after ⇧), ⌫ and Y are
+    /// `Backspace`, OK is `Escape`. Other modes always answer `None`.
+    pub fn key(&mut self, button: Button) -> Option<TextKey> {
+        if self.mode != Mode::Code || self.navigate(button) {
+            return None;
+        }
+        match button.shoulder() {
+            Button::Y => Some(TextKey::Backspace),
+            Button::A => match self.rows()[self.row][self.column] {
+                Key::Char("Tab") => Some(TextKey::Tab),
+                Key::Char("←") => Some(TextKey::Left),
+                Key::Char("→") => Some(TextKey::Right),
+                Key::Char("⏎") => Some(TextKey::Enter),
+                Key::Char(text) => {
+                    let out = if self.shifted {
+                        self.shifted = false;
+                        text.to_uppercase()
+                    } else {
+                        text.to_owned()
+                    };
+                    Some(TextKey::Insert(out))
+                }
+                Key::Space => Some(TextKey::Insert(" ".into())),
+                Key::Shift => {
+                    self.shifted = !self.shifted;
+                    None
+                }
+                Key::Back => Some(TextKey::Backspace),
+                Key::Layer(layer, _) => {
+                    self.layer = layer;
+                    self.shifted = false;
+                    self.row = self.row.min(self.rows().len() - 1);
+                    self.column = self.column.min(self.rows()[self.row].len() - 1);
+                    None
+                }
+                Key::Submit => Some(TextKey::Escape),
+                Key::Clear | Key::Cancel | Key::Reset => None,
+            },
+            _ => None,
+        }
+    }
+    /// Moves the focus for a direction or shoulder; false for any other
+    /// button.
+    fn navigate(&mut self, button: Button) -> bool {
+        let rows = self.rows().len();
+        let width = self.rows()[self.row].len();
+        match button.shoulder() {
+            Button::L => self.column = (self.column + width - 1) % width,
+            Button::R => self.column = (self.column + 1) % width,
+            Button::Up => self.vertical((self.row + rows - 1) % rows),
+            Button::Down => self.vertical((self.row + 1) % rows),
+            _ => return false,
+        }
+        true
     }
     /// Returns the submitted value. Invalid input is never submitted.
     pub fn handle(&mut self, button: Button) -> Option<String> {

@@ -1,11 +1,70 @@
 //! SDL event translation and deterministic held-direction repeat.
-use crate::{controllers::Controllers, state::Button};
+use crate::{controllers::Controllers, keyboard::TextKey, state::Button};
 use sdl2::{controller::Button as Pad, event::Event, keyboard::Keycode};
 use std::time::{Duration, Instant};
 
 /// The launcher button of an event with the default controls.
 pub fn map_event(e: &Event) -> Option<Button> {
     crate::pad::Remap::default().map(e)
+}
+
+/// A physical keyboard's typing, as the text editor takes it. SDL's text
+/// input is `Insert`; KeyDown of Backspace, Delete, Return/Enter, Tab, the
+/// arrows, Home, End, PageUp/PageDown and Escape give the matching
+/// [`TextKey`] (also on key repeat); Ctrl plus a letter is `Shortcut` with
+/// the lowercase letter and never an `Insert`. Shift going down is
+/// `Select(true)` and coming up `Select(false)`: the editor keeps the flag
+/// and extends its selection on the moves while it is set (arrows, Home and
+/// End are the same keys with or without Shift). Anything else is `None`.
+pub fn text_event(e: &Event) -> Option<TextKey> {
+    use sdl2::keyboard::Mod;
+    match e {
+        Event::TextInput { text, .. } if !text.is_empty() => Some(TextKey::Insert(text.clone())),
+        Event::KeyUp {
+            keycode: Some(Keycode::LShift | Keycode::RShift),
+            ..
+        } => Some(TextKey::Select(false)),
+        Event::KeyDown {
+            keycode: Some(key),
+            keymod,
+            repeat,
+            ..
+        } => {
+            if matches!(*key, Keycode::LShift | Keycode::RShift) {
+                return (!repeat).then_some(TextKey::Select(true));
+            }
+            if keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) {
+                let name = key.name();
+                let mut chars = name.chars();
+                return match (chars.next(), chars.next()) {
+                    (Some(c), None) if c.is_ascii_alphabetic() => {
+                        Some(TextKey::Shortcut(c.to_ascii_lowercase()))
+                    }
+                    _ => navigation(*key),
+                };
+            }
+            navigation(*key)
+        }
+        _ => None,
+    }
+}
+fn navigation(key: Keycode) -> Option<TextKey> {
+    Some(match key {
+        Keycode::Backspace => TextKey::Backspace,
+        Keycode::Delete => TextKey::Delete,
+        Keycode::Return | Keycode::KpEnter => TextKey::Enter,
+        Keycode::Tab => TextKey::Tab,
+        Keycode::Left => TextKey::Left,
+        Keycode::Right => TextKey::Right,
+        Keycode::Up => TextKey::Up,
+        Keycode::Down => TextKey::Down,
+        Keycode::Home => TextKey::Home,
+        Keycode::End => TextKey::End,
+        Keycode::PageUp => TextKey::PageUp,
+        Keycode::PageDown => TextKey::PageDown,
+        Keycode::Escape => TextKey::Escape,
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

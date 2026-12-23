@@ -27,11 +27,27 @@ impl Ui<'_, '_> {
         };
         let (row, column) = keyboard.selected();
         for (r, keys) in keyboard.rows().iter().enumerate() {
-            let width = keys.iter().map(|k| k.width() + gap).sum::<f32>() - gap;
+            // The code keyboard's nine-key bottom row follows the keyboard's
+            // own weights and fills the width of ten letters.
+            let code = keyboard.mode == crate::keyboard::Mode::Code;
+            let fill = if code {
+                (454. - gap * (keys.len() as f32 - 1.))
+                    / keys.iter().map(|k| keyboard.width(*k)).sum::<f32>()
+            } else {
+                1.
+            };
+            let weight = |k: &Key| {
+                if code {
+                    keyboard.width(*k) * fill
+                } else {
+                    k.width()
+                }
+            };
+            let width = keys.iter().map(|k| weight(k) + gap).sum::<f32>() - gap;
             let mut x = 320. - width / 2.;
             let y = top + r as f32 * (kh + gap);
             for (c, key) in keys.iter().enumerate() {
-                let w = key.width();
+                let w = weight(key);
                 let rect = at(self, x, y, w, kh);
                 x += w + gap;
                 let selected = (r, c) == (row, column);
