@@ -76,9 +76,9 @@ pub enum Work {
     Restore,
     /// Esvaziar a lixeira (S40j).
     EmptyTrash,
-    /// Aplicar (S40i): the permission bits, then the owner and group.
-    Chmod,
-    Chown,
+    /// Aplicar (S40i): the owner or group, then the permission bits, of
+    /// every item.
+    Perms,
 }
 
 /// A name the keyboard (S40o) asks for.
@@ -368,6 +368,18 @@ pub fn finished_text(cx: &Cx, done: &Finished) -> String {
     {
         return super::delete::done_text(cx, key, done.work, *items, done.counts);
     }
+    if let (Work::Perms, Outcome::Failed(e)) = (done.work, &done.outcome) {
+        if done.counts.total > 1 {
+            return cx.i18n.format(
+                "arquivos.perms_partial",
+                &[
+                    ("done", &done.counts.done.to_string()),
+                    ("total", &done.counts.total.to_string()),
+                    ("reason", &op_error(cx, done.work, e)),
+                ],
+            );
+        }
+    }
     match &done.outcome {
         Outcome::Done { .. } => cx.t(match done.work {
             Work::Paste { cut: false } => "player.files.done_copy",
@@ -375,7 +387,7 @@ pub fn finished_text(cx: &Cx, done: &Finished) -> String {
             Work::Rename => "player.files.done_rename",
             Work::Mkdir => "player.files.done_mkdir",
             Work::NewFile => "arquivos.done_new_file",
-            Work::Chmod | Work::Chown => "arquivos.done_perms",
+            Work::Perms => "arquivos.done_perms",
             // Said by `delete::done_text`.
             Work::Trash | Work::Delete | Work::Restore | Work::EmptyTrash => {
                 "player.files.done_delete"

@@ -3695,3 +3695,4 @@
 "arquivos.kind_other" = "File"
 "arquivos.kind_ext" = "{kind} (.{ext})"
 "arquivos.props_bytes" = { one = "{count} byte", other = "{count} bytes" }
+"arquivos.perms_partial" = "{done} of {total} applied · {reason}"

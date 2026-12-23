@@ -252,6 +252,7 @@ fn sha_is_cancelled_with_b() {
     assert!(matches!(p.input(Button::B, &mut cx), Nav::Stay));
     until(&mut p, &mut cx, |p, _| !p.hashing());
     assert_eq!(p.sha(), "—");
+    assert_eq!(toast(&cx), None, "a cancelled hash says no error");
 }
 
 #[test]
@@ -275,4 +276,92 @@ fn folder_size_and_fields() {
     press(&mut p, &mut cx, Button::Y);
     assert!(!p.hashing());
     assert_eq!(p.sha(), "—");
+}
+
+/// `notes.txt` (0644) and the `data` folder (0755) marked in the left pane.
+fn mark_notes_and_data(dir: &Path, s: &mut PanesScreen, cx: &mut Cx) {
+    let cup = dir.join("storage/roms/ports/cuphead");
+    write(&cup.join("notes.txt"), b"n", 0o644);
+    fs::set_permissions(cup.join("data"), fs::Permissions::from_mode(0o755)).unwrap();
+    s.shared().borrow_mut().refresh(0);
+    settle(s, cx);
+    for name in ["notes.txt", "data"] {
+        focus_on(s, name);
+        s.shared().borrow_mut().toggle_mark(0);
+    }
+}
+
+#[test]
+fn multi_items_apply_only_the_toggled_bits() {
+    let (dir, mut cx) = world();
+    let mut s = panes(&mut cx, storage(Fs::Ext4, false));
+    mark_notes_and_data(dir.path(), &mut s, &mut cx);
+    let mut p = open(&mut s, &mut cx, "notes.txt", "Permissões");
+    // Outros · LER off.
+    press(&mut p, &mut cx, Button::Down);
+    press(&mut p, &mut cx, Button::Down);
+    press(&mut p, &mut cx, Button::A);
+    press(&mut p, &mut cx, Button::X);
+    until(&mut p, &mut cx, |_, cx| toast(cx).is_some());
+    assert_eq!(toast(&cx).as_deref(), Some("Permissões aplicadas"));
+    let cup = dir.path().join("storage/roms/ports/cuphead");
+    assert_eq!(mode_of(&cup.join("notes.txt")), 0o640);
+    assert_eq!(
+        mode_of(&cup.join("data")),
+        0o751,
+        "the folder keeps its x bits"
+    );
+}
+
+#[test]
+fn a_failing_item_says_how_many_were_applied() {
+    let (dir, mut cx) = world();
+    let mut s = panes(&mut cx, storage(Fs::Ext4, false));
+    let cup = dir.path().join("storage/roms/ports/cuphead");
+    write(&cup.join("z.txt"), b"z", 0o644);
+    mark_notes_and_data(dir.path(), &mut s, &mut cx);
+    for name in ["start.sh", "z.txt"] {
+        focus_on(&s, name);
+        s.shared().borrow_mut().toggle_mark(0);
+    }
+    let mut p = open(&mut s, &mut cx, "notes.txt", "Permissões");
+    // The listing's order: data, notes.txt, start.sh, z.txt; start.sh goes.
+    fs::remove_file(cup.join("start.sh")).unwrap();
+    press(&mut p, &mut cx, Button::Down);
+    press(&mut p, &mut cx, Button::Down);
+    press(&mut p, &mut cx, Button::A);
+    press(&mut p, &mut cx, Button::X);
+    until(&mut p, &mut cx, |_, cx| toast(cx).is_some());
+    let said = toast(&cx).unwrap();
+    assert!(said.starts_with("2 de 4 aplicados · "), "{said}");
+    assert_eq!(mode_of(&cup.join("notes.txt")), 0o640);
+    assert_eq!(
+        mode_of(&cup.join("z.txt")),
+        0o644,
+        "the rest is not touched"
+    );
+}
+
+#[test]
+fn leaving_mid_apply_finishes_on_the_engine() {
+    let (dir, mut cx) = world();
+    let mut s = panes(&mut cx, storage(Fs::Ext4, false));
+    mark_notes_and_data(dir.path(), &mut s, &mut cx);
+    let mut p = open(&mut s, &mut cx, "notes.txt", "Permissões");
+    press(&mut p, &mut cx, Button::Down);
+    press(&mut p, &mut cx, Button::Down);
+    press(&mut p, &mut cx, Button::A);
+    p.input(Button::X, &mut cx);
+    assert!(matches!(p.input(Button::B, &mut cx), Nav::Pop));
+    drop(p);
+    // The panes on top again: they say how it went.
+    let end = Instant::now() + Duration::from_secs(5);
+    while toast(&cx).is_none() && Instant::now() < end {
+        s.poll(&mut cx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(toast(&cx).as_deref(), Some("Permissões aplicadas"));
+    let cup = dir.path().join("storage/roms/ports/cuphead");
+    assert_eq!(mode_of(&cup.join("notes.txt")), 0o640);
+    assert_eq!(mode_of(&cup.join("data")), 0o751);
 }

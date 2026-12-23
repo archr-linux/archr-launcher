@@ -3688,3 +3688,4 @@
 "arquivos.kind_other" = "Arquivo"
 "arquivos.kind_ext" = "{kind} (.{ext})"
 "arquivos.props_bytes" = { one = "{count} byte", other = "{count} bytes" }
+"arquivos.perms_partial" = "{done} de {total} aplicados · {reason}"

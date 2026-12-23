@@ -140,6 +140,20 @@ pub enum Op {
         uid: u32,
         gid: u32,
     },
+    /// Arquivos' Aplicar (S40i) over every item, one after the other: the
+    /// owner id that changed (`uid` or `gid`; the other kept as the item
+    /// has it), then the item's own permission bits with `set` turned on
+    /// and `clear` turned off. Each item's mode is read here, before the
+    /// chown (which drops setuid/setgid), and written after it. An item
+    /// that fails stops the rest: `Progress::items` says how many were done
+    /// of `total_items`.
+    Perms {
+        paths: Vec<PathBuf>,
+        set: u32,
+        clear: u32,
+        uid: Option<u32>,
+        gid: Option<u32>,
+    },
     /// Creates `dir/name` from a template; never overwrites (`O_EXCL`).
     NewFile {
         dir: PathBuf,
@@ -502,6 +516,13 @@ pub fn run(op: &Op, env: &Env, ctl: &Control) -> Outcome {
         Op::EmptyTrash(items) => empty_trash(&mut cx, items),
         Op::Chmod { path, mode } => chmod(&mut cx, path, *mode),
         Op::Chown { path, uid, gid } => chown(&mut cx, path, *uid, *gid),
+        Op::Perms {
+            paths,
+            set,
+            clear,
+            uid,
+            gid,
+        } => perms(&mut cx, paths, (*set, *clear), (*uid, *gid)),
         Op::NewFile {
             dir,
             name,
@@ -1781,6 +1802,44 @@ fn chown(cx: &mut Cx, path: &Path, uid: u32, gid: u32) -> R<()> {
         return ok(Err(io::Error::last_os_error()), &real);
     }
     cx.rep.item();
+    Ok(())
+}
+
+fn perms(
+    cx: &mut Cx,
+    paths: &[PathBuf],
+    (set, clear): (u32, u32),
+    (uid, gid): (Option<u32>, Option<u32>),
+) -> R<()> {
+    cx.rep.p.total_items = u32::try_from(paths.len()).unwrap_or(u32::MAX);
+    cx.rep.tick(true);
+    let bits = (set | clear) & 0o7777 != 0;
+    for path in paths {
+        cx.check()?;
+        let (real, caps) = meta_target(cx, path)?;
+        let m = ok(fs::symlink_metadata(&real), &real)?;
+        let owner = uid.is_some() || gid.is_some();
+        if (owner && !caps.owner) || (bits && !caps.perms) {
+            return Err(OpError::Unsupported.into());
+        }
+        if owner {
+            let c = CString::new(real.as_os_str().as_bytes()).map_err(|_| OpError::NameInvalid)?;
+            let (u, g) = (uid.unwrap_or(m.uid()), gid.unwrap_or(m.gid()));
+            // SAFETY: `c` is a valid NUL-terminated path.
+            if unsafe { libc::lchown(c.as_ptr(), u, g) } != 0 {
+                return ok(Err(io::Error::last_os_error()), &real);
+            }
+        }
+        if bits || owner {
+            // After the chown: it may have dropped setuid/setgid.
+            let mode = (m.mode() & 0o7777 & !clear) | (set & 0o7777);
+            ok(
+                fs::set_permissions(&real, fs::Permissions::from_mode(mode)),
+                &real,
+            )?;
+        }
+        cx.rep.item();
+    }
     Ok(())
 }
 

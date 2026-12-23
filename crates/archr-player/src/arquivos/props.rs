@@ -3,9 +3,12 @@
 //! PERMISSÕES is a 3×3 grid (Dono, Grupo, Outros × LER, GRAVAR,
 //! EXECUTAR): A toggles the focused cell and the octal (`755`) and the
 //! `-rwxr-xr-x` text follow. Dono and Grupo cycle with ‹ › (or A) over the
-//! system's users and groups. X applies: an `Op::Chmod` on every item, then
-//! an `Op::Chown` when the owner or the group changed, as engine jobs one
-//! after the other; the item is read again once they end. PROPRIEDADES lists
+//! system's users and groups. X applies, in one engine job over every item
+//! (`Op::Perms`): the owner or group id that changed, then only the bits
+//! toggled, over each item's own mode (a marked folder keeps its x bits).
+//! An item that fails stops the rest and the toast says "k de n aplicados";
+//! leaving S40i does not stop the job (the panes say how it went). The
+//! item is read again once it ends. PROPRIEDADES lists
 //! Tipo, Tamanho (a folder's summed on a worker, bounded by
 //! [`SIZE_NODES`]), Local, Modificado and Criado, and SHA-256 "—" until Y
 //! computes it (files only; its progress shows, B cancels).
@@ -26,7 +29,7 @@ use super::{size_text, Arquivos, Done};
 use crate::app::{Cx, Frame};
 use crate::chrome::{self, glass, line_h, style, white};
 use crate::files::mounts::{mount_of, Fs};
-use crate::files::ops::{Op, Outcome};
+use crate::files::ops::Op;
 use crate::files::props::{self as engine, HashJob, Owners, Props};
 use crate::files::Kind;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
@@ -35,7 +38,6 @@ use crate::screens::ui;
 use archr_ui::kit::{Face, Glyph, Rgba, Style};
 use sdl2::rect::Rect;
 use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -207,6 +209,8 @@ fn tree_size(path: &Path, max: u32, cancel: &AtomicBool) -> (u64, bool) {
     if !meta.is_dir() {
         return (if meta.is_file() { meta.len() } else { 0 }, false);
     }
+    // Another file system mounted inside is not counted.
+    let dev = std::os::unix::fs::MetadataExt::dev(&meta);
     let (mut bytes, mut nodes) = (0u64, 0u32);
     let mut dirs = vec![path.to_path_buf()];
     while let Some(dir) = dirs.pop() {
@@ -222,7 +226,12 @@ fn tree_size(path: &Path, max: u32, cancel: &AtomicBool) -> (u64, bool) {
                 continue;
             };
             if ft.is_dir() {
-                dirs.push(e.path());
+                let here = e
+                    .metadata()
+                    .is_ok_and(|m| std::os::unix::fs::MetadataExt::dev(&m) == dev);
+                if here {
+                    dirs.push(e.path());
+                }
             } else if ft.is_file() {
                 bytes += e.metadata().map_or(0, |m| m.len());
             }
@@ -406,9 +415,10 @@ pub struct PropsScreen {
     col: usize,
     hash: Option<HashJob>,
     digest: Option<String>,
-    /// The changes still to start once the running one ends.
-    queue: VecDeque<(Op, Work)>,
+    /// The job of X runs.
     applying: bool,
+    /// A folder's size was asked for (a file's is known).
+    size_asked: bool,
     labels: Option<Labels>,
     dirty: bool,
 }
@@ -430,7 +440,6 @@ impl PropsScreen {
         {
             let mut a = a.borrow_mut();
             a.read_props(path.clone());
-            a.size_props(path.clone());
         }
         PropsScreen {
             a,
@@ -451,8 +460,8 @@ impl PropsScreen {
             col: 0,
             hash: None,
             digest: None,
-            queue: VecDeque::new(),
             applying: false,
+            size_asked: false,
             labels: None,
             dirty: true,
         }
@@ -652,7 +661,8 @@ impl PropsScreen {
         }
     }
 
-    /// X: the changes as engine jobs, one after the other.
+    /// X: one engine job over every item (it goes on if S40i is left; the
+    /// panes then say how it went).
     fn apply(&mut self, cx: &mut Cx) {
         let Some(r) = &self.read else {
             return;
@@ -668,48 +678,22 @@ impl PropsScreen {
             }
             return;
         }
-        let mode = self.mode & 0o7777;
-        let chown = (self.uid, self.gid) != (r.props.uid, r.props.gid);
-        let mut queue: VecDeque<(Op, Work)> = self
-            .paths
-            .iter()
-            .map(|p| {
-                (
-                    Op::Chmod {
-                        path: p.clone(),
-                        mode,
-                    },
-                    Work::Chmod,
-                )
-            })
-            .collect();
-        if chown {
-            queue.extend(self.paths.iter().map(|p| {
-                (
-                    Op::Chown {
-                        path: p.clone(),
-                        uid: self.uid,
-                        gid: self.gid,
-                    },
-                    Work::Chown,
-                )
-            }));
-        }
-        self.queue = queue;
-        if self.start_next() {
+        // Only what was toggled, over each item's own bits (read on the
+        // engine's thread); only the id that changed.
+        let base = r.props.mode & 0o777;
+        let now = self.mode & 0o777;
+        let op = Op::Perms {
+            paths: self.paths.clone(),
+            set: now & !base,
+            clear: base & !now,
+            uid: (self.uid != r.props.uid).then_some(self.uid),
+            gid: (self.gid != r.props.gid).then_some(self.gid),
+        };
+        if self.a.borrow_mut().start_op(op, Work::Perms, None) {
             self.applying = true;
         } else {
-            self.queue.clear();
             cx.say(cx.t("arquivos.why_busy"));
         }
-    }
-
-    /// Starts the next change waiting; false when none started.
-    fn start_next(&mut self) -> bool {
-        let Some((op, work)) = self.queue.pop_front() else {
-            return false;
-        };
-        self.a.borrow_mut().start_op(op, work, None)
     }
 
     /// Y: the hash of a file on its own thread.
@@ -744,16 +728,11 @@ impl PropsScreen {
         let done = self
             .a
             .borrow_mut()
-            .take_finished_if(|f| matches!(f.work, Work::Chmod | Work::Chown));
+            .take_finished_if(|f| f.work == Work::Perms);
         let Some(done) = done else {
             return;
         };
         self.dirty = true;
-        let ok = matches!(done.outcome, Outcome::Done { .. });
-        if ok && self.start_next() {
-            return;
-        }
-        self.queue.clear();
         self.applying = false;
         cx.say(finished_text(cx, &done));
         // What the item has now.
@@ -1210,6 +1189,13 @@ impl Screen for PropsScreen {
         }
         self.poll_work(cx);
         self.take_read(cx);
+        if !self.size_asked && self.is_dir() {
+            // A folder: what it holds is summed on a worker.
+            self.size_asked = true;
+            let path = self.path.clone();
+            self.a.borrow_mut().size_props(path);
+            self.dirty = true;
+        }
         Nav::Stay
     }
 }
