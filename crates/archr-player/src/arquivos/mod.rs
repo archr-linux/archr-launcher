@@ -841,8 +841,12 @@ impl Arquivos {
                     if found.trash.is_none() {
                         found.trash = self.found.as_ref().and_then(|f| f.trash);
                     }
-                    self.found = Some(found);
-                    self.found_gen += 1;
+                    // The same as last time: Locais keeps its rows (no
+                    // rebuild, no frame).
+                    if self.found.as_ref() != Some(&found) {
+                        self.found = Some(found);
+                        self.found_gen += 1;
+                    }
                 }
                 Done::Saved(result) => {
                     if self.saving != Some(key) {
@@ -1215,6 +1219,41 @@ pub fn size_text(cx: &Cx, bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::gone;
+
+    /// Locais' rows are made again (and drawn) only when a look found
+    /// something new, not every 2 s.
+    #[test]
+    fn a_look_that_finds_the_same_keeps_the_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("storage/roms")).unwrap();
+        let mut cx = crate::app::Cx::fixture(640, 480);
+        cx.root = Some(dir.path().to_path_buf());
+        let mut a = super::Arquivos::open(&cx, false);
+        let wait = |a: &mut super::Arquivos| {
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while (a.opening() || a.placing()) && std::time::Instant::now() < end {
+                a.tick();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        wait(&mut a);
+        a.look_places(true);
+        wait(&mut a);
+        let first = a.found_gen;
+        assert!(first > 0);
+        a.look_places(false);
+        wait(&mut a);
+        a.look_places(true);
+        wait(&mut a);
+        assert_eq!(a.found_gen, first);
+        // Something new (a favorite there now): made again.
+        std::fs::create_dir_all(dir.path().join("storage/roms/gba")).unwrap();
+        a.state
+            .toggle_favorite(std::path::Path::new("/storage/roms/gba"));
+        a.look_places(false);
+        wait(&mut a);
+        assert!(a.found_gen > first);
+    }
 
     #[test]
     fn a_pulled_device_errors_count_as_gone() {

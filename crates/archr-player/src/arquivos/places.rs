@@ -65,6 +65,7 @@ pub(crate) struct Ask {
 }
 
 /// What it found.
+#[derive(PartialEq)]
 pub(crate) struct Found {
     /// The mount table, read again.
     pub mounts: Vec<Mount>,
