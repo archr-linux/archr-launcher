@@ -187,6 +187,8 @@ pub struct Captured {
 /// Drops ANSI CSI sequences (ESC `[` … final byte 0x40–0x7E) and stray ESC
 /// bytes, keeps what follows the last carriage return, decodes lossily.
 fn clean(raw: &[u8]) -> String {
+    // A CRLF line end is not an overwrite: only a bare `\r` mid-line is.
+    let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() {
@@ -291,11 +293,21 @@ impl Captured {
             stopping: AtomicBool::new(false),
             reader_done: AtomicBool::new(false),
         });
+        // A thread that cannot start must not leave the child running.
+        let abandon = |e: io::Error| {
+            // SAFETY: the group is ours; the leader is reaped right after.
+            unsafe {
+                libc::kill(-pgid, libc::SIGKILL);
+                libc::waitpid(pgid, std::ptr::null_mut(), 0);
+            }
+            e
+        };
         let s = shared.clone();
         let pipe = File::from(rd);
         thread::Builder::new()
             .name("captured-read".into())
-            .spawn(move || read_loop(pipe, &s))?;
+            .spawn(move || read_loop(pipe, &s))
+            .map_err(abandon)?;
         let s = shared.clone();
         thread::Builder::new()
             .name("captured-wait".into())
@@ -310,7 +322,8 @@ impl Captured {
                     Err(_) => RunStatus::Exited(-1),
                 };
                 *lock(&s.status) = end;
-            })?;
+            })
+            .map_err(abandon)?;
         Ok(Captured { shared, pgid })
     }
 

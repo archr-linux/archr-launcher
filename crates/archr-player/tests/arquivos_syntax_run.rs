@@ -24,6 +24,18 @@ fn wait_done(c: &Captured) -> RunStatus {
     }
 }
 
+/// Polls until at least `n` lines exist (bounded), then returns them all.
+fn wait_lines(c: &Captured, n: usize) -> Vec<String> {
+    let t = Instant::now();
+    loop {
+        let (first, l) = c.lines(0);
+        if first + l.len() >= n || t.elapsed() > Duration::from_secs(10) {
+            return l;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn all(c: &Captured) -> Vec<String> {
     c.lines(0).1
 }
@@ -84,8 +96,7 @@ fn captured_merges_stdout_stderr() {
     );
     let c = Captured::start(&p).unwrap();
     assert_eq!(wait_done(&c), RunStatus::Exited(0));
-    std::thread::sleep(Duration::from_millis(50));
-    let l = all(&c);
+    let l = wait_lines(&c, 5);
     assert_eq!(&l[..3], ["one", "two", "three"]);
     let cwd = fs::canonicalize(d.path()).unwrap();
     assert_eq!(l[3], cwd.to_str().unwrap());
@@ -98,8 +109,7 @@ fn captured_exit_code_and_non_utf8() {
     let p = script(d.path(), "b.sh", "printf 'a\\377b\\n'; exit 7\n");
     let c = Captured::start(&p).unwrap();
     assert_eq!(wait_done(&c), RunStatus::Exited(7));
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(all(&c), vec!["a\u{fffd}b".to_string()]);
+    assert_eq!(wait_lines(&c, 1), vec!["a\u{fffd}b".to_string()]);
 }
 
 #[test]
@@ -112,7 +122,7 @@ fn captured_ring_drops_oldest() {
     );
     let c = Captured::start(&p).unwrap();
     assert_eq!(wait_done(&c), RunStatus::Exited(0));
-    std::thread::sleep(Duration::from_millis(100));
+    wait_lines(&c, 16384);
     let (first, lines) = c.lines(0);
     assert!(first > 0, "oldest lines must be dropped");
     assert!(lines.last().unwrap().starts_with("line 16383 "));
@@ -204,6 +214,18 @@ fn ansi_stripped() {
     );
     let c = Captured::start(&p).unwrap();
     assert_eq!(wait_done(&c), RunStatus::Exited(0));
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(all(&c), vec!["red plain green".to_string()]);
+    assert_eq!(wait_lines(&c, 1), vec!["red plain green".to_string()]);
+}
+
+#[test]
+fn crlf_lines_survive() {
+    let d = tempfile::tempdir().unwrap();
+    let p = script(
+        d.path(),
+        "w.sh",
+        "printf 'a\\r\\nb\\r\\n'\nprintf 'x\\ry\\n'\n",
+    );
+    let c = Captured::start(&p).unwrap();
+    assert_eq!(wait_done(&c), RunStatus::Exited(0));
+    assert_eq!(wait_lines(&c, 3), vec!["a", "b", "y"]);
 }
