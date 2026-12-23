@@ -1,0 +1,6 @@
+22 1 179:2 / / rw,relatime shared:1 - ext4 /dev/mmcblk0p2 rw
+30 22 179:3 / /storage rw,relatime shared:2 - ext4 /dev/mmcblk0p3 rw
+31 30 179:4 / /roms2 rw,relatime shared:3 - exfat /dev/mmcblk1p1 rw
+32 22 8:1 / /var/media/PEN rw,nosuid,nodev - vfat /dev/sda1 rw
+33 22 8:17 / /var/media/DISCO rw,nosuid,nodev - ntfs3 /dev/sdb1 rw
+34 22 0:25 / /run rw,nosuid shared:4 - tmpfs tmpfs rw,mode=755
