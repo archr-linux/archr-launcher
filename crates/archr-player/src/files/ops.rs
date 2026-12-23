@@ -241,8 +241,11 @@ pub struct Env {
     /// Flushes the whole file system holding a folder (`syncfs(2)`): a paste
     /// calls it before it deletes a cut source and once at its end, the
     /// trash once per batch. Tests watch or fail it here.
-    pub syncfs: Arc<dyn Fn(&Path) -> io::Result<()> + Send + Sync>,
+    pub syncfs: SyncFs,
 }
+
+/// [`Env::syncfs`]: flushes the file system holding a folder.
+pub type SyncFs = Arc<dyn Fn(&Path) -> io::Result<()> + Send + Sync>;
 
 impl Default for Env {
     fn default() -> Self {
