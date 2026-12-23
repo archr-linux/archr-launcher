@@ -191,10 +191,11 @@ impl Arquivos {
     }
 
     /// Starts the purge of the items older than [`trash::AUTO_EMPTY_DAYS`]
-    /// days when it is due today; false (nothing started) while a paste or
-    /// a move runs, or one purge already does.
+    /// days when it is due today; false (nothing started) while any
+    /// operation runs (a paste, a delete, a restore...), or one purge
+    /// already does.
     pub fn auto_purge(&mut self) -> bool {
-        if self.transfer_running() || self.del.purging.is_some() {
+        if self.busy() || self.del.purging.is_some() {
             return false;
         }
         let cancel = Arc::new(AtomicBool::new(false));
@@ -214,7 +215,7 @@ impl Arquivos {
             let ms = real_mounts(&prefix, source());
             let age = Duration::from_secs(trash::AUTO_EMPTY_DAYS * 86_400);
             let removed = trash::purge_older_than(&ms, age, now, &stop);
-            // Stopped by a paste: not stamped, the next open tries again.
+            // Stopped by an operation: not stamped, the next open tries again.
             if !stop.load(Relaxed) {
                 if let Err(e) = trash::mark_purged(&stamp, &today) {
                     log::warn!("Arquivos: {}: {e}", stamp.display());
@@ -236,11 +237,11 @@ impl Arquivos {
         self.del.purging.is_some()
     }
 
-    /// From [`Arquivos::tick`]: a paste or move started while the purge
-    /// runs stops it.
+    /// From [`Arquivos::tick`]: any operation started while the purge runs
+    /// (a paste, a delete, a restore of what it would remove) stops it.
     pub(super) fn guard_purge(&mut self) {
         if let Some((_, stop)) = &self.del.purging {
-            if self.transfer_running() {
+            if self.busy() {
                 stop.store(true, Relaxed);
             }
         }

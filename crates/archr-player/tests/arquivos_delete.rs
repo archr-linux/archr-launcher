@@ -588,3 +588,53 @@ fn leaving_while_an_operation_runs_is_refused() {
     };
     assert!(matches!(nav, Nav::Pop));
 }
+
+#[test]
+fn no_purge_while_any_operation_runs() {
+    let (dir, mut cx) = world();
+    trashed(
+        dir.path(),
+        "F-Zero (USA).sfc",
+        "roms/snes/F-Zero (USA).sfc",
+        days_ago(1),
+    );
+    trashed(dir.path(), "velho.txt", "roms/velho.txt", days_ago(40));
+    let s = panes(&mut cx, storage(false));
+    let a = s.shared();
+    let end = Instant::now() + Duration::from_secs(5);
+    while a.borrow().purging() && Instant::now() < end {
+        a.borrow_mut().tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    fs::remove_file(cx.at(STAMP)).unwrap();
+    trashed(dir.path(), "velho2.txt", "roms/velho2.txt", days_ago(40));
+    // A restore (not a paste) held on its question.
+    let mut t = TrashScreen::on(s.shared());
+    settle(&mut t, &mut cx);
+    let at = t
+        .names()
+        .iter()
+        .position(|n| n == "F-Zero (USA).sfc")
+        .unwrap();
+    for _ in 0..at {
+        press(&mut t, &mut cx, Button::Down);
+    }
+    t.input(Button::A, &mut cx);
+    assert!(matches!(
+        until_nav(&mut t, &mut cx),
+        Nav::Push(ScreenId::S40f)
+    ));
+    assert!(a.borrow().busy());
+    assert!(
+        !a.borrow_mut().auto_purge(),
+        "never while an operation runs"
+    );
+    assert!(!a.borrow().purging());
+    a.borrow().cancel_running();
+    let end = Instant::now() + Duration::from_secs(5);
+    while a.borrow().busy() && Instant::now() < end {
+        a.borrow_mut().tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(a.borrow_mut().auto_purge());
+}

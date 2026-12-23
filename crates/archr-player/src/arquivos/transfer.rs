@@ -82,7 +82,7 @@ pub struct Pose {
 }
 
 impl Arquivos {
-    /// A paste (or move) is running: the trash's purge waits for its end.
+    /// A paste (or move) is running (S40e shows its progress).
     /// Cheap: no lock, no disk.
     pub fn transfer_running(&self) -> bool {
         matches!(
