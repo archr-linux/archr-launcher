@@ -92,6 +92,14 @@ fn cards(paths: &Paths) -> (Option<PathBuf>, bool) {
     (second_card(paths), unified)
 }
 
+/// When the second card's ROM folder last changed: a system folder copied
+/// onto a card already in the console (by cable or network) changes it, and
+/// the counts must see that folder without a new card event.
+fn card_mtime(card: Option<&Path>) -> Option<std::time::SystemTime> {
+    card.and_then(|path| fs::metadata(path).ok())
+        .and_then(|meta| meta.modified().ok())
+}
+
 /// The second card's ROM folder, resolved to its real path for launching.
 pub fn second_card(paths: &Paths) -> Option<PathBuf> {
     fs::canonicalize(paths.at(SECOND_CARD))
@@ -144,6 +152,7 @@ pub fn start(paths: Paths, initial: Vec<SystemDef>) -> Worker {
             (initial, None)
         };
         let mut card = cards(&paths);
+        let mut card_changed = card_mtime(card.0.as_deref());
         attach_card(&mut systems, card.0.as_deref(), &paths);
         if let Some(code) = read_last_exit(&paths.run).filter(|code| *code != 0) {
             log::warn!("Game exited with code {code}; log: /var/log/exec.log");
@@ -186,8 +195,14 @@ pub fn start(paths: Paths, initial: Vec<SystemDef>) -> Worker {
                 Err(RecvTimeoutError::Timeout) => {
                     let now = cards(&paths);
                     if now == card {
+                        let changed = card_mtime(card.0.as_deref());
+                        if changed != card_changed {
+                            card_changed = changed;
+                            refresh_overview(&paths, &systems, &done);
+                        }
                         continue;
                     }
+                    card_changed = card_mtime(now.0.as_deref());
                     log::info!("Cards (second folder, unified): {now:?}");
                     card = now;
                     attach_card(&mut systems, card.0.as_deref(), &paths);
@@ -392,6 +407,39 @@ mod tests {
         fs::write(dir.join("images/Game.png"), b"png").unwrap();
         worker.send.send(Work::Reload("snes".into())).unwrap();
         assert!(games(&worker)[0].image.is_some());
+    }
+    #[test]
+    fn a_system_folder_copied_onto_an_inserted_card_is_counted() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(root.path().to_owned()));
+        let sd1 = paths.at("/storage/roms/gba");
+        let card = root.path().join("card");
+        fs::create_dir_all(&sd1).unwrap();
+        fs::create_dir_all(&card).unwrap();
+        let link = paths.at(SECOND_CARD);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&card, &link).unwrap();
+        let system = SystemDef {
+            name: "gba".into(),
+            path: sd1,
+            extensions: vec![".gba".into()],
+            ..Default::default()
+        };
+        let worker = start(paths.clone(), vec![system]);
+        let count = |worker: &Worker| loop {
+            if let Update::Overview(overview) =
+                worker.ready.recv_timeout(Duration::from_secs(10)).unwrap()
+            {
+                return overview.systems[0].game_count;
+            }
+        };
+        assert_eq!(count(&worker), 0);
+        // The card stays in; its gba folder arrives over the cable later
+        // (a later mtime than the one the worker saw).
+        std::thread::sleep(Duration::from_millis(20));
+        fs::create_dir_all(card.join("gba")).unwrap();
+        fs::write(card.join("gba/Game.gba"), b"rom").unwrap();
+        assert_eq!(count(&worker), 1);
     }
     #[test]
     fn a_second_card_adds_its_games_and_takes_them_away() {
