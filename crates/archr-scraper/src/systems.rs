@@ -3,6 +3,7 @@
 pub fn system_id(name: &str) -> Option<u32> {
     Some(match name {
         "3do" => 29,
+        "3ds" | "n3ds" => 17,
         "amiga" => 64,
         "amigacd32" => 130,
         "amstradcpc" => 65,
@@ -89,4 +90,16 @@ pub fn system_id(name: &str) -> Option<u32> {
         "zxspectrum" => 76,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::system_id;
+
+    #[test]
+    fn nintendo_3ds_has_its_screenscraper_id() {
+        assert_eq!(system_id("3ds"), Some(17));
+        assert_eq!(system_id("n3ds"), Some(17));
+        assert_eq!(system_id("nds"), Some(15));
+    }
 }
