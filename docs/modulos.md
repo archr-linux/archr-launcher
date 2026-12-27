@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 5
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.21.1), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.21.2), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -744,7 +744,8 @@ livre em `/sys`. Exige `hooks = ["launch"]` para ter efeito.
 
 ```json
 "perf": {"cpu_max_khz": 816000, "seconds": 150, "busy_p95": 71,
-         "limit_seconds": 0, "current_ma": 420}
+         "limit_seconds": 0, "idle_seconds": 3, "current_ma": 420,
+         "fastforward_seconds": 0}
 ```
 
 | campo | significado |
@@ -755,6 +756,13 @@ livre em `/sys`. Exige `hooks = ["launch"]` para ter efeito.
 | `limit_seconds` | segundos em que essa thread passou de 92 % |
 | `idle_seconds` | segundos em que ela ficou abaixo de 20 % (pausa, menu, espera) |
 | `current_ma` | corrente média da bateria em mA, só descarregando (`null` na tomada) |
+| `fastforward_seconds` | segundos de avanço rápido do RetroArch, fora de todos os campos acima (desde o launcher 0.21.2; `0` com uma sonda mais antiga) |
+
+Avanço rápido: o RetroArch da imagem mantém `/run/archr/fastforward`
+enquanto ele está ligado, e a sonda deixa fora da medida cada segundo com
+esse arquivo e o segundo seguinte (a troca), contando-os só em
+`fastforward_seconds`. Os outros emuladores standalone não avisam: o
+avanço rápido deles ainda entra na medida como um jogo no limite.
 
 O emulador é o processo mais ocupado **dentro da árvore do lançamento**
 (o `runemu.sh` passa o próprio PID à sonda); nada mais do aparelho conta.

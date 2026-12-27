@@ -610,14 +610,7 @@ impl Host {
             if let Some(perf) = perf.filter(|p| {
                 p["started"].as_u64().is_some_and(|at| at + 5 >= started) && p["seconds"].is_u64()
             }) {
-                data["perf"] = json!({
-                    "cpu_max_khz": perf["cpu_max_khz"].as_u64().unwrap_or(0),
-                    "seconds": perf["seconds"],
-                    "busy_p95": perf["busy_p95"].as_u64().unwrap_or(0).min(100),
-                    "limit_seconds": perf["limit_seconds"].as_u64().unwrap_or(0),
-                    "idle_seconds": perf["idle_seconds"].as_u64().unwrap_or(0),
-                    "current_ma": perf["current_ma"].as_u64(),
-                });
+                data["perf"] = perf_fields(&perf);
             }
             events.push(("game.ended", data));
         }
@@ -3428,6 +3421,21 @@ fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// The fields of archr-perf-probe's summary that `game.ended` passes on,
+/// and only those. A probe from before fast-forward was left out of the
+/// measure has no `fastforward_seconds`: 0.
+fn perf_fields(perf: &Json) -> Json {
+    json!({
+        "cpu_max_khz": perf["cpu_max_khz"].as_u64().unwrap_or(0),
+        "seconds": perf["seconds"],
+        "busy_p95": perf["busy_p95"].as_u64().unwrap_or(0).min(100),
+        "limit_seconds": perf["limit_seconds"].as_u64().unwrap_or(0),
+        "idle_seconds": perf["idle_seconds"].as_u64().unwrap_or(0),
+        "current_ma": perf["current_ma"].as_u64(),
+        "fastforward_seconds": perf["fastforward_seconds"].as_u64().unwrap_or(0),
+    })
+}
+
 /// A daemon that runs while the launcher is on screen. An app-only module
 /// (API 4) runs just while its app is open, unless it also has something
 /// live elsewhere: Start entries, Y items or hooks.
@@ -3445,4 +3453,27 @@ pub(crate) fn permanent(m: &manifest::Manifest) -> bool {
 /// `--check-module <dir>`: the problems, one per line; `Ok` when none.
 pub fn check_module(dir: &std::path::Path) -> Result<Vec<String>, Vec<String>> {
     manifest::check(dir).map(|(_, warnings)| warnings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn perf_passes_fastforward_seconds_and_nothing_unknown() {
+        let probe = json!({"started": 1, "cpu_max_khz": 816000, "seconds": 120,
+            "busy_p95": 64, "limit_seconds": 1, "idle_seconds": 2, "current_ma": 410,
+            "fastforward_seconds": 37, "extra": true});
+        assert_eq!(
+            perf_fields(&probe),
+            json!({"cpu_max_khz": 816000, "seconds": 120, "busy_p95": 64,
+                "limit_seconds": 1, "idle_seconds": 2, "current_ma": 410,
+                "fastforward_seconds": 37})
+        );
+        // A probe from before the field: none of its seconds were fast-forward.
+        let old = json!({"started": 1, "cpu_max_khz": 816000, "seconds": 120,
+            "busy_p95": 64, "limit_seconds": 1, "idle_seconds": 2, "current_ma": null});
+        assert_eq!(perf_fields(&old)["fastforward_seconds"], 0);
+        assert_eq!(perf_fields(&old)["current_ma"], Json::Null);
+    }
 }
