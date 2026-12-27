@@ -1,4 +1,4 @@
-use archr_player::files::mounts::{parse_mountinfo, Fs};
+use archr_player::files::mounts::{parse_mountinfo, Fs, Mount};
 use archr_player::files::places::{self, Shortcut, Sort, State, Storage};
 use archr_player::files::{Entry, Kind};
 use std::path::{Path, PathBuf};
@@ -115,6 +115,31 @@ fn storages_from_fixture_mountinfo() {
         .iter()
         .all(|(s, _)| !matches!(s, Shortcut::Card2 | Shortcut::Usb)));
     assert_eq!(none.len(), 7);
+}
+
+#[test]
+fn second_card_at_games_external() {
+    // ArcherOS mounts SD2 at /storage/games-external; /roms2 is a symlink.
+    let mounts = vec![
+        mount_at("/storage", "/dev/mmcblk1p3", Fs::Ext4),
+        mount_at("/storage/games-external", "/dev/mmcblk2p1", Fs::Exfat),
+    ];
+    let st = places::storages_with(&mounts, |_| (1, 2));
+    assert_eq!(st[1].label_key, "arquivos.storage_card2");
+    assert_eq!(st[1].root, Path::new("/storage/games-external"));
+    assert!(
+        places::shortcuts(&mounts).contains(&(Shortcut::Card2, "/storage/games-external".into()))
+    );
+}
+
+fn mount_at(root: &str, source: &str, fs: Fs) -> Mount {
+    Mount {
+        root: root.into(),
+        dev: 0,
+        source: source.into(),
+        fs,
+        read_only: false,
+    }
 }
 
 fn e(name: &str, kind: Kind, size: u64, secs: u64) -> Entry {

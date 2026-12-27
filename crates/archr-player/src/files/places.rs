@@ -66,13 +66,23 @@ impl Shortcut {
             Shortcut::Videos => fixed("/storage/roms/videos"),
             Shortcut::Config => fixed("/storage/.config"),
             Shortcut::System => fixed("/"),
-            Shortcut::Card2 => mounts
-                .iter()
-                .find(|m| m.root == Path::new("/roms2"))
-                .map(|m| m.root.clone()),
+            Shortcut::Card2 => card2(mounts).map(|m| m.root.clone()),
             Shortcut::Usb => mounts.iter().find(|m| is_usb(m)).map(|m| m.root.clone()),
         }
     }
+}
+
+/// Where ArcherOS mounts the second microSD (automount); `/roms2` is only a
+/// symlink into it, never a mount point of its own.
+pub const CARD2_MOUNT: &str = "/storage/games-external";
+
+/// The second card's mount: `/storage/games-external`, or a `/roms2` mount
+/// on systems that mount the card there directly.
+fn card2(mounts: &[Mount]) -> Option<&Mount> {
+    mounts
+        .iter()
+        .find(|m| m.root == Path::new(CARD2_MOUNT))
+        .or_else(|| mounts.iter().find(|m| m.root == Path::new("/roms2")))
 }
 
 fn is_usb(m: &Mount) -> bool {
@@ -97,7 +107,7 @@ pub struct Storage {
     pub total: u64,
 }
 
-/// Main card (the mount holding /storage), 2nd card (/roms2), then one
+/// Main card (the mount holding /storage), 2nd card (/storage/games-external), then one
 /// pendrive per /var/media/* mount. Free/total come from the real statvfs.
 pub fn storages(mounts: &[Mount]) -> Vec<Storage> {
     storages_with(mounts, |p| mounts::free_total(p).unwrap_or((0, 0)))
@@ -120,7 +130,7 @@ pub fn storages_with(mounts: &[Mount], free_total: impl Fn(&Path) -> (u64, u64))
     if let Some(m) = mounts::mount_of(Path::new("/storage"), mounts) {
         out.push(mk("arquivos.storage_main", m));
     }
-    if let Some(m) = mounts.iter().find(|m| m.root == Path::new("/roms2")) {
+    if let Some(m) = card2(mounts) {
         out.push(mk("arquivos.storage_card2", m));
     }
     for m in mounts.iter().filter(|m| is_usb(m)) {

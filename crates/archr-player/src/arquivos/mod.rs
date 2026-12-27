@@ -529,7 +529,9 @@ impl Arquivos {
         let parts = self.shown_path(&self.panes[pane].dir);
         let c = self.console(&self.panes[pane].dir);
         let p = &mut self.panes[pane];
-        p.roms = c.starts_with("/storage/roms") || c.starts_with("/roms2");
+        p.roms = c.starts_with("/storage/roms")
+            || c.starts_with("/roms2")
+            || c.starts_with(crate::files::places::CARD2_MOUNT);
         p.parts = parts;
         p.gen += 1;
     }
