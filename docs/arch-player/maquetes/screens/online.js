@@ -1,7 +1,7 @@
 // S11-S15: radio, IPTV, news, football scores, weather.
 'use strict';
 const { options, OPT_CSS, OPT_SECTIONS } = require('./media');
-const { PK_CSS, phoneKey } = require('./tools');
+const { PK_CSS, phoneKey, MENU_CSS, menu } = require('./tools');
 
 // ---------- radio ----------
 const STATIONS = [
@@ -140,6 +140,19 @@ const W_CSS = `
 .mt .m .k,.mt .m .vv{white-space:nowrap}
 `;
 
+// S12f's rows (0.21.0: a provider's link read through its panel, and an
+// address that did not open says so).
+function mineRows(L, focus) {
+  return [
+    L.row({ t: 'Adicionar endereço', ic: 'plus', icBg: '#0A84FF', focus: focus === 0 }),
+    L.row({ t: 'Meu provedor', s: 'tv.exemplo.com · 2.116 canais', ic: 'list-video', icBg: '#30B0C7', chev: true, focus: focus === 1 }),
+    L.row({ t: 'Canais do Brasil', s: 'iptv-org · 182 canais', ic: 'list-video', icBg: '#30B0C7', chev: true, focus: focus === 2 }),
+    L.row({ t: 'Lista antiga', s: 'lista.exemplo.org · não abriu (fora do ar ou maior que 16 MB)', ic: 'list-video', icBg: '#30B0C7', chev: true, focus: focus === 3 }),
+    L.row({ t: 'Lista da família.m3u', s: '/storage/roms/iptv · 42 canais', ic: 'file-text', icBg: '#8E8E93', chev: true, focus: focus === 4 }),
+  ].join('');
+}
+const MINE = (L) => ({ crumb: 'Início', title: 'IPTV', body: `${L.tabs(IPTV_TABS, 3)}<div class="list fit">${mineRows(L, 1)}</div>` });
+
 module.exports = [
   // ---------- S11 radio ----------
   {
@@ -266,16 +279,8 @@ module.exports = [
     },
   },
   {
-    id: 's12f-iptv-minhas-listas', group: 'IPTV', name: 'Minhas listas (fontes do usuário)', ctl: 'iptvUser', hints: ['A', 'Y', 'B'], css: IPTV_CSS,
-    view: (L) => {
-      const rows = [
-        L.row({ t: 'Adicionar endereço', ic: 'plus', icBg: '#0A84FF', focus: true }),
-        L.row({ t: 'Canais do Brasil', s: 'iptv-org · 182 canais', ic: 'list-video', icBg: '#30B0C7', chev: true }),
-        L.row({ t: 'Notícias internacionais', s: 'iptv-org · 64 canais', ic: 'list-video', icBg: '#30B0C7', chev: true }),
-        L.row({ t: 'Lista da família.m3u', s: '/storage/roms/iptv · 42 canais', ic: 'file-text', icBg: '#8E8E93', chev: true }),
-      ].join('');
-      return { crumb: 'Início', title: 'IPTV', body: `${L.tabs(IPTV_TABS, 3)}<div class="list fit">${rows}</div>` };
-    },
+    id: 's12f-iptv-minhas-listas', group: 'IPTV', name: 'Minhas listas (fontes do usuário)', ctl: 'iptvUser', hints: ['A', 'X', 'Y', 'B'], css: IPTV_CSS,
+    view: (L) => ({ crumb: 'Início', title: 'IPTV', body: `${L.tabs(IPTV_TABS, 3)}<div class="list fit">${mineRows(L, 1)}</div>` }),
   },
   {
     id: 's12g-iptv-endereco', group: 'IPTV', name: 'Teclado de endereço (URL)', ctl: 'urlkb', hints: ['A', 'X', 'START', 'B'],
@@ -298,6 +303,23 @@ module.exports = [
       ];
       return { crumb: 'Minhas listas', title: 'Adicionar', body: `<div class="ue"><span class="caps">Endereço da lista</span><div class="field"><span class="ell">http://tv.exemplo.com/get.php?username=Ana&amp;password=</span><span class="cur"></span></div>${L.keyboard(rows, [0, 3])}</div>` };
     },
+  },
+  // 0.21.0 (proposal 27/12/2026): X on an address of S12f. The menu is
+  // s16f's card, the name s16h's sheet, the question s16g's dialog.
+  {
+    id: 's12m-iptv-lista-acoes', group: 'IPTV', name: 'Minhas listas: ações de um endereço (X)', ctl: 'modal', hints: ['A', 'UD', 'B'], css: IPTV_CSS + MENU_CSS,
+    view: (L, h) => ({ ...MINE(L), overlay: L.overlay(menu(L, 'Meu provedor', 'tv.exemplo.com · 2.116 canais', [['Editar endereço', 'link'], ['Renomear', 'pencil'], ['Apagar', 'trash-2', 'bad']], 0), h) }),
+  },
+  {
+    id: 's12n-iptv-lista-renomear', group: 'IPTV', name: 'Minhas listas: renomear um endereço', ctl: 'kbfm', hints: ['A', 'X', 'START', 'B'], css: IPTV_CSS + `.sheet{gap:10rem;padding-bottom:56rem}.sheet .hd{display:flex;align-items:center;justify-content:space-between}`,
+    view: (L, h) => {
+      const rows = [...L.KB_ALPHA, [['ABC', 'fn', 1.6], ['#+=', 'fn', 1.6], ['espaço', 'fn', 4], ['OK', 'go', 2]]];
+      return { ...MINE(L), overlay: L.overlay(`<div class="sheet"><div class="hd"><span class="h2">Nome da lista</span></div><div class="field"><span>Meu provedor</span><span class="cur"></span></div>${L.keyboard(rows, [3, 6])}</div>`, h) };
+    },
+  },
+  {
+    id: 's12o-iptv-lista-apagar', group: 'IPTV', name: 'Minhas listas: apagar um endereço', ctl: 'confirm', hints: ['A', 'LR', 'B'], css: IPTV_CSS,
+    view: (L, h) => ({ ...MINE(L), overlay: L.overlay(L.ask(L, { icon: 'trash-2', title: 'Apagar a lista?', text: '“Meu provedor” sai de Minhas listas; os canais dela deixam de aparecer.', ok: 'Apagar' }), h) }),
   },
   {
     id: 's12h-iptv-18-bloqueado', group: 'IPTV', name: 'Seção +18 bloqueada', ctl: 'iptvLocked', hints: ['A', 'B'],

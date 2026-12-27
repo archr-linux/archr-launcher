@@ -318,4 +318,4 @@ module.exports = [
   },
 ];
 // Shared with screens/spotify.js.
-Object.assign(module.exports, { qr, QR_CSS, PK_CSS, phoneKey, MINI_CSS, GAME_BG, miniCard });
+Object.assign(module.exports, { qr, QR_CSS, PK_CSS, phoneKey, MINI_CSS, GAME_BG, miniCard, MENU_CSS, menu });

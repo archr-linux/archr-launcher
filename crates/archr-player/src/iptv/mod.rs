@@ -15,6 +15,7 @@ pub mod favorites;
 pub mod sources;
 pub mod user;
 pub mod vod;
+pub mod xtream;
 
 use crate::radio::{clean_text, fold, stream_url};
 use favorites::IptvFavorites;
@@ -247,11 +248,12 @@ pub fn header_epg_urls(text: &[u8]) -> Vec<String> {
 const ADULT_GROUPS: [&str; 7] = ["xxx", "adult", "adults", "+18", "18+", "adulto", "adultos"];
 
 /// A group (or one of its `;`-separated categories, as iptv-org writes
-/// them) is, whole and case-folded, one of the adult names: "XXX",
+/// them, or of its `|`-separated parts, as providers' panels do: "ADULTOS
+/// | 24H") is, whole and case-folded, one of the adult names: "XXX",
 /// "Adult", "+18", "Adulto"... "Adult Contemporary Hits" is not.
 pub fn is_adult_group(group: &str) -> bool {
     group
-        .split(';')
+        .split([';', '|'])
         .any(|part| ADULT_GROUPS.contains(&fold(part.trim()).as_str()))
 }
 

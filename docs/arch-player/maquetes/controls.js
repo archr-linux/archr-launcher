@@ -46,7 +46,9 @@ module.exports = {
   iptvChannel: { A: 'Assistir', RIGHT: 'Guia', B: 'Voltar', X: 'Favoritar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   iptvItems: { A: 'Assistir', B: 'Voltar', X: 'Favoritar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   iptvEpisodes: { A: 'Assistir', B: 'Voltar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
-  iptvUser: { A: 'Abrir', B: 'Voltar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
+  // X on an address of playlists.txt: Editar endereço, Renomear, Apagar
+  // (0.21.0, proposal 27/12/2026: s12m-s12o).
+  iptvUser: { A: 'Abrir', B: 'Voltar', X: 'Editar', Y: 'Atualizar', L1R1: 'Fonte', SELECT: 'Opções' },
   // +18 items: no Favoritar (no adult item in favourites, plan 3).
   iptvAdult: { A: 'Assistir', B: 'Voltar', Y: 'Atualizar', DPAD: 'Navegar', L1R1: 'Fonte', SELECT: 'Opções' },
   // Movie/series category with nothing yet (owner, 10/12/2026, decision 9).

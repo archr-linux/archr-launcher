@@ -127,6 +127,9 @@ pub struct Title {
     /// A user item's own address (played as it is); None for the
     /// archive's, whose file comes from the item's list.
     pub url: Option<String>,
+    /// A panel's series ([`super::xtream`]): the address of its seasons
+    /// and episodes, read when it is opened.
+    pub series_info: Option<String>,
 }
 
 /// One episode (chapter) of a series.
@@ -433,7 +436,7 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// An adult word in any of `texts`.
-fn adult(texts: &[&str]) -> bool {
+pub(crate) fn adult(texts: &[&str]) -> bool {
     texts
         .iter()
         .any(|t| words(t).iter().any(|w| ADULT_WORDS.contains(&w.as_str())))
@@ -451,7 +454,7 @@ fn public_domain(licence: &str) -> bool {
         || l.starts_with("creativecommons.org/licenses/publicdomain")
 }
 
-fn clip(s: &str) -> String {
+pub(crate) fn clip(s: &str) -> String {
     s.chars().take(MAX_TITLE_CHARS).collect()
 }
 
@@ -962,7 +965,7 @@ pub fn max_height_for(compatible: &str) -> u32 {
 // ---------- the user's lists ----------
 
 /// The category a group names (folded words).
-fn category_of(group: &str) -> Option<&'static str> {
+pub(crate) fn category_of(group: &str) -> Option<&'static str> {
     let w = words(group);
     let has = |list: &[&str]| w.iter().any(|x| list.contains(&x.as_str()));
     let f = fold(group);

@@ -64,6 +64,40 @@ pub enum Act {
     Play(usize),
     Options,
     Toggle,
+    /// A provider's category was opened (or Y on it: `true`, from the
+    /// network): its titles are to be read ([`Vod::set_picked`]).
+    Category(String, bool),
+}
+
+/// A provider's category key starts so: `x:<list>:<category>`.
+pub const PANEL_KEY: &str = "x:";
+
+/// The list and the category of a provider's category key.
+pub fn panel_key(key: &str) -> Option<(usize, &str)> {
+    let (list, cat) = key.strip_prefix(PANEL_KEY)?.split_once(':')?;
+    Some((list.parse().ok()?, cat))
+}
+
+/// A provider's category (a panel's, [`crate::iptv::xtream`]): a row of
+/// Gêneros, and of its chip (Animes, Doramas...) while that has nothing
+/// else.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PanelRow {
+    /// [`PANEL_KEY`], the list's index and the category's id.
+    pub key: String,
+    pub name: String,
+    /// The list's label (the row's second line).
+    pub from: String,
+    /// The chip's category key (`anime`...), from the name.
+    pub chip: Option<&'static str>,
+}
+
+/// The provider's category opened: one at a time is kept.
+#[derive(Clone, Debug, PartialEq)]
+enum Picked {
+    Loading,
+    Ready(Vec<Title>),
+    Failed,
 }
 
 /// `controls.js`, `iptvItems` (the footer shows the mock-up's four).
@@ -140,11 +174,19 @@ pub struct Vod {
     shelf_scroll: Scroll,
     cols: usize,
     series: Option<Series>,
+    /// The providers' categories of this kind.
+    panel: Vec<PanelRow>,
+    /// The provider's category opened and its titles.
+    picked: Option<(String, Picked)>,
 }
 
-/// The favourite key of a title: its own address, or its archive page.
+/// The favourite key of a title: its own address, a provider's series'
+/// address, or its archive page.
 pub fn favorite_key(t: &Title) -> String {
-    t.url.clone().unwrap_or_else(|| vod::details_url(&t.id))
+    t.url
+        .clone()
+        .or_else(|| t.series_info.clone())
+        .unwrap_or_else(|| vod::details_url(&t.id))
 }
 
 impl Vod {
@@ -165,6 +207,8 @@ impl Vod {
             shelf_scroll: Scroll::default(),
             cols: if square { 4 } else { 6 },
             series: None,
+            panel: Vec::new(),
+            picked: None,
         }
     }
 
@@ -239,23 +283,101 @@ impl Vod {
         self.rebuild(favs);
     }
 
+    /// The providers' categories of this kind (the lists came again): an
+    /// opened one that is gone closes.
+    pub fn set_panel(&mut self, rows: Vec<PanelRow>, favs: &IptvFavorites) {
+        self.panel = rows;
+        let gone = |k: &String| !self.panel.iter().any(|r| r.key == *k);
+        if self.picked.as_ref().is_some_and(|(k, _)| gone(k)) {
+            self.picked = None;
+        }
+        if matches!(&self.sub, Some(Shelf::Genre(k)) if panel_key(k).is_some() && gone(k)) {
+            self.sub = None;
+            self.shelf.clear();
+            self.shelf_scroll = Scroll::default();
+        }
+        self.rebuild(favs);
+    }
+
+    /// The providers' categories of this kind.
+    pub fn panel_rows(&self) -> &[PanelRow] {
+        &self.panel
+    }
+
+    /// A provider's category's titles came (None: it did not answer); a
+    /// category no longer open is not kept.
+    pub fn set_picked(&mut self, key: &str, titles: Option<Vec<Title>>, favs: &IptvFavorites) {
+        if self.picked.as_ref().is_none_or(|(k, _)| k != key) {
+            return;
+        }
+        self.picked = Some((
+            key.to_owned(),
+            match titles {
+                Some(t) => Picked::Ready(t),
+                None => Picked::Failed,
+            },
+        ));
+        self.rebuild(favs);
+    }
+
+    /// The provider's category shown, when one is.
+    fn open_panel(&self) -> Option<&str> {
+        match &self.sub {
+            Some(Shelf::Genre(k)) if panel_key(k).is_some() => Some(k),
+            _ => None,
+        }
+    }
+
+    /// Y: the catalogue again, or the provider's category shown.
+    fn reload(&mut self) -> Act {
+        match self.open_panel().map(str::to_owned) {
+            Some(key) => {
+                self.picked = Some((key.clone(), Picked::Loading));
+                Act::Category(key, true)
+            }
+            None => Act::Reload,
+        }
+    }
+
     /// The shelf and the list again (a favourite changed, data came), the
     /// focus kept on its title.
     pub fn rebuild(&mut self, favs: &IptvFavorites) {
+        let picked: &[Title] = match &self.picked {
+            Some((_, Picked::Ready(t))) => t,
+            _ => &[],
+        };
         self.all = self
             .catalog
             .iter()
             .chain(self.user.iter())
             .take(2 * vod::MAX_TITLES)
+            .chain(picked.iter())
             .cloned()
             .collect();
+        // A provider's rows: its own count is not known before it opens.
+        let panel = |chip: Option<&str>| -> Vec<(String, usize)> {
+            self.panel
+                .iter()
+                .filter(|r| chip.is_none() || r.chip == chip)
+                .map(|r| (r.key.clone(), 0))
+                .collect()
+        };
         self.rows = match self.chip() {
-            Chip::Genres => vod::genres(&self.all),
+            Chip::Genres => {
+                let mut rows = vod::genres(&self.all);
+                rows.retain(|(k, _)| panel_key(k).is_none());
+                rows.extend(panel(None));
+                rows
+            }
             Chip::AZ => vod::letters(&self.all)
                 .into_iter()
                 .map(|(l, n)| (l.to_string(), n))
                 .collect(),
-            _ => Vec::new(),
+            Chip::Highlights => Vec::new(),
+            chip => match chip.shelf() {
+                Some(Shelf::Category(c)) => panel(Some(c.as_str())),
+                _ => Vec::new(),
+            },
         };
         self.rows_scroll.clamp(self.rows.len());
         let shelf = self.sub.clone().or_else(|| self.chip().shelf());
@@ -284,7 +406,19 @@ impl Vod {
 
     /// What the area under the chips shows.
     pub fn body(&self, loading: bool) -> Body {
-        let list = self.sub.is_none() && matches!(self.chip(), Chip::Genres | Chip::AZ);
+        if let Some(key) = self.open_panel() {
+            return match &self.picked {
+                Some((k, Picked::Ready(_))) if k == key && !self.shelf.is_empty() => Body::Shelf,
+                Some((k, Picked::Ready(_))) if k == key => Body::Empty,
+                Some((k, Picked::Failed)) if k == key => Body::Failed,
+                _ => Body::Loading,
+            };
+        }
+        // A chip of a category shows the providers' categories under it
+        // while it has no titles of its own.
+        let list = self.sub.is_none()
+            && (matches!(self.chip(), Chip::Genres | Chip::AZ)
+                || (self.shelf.is_empty() && !self.rows.is_empty()));
         let has = if list {
             !self.rows.is_empty()
         } else {
@@ -314,8 +448,8 @@ impl Vod {
             Body::Shelf if self.kind == VodKind::Series => SERIES_HINTS,
             Body::Shelf => SHELF_HINTS,
             Body::List => LIST_HINTS,
-            Body::Empty => EMPTY_HINTS,
-            Body::Loading | Body::Failed => FAILED_HINTS,
+            Body::Empty if self.open_panel().is_none() => EMPTY_HINTS,
+            Body::Empty | Body::Loading | Body::Failed => FAILED_HINTS,
         }
     }
 
@@ -378,8 +512,10 @@ impl Vod {
                     Button::Left => self.step_chip(-1, favs),
                     Button::Right => self.step_chip(1, favs),
                     Button::Up => self.focus = Focus::Chips,
-                    Button::A if body == Body::Empty => return Act::Mine,
-                    Button::Y => return Act::Reload,
+                    Button::A if body == Body::Empty && self.open_panel().is_none() => {
+                        return Act::Mine
+                    }
+                    Button::Y => return self.reload(),
                     Button::B => return self.back(favs),
                     _ => {}
                 }
@@ -424,7 +560,7 @@ impl Vod {
                     return Act::Favorite(t.clone());
                 }
             }
-            Button::Y => return Act::Reload,
+            Button::Y => return self.reload(),
             Button::B => return self.back(favs),
             _ => {}
         }
@@ -445,11 +581,20 @@ impl Vod {
             Button::Right => self.step_chip(1, favs),
             Button::A => {
                 if let Some((key, _)) = self.rows.get(self.rows_scroll.focus) {
+                    let key = key.clone();
                     self.sub = Some(match self.chip() {
                         Chip::AZ => Shelf::AZ(key.chars().next().unwrap_or('#')),
                         _ => Shelf::Genre(key.clone()),
                     });
                     self.shelf_scroll = Scroll::default();
+                    // A provider's category is read when opened (the one
+                    // kept is shown at once).
+                    let kept = matches!(&self.picked, Some((k, Picked::Ready(_))) if *k == key);
+                    if panel_key(&key).is_some() && !kept {
+                        self.picked = Some((key.clone(), Picked::Loading));
+                        self.rebuild(favs);
+                        return Act::Category(key, false);
+                    }
                     self.rebuild(favs);
                 }
             }
@@ -526,6 +671,13 @@ impl Vod {
         match self.body(loading) {
             Body::Shelf => self.draw_shelf(f, cx, below, bottom),
             Body::List => self.draw_list(f, cx, below, bottom),
+            Body::Empty if self.open_panel().is_some() => ui::empty(
+                f,
+                cx,
+                (below, bottom),
+                &cx.t("player.vod.panel_empty"),
+                None,
+            ),
             Body::Empty => self.draw_empty(f, cx, below, bottom),
             Body::Loading => ui::empty(f, cx, (below, bottom), &cx.t("player.vod.loading"), None),
             Body::Failed => {
@@ -599,13 +751,17 @@ impl Vod {
 
     /// The year, the first genre and the length: "1927 · Ficção
     /// científica · 2 h 28 min".
-    fn facts(cx: &Cx, t: &Title) -> String {
+    fn facts(&self, cx: &Cx, t: &Title) -> String {
         let mut parts: Vec<String> = Vec::new();
         if let Some(y) = t.year {
             parts.push(y.to_string());
         }
         if let Some(g) = t.genres.first() {
-            parts.push(genre_name(cx, g));
+            // A provider's category by its name, with the list's.
+            match self.panel.iter().find(|r| r.key == *g) {
+                Some(r) => parts.push(format!("{} · {}", r.from, r.name)),
+                None => parts.push(genre_name(cx, g)),
+            }
         }
         if let Some(r) = t.runtime {
             parts.push(runtime(cx, r));
@@ -777,7 +933,7 @@ impl Vod {
         };
         y += ui::line(f, &source.to_uppercase(), caps, x, y, w)? + gap;
         y += ui::line(f, &t.title, h1, x, y, w)? + gap;
-        ui::line(f, &Self::facts(cx, t), sub, x, y, w)?;
+        ui::line(f, &self.facts(cx, t), sub, x, y, w)?;
         Ok(())
     }
 
@@ -796,10 +952,18 @@ impl Vod {
         let mut y = top;
         for i in first..last {
             let (key, n) = &self.rows[i];
-            let name = if az { key.clone() } else { genre_name(cx, key) };
-            let count = cx
-                .i18n
-                .plural(count_key, *n as f64, &[("count", &n.to_string())]);
+            let from = self.panel.iter().find(|r| r.key == *key);
+            let name = match from {
+                Some(r) => r.name.clone(),
+                None if az => key.clone(),
+                None => genre_name(cx, key),
+            };
+            let count = match from {
+                Some(r) => r.from.clone(),
+                None => cx
+                    .i18n
+                    .plural(count_key, *n as f64, &[("count", &n.to_string())]),
+            };
             let mut row = Row::new(&name);
             row.sub = Some(&count);
             row.lead = if az {

@@ -4,15 +4,16 @@
 //! `playlists.txt` (`label<TAB>url`, a bare URL labelled by its host;
 //! fetched through [`Net::get_user`], 15 min fresh). What the user adds
 //! is their responsibility: their lists may name LAN addresses.
-use super::{header_epg_urls, host, parse_m3u, Channel, Source, LIST_LIMIT, MAX_CHANNELS};
+use super::{header_epg_urls, host, parse_m3u, xtream, Channel, Source, LIST_LIMIT, MAX_CHANNELS};
 use crate::iptv::sources::looks_like_m3u;
 use crate::net::Net;
 use crate::radio::{clean_text, stream_url};
 use archr_scraper::NetError;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read as _, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The user's lists folder.
@@ -31,8 +32,22 @@ const PLAYLISTS_LIMIT: u64 = 64 * 1024;
 /// The longest label kept.
 const MAX_LABEL: usize = 64;
 
+/// How a list read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListState {
+    /// Read (its channels may still be none).
+    Ok,
+    /// An address that did not answer a list and has no copy kept: down,
+    /// or larger than [`LIST_LIMIT`].
+    Failed,
+    /// A provider's panel that refused the account (wrong or expired).
+    Refused,
+    /// A file larger than [`LIST_LIMIT`]: its first part is read.
+    Partial,
+}
+
 /// One row of S12f.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct UserList {
     /// The address's label, or the file's name.
     pub label: String,
@@ -42,18 +57,87 @@ pub struct UserList {
     pub count: usize,
     /// A file in the folder (else an address of `playlists.txt`).
     pub file: bool,
+    /// The address as `playlists.txt` holds it (what S12f edits); None
+    /// for a file.
+    pub url: Option<String>,
     /// The guides its header names (`url-tvg`): the user's own, read
     /// through [`Net::get_user_valid`].
     pub epg_urls: Vec<String>,
+    pub state: ListState,
+    /// A provider's panel read through its API ([`xtream`]): its movie and
+    /// series categories.
+    pub panel: Option<Arc<xtream::Panel>>,
+}
+
+/// What one list gave.
+struct Read {
+    chs: Vec<Channel>,
+    epg_urls: Vec<String>,
+    state: ListState,
+    panel: Option<Arc<xtream::Panel>>,
+    origin: String,
+}
+
+impl Read {
+    fn empty(state: ListState, origin: String) -> Self {
+        Read {
+            chs: Vec::new(),
+            epg_urls: Vec::new(),
+            state,
+            panel: None,
+            origin,
+        }
+    }
+}
+
+/// An address's list: a provider's panel through its API (its M3U when
+/// the API does not answer), else the M3U at it. None when cancelled,
+/// Err when nothing answered and no copy was kept.
+fn read_address(
+    net: &Net,
+    url: &str,
+    label: &str,
+    room: usize,
+    (refresh, cancel): (bool, &AtomicBool),
+    valid: &dyn Fn(&[u8]) -> bool,
+) -> Option<Result<Read, ()>> {
+    if let Some(account) = xtream::Account::from_url(url) {
+        let origin = account.host().to_owned();
+        match xtream::read(net, &account, label, room, refresh, cancel) {
+            Ok((panel, chs)) => {
+                return Some(Ok(Read {
+                    chs,
+                    panel: Some(Arc::new(panel)),
+                    ..Read::empty(ListState::Ok, origin)
+                }))
+            }
+            Err(xtream::Fail::Cancelled) => return None,
+            Err(xtream::Fail::Refused) => return Some(Ok(Read::empty(ListState::Refused, origin))),
+            // Not a panel's API after all (or it is off): its M3U.
+            Err(xtream::Fail::Failed) => {}
+        }
+    }
+    match net.get_user_valid(url, USER_TTL, LIST_LIMIT, refresh, cancel, valid) {
+        Ok(got) => Some(Ok(Read {
+            chs: parse_m3u(&got.body, Source::User(label.to_owned())),
+            epg_urls: header_epg_urls(&got.body),
+            ..Read::empty(ListState::Ok, host(url).to_owned())
+        })),
+        Err(NetError::Cancelled) => None,
+        Err(_) => Some(Err(())),
+    }
 }
 
 /// Every user list with its channels: the addresses of `playlists.txt`
 /// first (its order), then the files in name order (as s12f); at most
 /// [`MAX_USER_LISTS`] lists and [`MAX_CHANNELS`] channels in all. Entries
 /// without a group take the list's name (KPlayer: the file's stem). An
-/// address that fails with no copy kept is listed with no channels.
-/// Blocking (the addresses): call it on [`crate::net::Jobs`]; `refresh`
-/// (Y) skips the fresh copies; a cancel stops at the next list.
+/// address that fails with no copy kept is listed with no channels
+/// ([`ListState::Failed`]); a provider's panel is read through its API
+/// ([`xtream`]); a file past [`LIST_LIMIT`] gives its first part
+/// ([`ListState::Partial`]). Blocking (the addresses): call it on
+/// [`crate::net::Jobs`]; `refresh` (Y) skips the fresh copies; a cancel
+/// stops at the next list.
 pub fn user_lists(
     dir: &Path,
     net: &Net,
@@ -62,13 +146,13 @@ pub fn user_lists(
 ) -> Vec<(UserList, Vec<Channel>)> {
     let mut out: Vec<(UserList, Vec<Channel>)> = Vec::new();
     let mut total = 0usize;
+    // Keeps a list; the room left for the next ones' channels.
     let mut push = |out: &mut Vec<(UserList, Vec<Channel>)>,
                     label: String,
-                    origin: String,
-                    text: &[u8],
-                    group: &str,
-                    file: bool| {
-        let mut chs = parse_m3u(text, Source::User(label.clone()));
+                    url: Option<String>,
+                    read: Read,
+                    group: &str| {
+        let mut chs = read.chs;
         chs.truncate(MAX_CHANNELS - total);
         total += chs.len();
         for c in chs.iter_mut().filter(|c| c.group.is_empty()) {
@@ -78,42 +162,38 @@ pub fn user_lists(
         out.push((
             UserList {
                 label,
-                origin,
+                origin: read.origin,
                 count,
-                file,
-                epg_urls: header_epg_urls(text),
+                file: url.is_none(),
+                url,
+                epg_urls: read.epg_urls,
+                state: read.state,
+                panel: read.panel,
             },
             chs,
         ));
+        MAX_CHANNELS - total
     };
+    let mut room = MAX_CHANNELS;
     for (label, url) in addresses(dir) {
         if out.len() >= MAX_USER_LISTS || cancel.load(Ordering::SeqCst) {
             return out;
         }
-        let body = match net.get_user_valid(
-            &url,
-            USER_TTL,
-            LIST_LIMIT,
-            refresh,
-            cancel,
-            &looks_like_m3u,
-        ) {
-            Ok(got) => got.body,
-            Err(NetError::Cancelled) => return out,
-            Err(_) => Vec::new(),
+        let read = match read_address(net, &url, &label, room, (refresh, cancel), &looks_like_m3u) {
+            None => return out,
+            Some(Ok(read)) => read,
+            Some(Err(())) => Read::empty(ListState::Failed, host(&url).to_owned()),
         };
         let group = label.clone();
-        push(&mut out, label, host(&url).to_owned(), &body, &group, false);
+        room = push(&mut out, label, Some(url), read, &group);
     }
     let shown = dir.display().to_string();
     for path in list_files(dir) {
         if out.len() >= MAX_USER_LISTS {
             break;
         }
-        let Some(text) = File::open(&path)
-            .and_then(|f| archr_io::read_bounded(&f, LIST_LIMIT))
-            .ok()
-        else {
+        // A file past the limit gives its first part, not nothing.
+        let Some((text, whole)) = File::open(&path).ok().and_then(|f| read_head(f).ok()) else {
             continue;
         };
         let name = |s: Option<&std::ffi::OsStr>| {
@@ -126,32 +206,42 @@ pub fn user_lists(
         // notepad) is that list, read like a playlists.txt line; a single
         // stream, or an address that fails, stays the one channel it names.
         if let Some(url) = sole_link(&text) {
-            match net.get_user_valid(
-                &url,
-                USER_TTL,
-                LIST_LIMIT,
-                refresh,
-                cancel,
-                &is_channel_list,
-            ) {
-                Ok(got) => {
-                    push(
-                        &mut out,
-                        label,
-                        host(&url).to_owned(),
-                        &got.body,
-                        stem.trim(),
-                        true,
-                    );
+            match read_address(net, &url, &label, room, (refresh, cancel), &is_channel_list) {
+                None => return out,
+                Some(Ok(read)) => {
+                    room = push(&mut out, label, None, read, stem.trim());
                     continue;
                 }
-                Err(NetError::Cancelled) => return out,
-                Err(_) => {}
+                Some(Err(())) => {}
             }
         }
-        push(&mut out, label, shown.clone(), &text, stem.trim(), true);
+        let state = if whole {
+            ListState::Ok
+        } else {
+            ListState::Partial
+        };
+        let read = Read {
+            chs: parse_m3u(&text, Source::User(label.clone())),
+            epg_urls: header_epg_urls(&text),
+            ..Read::empty(state, shown.clone())
+        };
+        room = push(&mut out, label, None, read, stem.trim());
     }
     out
+}
+
+/// The first [`LIST_LIMIT`] bytes of `file`, and whether that is all of
+/// it; a cut last line is dropped (its entry with it).
+fn read_head(file: File) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut text = Vec::new();
+    file.take(LIST_LIMIT + 1).read_to_end(&mut text)?;
+    if text.len() as u64 <= LIST_LIMIT {
+        return Ok((text, true));
+    }
+    text.truncate(LIST_LIMIT as usize);
+    let end = text.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    text.truncate(end);
+    Ok((text, false))
 }
 
 /// The one address of a list file that holds nothing else (an `#EXTM3U`
@@ -269,11 +359,7 @@ fn label_for(label: &str, url: &str) -> String {
 /// already holds [`MAX_USER_LISTS`] addresses, or on a write error. The
 /// file is written through a temporary file renamed over it.
 pub fn add_url(dir: &Path, label: &str, url: &str) -> Result<(), String> {
-    let url = url.trim();
-    if url.chars().any(char::is_control) {
-        return Err("invalid address".into());
-    }
-    let url = address(url).ok_or("invalid address")?;
+    let url = typed_address(url)?;
     let existing = addresses(dir);
     if existing.iter().any(|(_, u)| *u == url) {
         return Ok(());
@@ -281,11 +367,7 @@ pub fn add_url(dir: &Path, label: &str, url: &str) -> Result<(), String> {
     if existing.len() >= MAX_USER_LISTS {
         return Err("too many lists".into());
     }
-    let path = dir.join(PLAYLISTS);
-    let mut text = File::open(&path)
-        .and_then(|f| archr_io::read_bounded(&f, PLAYLISTS_LIMIT))
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
+    let mut text = playlists_text(dir);
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
@@ -293,9 +375,98 @@ pub fn add_url(dir: &Path, label: &str, url: &str) -> Result<(), String> {
     text.push('\t');
     text.push_str(&url);
     text.push('\n');
+    write_playlists(dir, &text)
+}
+
+/// Changes the list at address `old` (S12f's Editar endereço, Renomear)
+/// to `label` and `url`, in its place; the other lines and comments stay
+/// as they are. An empty label is the address's host. Err "invalid
+/// address" as [`add_url`], "already listed" when `url` is another
+/// list's, "not found" when no line holds `old`, or a write error.
+pub fn edit_url(dir: &Path, old: &str, label: &str, url: &str) -> Result<(), String> {
+    let url = typed_address(url)?;
+    if url != old && addresses(dir).iter().any(|(_, u)| *u == url) {
+        return Err("already listed".into());
+    }
+    let text = playlists_text(dir);
+    let mut out = String::with_capacity(text.len() + url.len());
+    let mut found = false;
+    for line in text.lines() {
+        if line_address(line).as_deref() == Some(old) {
+            // A repeated line of the same address goes with the first.
+            if !found {
+                out.push_str(&label_for(label, &url));
+                out.push('\t');
+                out.push_str(&url);
+                out.push('\n');
+            }
+            found = true;
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !found {
+        return Err("not found".into());
+    }
+    write_playlists(dir, &out)
+}
+
+/// Takes the list at address `url` out of `playlists.txt` (S12f's
+/// Apagar): every line holding it; comments and the other lines stay.
+/// Err "not found" when none holds it, or a write error.
+pub fn remove_url(dir: &Path, url: &str) -> Result<(), String> {
+    let text = playlists_text(dir);
+    let mut out = String::with_capacity(text.len());
+    let mut found = false;
+    for line in text.lines() {
+        if line_address(line).as_deref() == Some(url) {
+            found = true;
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !found {
+        return Err("not found".into());
+    }
+    write_playlists(dir, &out)
+}
+
+/// An address as typed (S12g): trimmed, http(s), at most [`MAX_URL`]
+/// characters, no space or control character.
+fn typed_address(url: &str) -> Result<String, String> {
+    let url = url.trim();
+    if url.chars().any(char::is_control) {
+        return Err("invalid address".into());
+    }
+    address(url).ok_or_else(|| "invalid address".into())
+}
+
+/// The address a `playlists.txt` line holds, as [`addresses`] reads it.
+fn line_address(line: &str) -> Option<String> {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') {
+        return None;
+    }
+    address(line.split_once('\t').map_or(line, |(_, url)| url))
+}
+
+/// `playlists.txt` as it is (empty when missing).
+fn playlists_text(dir: &Path) -> String {
+    File::open(dir.join(PLAYLISTS))
+        .and_then(|f| archr_io::read_bounded(&f, PLAYLISTS_LIMIT))
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default()
+}
+
+/// Writes `playlists.txt` through a temporary file renamed over it,
+/// making the folder when missing.
+fn write_playlists(dir: &Path, text: &str) -> Result<(), String> {
     if text.len() as u64 > PLAYLISTS_LIMIT {
         return Err("too many lists".into());
     }
+    let path = dir.join(PLAYLISTS);
     let written = fs::create_dir_all(dir).and_then(|()| {
         let tmp = dir.join(".playlists.txt.tmp");
         let done = File::create(&tmp)

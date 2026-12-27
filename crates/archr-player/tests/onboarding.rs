@@ -605,7 +605,7 @@ fn js_hint(button: &str) -> Hint {
 #[test]
 fn s04_follows_controls_js() {
     let js = controls_js();
-    assert_eq!(js.len(), 389, "controls.js read whole");
+    assert_eq!(js.len(), 390, "controls.js read whole");
     assert_eq!(PAGES.len(), 18);
     let i18n = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
     let all = commands::entries(&i18n);
@@ -691,13 +691,16 @@ fn whatsnew_is_this_versions() {
         VERSION, workspace,
         "the player's version is the workspace's"
     );
-    assert_eq!(VERSION, "0.20.1");
+    assert_eq!(VERSION, "0.21.0");
     assert!(news_for("0.18.9").is_some());
     let news = news_for(VERSION).expect("novidades.toml has this version");
-    assert_eq!(news.date, "2026-12-23");
+    assert_eq!(news.date, "2026-12-27");
+    assert!(news_for("0.20.1").is_some());
     assert!(news_for("0.19.0").is_some());
     assert!(news_for("0.20.0").is_some());
     let keys: Vec<&str> = news.items.iter().map(|(_, k)| k.as_str()).collect();
+    assert!(keys.contains(&"player.news.xtream"));
+    assert!(keys.contains(&"player.news.edit_lists"));
     assert!(keys.contains(&"player.news.restore_game"));
     assert!(keys.contains(&"player.news.usb_list"));
     assert!(news_for("0.18.1").is_some());

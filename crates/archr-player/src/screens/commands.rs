@@ -767,6 +767,7 @@ pub const PAGES: [Page; COMMAND_PAGES] = [
                 binds: &[
                     (Hint::A, "player.hint.open"),
                     (Hint::B, "player.hint.back"),
+                    (Hint::X, "player.hint.edit"),
                     (Hint::Y, "player.hint.refresh"),
                     (Hint::L1R1, "player.hint.source"),
                     (Hint::Select, "player.hint.options"),

@@ -1,0 +1,7 @@
+[{"num":1,"name":"Jornal Um","stream_type":"live","stream_id":101,"stream_icon":"https://img.example.com/um.png","epg_channel_id":"JornalUm.br","category_id":"1","category_ids":[1]},
+{"num":2,"name":"Esporte Dois","stream_type":"live","stream_id":"102","stream_icon":null,"epg_channel_id":null,"category_id":"2"},
+{"num":3,"name":"Canal Solto","stream_type":"live","stream_id":103,"stream_icon":"","epg_channel_id":"","category_id":"77"},
+{"num":4,"name":"Noite Adulta","stream_type":"live","stream_id":104,"stream_icon":"","category_id":"9"},
+{"num":5,"name":"Marcado","stream_type":"live","stream_id":105,"category_id":"2","is_adult":"1"},
+{"num":6,"name":"Sem id","stream_type":"live","stream_id":"../x","category_id":"1"},
+null]

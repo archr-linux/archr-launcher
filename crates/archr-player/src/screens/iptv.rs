@@ -24,20 +24,23 @@ use crate::app::{Cx, Frame};
 use crate::chrome::{self, line_h, style, white};
 use crate::iptv::epg::{self, Guide, Programme};
 use crate::iptv::sources::{self, Lists};
-use crate::iptv::user::{self, UserList, USER_DIR};
+use crate::iptv::user::{self, ListState, UserList, USER_DIR};
 use crate::iptv::vod::{self, Episode, Title, VodKind};
+use crate::iptv::xtream;
 use crate::iptv::{self, Channel, Group, GROUP_ALL, GROUP_FAVORITES, GROUP_WORLD, MAX_QUERY};
 use crate::layout::Class;
 use crate::nav::{Button, Hint, Nav, Screen, ScreenId};
 use crate::net::Jobs;
+use crate::screens::files::{draw_menu, draw_sheet, MenuLine, MENU_HINTS, NAME_HINTS};
 use crate::screens::radio::{self as radio_screen, tint};
 use crate::screens::ui::{self, Icon, Lead, Logo, Row, Scroll, Trail};
-use crate::screens::vod::{favorite_key, Act, Body, Vod};
+use crate::screens::vod::{favorite_key, panel_key, Act, Body, PanelRow, Vod};
 use crate::screens::{self, adult, icons, library, Open};
 use archr_player_proto::{Command, Item, Kind, Variant, MAX_QUEUE};
 use archr_ui::keyboard::{Key, Mode};
 use archr_ui::kit::{Align, Face, Glyph, Keyboard, Rgba, Style};
 use sdl2::rect::Rect;
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -157,6 +160,13 @@ const GUIDE_HINTS: &[(Hint, &str)] = &[
 /// `controls.js`, `iptvUser`.
 const LIST_HINTS: &[(Hint, &str)] = &[
     (Hint::A, "player.hint.open"),
+    (Hint::Y, "player.hint.refresh"),
+    (Hint::B, "player.hint.back"),
+];
+/// `iptvUser` on an address of `playlists.txt`: X edits it.
+const ADDRESS_HINTS: &[(Hint, &str)] = &[
+    (Hint::A, "player.hint.open"),
+    (Hint::X, "player.hint.edit"),
     (Hint::Y, "player.hint.refresh"),
     (Hint::B, "player.hint.back"),
 ];
@@ -428,6 +438,8 @@ enum Loaded {
     Vod(VodKind, Result<vod::Loaded, String>),
     /// A title's files: what A on it plays or opens.
     Meta(Title, Meta),
+    /// A provider's category's titles (None: it did not answer).
+    Category(VodKind, String, Option<Vec<Title>>),
 }
 
 /// What a title's files gave.
@@ -447,6 +459,8 @@ const KEY_GUIDE: u64 = 5;
 const KEY_VOD_MOVIES: u64 = 6;
 const KEY_VOD_SERIES: u64 = 7;
 const KEY_META: u64 = 8;
+const KEY_CATEGORY_MOVIES: u64 = 9;
+const KEY_CATEGORY_SERIES: u64 = 10;
 
 /// Where the console says what it is (the file a film is known by).
 const COMPATIBLE: &str = "/proc/device-tree/compatible";
@@ -456,6 +470,37 @@ fn watched_of(cx: &Cx, urls: &[String]) -> Vec<bool> {
     let store = archr_playerd::resume::ResumeStore::load(&cx.at(library::RESUME_PATH));
     urls.iter().map(|u| store.watched(u)).collect()
 }
+
+/// S12f's X on an address (`tools.js`' s16f menu, s16h sheet and s16g
+/// question, in IPTV): its actions, its name, its delete.
+enum ListModal {
+    None,
+    /// Editar endereço, Renomear, Apagar for list `list` (in `user`, for
+    /// its row's words), at `url` named `label`.
+    Menu {
+        list: usize,
+        url: String,
+        label: String,
+        focus: usize,
+        top: Cell<usize>,
+    },
+    /// The name of the list at `url`.
+    Rename {
+        url: String,
+        kb: Box<Keyboard>,
+    },
+    /// Whether "Apagar" (true) or "Cancelar" has the focus.
+    Delete {
+        url: String,
+        label: String,
+        ok: bool,
+    },
+}
+
+/// The menu's lines, in order.
+const MENU_EDIT: usize = 0;
+const MENU_RENAME: usize = 1;
+const MENU_DELETE: usize = 2;
 
 /// The opened list of S12b: a group of the channels, or a user list.
 #[derive(Clone, Debug, PartialEq)]
@@ -499,6 +544,11 @@ pub struct IptvScreen {
     cols: usize,
     /// The address keyboard (S12g).
     url: Keyboard,
+    /// S12g changes this address (its old address and label) instead of
+    /// adding one.
+    editing: Option<(String, String)>,
+    /// S12f's actions on an address.
+    modal: ListModal,
     /// The focused channel's now and next, spaced.
     preview: Option<Preview>,
     spacing: Spacing,
@@ -570,6 +620,8 @@ impl IptvScreen {
             in_results: false,
             cols: if cx.m.class == Class::Square { 1 } else { 2 },
             url: Keyboard::new(Mode::Url, String::new()),
+            editing: None,
+            modal: ListModal::None,
             preview: None,
             spacing: Spacing::new(NOW_NEXT_GAP),
             preview_due: false,
@@ -748,7 +800,13 @@ impl IptvScreen {
                 l.count as f64,
                 &[("count", &l.count.to_string())],
             );
-            rows.push((l.label.clone(), format!("{origin} · {count}")));
+            let sub = match l.state {
+                ListState::Ok => count,
+                ListState::Partial => format!("{count} · {}", cx.t("player.iptv.list_partial")),
+                ListState::Failed => cx.t("player.iptv.list_failed"),
+                ListState::Refused => cx.t("player.iptv.list_refused"),
+            };
+            rows.push((l.label.clone(), format!("{origin} · {sub}")));
         }
         rows
     }
@@ -845,16 +903,39 @@ impl IptvScreen {
         let mut lists = vec![self.builtin.clone(), self.public.channels.clone()];
         lists.extend(self.user.iter().map(|(_, c)| c.clone()));
         self.all = Arc::new(iptv::merge(lists));
+        // A provider's panel gives live channels only: its movies and
+        // series are its categories, read when opened.
         let mine: Vec<Channel> = self
             .user
             .iter()
+            .filter(|(l, _)| l.panel.is_none())
             .flat_map(|(_, c)| c.iter().cloned())
             .collect();
+        let (mut movie_rows, mut series_rows) = (Vec::new(), Vec::new());
+        for (i, (l, _)) in self.user.iter().enumerate() {
+            let Some(p) = &l.panel else {
+                continue;
+            };
+            let rows = |cats: &[xtream::Category]| {
+                cats.iter()
+                    .map(|c| PanelRow {
+                        key: format!("{}{i}:{}", crate::screens::vod::PANEL_KEY, c.id),
+                        name: c.name.clone(),
+                        from: l.label.clone(),
+                        chip: c.chip,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            movie_rows.extend(rows(&p.movies));
+            series_rows.extend(rows(&p.series));
+        }
         let favs = &cx.iptv_favorites;
         self.movies
             .set_user(vod::user_titles(&mine, VodKind::Movies), favs);
         self.series
             .set_user(vod::user_titles(&mine, VodKind::Series), favs);
+        self.movies.set_panel(movie_rows, favs);
+        self.series.set_panel(series_rows, favs);
         self.groups = iptv::groups(&self.all, &cx.iptv_favorites);
         self.groups_scroll.clamp(self.groups.len());
         self.lists_scroll.clamp(self.user.len() + 1);
@@ -1055,6 +1136,24 @@ impl IptvScreen {
     fn load_meta(&mut self, cx: &Cx, kind: VodKind, title: Title, refresh: bool) {
         let net = Arc::clone(&cx.net);
         let cancel = self.jobs().token();
+        if let Some(info) = title.series_info.clone() {
+            // A provider's series: its episodes from the panel.
+            let resume = cx.at(library::RESUME_PATH);
+            self.meta_for = Some(title.id.clone());
+            self.spawn(KEY_META, move || {
+                let meta = match xtream::fetch_episodes(&net, &info, refresh, &cancel) {
+                    Ok(eps) => {
+                        let store = archr_playerd::resume::ResumeStore::load(&resume);
+                        let watched = eps.iter().map(|e| store.watched(&e.url)).collect();
+                        Meta::Series(eps, watched)
+                    }
+                    Err(_) => Meta::Failed,
+                };
+                Loaded::Meta(title, meta)
+            });
+            self.dirty = true;
+            return;
+        }
         let lang = cx.i18n.language().to_owned();
         let resume = cx.at(library::RESUME_PATH);
         let compatible = cx.at(COMPATIBLE);
@@ -1097,6 +1196,39 @@ impl IptvScreen {
                 },
             };
             Loaded::Meta(title, meta)
+        });
+        self.dirty = true;
+    }
+
+    /// A provider's category's titles on a worker (`refresh`: from the
+    /// network whatever the copy's age).
+    fn load_category(&mut self, cx: &Cx, kind: VodKind, key: String, refresh: bool) {
+        let favs = &cx.iptv_favorites;
+        let found = panel_key(&key).and_then(|(i, cat)| {
+            let (l, _) = self.user.get(i)?;
+            let p = l.panel.as_ref()?;
+            let cats = match kind {
+                VodKind::Movies => &p.movies,
+                VodKind::Series => &p.series,
+            };
+            let c = cats.iter().find(|c| c.id == cat)?;
+            Some((p.account.clone(), c.id.clone(), c.chip, l.label.clone()))
+        });
+        let Some((account, cat, chip, label)) = found else {
+            self.vod_of(kind).set_picked(&key, None, favs);
+            return;
+        };
+        let net = Arc::clone(&cx.net);
+        let cancel = self.jobs().token();
+        let job = match kind {
+            VodKind::Movies => KEY_CATEGORY_MOVIES,
+            VodKind::Series => KEY_CATEGORY_SERIES,
+        };
+        self.spawn(job, move || {
+            let got = xtream::fetch_titles(
+                &net, &account, kind, &cat, &key, chip, &label, refresh, &cancel,
+            );
+            Loaded::Category(kind, key, got.ok())
         });
         self.dirty = true;
     }
@@ -1240,24 +1372,161 @@ impl IptvScreen {
         screens::open(ScreenId::S09f)
     }
 
-    /// START or A on Salvar: the address into `playlists.txt`.
+    /// START or A on Salvar: the address into `playlists.txt` (a new
+    /// line, or the one being edited changed in its place).
     fn save_url(&mut self, cx: &mut Cx) {
-        match user::add_url(&cx.at(USER_DIR), "", self.url.text()) {
+        let dir = cx.at(USER_DIR);
+        let (saved, done) = match &self.editing {
+            Some((old, label)) => (
+                user::edit_url(&dir, old, label, self.url.text()),
+                "player.iptv.list_saved",
+            ),
+            None => (
+                user::add_url(&dir, "", self.url.text()),
+                "player.iptv.list_added",
+            ),
+        };
+        match saved {
             Ok(()) => {
-                cx.say(cx.t("player.iptv.list_added"));
-                self.url = Keyboard::new(Mode::Url, String::new());
-                self.view = View::Lists;
-                self.load_user(cx, false);
-                self.guide_wanted = Some(false);
+                cx.say(cx.t(done));
+                self.close_url();
+                self.lists_changed(cx);
             }
             Err(e) => {
+                // Never the address: it may carry an account.
                 log::info!("Archer Player: iptv address: {e}");
-                let key = if e == "invalid address" {
-                    "player.iptv.url_invalid"
-                } else {
-                    "player.iptv.url_failed"
+                let key = match e.as_str() {
+                    "invalid address" => "player.iptv.url_invalid",
+                    "already listed" => "player.iptv.url_duplicate",
+                    _ => "player.iptv.url_failed",
                 };
                 cx.say(cx.t(key));
+            }
+        }
+    }
+
+    /// Out of S12g, back at the lists, the keyboard emptied.
+    fn close_url(&mut self) {
+        self.url = Keyboard::new(Mode::Url, String::new());
+        self.editing = None;
+        self.view = View::Lists;
+    }
+
+    /// `playlists.txt` changed: the lists and the guide again.
+    fn lists_changed(&mut self, cx: &Cx) {
+        self.load_user(cx, false);
+        self.guide_wanted = Some(false);
+    }
+
+    /// The focused row of S12f as an address of `playlists.txt`: its
+    /// index in the lists, address and label.
+    fn focused_address(&self) -> Option<(usize, String, String)> {
+        let i = self.lists_scroll.focus.checked_sub(1)?;
+        let (l, _) = self.user.get(i)?;
+        Some((i, l.url.clone()?, l.label.clone()))
+    }
+
+    /// S12f's actions: the menu, the name sheet, the delete question.
+    fn input_list_modal(&mut self, b: Button, cx: &mut Cx) {
+        match std::mem::replace(&mut self.modal, ListModal::None) {
+            ListModal::None => {}
+            ListModal::Menu {
+                list,
+                url,
+                label,
+                mut focus,
+                top,
+            } => {
+                match b {
+                    Button::Up => focus = focus.saturating_sub(1),
+                    Button::Down => focus = (focus + 1).min(MENU_DELETE),
+                    Button::A => {
+                        self.menu_action(url, label, focus);
+                        return;
+                    }
+                    Button::B | Button::X => return,
+                    _ => {}
+                }
+                self.modal = ListModal::Menu {
+                    list,
+                    url,
+                    label,
+                    focus,
+                    top,
+                };
+            }
+            ListModal::Rename { url, mut kb } => {
+                let typed = match b {
+                    Button::B => return,
+                    Button::X => {
+                        kb.handle(Button::Y);
+                        None
+                    }
+                    Button::Select => None,
+                    b => kb.handle(b),
+                };
+                let Some(label) = typed else {
+                    self.modal = ListModal::Rename { url, kb };
+                    return;
+                };
+                match user::edit_url(&cx.at(USER_DIR), &url, label.trim(), &url) {
+                    Ok(()) => {
+                        cx.say(cx.t("player.iptv.list_saved"));
+                        self.lists_changed(cx);
+                    }
+                    Err(e) => {
+                        log::info!("Archer Player: iptv rename: {e}");
+                        cx.say(cx.t("player.iptv.url_failed"));
+                        self.modal = ListModal::Rename { url, kb };
+                    }
+                }
+            }
+            ListModal::Delete { url, label, ok } => match b {
+                Button::Left | Button::Right => {
+                    self.modal = ListModal::Delete {
+                        url,
+                        label,
+                        ok: !ok,
+                    }
+                }
+                Button::A if ok => match user::remove_url(&cx.at(USER_DIR), &url) {
+                    Ok(()) => {
+                        cx.say(cx.t("player.iptv.list_deleted"));
+                        self.lists_scroll.focus = self.lists_scroll.focus.saturating_sub(1);
+                        self.lists_changed(cx);
+                    }
+                    Err(e) => {
+                        log::info!("Archer Player: iptv delete: {e}");
+                        cx.say(cx.t("player.iptv.url_failed"));
+                    }
+                },
+                Button::A | Button::B => {}
+                _ => self.modal = ListModal::Delete { url, label, ok },
+            },
+        }
+    }
+
+    /// A on a line of S12f's menu for the list at `url` named `label`.
+    fn menu_action(&mut self, url: String, label: String, line: usize) {
+        match line {
+            MENU_EDIT => {
+                self.url = Keyboard::new(Mode::Url, url.clone());
+                self.editing = Some((url, label));
+                self.view = View::Url;
+            }
+            MENU_RENAME => {
+                self.modal = ListModal::Rename {
+                    url,
+                    kb: Box::new(Keyboard::new(Mode::FileName, label)),
+                };
+            }
+            _ => {
+                // Cancelar first: deleting is not undone.
+                self.modal = ListModal::Delete {
+                    url,
+                    label,
+                    ok: false,
+                };
             }
         }
     }
@@ -1345,6 +1614,14 @@ impl IptvScreen {
                     if self.meta_for.as_deref() == Some(title.id.as_str()) {
                         self.meta_for = None;
                         self.took_meta(cx, title, meta);
+                    }
+                }
+                Loaded::Category(kind, key, titles) => {
+                    let favs = std::mem::take(&mut cx.iptv_favorites);
+                    self.vod_of(kind).set_picked(&key, titles, &favs);
+                    cx.iptv_favorites = favs;
+                    if self.view == View::Search {
+                        self.filter();
                     }
                 }
             }
@@ -1443,6 +1720,7 @@ impl IptvScreen {
                 cx.iptv_favorites = favs;
             }
             Act::Play(at) => return self.play_episode(cx, at),
+            Act::Category(key, refresh) => self.load_category(cx, kind, key, refresh),
         }
         if self.view == View::Episodes && self.vod().is_some_and(|v| v.series().is_none()) {
             self.view = View::Vod;
@@ -1573,7 +1851,7 @@ impl IptvScreen {
 
     fn input_url(&mut self, b: Button, cx: &mut Cx) -> Nav {
         match b {
-            Button::B => self.view = View::Lists,
+            Button::B => self.close_url(),
             Button::X => {
                 self.url.handle(Button::Y);
             }
@@ -1581,7 +1859,7 @@ impl IptvScreen {
             Button::A => {
                 let (r, c) = self.url.selected();
                 match self.url.rows()[r][c] {
-                    Key::Cancel => self.view = View::Lists,
+                    Key::Cancel => self.close_url(),
                     Key::Submit => self.save_url(cx),
                     _ => {
                         self.url.handle(Button::A);
@@ -1697,8 +1975,24 @@ impl IptvScreen {
     }
 
     fn input_lists(&mut self, b: Button, cx: &mut Cx) -> Nav {
+        if !matches!(self.modal, ListModal::None) {
+            self.input_list_modal(b, cx);
+            return Nav::Stay;
+        }
         let len = self.user.len() + 1;
         match b {
+            // X on an address: Editar endereço, Renomear, Apagar.
+            Button::X => {
+                if let Some((list, url, label)) = self.focused_address() {
+                    self.modal = ListModal::Menu {
+                        list,
+                        url,
+                        label,
+                        focus: MENU_EDIT,
+                        top: Cell::new(0),
+                    };
+                }
+            }
             Button::Up => {
                 self.lists_scroll.step(len, -1);
             }
@@ -1713,7 +2007,6 @@ impl IptvScreen {
             Button::R | Button::Right => self.step_tab(cx, 1),
             Button::Start => screens::command(cx, Command::Toggle),
             Button::Select => return screens::open(ScreenId::S10d),
-            Button::X => {}
         }
         Nav::Stay
     }
@@ -1800,6 +2093,9 @@ impl IptvScreen {
                 None => (cx.t("player.crumb.home"), cx.t("player.title.iptv")),
             },
             View::Guide => (cx.t("player.title.iptv"), cx.t("player.iptv.guide")),
+            View::Url if self.editing.is_some() => {
+                (cx.t("player.iptv.tab_mine"), cx.t("player.iptv.edit"))
+            }
             View::Url => (cx.t("player.iptv.tab_mine"), cx.t("player.iptv.add")),
             View::Search => (cx.t("player.title.iptv"), cx.t("player.title.search")),
             View::Vod => (cx.t("player.title.iptv"), tab_label(cx, self.tab)),
@@ -2341,7 +2637,58 @@ impl IptvScreen {
             ui::row(f, cx, Rect::new(list.x(), y, list.width(), h as u32), &row)?;
             y += h + m.row_gap;
         }
-        Ok(())
+        self.draw_list_modal(f, cx, &rows)
+    }
+
+    /// S12f's actions over the lists: the menu (s16f's card), the name
+    /// sheet (s16h's), the delete question (s16g's dialog).
+    fn draw_list_modal(
+        &self,
+        f: &mut Frame,
+        cx: &Cx,
+        rows: &[(String, String)],
+    ) -> Result<(), String> {
+        match &self.modal {
+            ListModal::None => Ok(()),
+            ListModal::Menu {
+                list, focus, top, ..
+            } => {
+                let (title, sub) = rows
+                    .get(list + 1)
+                    .map_or(("", ""), |(t, s)| (t.as_str(), s.as_str()));
+                let line = |key: &str, svg: &'static str, danger: bool| MenuLine {
+                    label: cx.t(key),
+                    icon: Icon::Svg(svg),
+                    danger,
+                    dim: false,
+                };
+                let lines = [
+                    line("player.iptv.act_edit", icons::LINK, false),
+                    line("player.iptv.act_rename", icons::PENCIL, false),
+                    line("player.iptv.act_delete", icons::TRASH, true),
+                ];
+                draw_menu(f, cx, (title, sub), &lines, *focus, top)
+            }
+            ListModal::Rename { kb, .. } => {
+                draw_sheet(f, cx, kb, &cx.t("player.iptv.rename_title"), None)
+            }
+            ListModal::Delete { label, ok, .. } => {
+                let text = cx
+                    .i18n
+                    .format("player.iptv.delete_text", &[("name", label)]);
+                ui::ask(
+                    f,
+                    cx,
+                    &ui::Ask {
+                        glyph: Glyph::Trash,
+                        title: &cx.t("player.iptv.delete_title"),
+                        text: &text,
+                        action: &cx.t("player.iptv.act_delete"),
+                    },
+                    *ok,
+                )
+            }
+        }
     }
 
     /// `.ue`: the caption, the field, the keyboard at the bottom.
@@ -2753,7 +3100,13 @@ impl Screen for IptvScreen {
             View::Groups => HINTS,
             View::Items => CHANNEL_HINTS,
             View::Guide => GUIDE_HINTS,
-            View::Lists => LIST_HINTS,
+            View::Lists => match &self.modal {
+                ListModal::Menu { .. } => MENU_HINTS,
+                ListModal::Rename { .. } => NAME_HINTS,
+                ListModal::Delete { .. } => ui::ASK_HINTS,
+                ListModal::None if self.focused_address().is_some() => ADDRESS_HINTS,
+                ListModal::None => LIST_HINTS,
+            },
             View::Url => URL_HINTS,
             View::Search => SEARCH_HINTS,
             View::Vod | View::Episodes => self
