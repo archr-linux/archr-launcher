@@ -1211,6 +1211,62 @@ impl Cx<'_> {
         );
     }
 
+    /// A game's lines in the carousel (m23b), each left out when unknown:
+    /// what it is (genre · year · players), when it was played and for how
+    /// long (as Details says it), where it was saved (the recent games'
+    /// records: the automatic slot, or the emulator's own state).
+    fn carousel_lines(&self, game: &archr_index::Game, at: Option<(&str, usize)>) -> Vec<String> {
+        let catalog = self.catalog;
+        let mut lines = Vec::new();
+        let year = game.year.map(|y| y.to_string()).unwrap_or_default();
+        let players = game
+            .players
+            .as_ref()
+            .map(|p| catalog.plural("mini.players", p.parse().unwrap_or(1.), &[("count", p)]));
+        let what: Vec<String> = [Some(game.details.genre.clone()), Some(year), players]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !what.is_empty() {
+            lines.push(what.join(" · "));
+        }
+        let mut played = Vec::new();
+        if let Some(at) = game.last_played {
+            let ago = catalog.relative_time(at, self.unix);
+            played.push(catalog.format("details.played", &[("ago", &ago)]));
+        }
+        let time = game.details.playtime;
+        if time > 0 {
+            let (h, m) = (time / 3600, time % 3600 / 60);
+            played.push(if h > 0 {
+                format!("{h} h {m} min")
+            } else {
+                format!("{m} min")
+            });
+        }
+        if !played.is_empty() {
+            lines.push(played.join(" · "));
+        }
+        // A collection's game by its real system and index.
+        let real = at.and_then(|(system, n)| self.data.origin(system, n));
+        let record = real.and_then(|(system, n)| {
+            self.app
+                .recent
+                .iter()
+                .find(|r| r.game == n && r.system == system)
+        });
+        if let Some((record, left)) = record.and_then(|r| r.left.map(|left| (r, left))) {
+            let ago = catalog.relative_time(left, self.unix);
+            let key = match record.entry.as_deref() {
+                Some("--entryslot=auto") => "mini.saved_auto",
+                _ => "switcher.saved",
+            };
+            lines.push(catalog.format(key, &[("ago", &ago)]));
+        }
+        lines
+    }
+
     fn games(&self, g: &mut Grid, system: &str, folder: &str, cursor: usize) {
         let (data, catalog) = (self.data, self.catalog);
         let title = system_title(system, data, catalog);
@@ -1304,12 +1360,10 @@ impl Cx<'_> {
                     r.text
                 }
             };
-            let lines: Vec<String> = panel
-                .iter()
-                .skip(1)
-                .filter(|line| **line != position)
-                .cloned()
-                .collect();
+            let lines = game.map_or_else(Vec::new, |game| {
+                let n = App::list_game(data, system, folder, cursor);
+                self.carousel_lines(game, n.map(|n| (system, n)))
+            });
             let change = self.text("savesync.change");
             let hints = [
                 ("◀▶", change.as_str()),

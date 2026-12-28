@@ -144,3 +144,110 @@ fn the_carousel_says_where_it_is_and_who_is_beside() {
     let text = said(&app);
     assert!(!text.iter().any(|s| s == "▶"), "{text:?}");
 }
+
+/// A game played and saved (m23b): what it is, when it was played and for
+/// how long, where it was saved; a game never played shows none of them.
+#[test]
+fn a_played_and_saved_game_says_so_in_the_carousel() {
+    use archr_index::{cache::SystemEntry, Game};
+    use archr_launcher::state::{App, Screen};
+    use archr_mini::{
+        grid::Grid,
+        model::{self, Focus, Look},
+        palette::VERDE,
+    };
+    use archr_ui::{i18n::I18n, resume::Recent, shell::Shell};
+    const NOW: u64 = 1_766_900_000;
+    let mut data = common::FakeData::default();
+    data.systems.push(SystemEntry {
+        name: "gbc".into(),
+        fullname: "Game Boy Color".into(),
+        game_count: 2,
+        dir_mtime: 0,
+        source_fingerprint: 0,
+    });
+    let mut tobu = Game {
+        path: "tobu.gbc".into(),
+        name: "Tobu Tobu Girl Deluxe".into(),
+        image: None,
+        video: None,
+        favorite: true,
+        year: Some(2020),
+        players: Some("1".into()),
+        last_played: Some(NOW - 2 * 86_400),
+        details: Default::default(),
+    };
+    tobu.details.genre = "Plataforma".into();
+    tobu.details.playtime = 3 * 3600 + 20 * 60;
+    let plain = Game {
+        path: "wario.gbc".into(),
+        name: "Wario Land 3".into(),
+        favorite: false,
+        year: None,
+        players: None,
+        last_played: None,
+        details: Default::default(),
+        ..tobu.clone()
+    };
+    data.games.insert("gbc".into(), vec![tobu, plain]);
+    let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
+    let shell = Shell {
+        catalog: I18n::load(&locales, Some("pt_BR"), None),
+        ..Shell::default()
+    };
+    let look = Look {
+        palette: VERDE,
+        shelf: false,
+        games_carousel: true,
+        systems_carousel: false,
+    };
+    let mut app = App::new(10);
+    app.screen = Screen::games("gbc");
+    app.recent = vec![Recent {
+        system: "gbc".into(),
+        game: 0,
+        name: "Tobu Tobu Girl Deluxe".into(),
+        picture: None,
+        left: Some(NOW - 2 * 3600),
+        entry: Some("--entryslot=auto".into()),
+    }];
+    let draw = |app: &App, png: Option<&str>| {
+        let mut g = Grid::new(640, 480, false);
+        g.said = Some(Vec::new());
+        model::draw(
+            &mut g,
+            &look,
+            app,
+            &data,
+            &shell,
+            None,
+            Focus::default(),
+            NOW,
+        );
+        if let Some(png) = png {
+            archr_mini::out::write_png(Path::new(png), &g, &look.palette, (640, 480)).unwrap();
+        }
+        g.said.take().unwrap()
+    };
+    let capture = std::env::var("ARCHR_MINI_CAPTURES")
+        .ok()
+        .map(|d| format!("{d}/m23b-dados.png"));
+    let text = draw(&app, capture.as_deref());
+    for want in [
+        "Tobu Tobu Girl Deluxe ★",
+        "Plataforma · 2020 · 1 jogador",
+        "Jogado há 2 dias · 3 h 20 min",
+        "Salvo há 2 h (slot automático)",
+        "1 de 2",
+    ] {
+        assert!(text.iter().any(|s| s == want), "{want}: {text:?}");
+    }
+    app.cursor = 1;
+    let text = draw(&app, None);
+    assert!(
+        !text
+            .iter()
+            .any(|s| s.starts_with("Jogado") || s.starts_with("Salvo")),
+        "{text:?}"
+    );
+}

@@ -3855,6 +3855,7 @@
 "mini.view_carousel" = "Carousel"
 "mini.favorites" = { one = "{count} favorite", other = "{count} favorites" }
 "mini.last_played" = "Last: {name} · {ago}"
+"mini.saved_auto" = "Saved {ago} (automatic slot)"
 "mini.palette_verde" = "Green"
 "mini.palette_cinza" = "Gray"
 "mini.palette_ambar" = "Amber"

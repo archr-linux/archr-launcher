@@ -3855,6 +3855,7 @@
 "mini.view_carousel" = "Карусель"
 "mini.favorites" = { one = "{count} избранная", few = "{count} избранные", many = "{count} избранных", other = "{count} избранных" }
 "mini.last_played" = "Последняя: {name} · {ago}"
+"mini.saved_auto" = "Сохранено {ago} (автослот)"
 "mini.palette_verde" = "Зелёная"
 "mini.palette_cinza" = "Серая"
 "mini.palette_ambar" = "Янтарная"

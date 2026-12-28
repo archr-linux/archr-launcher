@@ -3862,6 +3862,7 @@
 "mini.view_carousel" = "横向滚动"
 "mini.favorites" = { other = "{count} 个收藏" }
 "mini.last_played" = "最近：{name} · {ago}"
+"mini.saved_auto" = "保存于{ago}（自动存档）"
 "mini.palette_verde" = "绿色"
 "mini.palette_cinza" = "黑白"
 "mini.palette_ambar" = "黄色"
