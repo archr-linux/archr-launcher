@@ -84,6 +84,34 @@
     UI.footer(g, [['A', 'Jogar'], ['B', 'Voltar'], ['X', 'Favorito'], ['Y', 'Menu']]);
   }
 
+
+  // Prateleira (Douglas, 28/12): os jogos em cartões só de texto, em 3
+  // colunas (2 abaixo de 320 lógicos); o selecionado cheio no tom 3.
+  function shelf(g, UI, ICON, items, sel, title, info) {
+    UI.status(g, title);
+    const top = 19, bottom = g.h - 17;
+    const cols = g.w >= 320 ? 3 : 2, gap = 4, ch = 34;
+    const cw = Math.floor((g.w - 8 - gap * (cols - 1)) / cols);
+    const fit = Math.max(1, Math.floor((bottom - top - 15 + gap) / (ch + gap)));
+    const lines = Math.ceil(items.length / cols);
+    const first = Math.max(0, Math.min(Math.floor(sel / cols) - Math.floor(fit / 2), lines - fit));
+    for (let i = first * cols; i < Math.min(items.length, (first + fit) * cols); i++) {
+      const r = Math.floor(i / cols) - first, c = i % cols;
+      const x = 4 + c * (cw + gap), y = top + r * (ch + gap);
+      const it = items[i], on = i === sel, tone = on ? 0 : 3;
+      if (on) g.fill(x, y, cw, ch, 3); else g.rect(x, y, cw, ch, 3);
+      let lx = x + 4;
+      if (it.folder) { ICON.folder(g, lx, y + 7, tone); lx += 13; }
+      const words = g.wrap(it.t, x + cw - 4 - lx);
+      const two = words.length > 2 ? [words[0], words.slice(1).join(' ')] : words;
+      two.forEach((l, k) => g.text(lx, y + 3 + k * 13, l, { c: tone, max: x + cw - 4 - lx - (k === 1 && it.star ? 10 : 0) }));
+      if (it.star) g.text(x + cw - 4, y + ch - 14, '★', { align: 'right', c: on ? 0 : 2 });
+    }
+    g.dots(0, bottom - 15, g.w, 2);
+    g.text(4, bottom - 14, info, { c: 2, max: g.w - 8 });
+    UI.footer(g, [['A', 'Jogar'], ['B', 'Voltar'], ['X', 'Favorito'], ['Y', 'Menu']]);
+  }
+
   const SCREENS = [
     {
       id: 'm00-inicio', group: 'Início', name: 'Abertura (primeiro quadro, sem animação)',
@@ -100,6 +128,7 @@
     { id: 'm01-sistemas', group: 'Início', name: 'Sistemas (tela inicial)', draw: (g, UI) => systems(g, UI) },
     { id: 'm01b-continuar', group: 'Início', name: 'Sistemas com foco em Continuar', draw: (g, UI) => systems(g, UI, 0) },
     { id: 'm02-jogos', group: 'Jogos', name: 'Lista de jogos de um sistema', draw: (g, UI) => games(g, UI) },
+    { id: 'm02b-prateleira', group: 'Jogos', name: 'Jogos em prateleira (cartões de texto)', draw: (g, UI, ICON) => shelf(g, UI, ICON, GAMES, TOBU, 'Game Boy Color', `${TOBU} de ${GAMES.length - 1} · Plataforma · 2020`) },
     {
       id: 'm03-menu-y', group: 'Jogos', name: 'Menu do jogo (Y)',
       draw(g, UI) {
