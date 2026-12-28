@@ -597,7 +597,14 @@ fn zip_is_deflate_and_part_renamed() {
 
 fn fake_7z(dir: &Path, body: &str) -> PathBuf {
     let p = dir.join("fake7z");
-    fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+    // Written by cp, not here: a test thread forking while this process
+    // held the script open for writing would make running it fail with
+    // "Text file busy" (ETXTBSY), as seen under a full workspace run.
+    let text = dir.join("fake7z.txt");
+    fs::write(&text, format!("#!/bin/sh\n{body}\n")).unwrap();
+    let copied = std::process::Command::new("cp").arg(&text).arg(&p).status();
+    assert!(copied.is_ok_and(|s| s.success()), "cp {}", p.display());
+    fs::remove_file(&text).unwrap();
     fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
     p
 }
