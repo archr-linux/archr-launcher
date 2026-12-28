@@ -263,6 +263,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     shell.status = Some(Status::new(paths.root.as_deref(), Instant::now()));
     let mut opening = host::open(&paths, began, startup, &mut shell);
     let (modules, startup_config) = opening.start(&paths, shell.catalog.language());
+    // The full launcher failed 3 times: the Clássico says why it opened.
+    let fallback = opening.fallback.map(|classic_failed| !classic_failed);
     let buttons = startup_config
         .as_ref()
         .and_then(|cfg| cfg.get_setting(Id::Buttons.key(), None, None))
@@ -286,7 +288,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             volume: 60,
         },
         shell,
-        focus: Default::default(),
+        focus: archr_mini::model::Focus {
+            fallback,
+            ..Default::default()
+        },
         remap: Remap::saved(&buttons),
         repeat: Repeat::default(),
         pads: if headless.is_some() {
@@ -442,8 +447,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         if button.is_none() {
             button = repeat.poll(Instant::now());
         }
-        if fe.focus.battery_low.is_some() && (pressed || button.is_some()) {
+        if (fe.focus.battery_low.is_some() || fe.focus.fallback.is_some())
+            && (pressed || button.is_some())
+        {
             fe.focus.battery_low = None;
+            fe.focus.fallback = None;
             button = None;
             host.dirty = true;
         }

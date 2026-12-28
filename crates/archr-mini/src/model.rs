@@ -36,6 +36,9 @@ pub struct Focus {
     pub on_continue: bool,
     /// The battery went below Power › Low: its percent, until a press.
     pub battery_low: Option<u8>,
+    /// The other launcher failed 3 times (true: it was the full one, so
+    /// the Clássico opened), until a press (m09c).
+    pub fallback: Option<bool>,
 }
 
 /// What a drawn frame tells the loop back (as the full launcher's).
@@ -210,6 +213,38 @@ pub fn draw(
         cx.moonlight(g, state);
     } else {
         back = cx.screen(g, &app.screen, app.cursor);
+    }
+    if app.choice_shown() {
+        let c = cx.catalog;
+        g.clear();
+        let (full, classic) = (c.text("mini.ui_full"), c.text("mini.name"));
+        let (dfull, dclassic) = (c.text("mini.choice_full"), c.text("mini.choice_classic"));
+        views::first_boot(
+            g,
+            &c.text("mini.choice_title"),
+            [(&full, &dfull), (&classic, &dclassic)],
+            app.launcher_choice == Some(true),
+            &c.text("mini.choice_later"),
+            &c.text("mini.choice_keys"),
+        );
+        return back;
+    }
+    if let Some(full_failed) = cx.focus.fallback {
+        let c = cx.catalog;
+        let (title, body) = if full_failed {
+            ("mini.fallback_full_title", "mini.fallback_full")
+        } else {
+            ("mini.fallback_classic_title", "mini.fallback_classic")
+        };
+        crate::ui::dialog(
+            g,
+            Some(&c.text(title)),
+            Some(&c.text(body)),
+            &["OK".to_owned()],
+            Some(0),
+            Some(280),
+        );
+        return back;
     }
     // The newest notice in the corner (m10b); the low battery question.
     if let Some(toast) = shell.toasts.shown().first() {

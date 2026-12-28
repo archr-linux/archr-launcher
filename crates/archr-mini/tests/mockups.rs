@@ -693,6 +693,31 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
                 &words(),
             );
         }
+        "m21-primeiro-boot" => views::first_boot(
+            &mut g,
+            "Como você quer o launcher?",
+            [
+                ("Padrão", "Temas, artes, vídeos e animações."),
+                (
+                    "Clássico",
+                    "Só texto e linhas, em 4 tons. Quase sem memória.",
+                ),
+            ],
+            true,
+            "Dá para trocar depois em Sistema.",
+            "A Escolher · ↑↓ Mudar",
+        ),
+        "m09c-falhou" => {
+            g = draw("m01-sistemas", (w, h));
+            archr_mini::ui::dialog(
+                &mut g,
+                Some("O launcher padrão não abriu"),
+                Some("Ele falhou 3 vezes seguidas, então o Clássico voltou. Um relatório de erro foi salvo."),
+                &["OK".to_owned()],
+                Some(0),
+                Some(280),
+            );
+        }
         "m09b-confirmar" => {
             g = draw("m09-sistema", (w, h));
             archr_mini::ui::dialog(
@@ -822,6 +847,8 @@ fn the_first_screens_match_the_mockups_at_every_size() {
         "m17b-calibrar",
         "m18-pacotes",
         "m19-bluetooth",
+        "m21-primeiro-boot",
+        "m09c-falhou",
     ] {
         for size in SIZES {
             let g = draw(id, size);

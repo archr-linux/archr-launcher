@@ -558,3 +558,49 @@ pub fn qr(g: &mut Grid, title: &str, value: &str, text: &str, code: &str) {
         }
     }
 }
+
+/// The first boot's question (m21): the two launchers as cards, the
+/// focused one filled with its cursor.
+pub fn first_boot(
+    g: &mut Grid,
+    question: &str,
+    options: [(&str, &str); 2],
+    classic: bool,
+    later: &str,
+    keys: &str,
+) {
+    g.rect(4, 4, g.w - 8, g.h - 8, 3);
+    g.rect(6, 6, g.w - 12, g.h - 12, 3);
+    let cx = g.w / 2;
+    g.text(cx, 14, "ArcherOS", Text::default().title().center());
+    g.text(cx, 31, question, Text::tone(2).center().max(g.w - 24));
+    g.hl(14, 46, g.w - 28, 1);
+    let mut y = 52;
+    for (i, (t, d)) in options.iter().enumerate() {
+        let sel = (i == 1) == classic;
+        let lines = g.wrap(d, g.w - 52, Size::Text);
+        let h = 18 + lines.len() as i32 * 13;
+        if sel {
+            g.fill(14, y, g.w - 28, h, 3);
+            for k in 0..4 {
+                g.vl(20 + k, y + 5 + k, 7 - 2 * k, 0);
+            }
+        } else {
+            g.rect(14, y, g.w - 28, h, 3);
+        }
+        g.text(30, y + 2, t, Text::tone(if sel { 0 } else { 3 }).title());
+        for (k, l) in lines.iter().enumerate() {
+            g.text(
+                30,
+                y + 18 + k as i32 * 13,
+                l,
+                Text::tone(if sel { 0 } else { 2 }),
+            );
+        }
+        y += h + 6;
+    }
+    if y <= g.h - 36 {
+        g.text(cx, g.h - 36, later, Text::tone(2).center().max(g.w - 24));
+    }
+    g.text(cx, g.h - 22, keys, Text::default().center().max(g.w - 24));
+}
