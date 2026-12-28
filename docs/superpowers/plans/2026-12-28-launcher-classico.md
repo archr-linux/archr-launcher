@@ -502,7 +502,9 @@ nos dois sentidos; no .22, trocar leva ~1 s sem reiniciar.
 - **5.4 Primeiro boot** (decisão 7): pergunta única "Padrão ou Clássico" na
   primeira abertura dos dois launchers (marca em `/storage/.config/
   archr-launcher/`); teste no núcleo (`state`), maquete nova antes do código
-  (regra das maquetes).
+  (regra das maquetes). Revisto em 28/12 (0.21.13): só em instalação nova;
+  a sessão grava `launcher.ui=full` e a marca sem perguntar quando um
+  launcher já rodou ali (cache ou pasta do launcher com algo dele).
 - **5.5 Pacote**: os dois binários no mesmo pacote `archr-launcher` (o
   `package.mk` fica em `distribution/`, fora deste repositório: anotar para
   o Douglas; não construir pacote).

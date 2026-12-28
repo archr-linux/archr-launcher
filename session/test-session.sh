@@ -388,11 +388,15 @@ setup_case() {
   : >"$ARCHR_SESSION_SYSTEM_CFG"
   [ -z "${CASE_CAP:-}" ] || echo "system.cpu.max_khz=$CASE_CAP" >"$ARCHR_SESSION_SYSTEM_CFG"
   [ -z "${CASE_UI:-}" ] || echo "launcher.ui=$CASE_UI" >>"$ARCHR_SESSION_SYSTEM_CFG"
+  export ARCHR_SESSION_LAUNCHER_STORE="$CASE_DIR/store"
+  export ARCHR_SESSION_LAUNCHER_CACHE="$CASE_DIR/cache"
   printf '%s\n' "$2" >"$CASE_DIR/plan"
 }
 
 run_case() {
   setup_case "$@"
+  # What the case's storage holds before the session starts.
+  [ -z "${CASE_PRE:-}" ] || eval "$CASE_PRE"
   if [ "$name" = log-cap ]; then
     head -c 262140 /dev/zero >"$ARCHR_SESSION_LOG"
   fi
@@ -577,12 +581,40 @@ END'
 [ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = minimal ]
 [ "$(cat "$ARCHR_SESSION_RUN_DIR/fallback")" = full ]
 printf '%s\n' 'PASS the full launcher failing 3 times opens the Clássico'
-# Never chosen: the session asks the launcher to ask (m21); chosen: not.
+# A new install, never chosen: the session asks the launcher to ask (m21),
+# and asks again after a restart before the answer, cache or not.
 run_case ask 'END'
 [ -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
+[ -e "$CASE_DIR/store/launcher-ui.pending" ]
+[ -z "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" ]
+CASE_PRE='mkdir -p "$CASE_DIR/cache/systems" "$CASE_DIR/store"; : >"$CASE_DIR/store/launcher-ui.pending"' \
+  run_case ask-again 'END'
+[ -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
+[ -z "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" ]
 CASE_UI=full run_case asked 'END'
 [ ! -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
 printf '%s\n' 'PASS the first boot question is asked until a launcher is chosen'
+
+# An installed console (an earlier launcher's cache, or its store folder):
+# no question, launcher.ui=full written, the full launcher opens.
+run_installed() {
+  run_case "$1" 'END'
+  [ ! -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
+  [ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = full ]
+  [ -e "$CASE_DIR/store/launcher-ui.chosen" ]
+  [ "$(head -n 1 "$CASE_DIR/launchers")" = archr-launcher ]
+  grep -q 'a launcher ran here before' "$ARCHR_SESSION_LOG"
+}
+CASE_PRE='mkdir -p "$CASE_DIR/cache/systems"' run_installed installed-cache
+CASE_PRE='mkdir -p "$CASE_DIR/store"; : >"$CASE_DIR/store/error-reports-notice"' run_installed installed-store
+printf '%s\n' 'PASS an installed console gets launcher.ui=full and no question'
+
+# An explicit choice stays: the Clássico, chosen, over an earlier cache.
+CASE_UI=minimal CASE_PRE='mkdir -p "$CASE_DIR/cache" "$CASE_DIR/store"; : >"$CASE_DIR/store/launcher-ui.chosen"' run_case chosen-classic 'END'
+[ ! -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
+[ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = minimal ]
+[ "$(head -n 1 "$CASE_DIR/launchers")" = archr-launcher-mini ]
+printf '%s\n' 'PASS an explicit choice persists'
 rm -f "$root/bin/archr-launcher-mini"
 unset ARCHR_SESSION_LAUNCHER_MINI
 

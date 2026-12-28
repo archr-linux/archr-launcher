@@ -612,6 +612,10 @@ comparada com a maquete da mesma tela.
 5. Se o padrão falhar 3 vezes seguidas, abrir o Clássico como salva-vidas: sim.
 6. Nome visível: **Clássico** (binário `archr-launcher-mini`).
 7. Escolha no primeiro boot e nas Configurações, nos dois sentidos (normal ↔ Clássico).
+   Revisto em 28/12: a pergunta do primeiro boot é só para instalação nova.
+   Console já instalado (o cache `/storage/.cache/archr-launcher` ou algo do
+   launcher em `/storage/.config/archr-launcher`) recebe `launcher.ui=full`
+   em silêncio; o Clássico fica só em Configurações › Sistema.
 8. archr-osd ganha os 4 tons quando o Clássico está ligado: sim.
 9. Archer Player e Arquivos ganham um modo texto depois: sim (fase posterior).
 10. Sons: efeitos curtos no estilo dos portáteis antigos (bipes sintetizados, originais; nenhum som copiado), com opção de desligar.
