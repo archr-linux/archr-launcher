@@ -29,6 +29,26 @@ impl Ui<'_, '_> {
             theme,
         )
     }
+    /// The first boot's question (m21): the full launcher or the Clássico,
+    /// changed later in System.
+    pub(crate) fn launcher_choice(&mut self, classic: bool, theme: &Theme) -> Result<(), String> {
+        let paragraphs = [
+            "mini.choice_full",
+            "mini.choice_classic",
+            "mini.choice_later",
+        ]
+        .map(|key| self.shell.catalog.text(key));
+        self.notice_dialog(
+            &self.shell.catalog.text("mini.choice_title"),
+            &paragraphs,
+            (["mini.ui_full", "mini.name"], !classic, false),
+            &[
+                (HintButton::Pair('‹', '›'), "hint.choose"),
+                ('A'.into(), "hint.confirm"),
+            ],
+            theme,
+        )
+    }
     pub(crate) fn gpu_notice(
         &mut self,
         title: &str,

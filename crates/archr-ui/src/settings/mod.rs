@@ -677,6 +677,9 @@ pub enum Id {
     ClassicLargeText,
     ClassicSounds,
     ClassicGamesView,
+    /// System › Launcher type (both launchers): which one the session
+    /// opens, `full` or `minimal` (the Clássico).
+    LauncherUi,
 }
 impl Id {
     fn metadata(self) -> (&'static str, &'static str) {
@@ -988,6 +991,7 @@ impl Id {
             Self::ClassicLargeText => ("launcher.mini.large_text", "0"),
             Self::ClassicSounds => ("launcher.mini.sounds", "1"),
             Self::ClassicGamesView => ("launcher.mini.games_view", "list"),
+            Self::LauncherUi => ("launcher.ui", "full"),
             Self::PadTestLink
             | Self::DiagLink
             | Self::Crashes
@@ -1303,7 +1307,8 @@ impl Id {
             | Self::ClassicPalette
             | Self::ClassicLargeText
             | Self::ClassicSounds
-            | Self::ClassicGamesView => false,
+            | Self::ClassicGamesView
+            | Self::LauncherUi => false,
         }
     }
     /// A row of the remote support page, or the System link to it.
@@ -1328,6 +1333,7 @@ impl Id {
         match self {
             Self::ClassicPalette => &["verde", "cinza", "ambar", "contraste"],
             Self::ClassicGamesView => &["list", "shelf"],
+            Self::LauncherUi => &["full", "minimal"],
             Self::Gpu => &["libmali", "panfrost"],
             Self::HotkeyModifier => &hotkeys::MODIFIERS,
             Self::Language => &["en_US", "pt_BR", "es_ES", "ru_RU", "de_DE", "zh_CN"],
@@ -1628,12 +1634,17 @@ const SYSTEM: &[Row] = &[
     described(Id::ReportsLink, "reports.title", "reports.send_detail").kind(Kind::Action),
     described(Id::RemoteLink, "remote.title", "remote.link_detail").kind(Kind::Action),
     described(
+        Id::LauncherUi,
+        "mini.launcher_type",
+        "mini.launcher_type_detail",
+    )
+    .under("launcher.maintenance"),
+    described(
         Id::RestartLauncher,
         "launcher.restart",
         "launcher.restart_detail",
     )
-    .kind(Kind::Action)
-    .under("launcher.maintenance"),
+    .kind(Kind::Action),
     described(Id::LauncherLog, "launcher.log", "launcher.log_detail").kind(Kind::Action),
     described(
         Id::LauncherVersion,
@@ -2443,6 +2454,8 @@ impl Settings {
             (Id::ClassicPalette, "ambar") => "mini.palette_ambar",
             (Id::ClassicPalette, "contraste") => "mini.palette_contraste",
             (Id::ClassicGamesView, "list") => "mini.view_list",
+            (Id::LauncherUi, "minimal") => "mini.name",
+            (Id::LauncherUi, _) => "mini.ui_full",
             (Id::ClassicGamesView, "shelf") => "mini.view_shelf",
             (Id::ScraperMedia, _) => "settings.choose_link",
             (
@@ -4020,5 +4033,40 @@ mod classic_tests {
         full.open(Page::System);
         assert!(full.visible_rows().iter().all(|r| r.id != Id::ClassicLink));
         assert!(Id::Theme.personalization() && !Id::WifiSwitch.personalization());
+    }
+}
+
+#[cfg(test)]
+mod launcher_type_tests {
+    use super::*;
+
+    #[test]
+    fn the_launcher_type_is_asked_before_it_changes() {
+        let mut s = Settings {
+            loading: false,
+            ..Settings::default()
+        };
+        s.open(Page::System);
+        s.cursor = s.row_of(Id::LauncherUi);
+        assert_eq!(s.visible_rows()[s.cursor].id, Id::LauncherUi);
+        // A step asks (m09b) and changes nothing yet.
+        assert_eq!(s.handle(Button::R), Effect::None);
+        assert_eq!(s.launcher.confirm, Some(Id::LauncherUi));
+        assert_eq!(s.value(Id::LauncherUi), "full");
+        // B cancels; A switches to the Clássico.
+        assert_eq!(s.handle(Button::B), Effect::None);
+        assert_eq!(s.launcher.confirm, None);
+        s.handle(Button::R);
+        assert_eq!(
+            s.handle(Button::A),
+            Effect::Launcher(launcher::Action::Switch(true))
+        );
+        s.values.insert(Id::LauncherUi, "minimal".into());
+        s.launcher.busy = None;
+        s.handle(Button::L);
+        assert_eq!(
+            s.handle(Button::A),
+            Effect::Launcher(launcher::Action::Switch(false))
+        );
     }
 }

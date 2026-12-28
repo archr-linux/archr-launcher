@@ -268,6 +268,9 @@ pub struct HandOff {
 /// notice it shows. Nothing here starts a worker but the two hardware
 /// questions; the rest waits for `Host::new`, after the first frame.
 pub struct Opening {
+    /// The other launcher failed 3 times and the session opened this one:
+    /// whether it was the Clássico (m09c), said once.
+    pub fallback: Option<bool>,
     pub app: App,
     pub library: Library,
     pub theme: Theme,
@@ -334,11 +337,37 @@ pub fn open(paths: &Paths, began: Instant, startup: Startup, shell: &mut Shell) 
             resuming = Some((record, None::<Instant>));
         }
     }
+    // The first boot's question (m21), until it is answered once.
+    let chosen = paths.store.join(LAUNCHER_CHOSEN).exists()
+        || SystemCfg::load(&paths.config)
+            .ok()
+            .and_then(|cfg| cfg.get_setting(Id::LauncherUi.key(), None, None))
+            .is_some();
+    // The session asks for it on a console where no launcher was ever
+    // chosen (`ASK`); a test's or a copied root does not.
+    if !chosen && paths.at(ASK).exists() {
+        app.launcher_choice = Some(false);
+    }
+    let fallback = take_fallback(paths);
     let first = library.banner.take();
     let banner_timer =
         notice::Timer::new(Severity::of(first.as_ref().map_or("", |m| m.key)), began);
     shell.banner = first.map(|m| m.render(&shell.catalog));
+    // The other launcher failed 3 times in a row: said over the first screen.
+    let banner_timer = match fallback {
+        Some(classic) => {
+            let key = if classic {
+                "mini.fallback_classic"
+            } else {
+                "mini.fallback_full"
+            };
+            shell.banner = Some(shell.catalog.text(key));
+            notice::Timer::new(Severity::Error, began)
+        }
+        None => banner_timer,
+    };
     Opening {
+        fallback,
         app,
         library,
         theme,
@@ -376,6 +405,7 @@ impl Host {
         size: (u32, u32),
     ) -> Self {
         let Opening {
+            fallback: _,
             app,
             mut library,
             theme,
@@ -1712,6 +1742,15 @@ impl Host {
                 self.converter.send(convert::Request::Run(offer));
                 Outcome::None
             }
+            // The first boot's question: the Clássico opens at once.
+            Outcome::LauncherChoice(classic) => {
+                match save_launcher_ui(paths, classic) {
+                    Ok(()) if classic => self.closing = true,
+                    Ok(()) => {}
+                    Err(e) => log::warn!("Cannot save the launcher type: {e}"),
+                }
+                Outcome::None
+            }
             Outcome::ReportsNotice(on) => {
                 reports::answer(paths.clone(), on);
                 Outcome::None
@@ -1868,6 +1907,18 @@ impl Host {
                     self.closing = true;
                     None
                 }
+                // Launcher type (m09b): saved, then a clean exit; the
+                // session opens the other one.
+                Action::Switch(classic) => match save_launcher_ui(paths, *classic) {
+                    Ok(()) => {
+                        self.closing = true;
+                        None
+                    }
+                    Err(e) => {
+                        log::warn!("Cannot save the launcher type: {e}");
+                        Some("settings.failed".to_owned())
+                    }
+                },
                 Action::ReadLog => {
                     let mut lines = host::read_log(paths);
                     if lines.is_empty() {
@@ -2020,6 +2071,43 @@ impl Host {
             fe.sound(Sound::Error);
         }
     }
+}
+
+/// Saves which launcher the session opens (`launcher.ui`), and that the
+/// first boot's question was answered.
+pub fn save_launcher_ui(paths: &Paths, classic: bool) -> Result<(), String> {
+    let value = if classic { "minimal" } else { "full" };
+    SystemCfg::set_and_save(&paths.config, &paths.lock, Id::LauncherUi.key(), value)
+        .map_err(|e| e.to_string())?;
+    mark_launcher_chosen(paths);
+    Ok(())
+}
+
+/// The first boot's question (m21) was answered: it is not asked again.
+pub fn mark_launcher_chosen(paths: &Paths) {
+    let marker = paths.store.join(LAUNCHER_CHOSEN);
+    if let Err(e) = std::fs::write(&marker, b"") {
+        log::warn!("{}: {e}", marker.display());
+    }
+}
+
+/// Left by the session while no launcher was ever chosen: ask (m21).
+pub const ASK: &str = "/run/archr-launcher/ask-launcher";
+
+/// Marker of the first boot's question, in the launcher's store folder.
+pub const LAUNCHER_CHOSEN: &str = "launcher-ui.chosen";
+
+/// What the session left when the other launcher failed 3 times in a row
+/// and it opened this one instead: `full` or `minimal`, the one that failed.
+pub const FALLBACK: &str = "/run/archr-launcher/fallback";
+
+/// The launcher that failed and made the session open this one, once
+/// (the note goes as it is read).
+pub fn take_fallback(paths: &Paths) -> Option<bool> {
+    let path = paths.at(FALLBACK);
+    let text = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    Some(text.trim() == "minimal")
 }
 
 /// Outcomes that end this launcher session or hand the screen to another program.
@@ -2503,6 +2591,28 @@ mod tests {
             failure_text("No such file", &catalog),
             catalog.text("error.operation")
         );
+    }
+
+    #[test]
+    fn the_launcher_type_and_the_fallback_note() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(root.path().to_owned()));
+        std::fs::create_dir_all(paths.config.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&paths.store).unwrap();
+        std::fs::create_dir_all(paths.lock.parent().unwrap()).unwrap();
+        std::fs::write(&paths.config, "").unwrap();
+        save_launcher_ui(&paths, true).unwrap();
+        let cfg = SystemCfg::load(&paths.config).unwrap();
+        assert_eq!(
+            cfg.get_setting("launcher.ui", None, None).as_deref(),
+            Some("minimal")
+        );
+        assert!(paths.store.join(LAUNCHER_CHOSEN).exists());
+        let note = paths.at(FALLBACK);
+        std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+        std::fs::write(&note, "full\n").unwrap();
+        assert_eq!(take_fallback(&paths), Some(false));
+        assert_eq!(take_fallback(&paths), None, "said once");
     }
 
     #[test]

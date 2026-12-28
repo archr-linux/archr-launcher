@@ -1841,3 +1841,20 @@ fn restore_shows_in_every_game_menu_but_not_in_the_system_menu() {
     app.handle(Button::Y, &data);
     assert!(!app.quick_menu_items(&data).contains(&QuickItem::Restore));
 }
+
+/// The first boot's question (m21): either way, then it is gone.
+#[test]
+fn the_first_boot_question_takes_its_answer_once() {
+    let mut app = App::new(1);
+    app.launcher_choice = Some(false);
+    let data = FakeData::default();
+    assert!(app.choice_shown());
+    assert_eq!(app.handle(Button::Down, &data), Outcome::None);
+    assert_eq!(app.launcher_choice, Some(true));
+    assert_eq!(app.handle(Button::A, &data), Outcome::LauncherChoice(true));
+    assert!(!app.choice_shown());
+    // The reports notice goes first.
+    app.launcher_choice = Some(false);
+    app.reports_notice = Some(Default::default());
+    assert!(!app.choice_shown());
+}

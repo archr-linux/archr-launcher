@@ -168,6 +168,9 @@ pub enum Outcome {
     Convert(Box<crate::convert::Offer>),
     /// The error reports notice was answered: keep them on (true) or not.
     ReportsNotice(bool),
+    /// The first boot's question (m21) was answered: the Clássico (true)
+    /// or the full launcher.
+    LauncherChoice(bool),
     /// Ports-panfrost or Ports-libmali was accepted: set this GPU driver,
     /// then reboot.
     SwitchGpu(GpuDriver),
@@ -731,6 +734,9 @@ pub struct App {
     pub convert: Option<crate::convert::Offer>,
     /// Error reports are on: said once, over the Start screen (Relatorios-aviso).
     pub reports_notice: Option<crate::settings::reports::Notice>,
+    /// The first boot's question (m21): which launcher, the Clássico
+    /// focused (true) or the full one. Asked after the reports notice.
+    pub launcher_choice: Option<bool>,
     /// A port that runs only on another GPU driver, by its title and that
     /// driver, asked instead of launched (Ports-panfrost, Ports-libmali).
     pub gpu_offer: Option<(String, GpuDriver)>,
@@ -893,6 +899,7 @@ impl App {
             confirm: None,
             convert: None,
             reports_notice: None,
+            launcher_choice: None,
             gpu_offer: None,
             compat_offer: None,
             removal: None,
@@ -983,6 +990,13 @@ impl App {
         }
     }
 
+    /// The first boot's question, after the reports notice, never over the
+    /// resume screen or the switcher.
+    pub fn choice_shown(&self) -> bool {
+        self.launcher_choice.is_some()
+            && self.reports_notice.is_none()
+            && !matches!(self.screen, Screen::Resume | Screen::Switcher)
+    }
     /// The reports notice waits while the resume screen or the switcher is up.
     pub fn notice_shown(&self) -> bool {
         self.reports_notice.is_some() && !matches!(self.screen, Screen::Resume | Screen::Switcher)
@@ -1226,6 +1240,26 @@ impl App {
                     Outcome::ReportsNotice(on)
                 }
                 None => Outcome::None,
+            };
+        }
+        if self.choice_shown() {
+            let classic = self.launcher_choice.as_mut().expect("shown");
+            return match b {
+                Button::Up
+                | Button::Down
+                | Button::L
+                | Button::R
+                | Button::Left
+                | Button::Right => {
+                    *classic = !*classic;
+                    Outcome::None
+                }
+                Button::A => {
+                    let classic = *classic;
+                    self.launcher_choice = None;
+                    Outcome::LauncherChoice(classic)
+                }
+                _ => Outcome::None,
             };
         }
         if let Some(removal) = &mut self.removal {

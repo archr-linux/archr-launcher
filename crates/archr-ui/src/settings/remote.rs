@@ -332,7 +332,7 @@ mod tests {
         state.remote_supported = true;
         let ids = ids(&state);
         let at = ids.iter().position(|id| *id == Id::RemoteLink).unwrap();
-        assert_eq!(ids[at + 1], Id::RestartLauncher, "the last help row");
+        assert_eq!(ids[at + 1], Id::LauncherUi, "the last help row");
     }
 
     #[test]

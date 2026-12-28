@@ -68,6 +68,9 @@ pub enum Action {
     ClearRecent,
     /// Quit: the session starts the launcher again.
     Restart,
+    /// Save which launcher the session opens (true: the Clássico), then
+    /// quit so the session opens it.
+    Switch(bool),
     /// Theme, system order, hidden systems, folders and the Start shortcuts
     /// back to their defaults; games, favorites and saves stay.
     Restore,
@@ -279,6 +282,19 @@ impl Settings {
     }
     /// The question before an action: A goes ahead, any other button cancels.
     pub(super) fn launcher_input(&mut self, button: Button) -> Option<Effect> {
+        // Launcher type: a change is asked first (m09b), never stepped.
+        if self.launcher.confirm.is_none()
+            && self.page() == Page::System
+            && matches!(
+                button,
+                Button::A | Button::L | Button::R | Button::Left | Button::Right
+            )
+            && self.visible_rows().get(self.cursor).map(|r| r.id) == Some(Id::LauncherUi)
+            && self.pending.is_none()
+        {
+            self.launcher.confirm = Some(Id::LauncherUi);
+            return Some(Effect::None);
+        }
         let id = self.launcher.confirm.take()?;
         if button != Button::A {
             return Some(Effect::None);
@@ -286,6 +302,10 @@ impl Settings {
         Some(match id {
             Id::PruneMissing => self.launcher_run(id, Action::Prune),
             Id::RestartLauncher => self.launcher_run(id, Action::Restart),
+            Id::LauncherUi => {
+                let classic = self.value(Id::LauncherUi) != "minimal";
+                self.launcher_run(id, Action::Switch(classic))
+            }
             Id::RestoreLauncher => {
                 // The look is this state's own: the draft goes back at once
                 // and the host persists it.
@@ -309,6 +329,10 @@ impl Settings {
                 "launcher.prune_what",
             ),
             Id::RestartLauncher => ("launcher.restart_question".into(), "launcher.restart_what"),
+            Id::LauncherUi if self.value(Id::LauncherUi) == "minimal" => {
+                ("mini.to_full".into(), "mini.to_full_what")
+            }
+            Id::LauncherUi => ("mini.to_classic".into(), "mini.to_classic_what"),
             _ => ("launcher.restore_question".into(), "launcher.restore_what"),
         })
     }

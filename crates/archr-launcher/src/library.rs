@@ -744,6 +744,7 @@ impl Library {
             | Outcome::UseShot { .. }
             | Outcome::Convert(_)
             | Outcome::ReportsNotice(_)
+            | Outcome::LauncherChoice(_)
             | Outcome::SwitchGpu(_)
             | Outcome::LaunchCompat { .. }
             | Outcome::AskRemove { .. }

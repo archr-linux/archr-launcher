@@ -67,7 +67,9 @@ if [ "${1-}" != --profile-loaded ]; then
 fi
 
 run_dir=/run/archr-launcher
-launcher=/usr/bin/archr-launcher
+launcher_full=/usr/bin/archr-launcher
+launcher_mini=/usr/bin/archr-launcher-mini
+launcher_chosen=/storage/.config/archr-launcher/launcher-ui.chosen
 log_file=/var/log/archr-launcher-session.log
 kill_file=/tmp/.process-kill-data
 cpufreq=/sys/devices/system/cpu/cpufreq
@@ -82,7 +84,9 @@ error_report=/usr/bin/archr-error-report
 # Overrides are only for hermetic host tests, never read in normal operation.
 if [ "${ARCHR_SESSION_TEST:-0}" = 1 ]; then
     run_dir=${ARCHR_SESSION_RUN_DIR:?}
-    launcher=${ARCHR_SESSION_LAUNCHER:?}
+    launcher_full=${ARCHR_SESSION_LAUNCHER:?}
+    launcher_mini=${ARCHR_SESSION_LAUNCHER_MINI:-/nonexistent}
+    launcher_chosen=${ARCHR_SESSION_LAUNCHER_CHOSEN:-/nonexistent}
     log_file=${ARCHR_SESSION_LOG:?}
     kill_file=${ARCHR_SESSION_KILL_FILE:?}
     cpufreq=${ARCHR_SESSION_CPUFREQ:?}
@@ -303,12 +307,41 @@ session_log 'Starting launcher session'
 # R36S Soysauce, 2026-11-13: 30 failures, then a forced power-off), restart
 # sway; this unit Requires it, so systemd restarts the session with it.
 failures=0
+# Which launcher opens: System › Launcher type (launcher.ui), the full one
+# unless it says minimal and the Clássico is installed. Three failures in a
+# row of one open the other, either way, and leave a note it shows.
+kind_failures=0
+launcher_ui() {
+    sed -n 's/^launcher\.ui=//p' "$system_cfg" 2>/dev/null | tail -n 1
+}
+set_launcher_ui() {
+    { grep -v '^launcher\.ui=' "$system_cfg" 2>/dev/null || :; printf 'launcher.ui=%s\n' "$1"; } \
+        >"$system_cfg.session" && mv -f "$system_cfg.session" "$system_cfg"
+}
+installed() {
+    case "$1" in
+        /*) [ -x "$1" ] ;;
+        *) command -v "$1" >/dev/null 2>&1 ;;
+    esac
+}
 
 while :; do
     cap_log
+    # The first boot's question (m21): asked while no launcher was ever chosen.
+    if [ -z "$(launcher_ui)" ] && [ ! -e "$launcher_chosen" ]; then
+        : >"$run_dir/ask-launcher" || :
+    else
+        rm -f "$run_dir/ask-launcher"
+    fi
+    kind=full
+    launcher=$launcher_full
+    if [ "$(launcher_ui)" = minimal ] && installed "$launcher_mini"; then
+        kind=minimal
+        launcher=$launcher_mini
+    fi
     # input_sense uses killall with this file, never a PID or a process group.
     # The launcher and supervisor have different names; do not target the latter.
-    printf '%s\n' archr-launcher >"$kill_file"
+    printf '%s\n' "${launcher##*/}" >"$kill_file"
     # A leftover belongs to an interrupted cycle, never the next invocation.
     rm -f "$run_dir/next" || exit 1
     # A game that ended without runemu's quit (killed, say) must not leave
@@ -329,6 +362,16 @@ while :; do
         rm -f "$run_dir/next" || exit 1
         session_log "Launcher exited with $launcher_status; retrying in 1 s"
         failures=$((failures + 1))
+        kind_failures=$((kind_failures + 1))
+        if [ "$kind_failures" -ge 3 ]; then
+            if [ "$kind" = minimal ]; then other=full other_bin=$launcher_full
+            else other=minimal other_bin=$launcher_mini; fi
+            if installed "$other_bin" && set_launcher_ui "$other"; then
+                printf '%s\n' "$kind" >"$run_dir/fallback" || :
+                session_log "The $kind launcher failed 3 times in a row; opening the $other one"
+                kind_failures=0
+            fi
+        fi
         if [ $((failures % 10)) -eq 0 ] &&
             ! swaymsg -t get_outputs 2>/dev/null | grep -q '"active": true'; then
             session_log "No active output after $failures failures: $(swaymsg -t get_outputs 2>&1 |
@@ -350,6 +393,7 @@ while :; do
         continue
     fi
     failures=0
+    kind_failures=0
     if [ ! -f "$run_dir/next" ]; then
         continue
     fi

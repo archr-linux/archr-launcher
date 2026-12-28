@@ -1692,6 +1692,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             } else if let Some(notice) = app.reports_notice.as_ref().filter(|_| app.notice_shown())
             {
                 self.reports_notice(notice, theme)?;
+            } else if let Some(classic) = app.launcher_choice.filter(|_| app.choice_shown()) {
+                self.launcher_choice(classic, theme)?;
             }
             self.animating = self.list.scroll.active(now)
                 || self.list.pill.active(now)

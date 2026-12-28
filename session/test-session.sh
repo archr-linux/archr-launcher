@@ -75,7 +75,8 @@ printf '%s\n' "$SDL_GAMECONTROLLERCONFIG_FILE" >"$CASE_DIR/controller-db"
 [ "$MALI_WAYLAND_AFBC" = 0 ]
 [ "$SDL_VIDEODRIVER" = wayland ]
 [ "$SDL_AUDIODRIVER" = pulseaudio ]
-[ "$(cat "$ARCHR_SESSION_KILL_FILE")" = archr-launcher ]
+[ "$(cat "$ARCHR_SESSION_KILL_FILE")" = "${0##*/}" ]
+printf '%s\n' "${0##*/}" >>"$CASE_DIR/launchers"
 if [ -f "$CASE_DIR/stale-scope-pid" ]; then
   [ -f "$CASE_DIR/scopes/archr-game-old.scope/stopped" ]
 fi
@@ -386,6 +387,7 @@ setup_case() {
   export ARCHR_SESSION_SYSTEM_CFG="$CASE_DIR/system.cfg"
   : >"$ARCHR_SESSION_SYSTEM_CFG"
   [ -z "${CASE_CAP:-}" ] || echo "system.cpu.max_khz=$CASE_CAP" >"$ARCHR_SESSION_SYSTEM_CFG"
+  [ -z "${CASE_UI:-}" ] || echo "launcher.ui=$CASE_UI" >>"$ARCHR_SESSION_SYSTEM_CFG"
   printf '%s\n' "$2" >"$CASE_DIR/plan"
 }
 
@@ -539,6 +541,44 @@ while [ ! -s "$CASE_DIR/error-reports" ] && [ "$i" -lt 100 ]; do /bin/sleep 0.01
 [ "$(cat "$CASE_DIR/error-reports")" = 'launcher 9' ]
 [ "$(cat "$ARCHR_SESSION_RUN_DIR/last-exit")" = 37 ]
 printf '%s\n' 'PASS crash backoff and recovery'
+
+# Launcher type: launcher.ui=minimal opens the Clássico when it is there.
+cp "$root/bin/archr-launcher" "$root/bin/archr-launcher-mini"
+export ARCHR_SESSION_LAUNCHER_MINI=archr-launcher-mini
+CASE_UI=minimal run_case classic 'CLEAN
+END'
+[ "$(cat "$CASE_DIR/launchers")" = "archr-launcher-mini
+archr-launcher-mini" ]
+printf '%s\n' 'PASS launcher.ui=minimal opens the Clássico'
+
+# Three failures in a row of the Clássico open the full one, with a note.
+CASE_UI=minimal run_case classic-fallback 'CRASH
+CRASH
+CRASH
+END'
+[ "$(tail -n 1 "$CASE_DIR/launchers")" = archr-launcher ]
+[ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = full ]
+[ "$(cat "$ARCHR_SESSION_RUN_DIR/fallback")" = minimal ]
+grep -q 'The minimal launcher failed 3 times in a row; opening the full one' "$ARCHR_SESSION_LOG"
+printf '%s\n' 'PASS the Clássico failing 3 times opens the full launcher'
+
+# And the other way: the full one failing 3 times opens the Clássico.
+run_case full-fallback 'CRASH
+CRASH
+CRASH
+END'
+[ "$(tail -n 1 "$CASE_DIR/launchers")" = archr-launcher-mini ]
+[ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = minimal ]
+[ "$(cat "$ARCHR_SESSION_RUN_DIR/fallback")" = full ]
+printf '%s\n' 'PASS the full launcher failing 3 times opens the Clássico'
+# Never chosen: the session asks the launcher to ask (m21); chosen: not.
+run_case ask 'END'
+[ -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
+CASE_UI=full run_case asked 'END'
+[ ! -e "$ARCHR_SESSION_RUN_DIR/ask-launcher" ]
+printf '%s\n' 'PASS the first boot question is asked until a launcher is chosen'
+rm -f "$root/bin/archr-launcher-mini"
+unset ARCHR_SESSION_LAUNCHER_MINI
 
 run_case stale 'CRASH
 END'
