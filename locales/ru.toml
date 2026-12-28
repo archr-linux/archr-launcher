@@ -3803,3 +3803,12 @@
 "arquivos.out_stopping" = "Остановка…"
 "arquivos.out_stopped" = "Остановлено"
 "arquivos.out_empty" = "Нет вывода"
+
+# Clássico (archr-launcher-mini)
+"mini.name" = "Классика"
+"mini.loading" = "чтение библиотеки…"
+"mini.collections" = "Коллекции"
+"mini.systems" = "Системы"
+"mini.apps" = "Приложения"
+"mini.options" = "Опции"
+"mini.pending" = "Этот экран появится в следующей версии. B — назад."

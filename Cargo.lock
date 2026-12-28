@@ -151,6 +151,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "archr-mini"
+version = "0.21.5"
+dependencies = [
+ "archr-config",
+ "archr-index",
+ "archr-launcher",
+ "archr-ui",
+ "image",
+ "libc",
+ "log",
+ "serde_json",
+ "smithay-client-toolkit",
+ "tempfile",
+]
+
+[[package]]
 name = "archr-osd"
 version = "0.21.5"
 dependencies = [

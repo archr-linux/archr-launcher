@@ -3803,3 +3803,12 @@
 "arquivos.out_stopping" = "Parando…"
 "arquivos.out_stopped" = "Parado"
 "arquivos.out_empty" = "Nenhuma saída"
+
+# Clássico (archr-launcher-mini)
+"mini.name" = "Clássico"
+"mini.loading" = "lendo a biblioteca…"
+"mini.collections" = "Coleções"
+"mini.systems" = "Sistemas"
+"mini.apps" = "Apps"
+"mini.options" = "Opções"
+"mini.pending" = "Esta tela chega ao Clássico numa próxima versão. B volta."

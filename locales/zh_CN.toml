@@ -3810,3 +3810,12 @@
 "arquivos.out_stopping" = "正在停止…"
 "arquivos.out_stopped" = "已停止"
 "arquivos.out_empty" = "无输出"
+
+# Clássico (archr-launcher-mini)
+"mini.name" = "经典"
+"mini.loading" = "正在读取游戏库…"
+"mini.collections" = "合集"
+"mini.systems" = "系统"
+"mini.apps" = "应用"
+"mini.options" = "选项"
+"mini.pending" = "此界面将在后续版本中加入。按 B 返回。"

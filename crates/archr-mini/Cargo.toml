@@ -1,0 +1,29 @@
+[package]
+name = "archr-mini"
+description = "The Clássico launcher: the ArcherOS launcher in text and lines, four tones, no GPU"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "archr-launcher-mini"
+path = "src/main.rs"
+
+[dependencies]
+archr-config = { path = "../archr-config" }
+archr-index = { path = "../archr-index" }
+archr-ui = { path = "../archr-ui", default-features = false }
+archr-launcher = { path = "../archr-launcher", default-features = false }
+smithay-client-toolkit = { version = "0.19", default-features = false }
+libc = "0.2"
+log = "0.4"
+
+[build-dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"

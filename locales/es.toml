@@ -3803,3 +3803,12 @@
 "arquivos.out_stopping" = "Deteniendo…"
 "arquivos.out_stopped" = "Detenido"
 "arquivos.out_empty" = "Sin salida"
+
+# Clássico (archr-launcher-mini)
+"mini.name" = "Clásico"
+"mini.loading" = "leyendo la biblioteca…"
+"mini.collections" = "Colecciones"
+"mini.systems" = "Sistemas"
+"mini.apps" = "Apps"
+"mini.options" = "Opciones"
+"mini.pending" = "Esta pantalla llega a Clásico en una próxima versión. B vuelve."
