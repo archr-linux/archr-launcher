@@ -33,10 +33,23 @@ use std::{
 const PAD_SCAN: Duration = Duration::from_secs(5);
 
 fn main() {
+    small_heap();
     host::init_logging("archr-launcher-mini");
     if let Err(error) = run(std::env::args().skip(1).collect()) {
         eprintln!("archr-launcher-mini: {error}");
         std::process::exit(1);
+    }
+}
+
+/// One malloc arena, trimmed at 128 KiB, set before any thread starts:
+/// each thread (the scan, the worker, the sounds) otherwise got an arena of
+/// its own and kept what it freed, about 4 MB of the 16 MB budget once a
+/// list, Settings or the search had been opened (mini-mem.sh on the .22).
+fn small_heap() {
+    // SAFETY: mallopt only sets allocator parameters; called first in main.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 1);
+        libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
     }
 }
 
