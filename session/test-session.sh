@@ -526,7 +526,7 @@ printf '%s\n' 'PASS unknown instructions ignored'
 
 cat >"$root/bin/error-report" <<'EOF'
 #!/bin/sh
-printf '%s\n' "$*" >>"$CASE_DIR/error-reports"
+printf '%s\n' "${ARCHR_LAUNCHER_UI:-?} $*" >>"$CASE_DIR/error-reports"
 EOF
 chmod +x "$root/bin/error-report"
 export ARCHR_SESSION_ERROR_REPORT="$root/bin/error-report"
@@ -538,7 +538,7 @@ unset ARCHR_SESSION_ERROR_REPORT
 # Only the launcher's crash is reported, never the game's exit.
 i=0
 while [ ! -s "$CASE_DIR/error-reports" ] && [ "$i" -lt 100 ]; do /bin/sleep 0.01; i=$((i + 1)); done
-[ "$(cat "$CASE_DIR/error-reports")" = 'launcher 9' ]
+[ "$(cat "$CASE_DIR/error-reports")" = 'full launcher 9' ]
 [ "$(cat "$ARCHR_SESSION_RUN_DIR/last-exit")" = 37 ]
 printf '%s\n' 'PASS crash backoff and recovery'
 
@@ -552,10 +552,16 @@ archr-launcher-mini" ]
 printf '%s\n' 'PASS launcher.ui=minimal opens the Clássico'
 
 # Three failures in a row of the Clássico open the full one, with a note.
+# Each report names the Clássico, the third one too (launcher.ui says full).
+export ARCHR_SESSION_ERROR_REPORT="$root/bin/error-report"
 CASE_UI=minimal run_case classic-fallback 'CRASH
 CRASH
 CRASH
 END'
+unset ARCHR_SESSION_ERROR_REPORT
+i=0
+while [ "$(grep -c '' "$CASE_DIR/error-reports" 2>/dev/null)" != 3 ] && [ "$i" -lt 100 ]; do /bin/sleep 0.01; i=$((i + 1)); done
+[ "$(grep -c '^minimal launcher 9$' "$CASE_DIR/error-reports")" = 3 ]
 [ "$(tail -n 1 "$CASE_DIR/launchers")" = archr-launcher ]
 [ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = full ]
 [ "$(cat "$ARCHR_SESSION_RUN_DIR/fallback")" = minimal ]

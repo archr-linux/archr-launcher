@@ -385,9 +385,10 @@ while :; do
         fi
         # A crash becomes an anonymous error report unless reports are off
         # (archr-error-report decides, and leaves out stops from outside).
-        # In the background: the launcher comes back meanwhile.
+        # In the background: the launcher comes back meanwhile. Which one
+        # failed goes along: after 3 in a row launcher.ui names the other.
         if [ -x "$error_report" ]; then
-            nice -n 10 "$error_report" launcher "$launcher_status" >/dev/null 2>&1 </dev/null &
+            ARCHR_LAUNCHER_UI=$kind nice -n 10 "$error_report" launcher "$launcher_status" >/dev/null 2>&1 </dev/null &
         fi
         "$sleep_bin" 1
         continue
