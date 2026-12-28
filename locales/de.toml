@@ -2014,6 +2014,7 @@
 "launcher.log_detail" = "Die letzten Meldungen, um ein Problem zu melden"
 "launcher.version" = "Launcher-Version"
 "launcher.version_detail" = "Launcher und verwendetes Theme"
+"mini.version_detail" = "Verwendeter Launcher: {version}"
 "launcher.none" = "Keine"
 "launcher.clear" = "Leeren"
 "launcher.working" = "…"

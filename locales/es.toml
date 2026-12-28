@@ -2014,6 +2014,7 @@
 "launcher.log_detail" = "Los últimos mensajes, para informar de un problema"
 "launcher.version" = "Versión del launcher"
 "launcher.version_detail" = "Launcher y tema en uso"
+"mini.version_detail" = "Launcher en uso: {version}"
 "launcher.none" = "Ninguno"
 "launcher.clear" = "Limpiar"
 "launcher.working" = "…"

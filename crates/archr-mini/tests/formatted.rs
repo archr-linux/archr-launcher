@@ -332,10 +332,58 @@ fn the_version_row_is_the_version_alone() {
         recent: 0,
         synced: None,
         version: "09c5370".into(),
+        semver: "0.21.17".into(),
     });
+    state.cursor = state.row_of(Id::LauncherVersion);
     let data = common::FakeData::default();
     let mut g = Grid::new(640, 480, false);
     let said = said(&mut g, &data, &Shell::default(), &state);
-    assert!(said.iter().any(|s| s == "09c5370"), "{said:?}");
+    // The row may cut it; its panel says it whole, with no theme.
+    let all = said.join(" ");
+    assert!(
+        all.contains("Launcher in use: 0.21.17 · 09c5370"),
+        "{said:?}"
+    );
+    assert!(!all.contains("theme"), "{said:?}");
     assert!(said.iter().any(|s| s == "Launcher version"), "{said:?}");
+}
+
+/// A connected Wi-Fi reads on the Network card and its page: the
+/// interface, the address, the network's name and the signal.
+#[test]
+fn a_connected_wifi_shows_on_the_card_and_its_page() {
+    use archr_launcher::settings::{network_card, Net};
+    let root = console();
+    let mut state = loaded(root.path());
+    let at = 4;
+    state.info.cards[at] = network_card(&Net {
+        interface: "wlan0".into(),
+        ip: "192.168.3.22".into(),
+        wireless: true,
+        ssid: "doppel".into(),
+        signal: Some(-49),
+        wifi_on: true,
+        gateway: "192.168.3.1".into(),
+        dns: "192.168.3.1".into(),
+        mac: "e8:4e:06:12:34:56".into(),
+        hostname: "archr-dd4b".into(),
+    });
+    let data = common::FakeData::default();
+    let mut g = Grid::new(640, 480, false);
+    let shell = Shell::default();
+    state.open(Page::Info);
+    let card = said(&mut g, &data, &shell, &state).join("\n");
+    assert!(card.contains("Wi-Fi connected"), "{card}");
+    assert!(card.contains("192.168.3.22 · archr-dd4b"), "{card}");
+    state.open(Page::InfoDetail(at));
+    let page = said(&mut g, &data, &shell, &state).join("\n");
+    for want in [
+        "wlan0",
+        "192.168.3.22",
+        "doppel",
+        "-49 dBm",
+        "e8:4e:06:12:34:56",
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
 }

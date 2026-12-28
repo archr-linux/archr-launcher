@@ -2014,6 +2014,7 @@
 "launcher.log_detail" = "Последние сообщения, чтобы сообщить о проблеме"
 "launcher.version" = "Версия лаунчера"
 "launcher.version_detail" = "Лаунчер и текущая тема"
+"mini.version_detail" = "Текущий лаунчер: {version}"
 "launcher.none" = "Нет"
 "launcher.clear" = "Очистить"
 "launcher.working" = "…"

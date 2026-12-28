@@ -2021,6 +2021,7 @@
 "launcher.log_detail" = "最近的消息，用于报告问题"
 "launcher.version" = "启动器版本"
 "launcher.version_detail" = "启动器和当前主题"
+"mini.version_detail" = "当前启动器：{version}"
 "launcher.none" = "无"
 "launcher.clear" = "清空"
 "launcher.working" = "…"

@@ -28,6 +28,7 @@ pub fn facts(library: &Library, paths: &Paths) -> Facts {
             .and_then(|meta| meta.modified())
             .ok(),
         version: version(paths),
+        semver: env!("CARGO_PKG_VERSION").into(),
     }
 }
 

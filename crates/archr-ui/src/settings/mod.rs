@@ -2151,7 +2151,7 @@ impl Settings {
         if id == Id::LauncherVersion && self.launcher.busy != Some(id) && !self.minimal {
             if let Some(facts) = &self.launcher.facts {
                 let theme = self.choice_text(Id::Theme, self.value(Id::Theme), catalog);
-                return format!("{} · {theme}", facts.version);
+                return format!("{} · {theme}", facts.version_text());
             }
         }
         if launcher::IDS.contains(&id) && id != Id::ShowEmpty && id != Id::OpenAt {
@@ -2506,6 +2506,12 @@ impl Settings {
         }
         let ip = &self.access_ip;
         Some(match row.id {
+            // The Clássico has no theme to name.
+            // with the whole version, which its narrow row may cut.
+            Id::LauncherVersion if self.minimal => match &self.launcher.facts {
+                Some(facts) => format!("mini.version_detail|version={}", facts.version_text()),
+                None => "mini.version_detail|version=".into(),
+            },
             Id::Ssh if !ip.is_empty() => format!("settings.ssh_at|ip={ip}"),
             Id::Http if !ip.is_empty() => format!("settings.http_at|ip={ip}"),
             // Each console has its own name: the share is \\<host>, never \\archr.

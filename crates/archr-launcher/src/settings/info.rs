@@ -77,6 +77,60 @@ fn cpu_ticks(text: &str) -> BTreeMap<u32, (u64, u64)> {
         .take(256)
         .collect()
 }
+/// What System information › Network reads: the default route's
+/// interface and its address, and the Wi-Fi's name and signal.
+#[derive(Clone, Debug, Default)]
+pub struct Net {
+    pub interface: String,
+    pub ip: String,
+    pub wireless: bool,
+    pub ssid: String,
+    /// dBm.
+    pub signal: Option<i32>,
+    pub wifi_on: bool,
+    pub gateway: String,
+    pub dns: String,
+    pub mac: String,
+    pub hostname: String,
+}
+
+/// The Network card and its page, as both launchers show them.
+pub fn network_card(net: &Net) -> InfoCard {
+    let connected = !net.ip.is_empty();
+    let signal_text = net.signal.map(|v| format!("@{v} dBm")).unwrap_or_default();
+    card(
+        if net.wireless && connected && net.wifi_on {
+            "settings.wifi_connected"
+        } else if connected {
+            "settings.link_connected"
+        } else {
+            "settings.disconnected"
+        }
+        .into(),
+        [net.ip.clone(), net.hostname.clone()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · "),
+        None,
+        vec![
+            ("settings.interface", net.interface.clone()),
+            ("settings.ip", net.ip.clone()),
+            ("settings.gateway", net.gateway.clone()),
+            ("settings.dns", net.dns.clone()),
+            ("settings.mac", net.mac.clone()),
+            ("settings.ssid", net.ssid.clone()),
+            ("settings.signal", signal_text.clone()),
+            ("settings.hostname", net.hostname.clone()),
+        ],
+        vec![meter(
+            "settings.signal",
+            signal_text,
+            net.signal.map(|v| ((v + 100) * 2).clamp(0, 100) as u8),
+        )],
+    )
+}
+
 fn gateway(routes: &str, interface: &str) -> String {
     routes
         .lines()
@@ -678,6 +732,8 @@ impl Backend {
     fn network_info(&self) -> InfoCard {
         let routes = self.read("/proc/net/route");
         let preferred = default_interface(&routes);
+        // The addresses come from the kernel (getifaddrs), never from a
+        // test root's files.
         let (interface, ip) = if self.paths.root.is_none() {
             ipv4_interface(preferred).unwrap_or_default()
         } else {
@@ -692,8 +748,6 @@ impl Backend {
                     .read("/proc/net/wireless")
                     .lines()
                     .any(|l| l.trim_start().starts_with(&format!("{interface}:"))));
-        let connected = !ip.is_empty();
-        let hostname = self.read("/proc/sys/kernel/hostname");
         let dns = self
             .read("/etc/resolv.conf")
             .lines()
@@ -710,51 +764,27 @@ impl Backend {
         } else {
             &interface
         };
-        let signal = wireless_signal(&self.read("/proc/net/wireless"), &interface);
         let ssid = if wireless && self.paths.root.is_none() {
             ssid(&interface)
         } else {
             String::new()
         };
-        let signal_text = signal.map(|v| format!("@{v} dBm")).unwrap_or_default();
-        card(
-            if wireless && connected && wifi_on(&self.paths.at("/")) {
-                "settings.wifi_connected"
-            } else if connected {
-                "settings.link_connected"
+        network_card(&Net {
+            gateway: gateway(&routes, route_interface),
+            signal: wireless_signal(&self.read("/proc/net/wireless"), &interface),
+            mac: if interface.is_empty() {
+                String::new()
             } else {
-                "settings.disconnected"
-            }
-            .into(),
-            [ip.clone(), hostname.clone()]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · "),
-            None,
-            vec![
-                ("settings.interface", interface.clone()),
-                ("settings.ip", ip),
-                ("settings.gateway", gateway(&routes, route_interface)),
-                ("settings.dns", dns),
-                (
-                    "settings.mac",
-                    if interface.is_empty() {
-                        String::new()
-                    } else {
-                        self.read(&format!("/sys/class/net/{interface}/address"))
-                    },
-                ),
-                ("settings.ssid", ssid),
-                ("settings.signal", signal_text.clone()),
-                ("settings.hostname", hostname),
-            ],
-            vec![meter(
-                "settings.signal",
-                signal_text.clone(),
-                signal.map(|v| ((v + 100) * 2).clamp(0, 100) as u8),
-            )],
-        )
+                self.read(&format!("/sys/class/net/{interface}/address"))
+            },
+            hostname: self.read("/proc/sys/kernel/hostname"),
+            wifi_on: wifi_on(&self.paths.at("/")),
+            interface,
+            ip,
+            wireless,
+            ssid,
+            dns,
+        })
     }
     fn battery_info(&self, seconds: u64) -> InfoCard {
         let battery = read_battery(&self.paths.at("/"));
@@ -852,6 +882,40 @@ impl Backend {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_connected_wifi_fills_the_network_card() {
+        let card = network_card(&Net {
+            interface: "wlan0".into(),
+            ip: "192.168.3.22".into(),
+            wireless: true,
+            ssid: "doppel".into(),
+            signal: Some(-49),
+            wifi_on: true,
+            gateway: "192.168.3.1".into(),
+            dns: "192.168.3.1".into(),
+            mac: "e8:4e:06:12:34:56".into(),
+            hostname: "archr-dd4b".into(),
+        });
+        assert_eq!(card.detail.heading, "settings.wifi_connected");
+        assert_eq!(card.detail.subtitle, "192.168.3.22 · archr-dd4b");
+        let row = |key: &str| {
+            card.detail
+                .rows
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| v.clone())
+                .unwrap()
+        };
+        assert_eq!(row("settings.interface"), "wlan0");
+        assert_eq!(row("settings.ip"), "192.168.3.22");
+        assert_eq!(row("settings.ssid"), "doppel");
+        assert_eq!(row("settings.signal"), "@-49 dBm");
+        assert_eq!(card.detail.meters[0].percent, Some(100));
+        // Off the network: said so.
+        let off = network_card(&Net::default());
+        assert_eq!(off.detail.heading, "settings.disconnected");
+    }
+
     use super::*;
     #[test]
     fn ticks_exclude_guest_and_gateway_is_little_endian() {

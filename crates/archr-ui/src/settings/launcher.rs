@@ -91,6 +91,19 @@ pub struct Facts {
     pub synced: Option<SystemTime>,
     /// The package's version, short ("1241a58").
     pub version: String,
+    /// The launcher's own SemVer ("0.21.17"), shown before it.
+    pub semver: String,
+}
+impl Facts {
+    /// "0.21.17 · 1241a58"; one of them when the other is missing or the
+    /// same (a build without a package).
+    pub fn version_text(&self) -> String {
+        match (self.semver.as_str(), self.version.as_str()) {
+            ("", version) => version.to_owned(),
+            (semver, version) if version.is_empty() || version == semver => semver.to_owned(),
+            (semver, version) => format!("{semver} · {version}"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -198,8 +211,8 @@ impl Settings {
             Id::ClearRecent => "launcher.clear".into(),
             Id::RestartLauncher | Id::RestoreLauncher | Id::LauncherLog => "›".into(),
             // The Clássico has no theme: the version alone.
-            Id::LauncherVersion if self.minimal => facts.version.clone(),
-            Id::LauncherVersion => format!("{} · {}", facts.version, self.value(Id::Theme)),
+            Id::LauncherVersion if self.minimal => facts.version_text(),
+            Id::LauncherVersion => format!("{} · {}", facts.version_text(), self.value(Id::Theme)),
             _ => String::new(),
         }
     }
@@ -372,6 +385,7 @@ mod tests {
             recent: 5,
             synced: None,
             version: "1241a58".into(),
+            semver: String::new(),
         }
     }
 
@@ -405,6 +419,17 @@ mod tests {
         // The Clássico has no theme to name.
         state.minimal = true;
         assert_eq!(state.launcher_value(Id::LauncherVersion), "1241a58");
+        let facts = |semver: &str, version: &str| Facts {
+            semver: semver.into(),
+            version: version.into(),
+            ..Facts::default()
+        };
+        assert_eq!(
+            facts("0.21.17", "09c5370").version_text(),
+            "0.21.17 · 09c5370"
+        );
+        assert_eq!(facts("0.21.17", "0.21.17").version_text(), "0.21.17");
+        assert_eq!(facts("", "09c5370").version_text(), "09c5370");
     }
 
     #[test]

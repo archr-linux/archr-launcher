@@ -695,6 +695,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
         recent: 5,
         synced: Some(std::time::SystemTime::now() - Duration::from_secs(2 * 3600 + 60)),
         version: "1241a58".into(),
+        semver: String::new(),
     });
     let mut launcher_ask = launcher.clone();
     launcher_ask.cursor = 1;
@@ -713,6 +714,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
         recent: 5,
         synced: Some(std::time::SystemTime::now() - Duration::from_secs(2 * 3600 + 60)),
         version: "1241a58".into(),
+        semver: String::new(),
     });
     system.values.insert(Id::Update, "20261130".into());
     let mut system_end = system.clone();

@@ -16,6 +16,7 @@ pub mod launcher;
 mod levels;
 mod mangohud;
 pub use hardware::{npu_systems, output_scale_systems};
+pub use info::{network_card, Net};
 pub use mangohud::supported as mangohud_supported;
 mod pages;
 mod raimport;
