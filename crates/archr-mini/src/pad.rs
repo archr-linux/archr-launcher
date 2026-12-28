@@ -325,7 +325,7 @@ impl Pads {
                 };
             }
         }
-        let guid = sdl_guid(id[0], id[1], id[2], id[3]);
+        let guid = sdl_guid(id[0], id[1], id[2], id[3], &name);
         self.next_id += 1;
         Some(Device {
             fd,
@@ -479,17 +479,41 @@ impl Device {
     }
 }
 
-/// SDL 2's GUID of an evdev joystick: bus, then (with a vendor and a
-/// product) vendor, product and version, little-endian, as SDL writes it.
-pub fn sdl_guid(bus: u16, vendor: u16, product: u16, version: u16) -> String {
+/// SDL 2's GUID of an evdev joystick (SDL 2.26 on, the console has
+/// 2.32): bus, the CRC-16 of the name, then (with a vendor and a product)
+/// vendor, product and version, little-endian, as SDL writes it.
+pub fn sdl_guid(bus: u16, vendor: u16, product: u16, version: u16, name: &str) -> String {
     let mut data = [0u8; 16];
     data[0..2].copy_from_slice(&bus.to_le_bytes());
+    data[2..4].copy_from_slice(&crc16(name.as_bytes()).to_le_bytes());
     if vendor != 0 && product != 0 {
         data[4..6].copy_from_slice(&vendor.to_le_bytes());
         data[8..10].copy_from_slice(&product.to_le_bytes());
         data[12..14].copy_from_slice(&version.to_le_bytes());
+    } else {
+        let room = name.len().min(11);
+        data[4..4 + room].copy_from_slice(&name.as_bytes()[..room]);
     }
     data.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// SDL_crc16: CRC-16 (polynomial 0xA001, reflected), from 0.
+fn crc16(bytes: &[u8]) -> u16 {
+    let for_byte = |mut r: u8| {
+        let mut crc = 0u16;
+        for _ in 0..8 {
+            crc = (if (crc ^ u16::from(r)) & 1 != 0 {
+                0xA001
+            } else {
+                0
+            }) ^ (crc >> 1);
+            r >>= 1;
+        }
+        crc
+    };
+    bytes
+        .iter()
+        .fold(0u16, |crc, b| for_byte((crc as u8) ^ b) ^ (crc >> 8))
 }
 
 #[cfg(test)]
@@ -540,10 +564,13 @@ mod tests {
 
     #[test]
     fn the_guid_is_sdls_for_a_usb_pad() {
+        // CRC-16/ARC of "123456789" is 0xBB3D.
+        assert_eq!(crc16(b"123456789"), 0xbb3d);
         assert_eq!(
-            sdl_guid(3, 0x2dc8, 0x3106, 0x0110),
+            sdl_guid(3, 0x2dc8, 0x3106, 0x0110, ""),
             "03000000c82d00000631000010010000"
         );
+        assert!(sdl_guid(0x19, 1, 0x1188, 0x188, "r36s_Gamepad").starts_with("1900"));
     }
 
     #[test]

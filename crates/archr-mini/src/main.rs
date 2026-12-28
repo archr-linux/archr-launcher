@@ -125,6 +125,10 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         repeat: Repeat::default(),
         pads: Pads::open(),
     };
+    eprintln!(
+        "archr-launcher-mini: controllers{}",
+        fe.pads.configuration().trim_end()
+    );
     host.dirty = true;
     let mut queued: Vec<archr_ui::state::Button> = Vec::new();
     let mut scanned = Instant::now();
