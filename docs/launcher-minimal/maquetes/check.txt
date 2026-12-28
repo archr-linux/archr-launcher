@@ -1,4 +1,4 @@
-screens 38, renders 152, issues 0
+screens 41, renders 164, issues 0
 m00-inicio 640x480: ok
 m00-inicio 720x720: ok
 m00-inicio 1024x768: ok
@@ -135,6 +135,18 @@ m22c-desligando 640x480: ok
 m22c-desligando 720x720: ok
 m22c-desligando 1024x768: ok
 m22c-desligando 480x320: ok
+m23-carrossel-sistemas 640x480: ok
+m23-carrossel-sistemas 720x720: ok
+m23-carrossel-sistemas 1024x768: ok
+m23-carrossel-sistemas 480x320: ok
+m23b-carrossel-jogos 640x480: ok
+m23b-carrossel-jogos 720x720: ok
+m23b-carrossel-jogos 1024x768: ok
+m23b-carrossel-jogos 480x320: ok
+m23c-classico-vistas 640x480: ok
+m23c-classico-vistas 720x720: ok
+m23c-classico-vistas 1024x768: ok
+m23c-classico-vistas 480x320: ok
 p1-verde 640x480: ok
 p1-verde 720x720: ok
 p1-verde 1024x768: ok

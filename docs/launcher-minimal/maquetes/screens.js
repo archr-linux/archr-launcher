@@ -49,6 +49,30 @@
 
   // Corpo comum: lista à esquerda e, com 320 lógicos ou mais, painel de texto
   // à direita separado por uma linha; abaixo de 320, uma linha de informação.
+  // Carrossel (proposta): um item por vez, nome grande no centro numa caixa,
+  // os vizinhos esmaecidos dos lados com ◀ ▶, a posição embaixo.
+  function carousel(g, UI, o) {
+    UI.status(g, o.title);
+    const top = 18, bottom = g.h - 17, cx = Math.floor(g.w / 2);
+    const bw = Math.min(Math.max(g.measure(o.name, 12) + 24, 120), g.w - 150), bh = 34;
+    const by = top + Math.floor((bottom - top) / 2) - 52;
+    if (o.section) g.text(cx, top + 6, o.section, { align: 'center', c: 2, upper: true });
+    g.box(cx - Math.floor(bw / 2), by, bw, bh);
+    g.text(cx, by + 9, o.name, { f: 12, align: 'center', max: bw - 16 });
+    let y = by + bh + 12;
+    for (const [i, l] of o.lines.entries()) {
+      g.text(cx, y, l, { align: 'center', c: i === 0 ? 3 : 2, max: g.w - 24 });
+      y += 14;
+    }
+    const side = Math.floor((g.w - bw) / 2) - 10;
+    const my = by + 10;
+    g.text(6, my, '◀', { c: 2 });
+    g.text(16, my, o.prev, { c: 1, max: side - 14 });
+    g.text(g.w - 6, my, '▶', { c: 2, align: 'right' });
+    g.text(g.w - 16, my, o.next, { c: 1, align: 'right', max: side - 14 });
+    g.text(cx, bottom - 18, o.position, { align: 'center', c: 2 });
+    UI.footer(g, o.hints);
+  }
   // Bateria e energia (#132), com a linha "Zerar medidor de bateria".
   const RESET_TEXT = 'O medidor aprende a bateria de novo, como se ela fosse nova. O console desliga na hora; ligue-o com o carregador desconectado. A porcentagem pode errar até a primeira carga completa: carregue até 100% uma vez.';
   function powerPage(g, UI) {
@@ -670,6 +694,43 @@
       draw(g, UI) {
         powerPage(g, UI);
         UI.dialog(g, { title: 'Desligando…', buttons: [] });
+      },
+    },
+    {
+      id: 'm23-carrossel-sistemas', group: 'Carrossel (proposta)', name: 'Sistemas em carrossel',
+      draw(g, UI) {
+        carousel(g, UI, {
+          title: 'ArcherOS', section: 'Sistemas', name: 'Game Boy Color',
+          lines: ['31 jogos · 4 favoritos', 'Nintendo · 1998', 'Último: Tobu Tobu Girl Deluxe · há 2 dias'],
+          prev: 'Game Boy', next: 'Game Boy Advance', position: '6 de 21',
+          hints: [['◀▶', 'Mudar'], ['A', 'Abrir'], ['Y', 'Menu'], ['START', 'Opções']],
+        });
+      },
+    },
+    {
+      id: 'm23b-carrossel-jogos', group: 'Carrossel (proposta)', name: 'Jogos em carrossel',
+      draw(g, UI) {
+        carousel(g, UI, {
+          title: 'Game Boy Color', name: 'Tobu Tobu Girl Deluxe ★',
+          lines: ['Plataforma · 2020 · 1 jogador', 'Jogado há 2 dias · 3 h 20 min', 'Salvo há 2 h (slot automático)'],
+          prev: 'The Legend of Zelda: Link\'s Awakening DX', next: 'Wario Land 3', position: '24 de 31',
+          hints: [['◀▶', 'Mudar'], ['A', 'Jogar'], ['X', 'Favorito'], ['Y', 'Menu']],
+        });
+      },
+    },
+    {
+      id: 'm23c-classico-vistas', group: 'Carrossel (proposta)', name: 'Sistema › Clássico: Lista, Prateleira, Carrossel',
+      draw(g, UI) {
+        UI.status(g, 'Sistema / Clássico');
+        const rows = [
+          { sec: 'Aparência' },
+          { t: 'Paleta', value: 'Verde' }, { t: 'Texto grande', toggle: false }, { t: 'Bipes', toggle: true },
+          { sec: 'Jeito das telas' },
+          { t: 'Tela de sistemas', value: 'Carrossel' },
+          { t: 'Listas de jogos', value: 'Prateleira' },
+        ];
+        withPanel(g, UI, rows, 5, ['TELA DE SISTEMAS', 'Lista ou Carrossel: um sistema por vez, ◀ ▶ para mudar.', 'Listas de jogos têm a sua: Lista, Prateleira ou Carrossel.'], { ratio: 0.58 });
+        UI.footer(g, [['◀▶', 'Escolher'], ['B', 'Voltar']]);
       },
     },
     { id: 'p1-verde', group: 'Paletas (pergunta aberta)', name: 'Paleta Verde (padrão proposto)', pal: 'verde', draw: (g, UI) => systems(g, UI) },
