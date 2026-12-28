@@ -76,11 +76,11 @@ das libs passa sem `sdl2` no grafo, o binário release tem o mesmo tamanho
 
 **Arquivos:** nenhum (notas em `/home/douglas/archr-build/tmp/classico-work/`).
 
-- [ ] `cargo test --workspace --no-fail-fast` → guardar o total de testes
+- [x] `cargo test --workspace --no-fail-fast` → guardar o total de testes
       por binário (`baseline-tests.log`).
-- [ ] `cargo build --release -p archr-launcher` → tamanho de
+- [x] `cargo build --release -p archr-launcher` → tamanho de
       `target/release/archr-launcher` (`stat -c %s`).
-- [ ] RSS do padrão no console .22: só leitura (`/proc/<pid>/status`); o
+- [x] RSS do padrão no console .22: só leitura (`/proc/<pid>/status`); o
       binário novo não é instalado (fase 0 não toca no console).
 
 ### Tarefa 0.2 — feature `sdl` em `archr-ui`
@@ -101,12 +101,12 @@ evento; `Repeat::press/poll/release/holding` ficam no núcleo),
 `pad::{Pad::of, Pad::pressed}` e a parte de evento de `Remap`,
 `blackbox::count`. O resto compila sem SDL.
 
-- [ ] Teste que falha primeiro: `cargo check -p archr-ui --lib --no-default-features` (falha: `sdl2` não existe).
-- [ ] Gating com `#[cfg(feature = "sdl")]`, sem mover código.
-- [ ] `cargo check -p archr-ui --lib --no-default-features` e
+- [x] Teste que falha primeiro: `cargo check -p archr-ui --lib --no-default-features` (falha: `sdl2` não existe).
+- [x] Gating com `#[cfg(feature = "sdl")]`, sem mover código.
+- [x] `cargo check -p archr-ui --lib --no-default-features` e
       `cargo test -p archr-ui --lib --no-default-features` passam;
       `cargo tree -p archr-ui --no-default-features -e normal | grep -c sdl2` = 0.
-- [ ] `cargo test -p archr-ui` (com SDL) igual à linha de base.
+- [x] `cargo test -p archr-ui` (com SDL) igual à linha de base.
 
 ### Tarefa 0.3 — feature `sdl` em `archr-launcher`
 
@@ -127,10 +127,10 @@ required-features = ["sdl"]
 de som (`browse`, `settings`, `by_button`, `Mark`, `saved`, `saved_music`)
 ficam no núcleo (o Clássico toca os bipes dele pelas mesmas regras).
 
-- [ ] Falha primeiro: `cargo check -p archr-launcher --lib --no-default-features`.
-- [ ] Gating; `cargo check`/`cargo test --lib --no-default-features` passam;
+- [x] Falha primeiro: `cargo check -p archr-launcher --lib --no-default-features`.
+- [x] Gating; `cargo check`/`cargo test --lib --no-default-features` passam;
       `cargo tree -p archr-launcher --no-default-features -e normal | grep -c sdl2` = 0.
-- [ ] `cargo test -p archr-launcher` igual à linha de base.
+- [x] `cargo test -p archr-launcher` igual à linha de base.
 
 ### Tarefa 0.4 — `archr_ui::shell::Shell`
 
@@ -166,10 +166,10 @@ impl Shell {
 // Ui { pub shell: Shell, ... }  (Ui mantém métodos que delegam, para não
 // mudar a API pública usada pelos testes de captura)
 ```
-- [ ] Falha primeiro: teste unitário `shell::tests::a_new_shell_is_quiet`
-      (sem `sdl`: `Shell::new(I18n::default())` sem aviso, sem app, sem status).
-- [ ] Mover os campos; o compilador acha cada acesso (renomeação mecânica).
-- [ ] `cargo test -p archr-ui` e capturas douradas iguais.
+- [x] Falha primeiro: teste unitário `shell::tests::a_new_shell_is_quiet`
+      (sem `sdl`: `Shell::default()` sem aviso, sem app, sem status).
+- [x] Mover os campos; o compilador acha cada acesso (renomeação mecânica).
+- [x] `cargo test -p archr-ui` e capturas douradas iguais.
 
 ### Tarefa 0.5 — `archr_launcher::host`
 
@@ -186,50 +186,77 @@ pub fn parse_args(args: impl Iterator<Item = String>, name: &str) -> Result<Pars
 /// O que o laço pede de quem desenha: pintura, som, arte e controles.
 pub trait Frontend {
     fn shell(&mut self) -> &mut Shell;
+    fn tick(&mut self) -> bool; fn animating(&self) -> bool; fn snap_animations(&mut self);
+    fn theme_dir(&self) -> Option<&Path>;
+    fn apply_look(&mut self, look: &Appearance, theme: &Theme,
+        theme_dir: Option<PathBuf>, reload: bool) -> Result<(), String>;
+    fn forget_art(&mut self, art: Forget);           // Covers | Rescraped | Shots
+    fn set_remap(&mut self, remap: Remap, face_letters: [char; 4]);
+    fn controller_configuration(&self) -> String;
+    fn holding(&self) -> bool; fn is_held(&self, b: Button) -> bool;
+    fn repeats(&self) -> u32; fn clear_repeat(&mut self);
     fn sound(&mut self, cue: Sound);
     fn configure_sounds(&mut self, on: bool, volume: u8, music: bool);
-    fn apply_look(&mut self, look: &Look, theme: &Theme, reload: bool) -> Result<(), String>;
-    fn forget_art(&mut self, which: Art);      // capas, shots, logos
-    fn set_remap(&mut self, remap: Remap, face: [char; 4]);
-    fn controllers(&self) -> String;            // configuração para o handoff
-    fn tick(&mut self) -> bool;                 // status, arte, animação
-    fn ...;
+    fn sound_focus(&mut self, system: Option<&str>, now: Instant);
+    fn hold_music(&mut self, held: bool); fn poll_sounds(&mut self); fn wake_sounds(&mut self);
 }
-pub struct Host { pub app: App, pub library: Library, pub settings: settings::Runtime,
-    pub modules: Modules, /* … todo o estado do laço sem SDL … */ }
+pub struct Startup { theme, base, theme_dir, library, netplay, cheevos, mangohud, start }
+pub fn open(paths, began, Startup, &mut Shell) -> Opening;   // antes do 1º quadro
+impl Opening { pub fn start(&mut self, paths, language) -> (Modules, Option<SystemCfg>); }
+pub struct Host { pub app, pub library, pub settings, pub modules, pub theme,
+    pub dirty, pub deferred, /* … o estado do laço sem SDL … */ }
 impl Host {
-    pub fn poll(&mut self, fe: &mut impl Frontend) -> Result<(), String>;      // antes do quadro
-    pub fn press(&mut self, button: Button, fe: &mut impl Frontend) -> Result<(), String>;
-    pub fn settle(&mut self) -> Option<Outcome>;                              // adiados
-    pub fn before_handoff(&mut self, outcome: Option<&Outcome>);              // módulos, lugar
-    pub fn after_handoff(&mut self, game: bool, fe: &mut impl Frontend);
+    pub fn new(paths, Opening, Modules, Option<SystemCfg>, size) -> Self;   // depois do som
+    pub fn poll(&mut self, fe: &mut impl Frontend) -> Result<(), String>;
+    pub fn idle_screen(&mut self, fe, scripted: bool) -> Vec<PathBuf>;
+    pub fn app_screen(&mut self, shell: &Shell, pictures: bool) -> (Option<PathBuf>, Vec<PathBuf>, Option<PathBuf>);
+    pub fn script_ready(&self, shell: &Shell) -> bool; pub fn place(&self, shell: &Shell) -> &'static str;
     pub fn wait_ms(&self, now: Instant) -> u32;
+    pub fn after_input(&mut self, pressed: bool, button: &mut Option<Button>, fe);
+    pub fn closing(&mut self, close_requested: bool, button: &mut Option<Button>, fe) -> bool;
+    pub fn press(&mut self, button: Button, fe) -> Result<Option<Outcome>, String>;
+    pub fn settle(&mut self, close: bool, outcome: Option<Outcome>) -> Option<Outcome>;
+    pub fn before_handoff(&mut self, outcome: Option<&Outcome>, terminal: bool, shell: &mut Shell) -> HandOff;
+    pub fn after_handoff(&mut self, handoff: HandOff, fe);
 }
+pub fn is_terminal(&Outcome) -> bool;
 pub fn lobby_input(..); pub fn app_input(..); pub fn app_art(..);
 pub fn details_art(..); pub fn badge_paths(..); pub fn cover_paths(..);
 pub fn pause_hotkeys(..); pub fn init_logging(name: &str); pub fn unix_millis() -> u64;
 ```
 A ordem das operações de cada passada do laço é a de hoje, linha a linha;
 o que é SDL (capas, vídeo, `ui.draw_with_settings`, eventos, `transition`)
-fica em `main.rs` e é chamado no mesmo ponto.
+fica em `main.rs` e é chamado no mesmo ponto. `transition::apply` (flush do
+Store, hand-off, systemctl) fica no binário nesta fase: os testes do binário
+usam `#[cfg(test)]` para nunca chamar o systemctl de verdade, e essa costura
+não passa para a lib sem trocar (tarefa 1.0).
 
-- [ ] Falha primeiro: `host::tests::parse_args_*` (os mesmos erros de hoje:
+- [x] Falha primeiro: `host::tests::parse_args_*` (os mesmos erros de hoje:
       `--window-size`, `--script` sem `--windowed`, argumento desconhecido) e
       `host::tests::lobby_input_closes_and_joins`.
-- [ ] Mover; `main.rs` usa `host`.
-- [ ] `cargo check -p archr-launcher --lib --no-default-features` (o `host`
+- [x] Mover; `main.rs` usa `host`.
+- [x] `cargo check -p archr-launcher --lib --no-default-features` (o `host`
       compila sem SDL); testes completos iguais à linha de base
       (inclusive `transition::tests`, que roda o laço de verdade, e
       `tests/windowed.rs`, que roda o binário com `--script`).
 
 ### Tarefa 0.6 — versão, medida e commit
 
-- [ ] `Cargo.toml` 0.21.4; `docs/modulos.md` e `docs/temas.md` "hoje 0.21.4".
-- [ ] `cargo build --release -p archr-launcher`: tamanho ±1% da linha de base.
-- [ ] `rustfmt --edition 2021` só nos arquivos mexidos.
-- [ ] Commits `0.21.4: …` com caminhos explícitos.
+- [x] `Cargo.toml` 0.21.4; `docs/modulos.md` e `docs/temas.md` "hoje 0.21.4".
+- [x] `cargo build --release -p archr-launcher`: tamanho ±1% da linha de base.
+- [x] `rustfmt --edition 2021` só nos arquivos mexidos.
+- [x] Commits `0.21.4: …` com caminhos explícitos.
 
 ---
+
+**Resultado da fase 0 (27/12):** commits f549b7c9 e 4af8234d (0.21.4).
+Testes do workspace iguais à linha de base (2 884 passam = 2 880 + 4 novos;
+as mesmas 6 falhas de antes: 5 em `archr-player/tests/onboarding.rs`,
+`novidades.toml` parado em 0.21.0, e 1 em `archr-ui/tests/settings.rs`, o
+rodapé sem `A`); capturas douradas iguais; núcleo sem `sdl2` no grafo
+(`archr-ui` 359 e `archr-launcher` 255 testes de lib sem SDL); binário
+release 10 495 248 bytes contra 10 512 824 (−0,17%); RSS no PC (offscreen,
+biblioteca vazia) 116,3–116,4 MB contra 116,2–118,1 MB.
 
 ## Fase 1 — esqueleto do `archr-launcher-mini`
 
@@ -237,6 +264,20 @@ Termina testável: no .22, sob o sway, o Clássico abre a lista de sistemas,
 navega com o controle, lê o idioma, sai com B na raiz por SELECT+START como o
 padrão; VmRSS medido; primeiro quadro medido; capturas determinísticas
 batem com `m00`, `m01`, `m01b` (640×480).
+
+### Tarefa 1.0 — hand-off no núcleo
+
+**Arquivos:** `crates/archr-launcher/src/transition.rs` (binário) →
+`host::handoff_outcome(library, outcome, controllers, env)` na lib.
+O núcleo faz o flush do Store, o `library.handle` e as ações de energia; o
+binário só solta o som, desenha o aviso e o erro. Os caminhos de teste do
+`systemctl`, `001-functions` e `archr-fake-suspend` passam a vir de um
+`PowerEnv` (produção: `Paths::at`; testes: as variáveis `ARCHR_TEST_*`),
+nunca de `cfg(test)` da lib.
+
+- [ ] Falha primeiro: teste de lib que roda `Suspend` com um `PowerEnv` de
+      teste e confere o comando gravado (sem tocar no systemctl real).
+- [ ] `transition::tests` do binário iguais.
 
 ### Tarefa 1.1 — crate `archr-mini`
 
@@ -446,6 +487,18 @@ Termina testável: CSV padrão × Clássico no relatório; metas da spec §5.
   console comparadas com as maquetes (contrato).
 - **6.4 Imagem gravada e testada do zero** antes de publicar (regra).
   Publicar como update é do Douglas (changelog do site, docs "hoje X.Y.Z").
+
+## Estimativa (dias de trabalho, com testes no console)
+
+| Fase | Dias | O que pesa |
+|---|---|---|
+| 1 | 2–3 | hand-off no núcleo, `wl_shm`, fonte e grade, entrada, medida no .22 |
+| 2 | 3–4 | sistemas, jogos (lista e prateleira), menu Y, detalhes, busca, saves, Start, descanso; dourados em 4 resoluções |
+| 3 | 2–3 | árvore do Clássico com `match` exaustivo, ~250 linhas em texto, Wi-Fi, testar controle |
+| 4 | 2–3 | apps API 4 em texto, QR, loja, OSD em 4 tons, bipes sintetizados e saída de som |
+| 5 | 1–2 | `launcher.ui`, sessão com volta segura nos dois sentidos, primeiro boot (maquete antes) |
+| 6 | 1–2 | `tools/mini-mem.sh`, 20 min em 2 consoles, CSV, paridade |
+| **Total** | **11–17** | |
 
 ## Riscos e pontos em aberto
 
