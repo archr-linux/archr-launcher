@@ -507,6 +507,18 @@ nos dois sentidos; no .22, trocar leva ~1 s sem reiniciar.
   `package.mk` fica em `distribution/`, fora deste repositório: anotar para
   o Douglas; não construir pacote).
 
+**Resultado das fases 4 e 5 (28/12, 0.21.8 e 0.21.9):** commits da851d85
+(maquetes m14–m21, propostas), 64cb0583 (apps API 4 em texto com QR,
+lojas, Sobre, MangoHud, testar/calibrar controle, pacotes, Bluetooth,
+lobby, Moonlight, avisos, bateria fraca, OSD em 4 tons, bipes
+sintetizados), 91c6f999 e 66a60e58 (launcher.ui nos dois, pergunta de
+primeiro boot m21, volta segura nos dois sentidos na sessão, m09c). Fora
+do feito: o campo `initialize.display` do protocolo de módulos (docs de
+módulos), o tipo do launcher no `archr-error-report` (o script é do
+`distribution/`), apagar `launcher.ui` em Restaurar padrões de fábrica,
+o `package.mk` com o segundo binário. Maquetes: m00–m21, 63 telas iguais
+pixel a pixel. .22: VmRSS 15,9 MB.
+
 ## Fase 6 — verificação de memória e paridade
 
 Termina testável: CSV padrão × Clássico no relatório; metas da spec §5.
