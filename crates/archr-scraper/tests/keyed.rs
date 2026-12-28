@@ -53,8 +53,12 @@ fn recorder(dir: &Path) -> (PathBuf, PathBuf) {
     let rec = dir.join("rec");
     std::fs::create_dir_all(&rec).unwrap();
     let script = dir.join("fakecurl");
+    // Written by cp, not here: a test thread forking while this process
+    // held the script open for writing would make running it fail with
+    // "Text file busy" (ETXTBSY), as seen under a full workspace run.
+    let text = dir.join("fakecurl.txt");
     std::fs::write(
-        &script,
+        &text,
         format!(
             "#!/bin/sh\nprintf '%s\\n' \"$@\" > {r}/argv\nenv > {r}/env\ncat > {r}/stdin\n\
              out=$(sed -n 's/^output = \"\\(.*\\)\"$/\\1/p' {r}/stdin)\n\
@@ -63,6 +67,12 @@ fn recorder(dir: &Path) -> (PathBuf, PathBuf) {
         ),
     )
     .unwrap();
+    let copied = std::process::Command::new("cp")
+        .arg(&text)
+        .arg(&script)
+        .status();
+    assert!(copied.is_ok_and(|s| s.success()), "cp {}", script.display());
+    std::fs::remove_file(&text).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     (script, rec)
 }
