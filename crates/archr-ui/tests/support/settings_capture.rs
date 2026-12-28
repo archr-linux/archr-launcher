@@ -735,6 +735,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     let mut idle = power.clone();
     idle.open(Page::IdleScreen);
     let mut performance = ready();
+    performance.turbo_supported = true;
     performance.open(Page::Performance);
     performance.values.insert(Id::Gpu, "panfrost".into());
     let mut performance_end = performance.clone();
@@ -3562,6 +3563,7 @@ fn capture_resume() {
     in_game.open(Page::InGame);
     let mut performance = Settings::default();
     performance.loading = false;
+    performance.turbo_supported = true;
     performance.open(Page::Performance);
     performance.values.insert(Id::Governor, "ondemand".into());
     for language in ["pt_BR", "ru", "de", "zh_CN", "en", "es"] {

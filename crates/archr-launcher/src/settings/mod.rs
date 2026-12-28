@@ -1153,6 +1153,7 @@ impl Worker {
                     state.scrape.available = loaded.scrape.available;
                     state.mangohud_supported = loaded.mangohud_supported;
                     state.vulkan_supported = loaded.vulkan_supported;
+                    state.turbo_supported = loaded.turbo_supported;
                     state.rumble_supported = loaded.rumble_supported;
                     state.leds_supported = loaded.leds_supported;
                     state.power_leds = loaded.power_leds;

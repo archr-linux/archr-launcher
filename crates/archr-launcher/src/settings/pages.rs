@@ -358,6 +358,7 @@ impl Backend {
         state.games.systems = self.load_games(cfg, &definitions);
         state.vulkan_supported = crate::panfrost::vulkan(|p| self.paths.at(p));
         state.libmali_next = self.paths.at(crate::panfrost::MALI_VULKAN).exists();
+        state.turbo_supported = turbo_supported(|p| self.paths.at(p));
         let mut systems = vec![String::new()];
         for system in definitions {
             if archr_scraper::system_id(&system.name).is_some() {
@@ -1191,5 +1192,48 @@ mod tests {
             assert!(backend.save_login(&engine, typed).is_err());
             assert_eq!(fs::read(paths.store.join("scraper.toml")).unwrap(), file);
         }
+    }
+}
+
+/// The kernel has a boost OPP to switch: `cpufreq/boost` exists and a policy
+/// lists boost frequencies (turbomode refuses, exit 1, without both: RK3562,
+/// clones whose DTB has no 1512 MHz OPP).
+pub(crate) fn turbo_supported(at: impl Fn(&str) -> std::path::PathBuf) -> bool {
+    if !at("/sys/devices/system/cpu/cpufreq/boost").exists() {
+        return false;
+    }
+    let Ok(dir) = std::fs::read_dir(at("/sys/devices/system/cpu/cpufreq")) else {
+        return false;
+    };
+    dir.flatten().any(|e| {
+        e.file_name().to_string_lossy().starts_with("policy")
+            && std::fs::read_to_string(e.path().join("scaling_boost_frequencies"))
+                .is_ok_and(|t| t.bytes().any(|b| b.is_ascii_digit()))
+    })
+}
+
+#[cfg(test)]
+mod turbo_tests {
+    use super::turbo_supported;
+    use std::fs;
+
+    #[test]
+    fn turbo_needs_boost_flag_and_boost_frequencies() {
+        let root = std::env::temp_dir().join(format!("archr-turbo-{}", std::process::id()));
+        let cpufreq = root.join("sys/devices/system/cpu/cpufreq");
+        fs::create_dir_all(cpufreq.join("policy0")).unwrap();
+        let at = |p: &str| root.join(p.trim_start_matches('/'));
+        assert!(!turbo_supported(at), "no boost file");
+        fs::write(cpufreq.join("boost"), "0\n").unwrap();
+        assert!(!turbo_supported(at), "no boost frequencies");
+        fs::write(cpufreq.join("policy0/scaling_boost_frequencies"), "\n").unwrap();
+        assert!(!turbo_supported(at), "empty boost frequencies");
+        fs::write(
+            cpufreq.join("policy0/scaling_boost_frequencies"),
+            "1512000 \n",
+        )
+        .unwrap();
+        assert!(turbo_supported(at));
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -1619,6 +1619,8 @@ pub struct Settings {
     pub libmali_next: bool,
     /// `archr-rumble supported` and `archr-stick-leds supported` succeeded.
     pub rumble_supported: bool,
+    /// The kernel has a boost OPP (the Turbo row shows).
+    pub turbo_supported: bool,
     pub leds_supported: bool,
     /// What `archr-leds caps` said: the Power page's LED rows.
     pub power_leds: resume::LedCaps,
@@ -1722,6 +1724,7 @@ impl Default for Settings {
             vulkan_supported: false,
             libmali_next: false,
             rumble_supported: false,
+            turbo_supported: false,
             leds_supported: false,
             power_leds: resume::LedCaps::default(),
             npu_systems: Vec::new(),
@@ -2273,6 +2276,7 @@ impl Settings {
                 Id::ThemeOption(n) => self.option_shown(n),
                 Id::ThemeOptionsLink => self.base_theme.options().len() > pages::OPTION_ROWS,
                 Id::RumbleLink => self.rumble_supported,
+                Id::Turbo => self.turbo_supported,
                 Id::LedsLink => self.leds_supported,
                 Id::PowerLed => self.power_leds.power,
                 Id::PowerLedColor => self.power_leds.color,
