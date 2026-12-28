@@ -1222,7 +1222,7 @@ impl Cx<'_> {
         let players = game
             .players
             .as_ref()
-            .map(|p| catalog.plural("mini.players", p.parse().unwrap_or(1.), &[("count", p)]));
+            .map(|p| catalog.plural("mini.players", players_count(p), &[("count", p)]));
         let what: Vec<String> = [Some(game.details.genre.clone()), Some(year), players]
             .into_iter()
             .flatten()
@@ -1301,7 +1301,7 @@ impl Cx<'_> {
             if let Some(players) = &game.players {
                 facts.push(catalog.plural(
                     "mini.players",
-                    players.parse().unwrap_or(1.),
+                    players_count(players),
                     &[("count", players)],
                 ));
             }
@@ -2610,4 +2610,27 @@ fn hint_text(button: HintButton) -> String {
 /// arguments, or plain text.
 fn info_text(catalog: &I18n, text: &str) -> String {
     archr_ui::settings::information_value(catalog, text)
+}
+
+/// The count a "players" value is plural by: its last number, so "1-2"
+/// reads as 2 players, as the full launcher's `I18n::players` does.
+fn players_count(players: &str) -> f64 {
+    players
+        .rsplit(['-', '\u{2013}'])
+        .next()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(2.)
+}
+
+#[cfg(test)]
+mod players_count_tests {
+    use super::players_count;
+
+    #[test]
+    fn a_range_is_plural_by_its_upper_end() {
+        assert_eq!(players_count("1"), 1.);
+        assert_eq!(players_count("1-2"), 2.);
+        assert_eq!(players_count("1\u{2013}4"), 4.);
+        assert_eq!(players_count("?"), 2.);
+    }
 }
