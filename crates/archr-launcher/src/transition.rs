@@ -136,18 +136,7 @@ pub fn apply(
         }
     }
 }
-/// Outcomes that end this launcher session or hand the screen to another program.
-pub fn is_terminal(outcome: &Outcome) -> bool {
-    matches!(
-        outcome,
-        Outcome::Launch { .. }
-            | Outcome::Netplay(_)
-            | Outcome::ArcherPlayer
-            | Outcome::SystemApp(_)
-            | Outcome::MoonlightStream(_)
-            | Outcome::Action(_)
-    )
-}
+pub use archr_launcher::host::is_terminal;
 fn message(outcome: Option<&Outcome>, data: &dyn DataSource, catalog: &I18n) -> Option<String> {
     Some(match outcome {
         None => catalog.text("notice.closing"),

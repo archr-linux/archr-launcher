@@ -64,6 +64,18 @@ impl Shell {
     pub fn wifi_refresh_signal(&self) -> Option<impl FnOnce() + Send + 'static> {
         self.status.as_ref().and_then(|s| s.refresh_signal())
     }
+    /// The time zone changed: the clocks read it again.
+    pub fn invalidate_settings_clock(&mut self) {
+        if let Some(status) = &mut self.status {
+            status.invalidate_clock();
+        }
+    }
+    /// Settings › Region › Clock format, for the clocks.
+    pub fn set_settings_clock_format(&mut self, format: &str) {
+        if let Some(status) = &mut self.status {
+            status.set_clock_format(format);
+        }
+    }
     /// Counts USB adapter changes (see `Status::usb_seq`).
     pub fn usb_seq(&self) -> u64 {
         self.status.as_ref().map_or(0, Status::usb_seq)

@@ -358,14 +358,10 @@ struct View<'a, 'ttf, 'tex> {
 }
 impl Ui<'_, '_> {
     pub fn invalidate_settings_clock(&mut self) {
-        if let Some(status) = &mut self.shell.status {
-            status.invalidate_clock();
-        }
+        self.shell.invalidate_settings_clock();
     }
     pub fn set_settings_clock_format(&mut self, format: &str) {
-        if let Some(status) = &mut self.shell.status {
-            status.set_clock_format(format);
-        }
+        self.shell.set_settings_clock_format(format);
     }
     pub(super) fn settings_page(&mut self, state: &Settings, theme: &Theme) -> Result<(), String> {
         let look = theme.screens.settings;
