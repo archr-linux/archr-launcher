@@ -370,6 +370,21 @@ anunciar (medir); `frame callback` só enquanto o direcional repete.
 
 ---
 
+**Resultado da fase 1 (28/12, 0.21.5):** commits d4343954 (hand-off no
+núcleo), 5e7b44c4 (crate `archr-mini`). No .22 (R36S Clone, 640×480), em
+lugar da sessão por 60 s: primeiro quadro em 118 ms, **VmRSS 15,5 MB**
+(RssAnon 6,7, RssFile 6,4, RssShmem 2,4; Pss 12,8), nenhum `/dev/mali0`,
+nenhum contexto Mali do PID; o padrão na mesma hora: 109 MB. As 12
+capturas (m00, m01, m01b × 4 resoluções) batem pixel a pixel com as
+maquetes. Desvios: controle por evdev direto (não SDL: os nomes de
+controle do launcher já são os do evdev, e o archr-osd já lê assim), grade
+de 1 byte por pixel (77 kB a 320×240, mais simples que 2 bits), "Continuar"
+como primeira linha ficou para a 2.1, o GUID SDL dos controles para o jogo
+(sem o CRC do nome) falta conferir contra o padrão, binário de 7,3 MB
+(aarch64; o núcleo traz scraper, conquistas e módulos), sem `--script` ainda
+(tarefa 1.5, teste de roteiro, passa para a fase 2), glifos de `‹ ›` como
+`< >` e "简体中文" à espera dos glifos CJK.
+
 ## Fase 2 — telas de jogo
 
 Termina testável: capturas de `m01`–`m05`, `m11`, `m12`, `m13` em 4
