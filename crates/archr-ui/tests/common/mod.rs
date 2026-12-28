@@ -16,6 +16,8 @@ pub struct FakeData {
     pub dirs: HashMap<String, Vec<String>>,
     pub by_folder: Vec<String>,
     pub favorites_first: bool,
+    /// The ZX model of zxspectrum's games, when the system runs Fuse.
+    pub zx_model: Option<String>,
 }
 
 impl DataSource for FakeData {
@@ -71,6 +73,17 @@ impl DataSource for FakeData {
 
     fn current_core(&self, system: &str, game: usize) -> Option<(String, String)> {
         self.current.get(&(system.into(), game)).cloned()
+    }
+
+    fn core_option(
+        &self,
+        system: &str,
+        _game: usize,
+    ) -> Option<(&'static archr_ui::core_options::CoreOption, String)> {
+        (system == "zxspectrum")
+            .then(|| self.zx_model.clone())
+            .flatten()
+            .map(|v| (&archr_ui::core_options::FUSE_MACHINE, v))
     }
 }
 

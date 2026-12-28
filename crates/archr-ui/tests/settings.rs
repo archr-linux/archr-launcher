@@ -60,7 +60,11 @@ fn system_info_shortcut_and_gpu_reboot_confirmation() {
     // The GPU driver heads Performance since 0.8.0.
     s.open(Page::Performance);
     s.cursor = s.row_of(Id::Gpu);
-    assert_eq!(s.handle(Button::R), Effect::Set(Id::Gpu, "panfrost".into()));
+    // Chosen from its list (each change reboots): L/R do nothing.
+    assert_eq!(s.handle(Button::R), Effect::None);
+    assert_eq!(s.handle(Button::A), Effect::None);
+    assert_eq!(s.handle(Button::Down), Effect::None);
+    assert_eq!(s.handle(Button::A), Effect::Set(Id::Gpu, "panfrost".into()));
     s.complete(Id::Gpu, Ok("panfrost".into()));
     assert_eq!(s.reboot_prompt, Some("settings.reboot_question"));
     assert_eq!(s.handle(Button::B), Effect::None);
@@ -270,8 +274,11 @@ fn german_and_simplified_chinese_are_selectable_in_region_settings() {
             .position(|row| row.id == Id::Language)
             .unwrap();
         state.values.insert(Id::Language, from.into());
+        // From the list: the next one down.
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert_eq!(state.handle(Button::Down), Effect::None);
         assert_eq!(
-            state.handle(Button::R),
+            state.handle(Button::A),
             Effect::Set(Id::Language, to.into())
         );
         state.complete(Id::Language, Ok(to.into()));

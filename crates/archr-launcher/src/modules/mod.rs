@@ -1501,6 +1501,14 @@ impl Host {
             ("ARCHR_MODULE_DATA", path(&data)),
             ("ARCHR_MODULE_SETTINGS", path(&settings)),
             ("ARCHR_MODULE_SECRETS", path(&secrets)),
+            (
+                "ARCHR_MODULE_ROMS",
+                if manifest.permissions.roms_folder {
+                    format!("{}/{id}", manifest::ROMS_ROOT)
+                } else {
+                    String::new()
+                },
+            ),
             ("ARCHR_LANG", self.config.language.clone()),
             ("ARCHR_DEVICE", self.config.device.clone()),
             (
@@ -1509,8 +1517,13 @@ impl Host {
             ),
         ]
         .into_iter()
+        .filter(|(_, v)| !v.is_empty())
         .map(|(k, v)| (k.to_owned(), v))
         .collect();
+        let roms = manifest
+            .permissions
+            .roms_folder
+            .then(|| PathBuf::from(format!("{}/{id}", manifest::ROMS_ROOT)));
         Some(Plan {
             unit,
             id: id.to_owned(),
@@ -1529,6 +1542,7 @@ impl Host {
                 .filter_map(|a| manifest::ALIASES.iter().find(|(n, _)| n == a))
                 .map(|(_, p)| PathBuf::from(p))
                 .collect(),
+            roms,
             memory_mb: if app { APP_MEMORY } else { manifest.memory_mb },
             tasks: if app { APP_TASKS } else { 16 },
             resolv: if manifest.permissions.net {
@@ -1577,6 +1591,13 @@ impl Host {
         if let Some(userdb) = &self.config.userdb {
             ok &= process::user(userdb, uid).is_ok() && chown(&data, Some(uid), Some(uid)).is_ok();
         }
+        if let Some(manifest) = installed
+            .manifest
+            .as_ref()
+            .filter(|m| m.permissions.roms_folder)
+        {
+            ok &= self.roms_folder(id, manifest, uid);
+        }
         if let Some(manifest) = &installed.manifest {
             let missing = !dirs.settings_file(id).is_file()
                 || registry::has_secrets(manifest) && !dirs.secrets_file(id).is_file();
@@ -1586,6 +1607,14 @@ impl Host {
             }
         }
         ok
+    }
+    /// `roms_folder`: its folder in the ROMs, made before it runs.
+    fn roms_folder(&self, id: &str, manifest: &manifest::Manifest, uid: u32) -> bool {
+        debug_assert!(manifest.permissions.roms_folder);
+        let Some(paths) = &self.config.library else {
+            return false;
+        };
+        own_roms_folder(paths, id, self.config.userdb.is_some().then_some(uid))
     }
     /// "Último uso" in the details: saved at most once an hour.
     fn ran(&mut self, id: &str) {
@@ -3475,5 +3504,71 @@ mod tests {
             "busy_p95": 64, "limit_seconds": 1, "idle_seconds": 2, "current_ma": null});
         assert_eq!(perf_fields(&old)["fastforward_seconds"], 0);
         assert_eq!(perf_fields(&old)["current_ma"], Json::Null);
+    }
+}
+
+/// `roms_folder`: `/storage/roms/<id>/`, made the module's (`owner`, on the
+/// device; 0755, so the PC's shares read and write it as the system). A
+/// folder of the catalog's systems, an alias or a hidden one is never
+/// taken, nor one that is there and not the module's: false, and the
+/// module does not start.
+pub fn own_roms_folder(paths: &crate::paths::Paths, id: &str, owner: Option<u32>) -> bool {
+    use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+    let reserved = manifest::ALIASES.iter().any(|(alias, _)| *alias == id)
+        || manifest::HIDDEN
+            .iter()
+            .any(|hidden| hidden.rsplit('/').next() == Some(id))
+        || crate::paths::is_system_folder(paths, id);
+    if reserved {
+        log::warn!("Module {id}: /storage/roms/{id} is not its to take");
+        return false;
+    }
+    let dir = paths.at(&format!("{}/{id}", manifest::ROMS_ROOT));
+    let made = match fs::symlink_metadata(&dir) {
+        Ok(meta) => meta.is_dir() && owner.is_none_or(|uid| meta.uid() == uid),
+        Err(_) => fs::create_dir_all(&dir).is_ok(),
+    };
+    if !made {
+        log::warn!("Module {id}: {} is not its own folder", dir.display());
+        return false;
+    }
+    let mut ok = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).is_ok();
+    if let Some(uid) = owner {
+        ok &= chown(&dir, Some(uid), Some(uid)).is_ok();
+    }
+    ok
+}
+
+#[cfg(test)]
+mod roms_folder_tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_is_made_once_and_a_systems_is_never_taken() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = crate::paths::Paths::new(Some(root.path().to_owned()));
+        fs::create_dir_all(paths.systems.parent().unwrap()).unwrap();
+        fs::write(
+            &paths.systems,
+            "<systemList><system><name>gb</name><path>/storage/roms/gb</path></system></systemList>",
+        )
+        .unwrap();
+        assert!(own_roms_folder(&paths, "ajuste-cpu", None));
+        let dir = paths.at("/storage/roms/ajuste-cpu");
+        assert!(dir.is_dir());
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        // Again: it is already its own.
+        assert!(own_roms_folder(&paths, "ajuste-cpu", None));
+        for taken in ["gb", "bios", "screenshots", "backup", "backups"] {
+            assert!(!own_roms_folder(&paths, taken, None), "{taken}");
+            assert!(!paths.at(&format!("/storage/roms/{taken}")).exists() || taken == "gb");
+        }
+        // A file in its place is not a folder of its own.
+        fs::write(paths.at("/storage/roms/other-mod"), "").unwrap();
+        assert!(!own_roms_folder(&paths, "other-mod", None));
     }
 }

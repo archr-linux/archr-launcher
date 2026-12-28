@@ -132,6 +132,8 @@ fn the_restore_row_its_question_and_toasts_draw_in_every_language() {
                     "FinalBurn Neo/The King of Fighters '98.opt".into(),
                     "FinalBurn Neo/The King of Fighters '98.rmp".into(),
                 ],
+                // The folder's core options (the Neo Geo BIOS), named.
+                folder: vec!["FinalBurn Neo/neogeo.opt".into()],
                 keys: 2,
                 on_action: true,
             });

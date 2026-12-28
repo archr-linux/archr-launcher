@@ -263,6 +263,14 @@ pub enum Outcome {
         game: usize,
         value: String,
     },
+    /// One of the game's core options (`core_options`): written to its
+    /// RetroArch per-game file; "" takes the line away.
+    SetCoreOption {
+        system: String,
+        game: usize,
+        key: String,
+        value: String,
+    },
     /// A port's compatibility: "debian", "native", or "" (auto).
     SetCompat {
         system: String,
@@ -334,6 +342,8 @@ pub enum QuickItem {
     Settings,
     Netplay,
     Core,
+    /// The game's core option (`core_options`: the ZX Spectrum's model).
+    CoreOption,
     /// This game's MangoHud, over the system's choice.
     Mangohud,
     /// This game's AI upscaling on the NPU, over the system's choice.
@@ -381,6 +391,7 @@ impl QuickItem {
             QuickItem::Settings => "settings.title",
             QuickItem::Netplay => "netplay.menu",
             QuickItem::Core => "menu.core",
+            QuickItem::CoreOption => "menu.zx_model",
             QuickItem::Mangohud => "menu.mangohud",
             QuickItem::Npu => "menu.npu",
             QuickItem::OutputScale => "menu.output_scale",
@@ -440,6 +451,10 @@ pub struct Restore {
     pub name: String,
     /// The emulator files that go, as `<core>/<file>`.
     pub shown: Vec<String>,
+    /// RetroArch's content-directory files of the game's folder, as
+    /// `<core>/<folder>.<ext>`: they go too, and they were every game's
+    /// of that folder (a core option saved for the folder).
+    pub folder: Vec<String>,
     /// How many of the game's own launcher settings go.
     pub keys: usize,
     pub on_action: bool,
@@ -447,7 +462,7 @@ pub struct Restore {
 impl Restore {
     /// Nothing of the game's own: there is nothing to restore.
     pub fn is_empty(&self) -> bool {
-        self.shown.is_empty() && self.keys == 0
+        self.shown.is_empty() && self.folder.is_empty() && self.keys == 0
     }
 }
 
@@ -508,6 +523,15 @@ pub trait DataSource {
             String::new(),
             crate::settings::Id::NpuUpscale.default_value().into(),
         )
+    }
+    /// The core option this game's menu has (its core's, `core_options`)
+    /// and the game's value ("" as the core has it).
+    fn core_option(
+        &self,
+        _system: &str,
+        _game: usize,
+    ) -> Option<(&'static crate::core_options::CoreOption, String)> {
+        None
     }
     /// This game's output scale ("" when it follows the system), and the
     /// system's.
@@ -802,6 +826,8 @@ pub struct App {
     selected_mangohud: (String, String),
     /// The open game menu's NPU upscaling: the game's value, the system's.
     selected_npu: (String, String),
+    /// The game's core option in the menu and its value (`core_options`).
+    selected_option: Option<(&'static crate::core_options::CoreOption, String)>,
     /// The open game menu's output scale: the game's value, the system's.
     selected_output: (String, String),
     selected_compat: (String, String),
@@ -895,6 +921,7 @@ impl App {
             cores_mixed: false,
             selected_mangohud: Default::default(),
             selected_npu: Default::default(),
+            selected_option: None,
             selected_output: Default::default(),
             selected_compat: Default::default(),
             modules: std::sync::Arc::default(),
@@ -1035,6 +1062,9 @@ impl App {
         }
         if data.cores(system).len() > 1 {
             items.push(Core);
+        }
+        if self.core_option().is_some() {
+            items.push(CoreOption);
         }
         if !from_details && !self.menu_quick {
             items.push(Details);
@@ -1187,6 +1217,10 @@ impl App {
         (&self.selected_mangohud.0, &self.selected_mangohud.1)
     }
     /// The game menu's NPU upscaling row: the game's value and the system's.
+    /// The game's core option shown in the menu, and its value.
+    pub fn core_option(&self) -> Option<(&'static crate::core_options::CoreOption, &str)> {
+        self.selected_option.as_ref().map(|(o, v)| (*o, v.as_str()))
+    }
     pub fn selected_npu(&self) -> (&str, &str) {
         (&self.selected_npu.0, &self.selected_npu.1)
     }
@@ -1667,6 +1701,20 @@ impl App {
                             };
                         }
                     }
+                    (Button::L | Button::R, Some(QuickItem::CoreOption)) => {
+                        if let (Some((system, game)), Some((option, value))) =
+                            (game, self.selected_option.as_mut())
+                        {
+                            let next = stepped(option.choices, value, b);
+                            value.clone_from(&next);
+                            return Outcome::SetCoreOption {
+                                system,
+                                game,
+                                key: option.key.into(),
+                                value: next,
+                            };
+                        }
+                    }
                     (Button::L | Button::R, Some(QuickItem::OutputScale)) => {
                         if let Some((system, game)) = game {
                             let value = stepped(&OUTPUT_GAME, &self.selected_output.0, b);
@@ -1803,6 +1851,7 @@ impl App {
             && cores.iter().any(|(e, _)| e != "retroarch");
         self.selected_mangohud = data.mangohud(&system, game);
         self.selected_npu = data.npu(&system, game);
+        self.selected_option = data.core_option(&system, game);
         self.selected_output = data.output_scale(&system, game);
         self.selected_compat = data.compat(&system, game);
         self.enter(Screen::QuickMenu {
@@ -2080,6 +2129,10 @@ impl App {
         };
         self.selected_core = Some(cores[next].clone());
         let (emulator, core) = cores[next].clone();
+        // Another core has its own options (or none): what this menu shows
+        // follows it; its value is read again when the menu opens next.
+        self.selected_option =
+            crate::core_options::for_core(&emulator, &core).map(|option| (option, String::new()));
         Outcome::SetCore {
             system,
             game,

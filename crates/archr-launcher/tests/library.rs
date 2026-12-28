@@ -849,8 +849,8 @@ fn own_settings(paths: &Paths) {
     }
     write("/storage/remappings/FCEUmm/A.rmp", "input = \"1\"\n");
     for kept in [
-        // The core's options and the folder's, another game's, and a
-        // core this system does not run.
+        // The core's options and the folder's (named apart), another
+        // game's, and a core this system does not run.
         "FCEUmm/FCEUmm.opt",
         "FCEUmm/nes.opt",
         "FCEUmm/B.opt",
@@ -886,6 +886,9 @@ fn restore_takes_the_games_own_settings_and_keeps_its_saves() {
             "Nestopia/A.opt",
         ]
     );
+    // The folder's (a core option saved for the content directory) is
+    // named apart: it was every game's in nes/.
+    assert_eq!(plan.folder, ["FCEUmm/nes.opt"]);
     assert_eq!(plan.name, "A");
     assert!(!plan.is_empty());
     library.restore(&plan).unwrap();
@@ -897,16 +900,12 @@ fn restore_takes_the_games_own_settings_and_keeps_its_saves() {
         "FCEUmm/A.cfg",
         "FCEUmm/A.slangp",
         "Nestopia/A.opt",
+        "FCEUmm/nes.opt",
     ] {
         assert!(!paths.at(&format!("{config}/{gone}")).exists(), "{gone}");
     }
     assert!(!paths.at("/storage/remappings/FCEUmm/A.rmp").exists());
-    for kept in [
-        "FCEUmm/FCEUmm.opt",
-        "FCEUmm/nes.opt",
-        "FCEUmm/B.opt",
-        "Gambatte/A.opt",
-    ] {
+    for kept in ["FCEUmm/FCEUmm.opt", "FCEUmm/B.opt", "Gambatte/A.opt"] {
         assert!(paths.at(&format!("{config}/{kept}")).exists(), "{kept}");
     }
     assert!(paths.at("/storage/roms/nes/A.srm").exists());
@@ -953,4 +952,99 @@ fn a_choice_made_in_the_menu_is_restored_before_it_reaches_the_file() {
         library.current_core("nes", 0),
         Some(("retroarch".into(), "fceumm".into()))
     );
+}
+
+/// The ZX Spectrum's model (Fuse's `fuse_machine`) set from the game menu:
+/// written to the game's RetroArch options file, started from the core's
+/// own options, read back, taken away with "", and gone with Restore.
+#[test]
+fn the_zx_model_is_written_per_game_and_restore_takes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(Some(dir.path().to_owned()));
+    let config = paths.at("/storage/.config/archr");
+    fs::create_dir_all(&config).unwrap();
+    let roms = paths.at("/storage/roms/zxspectrum");
+    fs::create_dir_all(&roms).unwrap();
+    fs::write(roms.join("Manic Miner.tzx"), []).unwrap();
+    fs::write(config.join("systems.cfg"), "<systemList><system><name>zxspectrum</name><fullname>ZX Spectrum</fullname><path>/storage/roms/zxspectrum</path><extension>.tzx</extension><emulators><emulator name=\"retroarch\"><cores><core default=\"true\">fuse</core></cores></emulator></emulators></system></systemList>").unwrap();
+    let paths = Paths::new(Some(dir.path().to_owned()));
+    let mut definitions = load_systems(&paths.systems).unwrap();
+    definitions[0].path = roms.clone();
+    cache::save_overview(&paths.cache, &cache::build_overview(&definitions)).unwrap();
+    fs::create_dir_all(paths.config.parent().unwrap()).unwrap();
+    fs::write(
+        &paths.config,
+        "zxspectrum.emulator=retroarch\nzxspectrum.core=fuse\n",
+    )
+    .unwrap();
+    let write = |path: &str, text: &str| {
+        let path = paths.at(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write("/tmp/cores/fuse_libretro.info", "corename = \"Fuse\"\n");
+    let fuse = "/storage/.config/retroarch/config/Fuse";
+    write(
+        &format!("{fuse}/Fuse.opt"),
+        "fuse_hide_border = \"enabled\"\n",
+    );
+    write("/storage/roms/zxspectrum/Manic Miner.szx", "state");
+    let mut library = ready(&paths, Some("zxspectrum"));
+    let (option, value) = library.core_option("zxspectrum", 0).expect("Fuse has it");
+    assert_eq!((option.key, value.as_str()), ("fuse_machine", ""));
+    let set = |library: &mut Library, value: &str| {
+        library
+            .handle(
+                Outcome::SetCoreOption {
+                    system: "zxspectrum".into(),
+                    game: 0,
+                    key: "fuse_machine".into(),
+                    value: value.into(),
+                },
+                "",
+            )
+            .unwrap();
+    };
+    set(&mut library, "Spectrum 128K");
+    let own = paths.at(&format!("{fuse}/Manic Miner.opt"));
+    assert_eq!(
+        fs::read_to_string(&own).unwrap(),
+        "fuse_hide_border = \"enabled\"\nfuse_machine = \"Spectrum 128K\"\n"
+    );
+    assert_eq!(
+        library.core_option("zxspectrum", 0).unwrap().1,
+        "Spectrum 128K"
+    );
+    // The core's own file is untouched.
+    assert_eq!(
+        fs::read_to_string(paths.at(&format!("{fuse}/Fuse.opt"))).unwrap(),
+        "fuse_hide_border = \"enabled\"\n"
+    );
+    // Not one of Fuse's machines: refused, nothing written.
+    assert!(library
+        .handle(
+            Outcome::SetCoreOption {
+                system: "zxspectrum".into(),
+                game: 0,
+                key: "fuse_machine".into(),
+                value: "Spectrum 9000".into(),
+            },
+            "",
+        )
+        .is_err());
+    set(&mut library, "");
+    assert_eq!(
+        fs::read_to_string(&own).unwrap(),
+        "fuse_hide_border = \"enabled\"\n"
+    );
+    set(&mut library, "Spectrum +3");
+    let plan = library.restore_plan("zxspectrum", 0).unwrap();
+    assert_eq!(plan.shown, ["Fuse/Manic Miner.opt"]);
+    library.restore(&plan).unwrap();
+    wait(&mut library, |library| library.pending_writes == 0);
+    assert!(!own.exists());
+    assert!(paths
+        .at("/storage/roms/zxspectrum/Manic Miner.szx")
+        .exists());
+    assert_eq!(library.core_option("zxspectrum", 0).unwrap().1, "");
 }

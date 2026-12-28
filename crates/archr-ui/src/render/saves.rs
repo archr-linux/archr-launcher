@@ -986,6 +986,9 @@ impl Ui<'_, '_> {
                     .plural("restore.keys", n, &[("count", &count)]),
             );
         }
+        if !restore.folder.is_empty() {
+            lines.push(restore_folder_line(&self.shell.catalog, restore));
+        }
         lines.push(self.shell.catalog.text("restore.detail"));
         let system = super::system_title(&restore.system, data, &self.shell.catalog);
         let texture = data
@@ -1415,4 +1418,21 @@ impl Answer {
             Self::Restore => "hint.restore",
         }
     }
+}
+
+/// The folder's own files, named, and that they were every game's there.
+pub(crate) fn restore_folder_line(
+    catalog: &crate::i18n::I18n,
+    restore: &crate::state::Restore,
+) -> String {
+    let folder = restore
+        .rom
+        .parent()
+        .and_then(std::path::Path::file_name)
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    catalog.format(
+        "restore.folder",
+        &[("files", &restore.folder.join(", ")), ("folder", folder)],
+    )
 }

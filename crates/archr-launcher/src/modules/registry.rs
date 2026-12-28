@@ -368,6 +368,11 @@ pub fn permissions(manifest: &Manifest, names: &BTreeMap<String, String>) -> Vec
     if granted.net {
         list.push(line("modules.perm_net", "modules.perm_net_detail", true));
     }
+    if granted.roms_folder {
+        // Its folder and the internet together could fetch or send files.
+        let path = format!("{}/{}", manifest::ROMS_ROOT, manifest.id);
+        list.push(line("modules.perm_roms_folder", &path, granted.net));
+    }
     for alias in &granted.read {
         let path = ALIASES.iter().find(|(a, _)| a == alias).map_or("", |a| a.1);
         let key = match alias.as_str() {

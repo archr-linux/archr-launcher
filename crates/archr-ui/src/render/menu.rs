@@ -27,6 +27,7 @@ fn glyph(item: &QuickItem) -> Glyph {
         QuickItem::Settings => Glyph::Gear,
         QuickItem::Netplay => Glyph::Globe,
         QuickItem::Core => Glyph::Cpu,
+        QuickItem::CoreOption => Glyph::Gear,
         QuickItem::Mangohud => Glyph::Gpu,
         QuickItem::Npu => Glyph::Image,
         QuickItem::OutputScale => Glyph::Grid,
@@ -380,6 +381,7 @@ impl Ui<'_, '_> {
                     self.progress_value(app, *item).map(|(_, short)| short)
                 }
                 QuickItem::Core => Some(app.core_label(&self.shell.catalog)),
+                QuickItem::CoreOption => Some(super::core_option_text(app, &self.shell.catalog)),
                 QuickItem::Mangohud => {
                     Some(self.shell.catalog.text(match app.selected_mangohud().0 {
                         "" => "menu.as_system",

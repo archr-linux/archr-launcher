@@ -75,8 +75,21 @@ impl Settings {
     /// Rows whose every value runs something (`usbgadget` for the USB cable
     /// function): L/R would apply each value on the way, so the value comes
     /// from the list only, however short.
+    /// Rows whose every change runs something on the console (the USB
+    /// gadget, the GPU driver and its reboot, the sleep mode, the sound
+    /// output, the CPU governor, the language, the time zone): chosen from
+    /// a list, never stepped through the ones between with L/R.
     pub fn list_only(id: Id) -> bool {
-        id == Id::UsbMode
+        matches!(
+            id,
+            Id::UsbMode
+                | Id::Gpu
+                | Id::Suspend
+                | Id::Audio
+                | Id::Governor
+                | Id::Language
+                | Id::Timezone
+        )
     }
     /// A value row whose choices are many enough for a list on A.
     pub fn listable(&self, id: Id, kind: Kind) -> bool {
@@ -400,7 +413,9 @@ mod tests {
         state.open(Page::Power);
         assert_eq!(Id::Idle.choices().len(), MIN);
         assert!(state.listable(Id::Idle, Kind::Value));
-        assert!(!state.listable(Id::Governor, Kind::Value));
+        // Fewer, but each change runs something: a list too.
+        assert!(state.listable(Id::Governor, Kind::Value));
+        assert!(!state.listable(Id::ClockFormat, Kind::Value));
         assert!(!state.listable(Id::Idle, Kind::Toggle));
     }
     /// Network › USB cable function: every step of L/R would run

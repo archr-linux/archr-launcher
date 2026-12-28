@@ -85,7 +85,9 @@ fn all_locales_and_pages_render_and_selected_on_toggle_has_contrast() {
             }
 
             if page == Page::Performance {
-                // Turbo, under the governor.
+                // Turbo, under the governor: shown where the console has a
+                // boost (without it the check met the GPU row's text).
+                state.turbo_supported = true;
                 state.cursor = state.row_of(Id::Turbo);
                 state.values.insert(Id::Turbo, "1".into());
             }

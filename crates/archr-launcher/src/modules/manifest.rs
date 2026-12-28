@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, fs, path::Path};
 use toml::{Table, Value};
 
 /// The newest API this launcher speaks; every one from 1 up runs.
-pub const API_VERSION: i64 = 5;
+pub const API_VERSION: i64 = 6;
 /// The API that brought `config_write`, `hooks`, `system` and `launch`.
 const API_2: i64 = 2;
 /// The API that brought `cpu-tune`, the detail page and the rows and
@@ -18,6 +18,10 @@ pub const API_3: i64 = 3;
 pub const API_4: i64 = 4;
 /// The API that brought system apps (`runtime = "system"`, `files`).
 pub use super::system_app::API_5;
+/// The API that brought `roms_folder` (a folder of its own the PC sees).
+pub const API_6: i64 = 6;
+/// Where a module's own folder is: `<ROMS_ROOT>/<id>`.
+pub const ROMS_ROOT: &str = "/storage/roms";
 pub const FILE: &str = "module.toml";
 /// Path aliases a module may read; never a free path.
 pub const ALIASES: &[(&str, &str)] = &[
@@ -114,6 +118,10 @@ pub struct Permissions {
     /// API 5, system apps only: the app reads, changes and deletes all the
     /// user's files and runs as the system.
     pub files: bool,
+    /// API 6: `/storage/roms/<id>/`, created on install, its own to write
+    /// (and the PC's, over the network shares); every other folder of the
+    /// ROMs stays as `read` grants it.
+    pub roms_folder: bool,
 }
 impl Permissions {
     fn lists(&self) -> [(&'static str, &Vec<String>); 6] {
@@ -137,6 +145,7 @@ impl Permissions {
             (self.net, "net"),
             (self.launch, "launch"),
             (self.files, "files"),
+            (self.roms_folder, "roms_folder"),
         ] {
             if on {
                 tokens.insert(token.into());
@@ -163,6 +172,7 @@ impl Permissions {
             launch: self.launch && !has("launch"),
             install: new("install", &self.install),
             files: self.files && !has("files"),
+            roms_folder: self.roms_folder && !has("roms_folder"),
         }
     }
     /// Only what `granted` already holds.
@@ -181,6 +191,7 @@ impl Permissions {
             launch: self.launch && !new.launch,
             install: old(&self.install, &new.install),
             files: self.files && !new.files,
+            roms_folder: self.roms_folder && !new.roms_folder,
         }
     }
     /// Anything API 1 did not have.
@@ -462,6 +473,11 @@ pub fn parse(source: &str) -> Result<(Manifest, Vec<String>), Vec<String>> {
     if !permissions.install.is_empty() && api_version.is_some_and(|v| v < API_4) {
         errors.push(format!("permissions.install: needs api_version = {API_4}"));
     }
+    if permissions.roms_folder && api_version.is_some_and(|v| v < API_6) {
+        errors.push(format!(
+            "permissions.roms_folder: needs api_version = {API_6}"
+        ));
+    }
     if permissions.files && !system {
         errors.push("permissions.files: only for a system app (runtime = \"system\")".into());
     }
@@ -577,6 +593,7 @@ fn read_permissions(
             "launch",
             "install",
             "files",
+            "roms_folder",
         ]
         .contains(&key.as_str())
         {
@@ -587,6 +604,7 @@ fn read_permissions(
     let net = reader.flag("net").unwrap_or(false);
     let launch = reader.flag("launch").unwrap_or(false);
     let files = reader.flag("files").unwrap_or(false);
+    let roms_folder = reader.flag("roms_folder").unwrap_or(false);
     let mut list = |key: &str, allowed: &[&str]| -> Vec<String> {
         let values = reader.texts(key);
         for value in &values {
@@ -622,6 +640,7 @@ fn read_permissions(
         launch,
         install,
         files,
+        roms_folder,
     }
 }
 /// Systems whose entries are programs the device runs: never `install`.
@@ -1291,6 +1310,22 @@ id = "jogos"
     }
 
     #[test]
+    fn roms_folder_needs_api_6_and_is_granted_apart() {
+        let module = |api: i64| {
+            format!(
+                "id = \"ajuste-cpu\"\nversion = \"1.0.0\"\napi_version = {api}\nname = \"A\"\n\
+                 [run]\nruntime = \"sh\"\nentry = \"main.sh\"\nmode = \"oneshot\"\n\
+                 [permissions]\nroms_folder = true\n"
+            )
+        };
+        let (ok, _) = parse(&module(6)).expect("api 6");
+        assert!(ok.permissions.roms_folder);
+        assert!(ok.permissions.tokens().contains("roms_folder"));
+        assert!(!ok.permissions.without(&["roms_folder".into()]).roms_folder);
+        let old = parse(&module(5)).unwrap_err();
+        assert!(old.iter().any(|e| e.contains("roms_folder")), "{old:?}");
+    }
+    #[test]
     fn identity_run_and_permissions_are_fatal() {
         let errors = parse("id = \"X\"\nversion = \"1\"\n[permissions]\nwrite = [\"saves\"]\nfoo = 1\n[permissions.x]\n")
             .unwrap_err();
@@ -1369,7 +1404,15 @@ id = "jogos"
                 .join("\n");
             assert!(parse(&bad).is_err(), "{line}");
         }
-        assert!(api_ok(1) && api_ok(3) && api_ok(4) && api_ok(5) && !api_ok(6) && !api_ok(0));
+        assert!(
+            api_ok(1)
+                && api_ok(3)
+                && api_ok(4)
+                && api_ok(5)
+                && api_ok(6)
+                && !api_ok(7)
+                && !api_ok(0)
+        );
     }
 
     #[test]

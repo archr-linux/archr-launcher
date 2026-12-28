@@ -34,6 +34,7 @@ pub use theme::{
 };
 
 pub mod convert;
+pub mod core_options;
 #[cfg(feature = "sdl")]
 pub mod covers;
 pub mod folders;

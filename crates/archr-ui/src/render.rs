@@ -3291,6 +3291,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let extra = |item: &QuickItem| match item {
             QuickItem::Core => 4.,
             QuickItem::Mangohud
+            | QuickItem::CoreOption
             | QuickItem::Npu
             | QuickItem::OutputScale
             | QuickItem::Compat
@@ -3317,6 +3318,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 0.
             }
             + if items.contains(&QuickItem::Npu) {
+                6.
+            } else {
+                0.
+            }
+            + if items.contains(&QuickItem::CoreOption) {
                 6.
             } else {
                 0.
@@ -3522,6 +3528,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 QuickItem::Core => Some(app.selected_core().1),
                 QuickItem::Mangohud => Some(app.selected_mangohud().0),
                 QuickItem::Npu => Some(app.selected_npu().0),
+                QuickItem::CoreOption => app.core_option().map(|(_, v)| v),
                 QuickItem::OutputScale => Some(app.selected_output().0),
                 QuickItem::Compat => Some(app.selected_compat().0),
                 _ => None,
@@ -3536,6 +3543,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             };
             let value = match (item, value) {
                 (QuickItem::Core, _) => app.core_label(&self.shell.catalog),
+                (QuickItem::CoreOption, _) => core_option_text(app, &self.shell.catalog),
                 (QuickItem::Mangohud | QuickItem::Npu | QuickItem::OutputScale, "") => {
                     self.shell.catalog.text("menu.as_system")
                 }
@@ -4484,5 +4492,14 @@ mod frame_stats {
                 s.since = Some(now);
             }
         });
+    }
+}
+
+/// The game's core option as the menu shows it: "as the core" or the
+/// model ("128K").
+pub fn core_option_text(app: &App, catalog: &crate::i18n::I18n) -> String {
+    match app.core_option().and_then(|(_, v)| crate::core_options::short(v)) {
+        Some(short) => short.to_owned(),
+        None => catalog.text("menu.as_core"),
     }
 }

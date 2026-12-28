@@ -1804,6 +1804,7 @@ fn restore_this_games_settings_sits_above_delete_and_asks_first() {
         rom: "game-7.zip".into(),
         name: "Game 7".into(),
         shown: vec!["Snes9x/game-7.opt".into()],
+        folder: Vec::new(),
         keys: 1,
         on_action: false,
     };
@@ -1857,4 +1858,46 @@ fn the_first_boot_question_takes_its_answer_once() {
     app.launcher_choice = Some(false);
     app.reports_notice = Some(Default::default());
     assert!(!app.choice_shown());
+}
+
+#[test]
+fn a_zx_spectrum_game_menu_steps_its_model() {
+    let mut data = FakeData::library();
+    data.systems.push(SystemEntry {
+        name: "zxspectrum".into(),
+        fullname: "ZX Spectrum".into(),
+        game_count: 1,
+        dir_mtime: 0,
+        source_fingerprint: 0,
+    });
+    data.games.insert("zxspectrum".into(), games(1));
+    data.zx_model = Some(String::new());
+    let mut app = in_games("zxspectrum", 0);
+    app.handle(Button::Y, &data);
+    let items = app.quick_menu_items(&data);
+    let at = items
+        .iter()
+        .position(|i| *i == QuickItem::CoreOption)
+        .expect("the model row");
+    app.cursor = at;
+    assert_eq!(
+        app.handle(Button::R, &data),
+        Outcome::SetCoreOption {
+            system: "zxspectrum".into(),
+            game: 0,
+            key: "fuse_machine".into(),
+            value: "Spectrum 48K".into(),
+        }
+    );
+    app.handle(Button::R, &data);
+    assert_eq!(app.core_option().unwrap().1, "Spectrum 128K");
+    // Back past the first: "as the core", no line for the game.
+    for _ in 0..2 {
+        app.handle(Button::L, &data);
+    }
+    assert_eq!(app.core_option().unwrap().1, "");
+    // Another system's games have no model row.
+    let mut nes = in_games("nes", 0);
+    nes.handle(Button::Y, &data);
+    assert!(!nes.quick_menu_items(&data).contains(&QuickItem::CoreOption));
 }

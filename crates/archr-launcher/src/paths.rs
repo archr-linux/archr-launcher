@@ -38,6 +38,17 @@ impl Paths {
         prefix(self.root.as_deref(), path)
     }
 }
+/// A system of the catalog keeps its ROMs in `/storage/roms/<name>`, or is
+/// named so: a module never takes that folder for its own.
+pub fn is_system_folder(paths: &Paths, name: &str) -> bool {
+    let Ok(text) = archr_io::read_utf8(&paths.systems, 4 << 20, archr_io::Symlinks::Follow) else {
+        // No catalog to tell: the folder is not taken.
+        return false;
+    };
+    text.contains(&format!("<name>{name}</name>"))
+        || text.contains(&format!("/storage/roms/{name}<"))
+        || text.contains(&format!("/storage/roms/{name}/"))
+}
 /// ArchR systems catalogs: the user override, then the packaged one.
 pub const CATALOGS: [&str; 2] = [
     "/storage/.config/archr/systems.cfg",

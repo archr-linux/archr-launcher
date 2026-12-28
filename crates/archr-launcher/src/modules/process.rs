@@ -39,6 +39,8 @@ pub struct Plan {
     pub net: bool,
     /// Read-only folders granted by `read`.
     pub read: Vec<PathBuf>,
+    /// Its own writable folder under the ROMs (`roms_folder`), the PC's too.
+    pub roms: Option<PathBuf>,
     /// The system's resolv.conf, for a `net` module's DNS.
     pub resolv: String,
     pub memory_mb: u32,
@@ -261,6 +263,10 @@ pub fn sandbox(plan: &Plan, seccomp: bool) -> Vec<String> {
     property(format!("BindReadOnlyPaths=-{}", plan.secrets.display()));
     for path in &plan.read {
         property(format!("BindReadOnlyPaths=-{}", path.display()));
+    }
+    // After the read-only ROMs: this one folder inside them is writable.
+    if let Some(roms) = &plan.roms {
+        property(format!("BindPaths={}", roms.display()));
     }
     for hidden in HIDDEN {
         if plan
@@ -533,6 +539,28 @@ mod tests {
             assert!(args.contains(expected), "{expected} in {args}");
         }
         assert!(!args.contains("archr-mod "), "no shared user: {args}");
+        // Without roms_folder nothing under the ROMs is writable.
+        assert!(!args.contains("BindPaths=/storage/roms"), "{args}");
+        let own = sandbox(
+            &Plan {
+                roms: Some("/storage/roms/x".into()),
+                ..plan.clone()
+            },
+            true,
+        );
+        let at = |p: &str| {
+            own.iter()
+                .position(|a| a == p)
+                .unwrap_or_else(|| panic!("{p}"))
+        };
+        // Its own folder writable, bound after the read-only ROMs; the rest
+        // of them stays read-only.
+        assert!(at("BindPaths=/storage/roms/x") > at("BindReadOnlyPaths=-/storage/roms"));
+        let writable: Vec<&String> = own
+            .iter()
+            .filter(|a| a.starts_with("BindPaths=/storage/roms"))
+            .collect();
+        assert_eq!(writable, ["BindPaths=/storage/roms/x"]);
         assert!(args.contains("-p TasksMax=16"), "the least: {args}");
         let app = sandbox(
             &Plan {

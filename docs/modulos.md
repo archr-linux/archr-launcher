@@ -6,11 +6,11 @@ conversa por JSON. O módulo **declara** no `module.toml` o que acrescenta
 receber) e o launcher desenha tudo com os próprios componentes. O módulo nunca
 desenha pixels, nunca lê o controle e nunca roda como root.
 
-Este guia descreve a **API 5**. Módulos com `api_version` de 1 a 3
+Este guia descreve a **API 6**. Módulos com `api_version` de 1 a 3
 continuam rodando; as permissões `config_write`, `hooks`, `system` e `launch`
 exigem `api_version = 2`; o `cpu-tune` e a página de detalhe exigem
 `api_version = 3` (seção 9); o app com telas próprias e a permissão `install`
-exigem `api_version = 4` (seção 10); os apps do sistema, como o Arquivos, exigem `api_version = 5` (seção 11). A especificação completa das fases 2 e 3 (ameaças,
+exigem `api_version = 4` (seção 10); os apps do sistema, como o Arquivos, exigem `api_version = 5` (seção 11); a pasta própria nas ROMs (`roms_folder`) exige `api_version = 6` (seção 12). A especificação completa das fases 2 e 3 (ameaças,
 mitigações, o que ainda aguarda) está em
 `docs/superpowers/specs/2026-10-29-modulos-fases-2-3.md`. Linguagens garantidas na imagem:
 **sh/bash + `jq`** e **binários aarch64**. Python pode existir na imagem, mas
@@ -51,8 +51,8 @@ tipos errados) aparecem mas não impedem.
 ```toml
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
-api_version = 4                 # de 1 a 5
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.21.21), não a do sistema
+api_version = 4                 # de 1 a 6
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.21.22), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -77,6 +77,7 @@ memory_mb = 16                  # padrão 32, entre 8 e 64
 # system = ["cpu-profile"]                # API 2
 # launch = true                           # API 2
 # install = ["gb", "ports"]               # API 4
+# roms_folder = true                      # API 6
 
 [[hooks]]
 event = "focus.game"
@@ -209,6 +210,7 @@ usuário do próprio módulo. O valor também chega no `initialize` e no
 | `launch = true` | `game.launch` logo após o usuário escolher uma ação do módulo (API 2) | "Abre jogos" |
 | `install = ["gb", ...]` | `rom.install`/`rom.list`/`rom.remove` nesses sistemas, `port.*` com `"ports"`, só para o que o próprio módulo instalou (API 4) | "Instala jogos em: Game Boy, …, Ports (PortMaster)" (âmbar) |
 | `[app]` | um item próprio no carrossel e telas do módulo (API 4) | "Tem telas próprias" |
+| `roms_folder = true` | `/storage/roms/<id>/` própria e gravável, criada antes de o módulo rodar e vista pelo PC (Samba, HTTP); o resto das ROMs segue como `read` diz (API 6; seção 12) | "Tem uma pasta própria nas ROMs, que o PC também vê" (âmbar junto com `net`) |
 | `files = true` | só com `runtime = "system"`: o app do sistema lê e escreve nos seus arquivos, com as regras dele (API 5; seção 11) | "Lê, muda e apaga todos os seus arquivos; roda como o sistema" (âmbar) |
 
 As permissões em âmbar aparecem primeiro na lista.
@@ -330,7 +332,8 @@ Toda mensagem tem `"jsonrpc": "2.0"`.
 
 `HOME` e `ARCHR_MODULE_DATA` (pasta gravável), `ARCHR_MODULE_DIR` (código, só
 leitura), `ARCHR_MODULE_SETTINGS` (JSON dos ajustes), `ARCHR_MODULE_SECRETS`
-(JSON das linhas `secret`; ausente sem elas), `ARCHR_MODULE_ID`,
+(JSON das linhas `secret`; ausente sem elas), `ARCHR_MODULE_ROMS` (a pasta
+própria nas ROMs, só com `roms_folder`), `ARCHR_MODULE_ID`,
 `ARCHR_API_VERSION`, `ARCHR_LAUNCHER_VERSION`, `ARCHR_LANG`, `ARCHR_DEVICE`.
 
 ### Launcher → módulo, pedidos (têm `id`, exigem resposta)
@@ -1334,7 +1337,43 @@ que o módulo da Loja esteja instalado (aí a linha aparece e o aviso explica).
 ### 11.4 `ARCHR_API_VERSION`
 
 A variável `ARCHR_API_VERSION` que o launcher passa a um módulo é a **API do
-launcher** (hoje 5), não a do módulo; os módulos de API 1 a 4 continuam rodando
+launcher** (hoje 6), não a do módulo; os módulos de API 1 a 4 continuam rodando
 sem mudança. Um launcher mais velho recusa um `api_version = 5` ("API mais nova
 que a do launcher"), então um módulo de app do sistema não instala em
 launchers anteriores à 0.20.0.
+
+## 12. API 6 — pasta própria nas ROMs (`roms_folder`)
+
+Para arquivos que o usuário troca com o PC (exportar e importar um perfil, por
+exemplo), um módulo pede uma pasta própria dentro das ROMs:
+
+```toml
+api_version = 6
+min_launcher = "0.21.22"
+
+[permissions]
+roms_folder = true
+```
+
+- A pasta é `/storage/roms/<id>/` (`ARCHR_MODULE_ROMS`). O launcher a cria
+  antes de o módulo rodar, com o dono sendo o usuário do módulo e modo 0755:
+  o PC a vê pelas pastas de rede (Samba, HTTP) e grava nela como o sistema.
+- Só ela é gravável. Sem `read = ["roms"]` o módulo não vê o resto das ROMs;
+  com ele, o resto continua só leitura (`BindReadOnlyPaths=/storage/roms`, e a
+  pasta própria por cima com `BindPaths`). `backup` e `backups` continuam
+  inacessíveis.
+- Um `id` que é nome de pasta de um sistema do catálogo (`gb`, `snes`…), de um
+  apelido (`bios`, `screenshots`) ou de `backup`/`backups` nunca ganha a
+  pasta; nem uma pasta que já existe e não é do módulo. Nesses casos o módulo
+  não roda (o log do launcher diz por quê).
+- Remover o módulo **não apaga** a pasta: ela é do usuário.
+- Na Loja, a permissão aparece como "Tem uma pasta própria nas ROMs, que o PC
+  também vê", em âmbar se o módulo também tem `net`.
+
+Exemplo, num oneshot `sh`:
+
+```sh
+#!/bin/sh
+# Exporta o perfil para o PC buscar em \\<console>\roms\ajuste-cpu\
+cp "$ARCHR_MODULE_DATA/perfil.json" "$ARCHR_MODULE_ROMS/perfil.json"
+```

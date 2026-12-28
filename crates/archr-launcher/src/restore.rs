@@ -85,6 +85,36 @@ pub fn files(places: &Places, rom: &Path, corenames: &[String]) -> Vec<(PathBuf,
 }
 
 /// Removes them; one already gone is not a failure. Err: the toast's detail.
+/// RetroArch's content-directory files under the cores named: the game's
+/// folder's (`<core>/<folder>.opt`...), which every game in the folder
+/// shares. Not when the folder is named like the core (its own options).
+pub fn folder_files(places: &Places, rom: &Path, corenames: &[String]) -> Vec<(PathBuf, String)> {
+    let Some(folder) = rom
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|s| s.to_str())
+    else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for core in corenames.iter().filter(|core| core.as_str() != folder) {
+        let places = CONFIG
+            .iter()
+            .map(|ext| (&places.config, *ext))
+            .chain([(&places.remaps, REMAP)]);
+        for (dir, ext) in places {
+            let name = format!("{folder}.{ext}");
+            let path = dir.join(core).join(&name);
+            if fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+                found.push((path, format!("{core}/{name}")));
+            }
+        }
+    }
+    found.sort_by(|a, b| a.1.cmp(&b.1));
+    found.dedup_by(|a, b| a.0 == b.0);
+    found
+}
+
 pub fn remove(files: &[(PathBuf, String)]) -> Result<(), &'static str> {
     for (path, _) in files {
         match fs::remove_file(path) {

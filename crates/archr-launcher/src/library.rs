@@ -622,6 +622,12 @@ impl Library {
                 let entries = vec![(OUTPUT_SCALE, value)];
                 self.save_game(system, rom, entries, "error.output_scale_save")?;
             }
+            Outcome::SetCoreOption {
+                system,
+                game,
+                key,
+                value,
+            } => self.set_core_option(&system, game, &key, &value)?,
             Outcome::SetCompat {
                 system,
                 game,
@@ -977,11 +983,13 @@ impl Library {
         let game = self.games(system).get(index)?;
         let rom = self.rom_name(system, index).ok()?;
         let files = self.own_files(system, &game.path);
+        let folder = self.folder_files(system, &game.path);
         Some(archr_ui::state::Restore {
             system: system.to_owned(),
             rom: game.path.clone(),
             name: game.name.clone(),
             shown: files.into_iter().map(|(_, shown)| shown).collect(),
+            folder: folder.into_iter().map(|(_, shown)| shown).collect(),
             keys: self.own_keys(system, &rom).len(),
             on_action: false,
         })
@@ -999,6 +1007,10 @@ impl Library {
             .ok_or("remove.gone")?;
         let rom = self.rom_name(&system, index).map_err(|_| "remove.gone")?;
         crate::restore::remove(&self.own_files(&system, &plan.rom))?;
+        // The folder's files only when the question named them.
+        if !plan.folder.is_empty() {
+            crate::restore::remove(&self.folder_files(&system, &plan.rom))?;
+        }
         let key = (system.clone(), rom.clone());
         self.overrides.remove(&key);
         self.mangohud.remove(&key);
@@ -1042,6 +1054,85 @@ impl Library {
     /// RetroArch's files of this game under every core its system runs.
     fn own_files(&self, system: &str, rom: &std::path::Path) -> Vec<(std::path::PathBuf, String)> {
         let places = crate::restore::Places::new(&self.paths);
+        crate::restore::files(&places, rom, &self.corenames(system))
+    }
+    /// The content-directory files of the game's folder, the same cores.
+    fn folder_files(
+        &self,
+        system: &str,
+        rom: &std::path::Path,
+    ) -> Vec<(std::path::PathBuf, String)> {
+        let places = crate::restore::Places::new(&self.paths);
+        crate::restore::folder_files(&places, rom, &self.corenames(system))
+    }
+    /// The game's RetroArch per-game options file under its current core,
+    /// and that core's option the menu shows (`core_options`).
+    fn option_file(
+        &self,
+        system: &str,
+        game: usize,
+    ) -> Option<(
+        &'static archr_ui::core_options::CoreOption,
+        std::path::PathBuf,
+        std::path::PathBuf,
+    )> {
+        use archr_ui::state::DataSource as _;
+        let (emulator, core) = self.current_core(system, game)?;
+        let option = archr_ui::core_options::for_core(&emulator, &core)?;
+        let places = crate::restore::Places::new(&self.paths);
+        let corename = crate::restore::corename(&places.cores, &core)?;
+        let rom = &self.games(system).get(game)?.path;
+        let stem = rom.file_stem()?.to_str()?;
+        let dir = places.config.join(&corename);
+        Some((
+            option,
+            dir.join(format!("{stem}.opt")),
+            dir.join(format!("{corename}.opt")),
+        ))
+    }
+    /// The game's core option set (or taken away, ""), in its per-game
+    /// options file: started from the core's own options the first time,
+    /// so the game keeps the user's other choices; removed when empty.
+    fn set_core_option(
+        &self,
+        system: &str,
+        game: usize,
+        key: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        let Some((option, file, core)) = self.option_file(system, game) else {
+            return Err("error.operation".into());
+        };
+        if option.key != key || !option.choices.contains(&value) {
+            return Err("error.operation".into());
+        }
+        let read = |path: &std::path::Path| {
+            archr_io::read_utf8(path, 256 << 10, archr_io::Symlinks::Reject).ok()
+        };
+        let before = read(&file).or_else(|| read(&core)).unwrap_or_default();
+        let text = archr_ui::core_options::write(&before, key, value);
+        let result = if text.is_empty() || (value.is_empty() && !file.exists()) {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        } else {
+            std::fs::create_dir_all(file.parent().unwrap_or(&file)).and_then(|()| {
+                // Beside it, then over it in one step.
+                let mut tmp = file.clone().into_os_string();
+                tmp.push(".tmp");
+                let tmp = std::path::PathBuf::from(tmp);
+                std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &file))
+            })
+        };
+        result.map_err(|e| {
+            log::warn!("{}: {e}", file.display());
+            "error.core_option_save".to_owned()
+        })
+    }
+    /// The `corename`s of the RetroArch cores the system runs.
+    fn corenames(&self, system: &str) -> Vec<String> {
+        let places = crate::restore::Places::new(&self.paths);
         let mut names: Vec<String> = self
             .definition(system)
             .into_iter()
@@ -1052,7 +1143,7 @@ impl Library {
             .collect();
         names.sort();
         names.dedup();
-        crate::restore::files(&places, rom, &names)
+        names
     }
     fn forget_game(&mut self, system: &str, rom: &std::path::Path) {
         let Some(at) = self.games(system).iter().position(|g| g.path == rom) else {
@@ -1250,6 +1341,19 @@ impl DataSource for Library {
         let on = config.and_then(|cfg| cfg.get_setting(MANGOHUD, Some(system), None));
         let system = if on.as_deref() == Some("1") { "1" } else { "0" };
         (own, system.to_owned())
+    }
+    fn core_option(
+        &self,
+        system: &str,
+        game: usize,
+    ) -> Option<(&'static archr_ui::core_options::CoreOption, String)> {
+        let (option, file, _) = self.option_file(system, game)?;
+        let value = archr_io::read_utf8(&file, 256 << 10, archr_io::Symlinks::Reject)
+            .ok()
+            .and_then(|text| archr_ui::core_options::read(&text, option.key))
+            .filter(|v| option.choices.contains(&v.as_str()))
+            .unwrap_or_default();
+        Some((option, value))
     }
     fn npu(&self, system: &str, game: usize) -> (String, String) {
         let rom = self.rom_name(system, game).unwrap_or_default();

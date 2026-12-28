@@ -716,6 +716,18 @@ impl Cx<'_> {
                     &[("count", &count)],
                 ));
             }
+            if !restore.folder.is_empty() {
+                let folder = restore
+                    .rom
+                    .parent()
+                    .and_then(std::path::Path::file_name)
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default();
+                lines.push(catalog.format(
+                    "restore.folder",
+                    &[("files", &restore.folder.join(", ")), ("folder", folder)],
+                ));
+            }
             lines.push(self.text("restore.detail"));
             let question = catalog.format("restore.question", &[("name", &restore.name)]);
             ask(
@@ -1535,6 +1547,17 @@ impl Cx<'_> {
                 }
                 QuickItem::Shots => row.right = Some(app.progress.shots.len().to_string()),
                 QuickItem::Core => row.value = Some(app.core_label(catalog)),
+                QuickItem::CoreOption => {
+                    row.value = Some(
+                        match app
+                            .core_option()
+                            .and_then(|(_, v)| archr_ui::core_options::short(v))
+                        {
+                            Some(short) => short.to_owned(),
+                            None => info_text(catalog, "menu.as_core"),
+                        },
+                    )
+                }
                 QuickItem::Mangohud => {
                     row.value = Some(info_text(
                         catalog,
@@ -1846,6 +1869,12 @@ impl Cx<'_> {
                     match r.kind {
                         Kind::Toggle => row.toggle = Some(value == "1"),
                         Kind::Check => row.check = Some(value == "1"),
+                        // Chosen from a list: no ◀ ▶, they would not step it.
+                        Kind::Value
+                            if Settings::list_only(r.id) && state.listable(r.id, r.kind) =>
+                        {
+                            row.right = Some(state.display_value(r.id, catalog))
+                        }
                         Kind::Value | Kind::Slider { .. } => {
                             row.value = Some(state.display_value(r.id, catalog))
                         }
