@@ -180,6 +180,11 @@ impl App {
     }
 
     /// Columns of the games screen when the view lays it out as a grid.
+    /// A list drawn as a grid of `columns` (the Clássico's shelf) moves by
+    /// rows and columns; None: a plain list. `set_view` sets it again.
+    pub fn set_games_grid(&mut self, columns: Option<usize>) {
+        self.games_grid = columns;
+    }
     pub fn games_grid(&self) -> Option<usize> {
         self.games_grid
     }

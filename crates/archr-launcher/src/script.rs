@@ -1,5 +1,6 @@
-//! Hidden PC-only navigation driver. Tokens are buttons, WAIT or QUIT.
-use archr_launcher::state::Button;
+//! Hidden PC-only navigation driver, for both launchers' tests. Tokens are
+//! buttons, WAIT, SNAPSHOT or QUIT.
+use crate::state::Button;
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},

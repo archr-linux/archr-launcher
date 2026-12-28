@@ -2,7 +2,6 @@
 //! The loop's own work is `archr_launcher::host`, shared with the Clássico.
 mod fb;
 mod roms_move;
-mod script;
 mod transition;
 use archr_config::SystemCfg;
 use archr_launcher::{
@@ -12,7 +11,7 @@ use archr_launcher::{
     library::Library,
     paths::Paths,
     preview::{Preview, Want},
-    resume,
+    resume, script,
     state::{App, Button, DataSource, Outcome, Screen},
 };
 use archr_ui::{

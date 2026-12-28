@@ -30,6 +30,7 @@ pub mod rescrape;
 pub mod restore;
 pub mod resume;
 pub mod saves;
+pub mod script;
 pub mod wifi;
 mod worker;
 

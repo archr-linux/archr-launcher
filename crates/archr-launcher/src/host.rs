@@ -223,6 +223,9 @@ pub struct Host {
     pub visible_since: Option<Instant>,
     /// The startup configuration, until the loop starts.
     pub startup_config: Option<SystemCfg>,
+    /// The recent games are read for `App::recent` without a home view
+    /// (the Clássico's Continuar row).
+    pub want_recent: bool,
     npu: Option<JoinHandle<Vec<String>>>,
     output_scale: Option<JoinHandle<Option<Vec<String>>>>,
     records: Option<(Records, Option<Vec<resume::Record>>)>,
@@ -484,6 +487,7 @@ impl Host {
             resuming,
             visible_since: None,
             startup_config,
+            want_recent: false,
             npu,
             output_scale,
             records,
@@ -1035,8 +1039,9 @@ impl Host {
         if app.screen != Screen::Switcher {
             self.records = None;
         }
-        // The Continue shelf, without opening the switcher.
-        if app.home.is_none() {
+        // The Continue shelf, without opening the switcher (and the
+        // Clássico's Continuar row, `want_recent`).
+        if app.home.is_none() && !self.want_recent {
             self.home_records = None;
         } else if self.recent_due {
             let (reader, read) = self
@@ -1387,6 +1392,29 @@ impl Host {
         let app_shot = app_shot.as_ref().and_then(copy);
         let app_near: Vec<PathBuf> = app_near.iter().filter_map(copy).collect();
         (app_cover, app_near, app_shot)
+    }
+
+    /// Continues `recent` where it was left (the switcher's and the
+    /// resume's `Outcome::Continue`): the launch, now or once the pending
+    /// writes are done.
+    pub fn continue_recent(&mut self, recent: &archr_ui::resume::Recent) -> Option<Outcome> {
+        self.library.entry = resume::entry(&self.library, recent);
+        self.resuming = None;
+        self.dirty = true;
+        let requested = Outcome::Launch {
+            system: recent.system.clone(),
+            game: recent.game,
+        };
+        if self.library.pending_writes > 0
+            || self.settings.mutations_pending()
+            || self.moonlight.state.busy
+        {
+            self.deferred = Some(requested);
+            None
+        } else {
+            self.deferred = None;
+            Some(requested)
+        }
     }
 
     /// The app pictures copied and asked for, for the black box.

@@ -294,36 +294,7 @@ pub(super) fn compat_texts(app: &App) -> (&'static str, &'static str) {
 }
 /// The catalog key of a quick menu item's name (a module's has its own).
 pub(super) fn quick_key(item: &QuickItem) -> &'static str {
-    match item {
-        QuickItem::Play => "hint.play",
-        QuickItem::Favorite => "hint.favorite",
-        QuickItem::Details => "menu.details",
-        QuickItem::Saves => "menu.saves",
-        QuickItem::Shots => "menu.shots",
-        QuickItem::Achievements => "menu.achievements",
-        QuickItem::Settings => "settings.title",
-        QuickItem::Netplay => "netplay.menu",
-        QuickItem::Core => "menu.core",
-        QuickItem::Mangohud => "menu.mangohud",
-        QuickItem::Npu => "menu.npu",
-        QuickItem::OutputScale => "menu.output_scale",
-        QuickItem::Compat => "menu.compat",
-        QuickItem::Restore => "menu.restore",
-        QuickItem::Move => "menu.move",
-        QuickItem::RestoreOrder => "menu.restore_order",
-        QuickItem::Hide => "menu.hide",
-        QuickItem::ShowHidden => "menu.show_hidden",
-        QuickItem::ForgetRecent => "menu.forget_recent",
-        QuickItem::Search => "menu.search",
-        QuickItem::Folders => "menu.folders",
-        QuickItem::FavoritesFirst => "menu.favorites_first",
-        QuickItem::Suspend => "menu.suspend",
-        QuickItem::Reboot => "menu.reboot",
-        QuickItem::Shutdown => "menu.shutdown",
-        QuickItem::Module(_) => "",
-        QuickItem::Delete(false) => "menu.delete_game",
-        QuickItem::Delete(true) => "menu.delete_port",
-    }
+    item.key()
 }
 
 /// Status text is never ellipsized: full, compact, then the name without its
