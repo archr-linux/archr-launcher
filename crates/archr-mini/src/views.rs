@@ -665,3 +665,22 @@ pub fn carousel(g: &mut Grid, c: &Carousel<'_>) {
     g.text(cx, bottom - 18, c.position, Text::tone(2).center());
     ui::footer(g, c.hints, None);
 }
+
+/// The idle screen (m13): the clock large in the middle, a short line, the
+/// date and the status under it; more lines (weather, music, the last
+/// game) under those when they are on. Nothing else on the screen.
+pub fn idle(g: &mut Grid, clock: Option<&str>, date: Option<&str>, lines: &[String]) {
+    let (cx, cy) = (g.w / 2, g.h / 2);
+    if let Some(clock) = clock {
+        g.text(cx, cy - 24, clock, Text::default().title().center());
+        g.hl(cx - 40, cy - 6, 80, 2);
+    }
+    if let Some(date) = date {
+        g.text(cx, cy - 2, date, Text::tone(2).center().max(g.w - 16));
+    }
+    let mut y = cy + 14;
+    for line in lines {
+        g.text(cx, y, line, Text::tone(2).center().max(g.w - 16));
+        y += 14;
+    }
+}

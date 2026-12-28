@@ -226,6 +226,10 @@ pub struct Host {
     /// The recent games are read for `App::recent` without a home view
     /// (the Clássico's Continuar row).
     pub want_recent: bool,
+    /// The front draws the cards' time bars: redraw while any shows.
+    pub toast_bars: bool,
+    /// The idle screen's wait instead of Battery and power's (tests).
+    pub idle_after: Option<Duration>,
     npu: Option<JoinHandle<Vec<String>>>,
     output_scale: Option<JoinHandle<Option<Vec<String>>>>,
     records: Option<(Records, Option<Vec<resume::Record>>)>,
@@ -518,6 +522,8 @@ impl Host {
             visible_since: None,
             startup_config,
             want_recent: false,
+            toast_bars: true,
+            idle_after: None,
             npu,
             output_scale,
             records,
@@ -781,8 +787,9 @@ impl Host {
             shell.toasts.push(toast, now);
         }
         // The cards change and their time bars move.
-        // Not under the idle screen, which shows none.
-        self.dirty |= shell.idle.is_none() && !shell.toasts.shown().is_empty();
+        // Not under the idle screen, which shows none. A front without time
+        // bars (the Clássico) redraws only when the cards change.
+        self.dirty |= self.toast_bars && shell.idle.is_none() && !shell.toasts.shown().is_empty();
         if let Some(shortcuts) = settings.state.take_shortcuts() {
             library.set_shortcuts(shortcuts.clone());
             app.shortcuts = shortcuts;
@@ -1313,6 +1320,9 @@ impl Host {
     pub fn idle_screen(&mut self, fe: &mut impl Frontend, scripted: bool) -> Vec<PathBuf> {
         let settings = &self.settings;
         self.idle_prefs = archr_ui::idle::Prefs::read(|id| settings.state.value(id));
+        if let Some(after) = self.idle_after {
+            self.idle_prefs.after = Some(after);
+        }
         let idle_prefs = self.idle_prefs;
         let now = Instant::now();
         let unix_ms = unix_millis();

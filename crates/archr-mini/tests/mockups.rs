@@ -158,6 +158,12 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
                 ],
             );
         }
+        "m13-descanso" => views::idle(
+            &mut g,
+            Some("14:32"),
+            Some("sábado, 27 de dezembro"),
+            &["Bateria 78% · Wi-Fi Casa-5G".into()],
+        ),
         "m23-carrossel-sistemas" => views::carousel(
             &mut g,
             &views::Carousel {
@@ -872,6 +878,7 @@ fn the_first_screens_match_the_mockups_at_every_size() {
     let mut failures = Vec::new();
     for id in [
         "m00-inicio",
+        "m13-descanso",
         "m23-carrossel-sistemas",
         "m23b-carrossel-jogos",
         "m01-sistemas",

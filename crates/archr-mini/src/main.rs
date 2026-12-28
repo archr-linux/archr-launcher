@@ -119,6 +119,14 @@ fn show(
         host.app.saves_page = page;
     }
     out.present(grid, &look.palette)?;
+    // With ARCHR_FRAME_STATS: one line a frame drawn (tests count them).
+    static STATS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *STATS.get_or_init(|| std::env::var_os("ARCHR_FRAME_STATS").is_some()) {
+        eprintln!(
+            "archr-launcher-mini: frame toasts={}",
+            fe.shell.toasts.shown().len()
+        );
+    }
     if let Some(path) = fe.shell.screenshot.take() {
         write_png(&path, grid, &look.palette, out.size())?;
     }
@@ -322,6 +330,16 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         status.start();
     }
     host.want_recent = true;
+    // No time bars on the cards: drawn again only when they change.
+    host.toast_bars = false;
+    // A scripted run may test the idle screen: ARCHR_MINI_IDLE_AFTER_MS is
+    // its wait (Battery and power's are whole minutes).
+    let idle_after = std::env::var("ARCHR_MINI_IDLE_AFTER_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map(std::time::Duration::from_millis);
+    let idle_in_script = idle_after.is_some();
+    host.idle_after = idle_after;
     host.app.classic = true;
     host.settings.state.minimal = true;
     shelf_grid(&mut host, &look, &grid);
@@ -415,12 +433,17 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 host.dirty = true;
             }
         }
-        host.idle_screen(&mut fe, script.is_some());
+        host.idle_screen(&mut fe, script.is_some() && !idle_in_script);
         let _ = host.app_screen(&fe.shell, false);
         if out.take_configured() {
             let (w, h) = out.size();
             grid = Grid::new(w, h, large);
             shelf_grid(&mut host, &look, &grid);
+            host.dirty = true;
+        }
+        // Timed cards leave on their own, input or not (the full launcher
+        // ticks them as it draws; the Clássico draws only on change).
+        if fe.shell.toasts.tick(Instant::now()) {
             host.dirty = true;
         }
         if host.dirty {
@@ -440,8 +463,15 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
         }
         let now = Instant::now();
+        // Wake when the next card leaves, never later.
+        let card = fe.shell.toasts.next_change().map_or(u32::MAX, |at| {
+            at.saturating_duration_since(now).as_millis() as u32 + 1
+        });
         let timeout = if queued.is_empty() && !host.dirty {
-            host.wait_ms(now).min(fe.repeat.wait_ms(now)).min(100)
+            host.wait_ms(now)
+                .min(fe.repeat.wait_ms(now))
+                .min(card)
+                .min(100)
         } else {
             0
         };

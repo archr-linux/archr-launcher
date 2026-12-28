@@ -204,6 +204,11 @@ pub fn draw(
         focus,
         unix,
     };
+    // The idle screen covers everything (m13); any press closes it.
+    if let Some(view) = &shell.idle {
+        cx.idle(g, view);
+        return back;
+    }
     if let Some(text) = &shell.transition {
         views::pending(g, "ArcherOS", &cx.status, text, ("", ""));
     } else if let Some(state) = settings {
@@ -400,6 +405,63 @@ impl Cx<'_> {
             .get(game)
             .map(|g| g.name.clone())
             .unwrap_or_default()
+    }
+
+    /// The idle screen in text (m13): what Battery and power › Idle screen
+    /// turns on: clock, date, the status, the weather, the music playing
+    /// and the last game, each as a line.
+    fn idle(&self, g: &mut Grid, view: &archr_ui::idle::View) {
+        let (catalog, prefs) = (self.catalog, view.prefs);
+        let status = self.shell.status.as_ref();
+        let twelve = status.is_some_and(archr_ui::status::Status::clock_12);
+        let clock = prefs.clock.then(|| match &view.fixed {
+            Some((clock, _)) => clock.clone(),
+            None => archr_ui::status::local_clock(self.unix, twelve),
+        });
+        let date = prefs.date.then(|| match &view.fixed {
+            Some((_, date)) => date.clone(),
+            None => archr_ui::idle::date_text(catalog, self.unix),
+        });
+        let mut lines = Vec::new();
+        if prefs.status {
+            let mut parts = Vec::new();
+            if let Some((level, _)) = self.status.battery {
+                parts.push(format!("{} {level}%", self.text("settings.battery")));
+            }
+            match status
+                .and_then(|s| s.network.as_ref())
+                .map(|(ssid, _)| ssid)
+            {
+                Some(ssid) if !ssid.is_empty() => parts.push(format!("Wi-Fi {ssid}")),
+                _ => {}
+            }
+            if !parts.is_empty() {
+                lines.push(parts.join(" · "));
+            }
+        }
+        if let Some(weather) = view.now.weather.as_ref().filter(|_| prefs.weather) {
+            let temp = weather.temp.to_string();
+            let sky = self.text(&weather.sky);
+            lines.push(if weather.city.is_empty() {
+                catalog.format("idle.weather_short", &[("temp", &temp), ("sky", &sky)])
+            } else {
+                catalog.format(
+                    "idle.weather_line",
+                    &[("temp", &temp), ("sky", &sky), ("city", &weather.city)],
+                )
+            });
+        }
+        if let Some(playing) = view.now.playing.as_ref().filter(|_| prefs.music) {
+            lines.push(if playing.artist.is_empty() {
+                format!("♪ {}", playing.title)
+            } else {
+                format!("♪ {} · {}", playing.title, playing.artist)
+            });
+        }
+        if let Some(last) = view.last.as_ref().filter(|_| prefs.last_game) {
+            lines.push(format!("{}: {}", self.text("idle.last_game"), last.name));
+        }
+        views::idle(g, clock.as_deref(), date.as_deref(), &lines);
     }
 
     /// The START menu in text (m11): "Go to", the shortcuts in a fixed

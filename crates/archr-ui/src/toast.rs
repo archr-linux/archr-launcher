@@ -194,6 +194,11 @@ impl Toasts {
     pub fn shown(&self) -> &[Shown] {
         &self.shown
     }
+    /// When the next card on screen leaves (and a waiting one may take its
+    /// place): the time a loop with no time bar to move should wake at.
+    pub fn next_change(&self) -> Option<Instant> {
+        self.shown.iter().map(|s| s.until).min()
+    }
     /// Cards shown and waiting, as "2+0" (the black box's).
     pub fn counts(&self) -> String {
         format!("{}+{}", self.shown.len(), self.waiting.len())
