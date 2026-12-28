@@ -535,6 +535,34 @@ Termina testável: CSV padrão × Clássico no relatório; metas da spec §5.
 - **6.4 Imagem gravada e testada do zero** antes de publicar (regra).
   Publicar como update é do Douglas (changelog do site, docs "hoje X.Y.Z").
 
+**Resultado da fase 6 (28/12, 0.21.10–0.21.12, só no .22):**
+`tools/mini-mem.sh` (cenas por roteiro numa raiz-sandbox com 2 000 jogos;
+nada do console é tocado), padrão 0.21.3 × padrão 0.21.10 × Clássico,
+intercalados, duas rodadas, e 20 min parado de cada um.
+
+- Padrão antes × depois da refatoração (média de 2 rodadas): VmRSS em
+  repouso 68,5 × 68,8 MB (+0,5 %), rolando 78,1 × 79,2, Configurações
+  77,6 × 73,8, busca 77,4 × 77,7; 20 min 76,1 × 75,9 MB, inclinação 410 ×
+  403 kB/min (as duas iguais: cresce em RssFile, páginas do libmali e
+  das fontes, não em anon). Quadro: média 14,6 × 14,5 ms rolando, 20,5 ×
+  20,5 em Configurações; p95 dentro do ruído. Primeiro quadro 393 × 387 ms.
+- Clássico 0.21.10: 16,2 MB parado, mas 17,2–17,9 MB depois de abrir uma
+  lista, Configurações ou busca (uma arena de malloc por thread). 0.21.11
+  (uma arena, trim a 128 KiB): 11,8 MB parado, 12,7 MB pico, 12,0 MB após
+  20 min (inclinação 3 kB/min), 0 fd do Mali, primeiro quadro ~115 ms.
+  10 000 jogos: VmHWM 19,3 MB (a varredura), 13,9 MB depois.
+  Outras telas (sem Wayland + 2 buffers XRGB): 720×720 ≈ 14,4 MB,
+  1024×768 ≈ 16,4 MB, 480×320 ≈ 11,5 MB.
+- Fora: o .16 (sem botões nele), Itch.io, coleta de 50 jogos e abrir/fechar
+  jogo 10× (roteiro no .22 não aperta A em jogo); paridade item a item
+  (6.3) e imagem gravada (6.4).
+- Lado do sistema (builders RK3326 ef9eb5db46, RK3562 222ace0965):
+  `archr-launcher` compila e instala `archr-launcher-mini`; archr-error-report
+  nomeia o launcher (ARCHR_LAUNCHER_UI da sessão, senão `launcher.ui`);
+  archr-report põe `launcher:` no estado; hotplug HDMI e boot rápido veem
+  os dois; "Restaurar ajustes do launcher" apaga `launcher.ui` (0.21.12) e
+  os padrões de fábrica já apagam o system.cfg inteiro.
+
 ## Estimativa (dias de trabalho, com testes no console)
 
 | Fase | Dias | O que pesa |
