@@ -1,27 +1,30 @@
 //! archr-launcher-mini: the Clássico. The loop is the full launcher's
 //! (`archr_launcher::host`); this draws it in four tones into a `wl_shm`
 //! window and reads the pads from evdev.
+//!
+//! `--headless WIDTHxHEIGHT` draws nowhere (no Wayland): with `--windowed
+//! --script …` and `ARCHR_LAUNCHER_SCREENSHOT`, a PC test drives it and
+//! takes its screens as PNGs, as the full launcher's script does.
 use archr_config::SystemCfg;
 use archr_launcher::{
     host::{self, Host, Parsed, PowerEnv, Startup, APP_ID, CURRENT_GAME},
     library::Library,
     paths::Paths,
     resume,
-    state::{Outcome, SessionAction},
+    script::{Script, Step},
+    state::{Button, Outcome, Screen, SessionAction},
 };
 use archr_mini::{
     front::Mini,
     grid::Grid,
-    model,
+    model::{self, Look},
+    out::{write_png, Out},
     pad::{keyboard_pad, Pads, Repeat, Source},
     palette::{self, Palette},
     views,
-    wl::Wl,
 };
 use archr_ui::{i18n::I18n, pad::Remap, settings::Id, shell::Shell, status::Status, Theme};
-use smithay_client_toolkit::reexports::client::{backend::WaylandError, EventQueue};
 use std::{
-    os::fd::AsRawFd,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -31,17 +34,124 @@ const PAD_SCAN: Duration = Duration::from_secs(5);
 
 fn main() {
     host::init_logging("archr-launcher-mini");
-    if let Err(error) = run(std::env::args().skip(1)) {
+    if let Err(error) = run(std::env::args().skip(1).collect()) {
         eprintln!("archr-launcher-mini: {error}");
         std::process::exit(1);
     }
 }
 
-fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
-    let began = Instant::now();
-    if let Parsed::Done = host::parse_args(args, "archr-launcher-mini")? {
-        return Ok(());
+/// `--headless WxH` out of the arguments the host reads.
+fn headless(args: &mut Vec<String>) -> Result<Option<(u32, u32)>, String> {
+    let Some(at) = args.iter().position(|a| a == "--headless") else {
+        return Ok(None);
+    };
+    args.remove(at);
+    let size = if at < args.len() {
+        args.remove(at)
+    } else {
+        String::new()
+    };
+    size.split_once('x')
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+        .filter(|&(w, h): &(u32, u32)| (240..=4096).contains(&w) && (160..=4096).contains(&h))
+        .map(Some)
+        .ok_or_else(|| format!("--headless {size}: expected e.g. 640x480"))
+}
+
+/// Where a script's SNAPSHOT goes; `%n` in the name counts the snapshots
+/// (1, 2, …), so one run can keep several screens.
+fn screenshot_path() -> Result<PathBuf, String> {
+    static TAKEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let path = std::env::var("ARCHR_LAUNCHER_SCREENSHOT")
+        .map_err(|_| "SNAPSHOT requires ARCHR_LAUNCHER_SCREENSHOT".to_owned())?;
+    let n = TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    Ok(PathBuf::from(path.replace("%n", &n.to_string())))
+}
+
+/// Draws the screen, shows it and writes the snapshot a script asked for.
+fn show(
+    out: &mut Out,
+    grid: &mut Grid,
+    look: &Look,
+    host: &mut Host,
+    fe: &mut Mini,
+) -> Result<(), String> {
+    let settings = host.settings.active.then_some(&host.settings.state);
+    let back = model::draw(
+        grid,
+        look,
+        &host.app,
+        &host.library,
+        &fe.shell,
+        settings,
+        fe.focus,
+        host::unix_millis() / 1000,
+    );
+    if let Some(overflow) = back.details_overflow {
+        host.app.details_overflow = overflow;
     }
+    out.present(grid, &look.palette)?;
+    if let Some(path) = fe.shell.screenshot.take() {
+        write_png(&path, grid, &look.palette, out.size())?;
+    }
+    Ok(())
+}
+
+/// The shelf moves by rows and columns; the list by rows.
+fn shelf_grid(host: &mut Host, look: &Look, grid: &Grid) {
+    let columns = if grid.wide() {
+        model::SHELF_COLUMNS.0
+    } else {
+        model::SHELF_COLUMNS.1
+    };
+    host.app.set_games_grid(look.shelf.then_some(columns));
+}
+
+/// The Continuar row above the systems: the Clássico's own, so the press
+/// is taken here. Returns true when it took `button`.
+fn continue_row(
+    host: &mut Host,
+    fe: &mut Mini,
+    button: Button,
+    outcome: &mut Option<Outcome>,
+) -> bool {
+    let shown = host.app.screen == Screen::Systems
+        && !host.settings.active
+        && fe.shell.app.is_none()
+        && fe.shell.lobby.is_none()
+        && !host.moonlight.active
+        && !host.app.recent.is_empty();
+    if !shown {
+        fe.focus.on_continue = false;
+        return false;
+    }
+    if fe.focus.on_continue {
+        match button {
+            Button::Down => fe.focus.on_continue = false,
+            Button::Up => {}
+            Button::A => {
+                let recent = host.app.recent[0].clone();
+                *outcome = host.continue_recent(&recent);
+            }
+            _ => return false,
+        }
+    } else if host.app.cursor == 0 && button == Button::Up {
+        fe.focus.on_continue = true;
+    } else {
+        return false;
+    }
+    host.dirty = true;
+    true
+}
+
+fn run(mut args: Vec<String>) -> Result<(), String> {
+    let began = Instant::now();
+    let headless = headless(&mut args)?;
+    let options = match host::parse_args(args.into_iter(), "archr-launcher-mini")? {
+        Parsed::Done => return Ok(()),
+        Parsed::Run(options) => options,
+    };
+    let mut script = options.script.as_deref().map(Script::parse).transpose()?;
     let paths = Paths::new(std::env::var_os("ARCHR_LAUNCHER_ROOT").map(PathBuf::from));
     let config = SystemCfg::load(&paths.config).ok();
     // The launcher has the screen again: no game is running.
@@ -59,17 +169,30 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         language.as_deref(),
         std::env::var("LANG").ok().as_deref(),
     );
-    let palette = Palette::named(&setting(palette::KEY).unwrap_or_default());
     let large = setting("launcher.mini.large_text").is_some_and(|v| v == "1");
+    let look = Look {
+        palette: Palette::named(&setting(palette::KEY).unwrap_or_default()),
+        // ARCHR_MINI_GAMES_VIEW overrides the saved choice (scripted runs).
+        shelf: std::env::var("ARCHR_MINI_GAMES_VIEW")
+            .ok()
+            .or_else(|| setting(model::GAMES_VIEW))
+            .is_some_and(|v| v == "shelf"),
+    };
 
-    let (mut wl, mut queue) = Wl::connect(APP_ID)?;
-    while !wl.configured {
-        queue
-            .blocking_dispatch(&mut wl)
-            .map_err(|e| e.to_string())?;
-    }
-    wl.configured = false;
-    let (width, height) = wl.size;
+    // A scripted run on a PC never powers anything off: no programs.
+    let power = match headless {
+        Some(_) => PowerEnv {
+            systemctl: Default::default(),
+            functions: Default::default(),
+            fake_suspend: Default::default(),
+        },
+        None => PowerEnv::system(&paths),
+    };
+    let mut out = match headless {
+        Some(size) => Out::Headless(size),
+        None => Out::wayland(APP_ID)?,
+    };
+    let (width, height) = out.size();
     let mut grid = Grid::new(width, height, large);
     let mut shell = Shell {
         catalog,
@@ -82,8 +205,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         &shell.catalog.text("mini.loading"),
         40,
     );
-    wl.present(&grid, &palette)?;
-    queue.flush().map_err(|e| e.to_string())?;
+    out.present(&grid, &look.palette)?;
     eprintln!(
         "archr-launcher-mini: first frame {} ms",
         began.elapsed().as_millis()
@@ -119,55 +241,68 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     if let Some(status) = shell.status.as_mut() {
         status.start();
     }
+    host.want_recent = true;
+    shelf_grid(&mut host, &look, &grid);
     let mut fe = Mini {
         shell,
+        focus: Default::default(),
         remap: Remap::saved(&buttons),
         repeat: Repeat::default(),
-        pads: Pads::open(),
+        pads: if headless.is_some() {
+            Pads::default()
+        } else {
+            Pads::open()
+        },
     };
     eprintln!(
         "archr-launcher-mini: controllers{}",
         fe.pads.configuration().trim_end()
     );
     host.dirty = true;
-    let mut queued: Vec<archr_ui::state::Button> = Vec::new();
+    let mut queued: Vec<Button> = Vec::new();
     let mut scanned = Instant::now();
     let mut fds: Vec<libc::pollfd> = Vec::new();
     loop {
         // A power request owns the screen until the system stops us.
         if fe.shell.transition.is_some() {
-            wait(&mut wl, &mut queue, &mut fds, &fe.pads, 1000)?;
-            if wl.closed {
+            out.wait(&mut fds, &fe.pads, 1000)?;
+            if out.closed() {
                 return Ok(());
             }
             continue;
         }
         host.poll(&mut fe)?;
-        host.idle_screen(&mut fe, false);
+        host.idle_screen(&mut fe, script.is_some());
         let _ = host.app_screen(&fe.shell, false);
-        if wl.configured {
-            wl.configured = false;
-            grid = Grid::new(wl.size.0, wl.size.1, large);
+        if out.take_configured() {
+            let (w, h) = out.size();
+            grid = Grid::new(w, h, large);
+            shelf_grid(&mut host, &look, &grid);
             host.dirty = true;
         }
         if host.dirty {
-            model::draw(
-                &mut grid,
-                &host.app,
-                &host.library,
-                &fe.shell,
-                host.settings.active,
-            );
-            wl.present(&grid, &palette)?;
+            show(&mut out, &mut grid, &look, &mut host, &mut fe)?;
             host.dirty = false;
         }
+        let mut close = out.closed();
+        if let Some(driver) = &mut script {
+            match driver.poll(host.script_ready(&fe.shell))? {
+                Some(Step::Button(b)) => queued.push(b),
+                Some(Step::Quit) => close = true,
+                Some(Step::Snapshot) => {
+                    fe.shell.screenshot = Some(screenshot_path()?);
+                    host.dirty = true;
+                }
+                Some(Step::Wait) | None => {}
+            }
+        }
         let now = Instant::now();
-        let timeout = if queued.is_empty() {
+        let timeout = if queued.is_empty() && !host.dirty {
             host.wait_ms(now).min(fe.repeat.wait_ms(now)).min(100)
         } else {
             0
         };
-        wait(&mut wl, &mut queue, &mut fds, &fe.pads, timeout)?;
+        out.wait(&mut fds, &fe.pads, timeout)?;
         let mut pressed = false;
         let Mini {
             remap,
@@ -177,7 +312,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         } = &mut fe;
         pads.read(remap, repeat, &mut queued, &mut pressed);
         let now = Instant::now();
-        for (key, down) in std::mem::take(&mut wl.keys) {
+        for (key, down) in out.take_keys() {
             if key == u32::MAX {
                 repeat.clear();
                 continue;
@@ -189,7 +324,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             let button = down.then(|| remap.button(pad)).flatten();
             queued.extend(repeat.event(Source::Key(key), button, now));
         }
-        if scanned.elapsed() >= PAD_SCAN {
+        if headless.is_none() && scanned.elapsed() >= PAD_SCAN {
             scanned = Instant::now();
             pads.scan();
         }
@@ -202,20 +337,25 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             button = repeat.poll(Instant::now());
         }
         host.after_input(pressed, &mut button, &mut fe);
-        let close = host.closing(wl.closed, &mut button, &mut fe);
+        let close = host.closing(close || out.closed(), &mut button, &mut fe);
         let mut outcome = None;
         if close {
             host.deferred = None;
             fe.repeat.clear();
         } else if let Some(button) = button {
-            outcome = host.press(button, &mut fe)?;
+            if !continue_row(&mut host, &mut fe, button, &mut outcome) {
+                outcome = host.press(button, &mut fe)?;
+            }
         }
         let outcome = host.settle(close, outcome);
         if close || outcome.is_some() {
             let terminal = close || outcome.as_ref().is_some_and(host::is_terminal);
+            if terminal && script.as_mut().is_some_and(Script::take_terminal_snapshot) {
+                fe.shell.screenshot = Some(screenshot_path()?);
+            }
             let handoff = host.before_handoff(outcome.as_ref(), terminal, &mut fe.shell);
             if transition(
-                &mut host, &mut fe, &mut grid, &mut wl, &mut queue, &palette, outcome,
+                &mut host, &mut fe, &mut grid, &mut out, &look, outcome, &power,
             )? {
                 return Ok(());
             }
@@ -224,65 +364,20 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     }
 }
 
-/// Waits up to `timeout` ms for Wayland or a pad, then reads what came.
-fn wait(
-    wl: &mut Wl,
-    queue: &mut EventQueue<Wl>,
-    fds: &mut Vec<libc::pollfd>,
-    pads: &Pads,
-    timeout: u32,
-) -> Result<(), String> {
-    queue.dispatch_pending(wl).map_err(|e| e.to_string())?;
-    queue.flush().map_err(|e| e.to_string())?;
-    let Some(guard) = queue.prepare_read() else {
-        return queue
-            .dispatch_pending(wl)
-            .map(drop)
-            .map_err(|e| e.to_string());
-    };
-    fds.clear();
-    fds.extend(
-        std::iter::once(guard.connection_fd().as_raw_fd())
-            .chain(pads.fds())
-            .map(|fd| libc::pollfd {
-                fd,
-                events: libc::POLLIN,
-                revents: 0,
-            }),
-    );
-    // SAFETY: valid pollfd entries whose descriptors outlive the call.
-    let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout as i32) };
-    if ready > 0 && fds[0].revents != 0 {
-        if let Err(e) = guard.read() {
-            if !matches!(&e, WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock) {
-                return Err(format!("wayland: {e}"));
-            }
-        }
-    } else {
-        drop(guard);
-    }
-    queue
-        .dispatch_pending(wl)
-        .map(drop)
-        .map_err(|e| e.to_string())
-}
-
 /// The hand-off of `outcome` (None: closing): its notice drawn first, then
 /// the durable work. Ok(true) ends the Clássico.
 fn transition(
     host: &mut Host,
     fe: &mut Mini,
     grid: &mut Grid,
-    wl: &mut Wl,
-    queue: &mut EventQueue<Wl>,
-    palette: &Palette,
+    out: &mut Out,
+    look: &Look,
     outcome: Option<Outcome>,
+    programs: &PowerEnv,
 ) -> Result<bool, String> {
     fe.shell.transition = host::message(outcome.as_ref(), &host.library, &fe.shell.catalog);
     if fe.shell.transition.is_some() {
-        model::draw(grid, &host.app, &host.library, &fe.shell, false);
-        wl.present(grid, palette)?;
-        queue.flush().map_err(|e| e.to_string())?;
+        show(out, grid, look, host, fe)?;
     }
     let power = matches!(
         outcome,
@@ -291,12 +386,7 @@ fn transition(
         ))
     );
     let configuration = fe.pads.configuration();
-    let result = host::hand_off(
-        &mut host.library,
-        outcome,
-        &configuration,
-        &PowerEnv::system(&host.paths),
-    );
+    let result = host::hand_off(&mut host.library, outcome, &configuration, programs);
     if !power || result.is_err() {
         fe.shell.transition = None;
     }

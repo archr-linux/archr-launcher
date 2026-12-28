@@ -3812,3 +3812,13 @@
 "mini.apps" = "Apps"
 "mini.options" = "Opções"
 "mini.pending" = "Esta tela chega ao Clássico numa próxima versão. B volta."
+"mini.continue" = "Continuar: {name}"
+"mini.continue_from" = "Continuar de onde parou"
+"mini.saved" = "salvo {ago}"
+"mini.players" = { one = "{count} jogador", other = "{count} jogadores" }
+"mini.count" = "{n} de {total}"
+"mini.search" = "Buscar"
+"mini.space" = "Espaço"
+"mini.clear" = "Limpar"
+"mini.type" = "Digitar"
+"mini.to_results" = "Ir à lista"

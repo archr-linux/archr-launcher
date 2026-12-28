@@ -3819,3 +3819,13 @@
 "mini.apps" = "应用"
 "mini.options" = "选项"
 "mini.pending" = "此界面将在后续版本中加入。按 B 返回。"
+"mini.continue" = "继续：{name}"
+"mini.continue_from" = "从上次离开的地方继续"
+"mini.saved" = "保存于{ago}"
+"mini.players" = { other = "{count} 名玩家" }
+"mini.count" = "{n} / {total}"
+"mini.search" = "搜索"
+"mini.space" = "空格"
+"mini.clear" = "清空"
+"mini.type" = "输入"
+"mini.to_results" = "到列表"

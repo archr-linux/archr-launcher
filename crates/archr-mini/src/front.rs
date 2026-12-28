@@ -14,6 +14,8 @@ use std::{
 
 pub struct Mini {
     pub shell: Shell,
+    /// The Clássico's own place (the Continuar row).
+    pub focus: crate::model::Focus,
     pub remap: Remap,
     pub repeat: Repeat,
     pub pads: Pads,

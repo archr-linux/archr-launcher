@@ -3812,3 +3812,13 @@
 "mini.apps" = "Apps"
 "mini.options" = "Optionen"
 "mini.pending" = "Dieser Bildschirm kommt in einer nächsten Version. B geht zurück."
+"mini.continue" = "Weiter: {name}"
+"mini.continue_from" = "Dort weitermachen, wo du aufgehört hast"
+"mini.saved" = "gespeichert {ago}"
+"mini.players" = { one = "{count} Spieler", other = "{count} Spieler" }
+"mini.count" = "{n} von {total}"
+"mini.search" = "Suchen"
+"mini.space" = "Leertaste"
+"mini.clear" = "Leeren"
+"mini.type" = "Tippen"
+"mini.to_results" = "Zur Liste"

@@ -5,6 +5,7 @@ pub mod font;
 pub mod front;
 pub mod grid;
 pub mod model;
+pub mod out;
 pub mod pad;
 pub mod palette;
 pub mod ui;

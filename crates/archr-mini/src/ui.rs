@@ -140,7 +140,9 @@ pub fn list(g: &mut Grid, rows: &Rows<'_>, at: Place, words: &Words<'_>) -> (usi
     let n = ((bottom - top) / ROW).max(0) as usize;
     let mut first = 0usize;
     if selected >= n {
-        first = (selected as i64 - (n / 2) as i64).min(rows.len as i64 - n as i64) as usize;
+        first = (selected as i64 - (n / 2) as i64)
+            .min(rows.len as i64 - n as i64)
+            .max(0) as usize;
     }
     let scroll = rows.len > n;
     let right = x1 - if scroll { 8 } else { 4 };
@@ -233,10 +235,11 @@ pub fn with_panel(
     selected: usize,
     panel: &[String],
     words: &Words<'_>,
+    ratio: f32,
 ) {
     let (top, bottom) = (18, g.h - 17);
     if g.wide() {
-        let split = (g.w as f32 * 0.6).round() as i32;
+        let split = (g.w as f32 * ratio).round() as i32;
         let at = Place {
             x0: 0,
             x1: split,
@@ -302,4 +305,45 @@ pub fn toast(g: &mut Grid, title: &str, sub: Option<&str>) {
     if let Some(sub) = sub {
         g.text(x + 9, y + 17, sub, Text::tone(2).max(w - 12));
     }
+}
+
+/// Facts in two columns: the label in tone 2, the value. Returns the y
+/// under them.
+pub fn facts(g: &mut Grid, x: i32, y: i32, w: i32, items: &[(String, String)]) -> i32 {
+    let lw = items
+        .iter()
+        .map(|(k, _)| g.measure(k, Size::Text))
+        .max()
+        .unwrap_or(0)
+        + 8;
+    for (i, (k, v)) in items.iter().enumerate() {
+        let row = y + i as i32 * ROW;
+        g.text(x, row, k, Text::tone(2));
+        g.text(x + lw, row, v, Text::default().max(w - lw));
+    }
+    y + items.len() as i32 * ROW
+}
+
+/// Action buttons in the content: `[A Jogar]`, the focused one filled.
+/// Returns whether they fit.
+pub fn buttons(
+    g: &mut Grid,
+    mut x: i32,
+    y: i32,
+    items: &[(&str, &str)],
+    focus: Option<usize>,
+) -> bool {
+    for (i, (button, label)) in items.iter().enumerate() {
+        let t = format!("{button} {label}");
+        let w = g.measure(&t, Size::Text) + 10;
+        if Some(i) == focus {
+            g.fill(x, y, w, ROW, 3);
+            g.text(x + 5, y, &t, Text::tone(0));
+        } else {
+            g.rect(x, y, w, ROW, 3);
+            g.text(x + 5, y, &t, Text::default());
+        }
+        x += w + 4;
+    }
+    x - 4 <= g.w - 2
 }

@@ -2,11 +2,39 @@
 //! and the screen state (`Shell`): no state of its own.
 use crate::{
     grid::Grid,
+    palette::Palette,
     ui::{Row, Rows, StatusLine, Words},
-    views::{self, ListScreen},
+    views::{self, KeyCap, ListScreen},
 };
-use archr_launcher::state::{App, DataSource, Screen};
-use archr_ui::{i18n::I18n, shell::Shell, status::Radio};
+use archr_launcher::state::{App, DataSource, QuickItem, Screen};
+use archr_ui::{i18n::I18n, keyboard::Key, settings::Settings, shell::Shell, status::Radio};
+
+/// Sistema › Clássico › Listas de jogos: `list` (default) or `shelf`.
+pub const GAMES_VIEW: &str = "launcher.mini.games_view";
+/// Columns of the shelf on a screen of 320 logical pixels or more, else.
+pub const SHELF_COLUMNS: (usize, usize) = (3, 2);
+
+/// The Clássico's own choices (Sistema › Clássico).
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub palette: Palette,
+    /// The games lists as a shelf of text cards.
+    pub shelf: bool,
+}
+
+/// The Clássico's own place on a screen, beside the loop's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Focus {
+    /// The cursor is on the systems screen's Continuar row (above row 0).
+    pub on_continue: bool,
+}
+
+/// What a drawn frame tells the loop back (as the full launcher's).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Readback {
+    /// Description lines below the details view.
+    pub details_overflow: Option<usize>,
+}
 
 /// The status line from the status readers.
 pub fn status_line(shell: &Shell) -> StatusLine {
@@ -77,13 +105,28 @@ fn system_count(name: &str, data: &dyn DataSource) -> usize {
     }
 }
 
-/// The systems screen's rows with their section headings, and where the
+/// The systems screen's rows: Continuar first (the last game, when there
+/// is one), then the rows with their section headings; and where the
 /// cursor's row lands among them.
-pub fn systems_rows(app: &App, data: &dyn DataSource, catalog: &I18n) -> (Vec<Row>, usize) {
+pub fn systems_rows(
+    app: &App,
+    data: &dyn DataSource,
+    catalog: &I18n,
+    focus: Focus,
+) -> (Vec<Row>, usize) {
     let names = app.rows(data);
-    let mut rows = Vec::with_capacity(names.len() + 3);
-    let mut last = None;
+    let mut rows = Vec::with_capacity(names.len() + 4);
     let mut selected = 0;
+    if let Some(recent) = app.recent.first() {
+        let short = data
+            .systems()
+            .iter()
+            .find(|s| s.name == recent.system)
+            .map_or(recent.system.to_uppercase(), |s| s.name.to_uppercase());
+        let text = catalog.format("mini.continue", &[("name", &recent.name)]);
+        rows.push(Row::new(text).right(short));
+    }
+    let mut last = None;
     for (i, name) in names.iter().enumerate() {
         let g = group(name, data);
         if last != Some(g) {
@@ -104,12 +147,53 @@ pub fn systems_rows(app: &App, data: &dyn DataSource, catalog: &I18n) -> (Vec<Ro
         };
         rows.push(Row::new(system_title(name, data, catalog)).right(right));
     }
+    if focus.on_continue && !app.recent.is_empty() {
+        selected = 0;
+    }
     (rows, selected)
 }
 
 /// Draws what the loop's state shows now, with the notice over it.
-pub fn draw(g: &mut Grid, app: &App, data: &dyn DataSource, shell: &Shell, settings_open: bool) {
-    draw_screen(g, app, data, shell, settings_open);
+#[allow(clippy::too_many_arguments)]
+pub fn draw(
+    g: &mut Grid,
+    look: &Look,
+    app: &App,
+    data: &dyn DataSource,
+    shell: &Shell,
+    settings: Option<&Settings>,
+    focus: Focus,
+    unix: u64,
+) -> Readback {
+    g.clear();
+    let mut back = Readback::default();
+    let cx = Cx {
+        look,
+        app,
+        data,
+        shell,
+        catalog: &shell.catalog,
+        status: status_line(shell),
+        on: shell.catalog.text("settings.on"),
+        off: shell.catalog.text("settings.off"),
+        focus,
+        unix,
+    };
+    if let Some(text) = &shell.transition {
+        views::pending(g, "ArcherOS", &cx.status, text, ("", ""));
+    } else if settings.is_some() {
+        let title = cx.catalog.text("settings.title");
+        let text = cx.catalog.text("mini.pending");
+        views::pending(
+            g,
+            &title,
+            &cx.status,
+            &text,
+            ("B", &cx.catalog.text("hint.back")),
+        );
+    } else {
+        back = cx.screen(g, &app.screen, app.cursor);
+    }
     if let Some(banner) = shell
         .banner
         .as_deref()
@@ -119,135 +203,485 @@ pub fn draw(g: &mut Grid, app: &App, data: &dyn DataSource, shell: &Shell, setti
         let title = lines.next().unwrap_or_default();
         crate::ui::toast(g, title, lines.next());
     }
+    back
 }
 
-fn draw_screen(g: &mut Grid, app: &App, data: &dyn DataSource, shell: &Shell, settings_open: bool) {
-    g.clear();
-    let catalog = &shell.catalog;
-    let status = status_line(shell);
-    let (on, off) = (catalog.text("settings.on"), catalog.text("settings.off"));
-    let words = Words { on: &on, off: &off };
-    if let Some(text) = &shell.transition {
-        views::pending(g, "ArcherOS", &status, text, ("", ""));
-        return;
-    }
-    let back = catalog.text("hint.back");
-    if settings_open {
-        let title = catalog.text("settings.title");
-        views::pending(
-            g,
-            &title,
-            &status,
-            &catalog.text("mini.pending"),
-            ("B", &back),
-        );
-        return;
-    }
-    match &app.screen {
-        Screen::Systems => {
-            let (rows, selected) = systems_rows(app, data, catalog);
-            let name = app.rows(data).get(app.cursor).cloned().unwrap_or_default();
-            let mut panel = vec![system_title(&name, data, catalog).to_uppercase()];
-            if let Some((maker, year)) = data.manufacturer(&name) {
-                let line = [maker, year]
-                    .iter()
-                    .filter(|s| !s.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>();
-                if !line.is_empty() {
-                    panel.push(line.join(" · "));
-                }
-            }
-            let n = system_count(&name, data);
-            panel.push(catalog.plural("games.count", n as f64, &[("count", &n.to_string())]));
-            let row = |i: usize| rows[i].clone();
-            let (open, menu, options) = (
-                catalog.text("hint.open"),
-                catalog.text("hint.menu"),
-                catalog.text("mini.options"),
-            );
-            views::list_screen(
-                g,
-                &ListScreen {
-                    title: "ArcherOS",
-                    status: &status,
-                    rows: Rows::of(rows.len(), &row),
-                    selected,
-                    panel: &panel,
-                    hints: &[("A", &open), ("Y", &menu), ("START", &options)],
-                    words,
-                },
-            );
+/// What every screen reads.
+struct Cx<'a> {
+    look: &'a Look,
+    app: &'a App,
+    data: &'a dyn DataSource,
+    shell: &'a Shell,
+    catalog: &'a I18n,
+    status: StatusLine,
+    on: String,
+    off: String,
+    focus: Focus,
+    unix: u64,
+}
+
+impl Cx<'_> {
+    fn words(&self) -> Words<'_> {
+        Words {
+            on: &self.on,
+            off: &self.off,
         }
-        Screen::Games { system, folder } => {
-            let title = system_title(system, data, catalog);
-            let games = data.games(system);
-            let level = App::level(data, system, folder);
-            let len = App::list_len(data, system, folder);
-            let row = |i: usize| -> Row {
-                if let Some(name) = level.as_ref().and_then(|l| l.folder(i)) {
-                    let count = level
-                        .as_ref()
-                        .and_then(|l| l.folders.get(i))
-                        .map_or(0, |f| f.1);
-                    return Row {
-                        folder: true,
-                        ..Row::new(name).right(count.to_string())
-                    };
+    }
+    fn text(&self, key: &str) -> String {
+        self.catalog.text(key)
+    }
+
+    fn screen(&self, g: &mut Grid, screen: &Screen, cursor: usize) -> Readback {
+        match screen {
+            Screen::Systems => self.systems(g),
+            Screen::Games { system, folder } => self.games(g, system, folder, cursor),
+            Screen::QuickMenu { game } => {
+                let (under, under_cursor) = self.app.backdrop();
+                if !matches!(under, Screen::QuickMenu { .. }) {
+                    self.screen(g, under, under_cursor);
                 }
-                let game = App::list_game(data, system, folder, i).and_then(|n| games.get(n));
-                game.map_or_else(Row::default, |game| Row {
-                    star: game.favorite,
-                    ..Row::new(game.name.clone())
-                })
-            };
-            let mut panel = Vec::new();
-            if let Some(game) =
-                App::list_game(data, system, folder, app.cursor).and_then(|n| games.get(n))
-            {
-                panel.push(game.name.clone());
-                let facts: Vec<String> = game
-                    .year
-                    .map(|y| y.to_string())
-                    .into_iter()
-                    .chain(game.players.clone())
-                    .collect();
-                if !facts.is_empty() {
-                    panel.push(facts.join(" · "));
+                self.menu(g, game.as_ref());
+            }
+            Screen::Details { system, game } => {
+                return Readback {
+                    details_overflow: Some(self.details(g, system, *game)),
+                };
+            }
+            Screen::Search { system } => self.search(g, system),
+            _ => {
+                let text = self.text("mini.pending");
+                let back = self.text("hint.back");
+                views::pending(g, "ArcherOS", &self.status, &text, ("B", &back));
+            }
+        }
+        Readback::default()
+    }
+
+    fn systems(&self, g: &mut Grid) {
+        let (app, data, catalog) = (self.app, self.data, self.catalog);
+        let (rows, selected) = systems_rows(app, data, catalog, self.focus);
+        let mut panel = Vec::new();
+        match app.recent.first().filter(|_| self.focus.on_continue) {
+            Some(recent) => {
+                panel.push(recent.name.to_uppercase());
+                panel.push(self.text("mini.continue_from"));
+                let mut line = system_title(&recent.system, data, catalog);
+                if let Some(at) = recent.left {
+                    let ago = catalog.relative_time(at, self.unix);
+                    line = format!(
+                        "{line} · {}",
+                        catalog.format("mini.saved", &[("ago", &ago)])
+                    );
                 }
+                panel.push(line);
             }
-            if len > 0 {
-                panel.push(format!("{} / {len}", app.cursor + 1));
+            None => {
+                let name = app.rows(data).get(app.cursor).cloned().unwrap_or_default();
+                panel.push(system_title(&name, data, catalog).to_uppercase());
+                if let Some((maker, year)) = data.manufacturer(&name) {
+                    let line: Vec<&str> = [maker, year]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if !line.is_empty() {
+                        panel.push(line.join(" · "));
+                    }
+                }
+                let n = system_count(&name, data);
+                panel.push(catalog.plural("games.count", n as f64, &[("count", &n.to_string())]));
             }
-            if shell.loading && len == 0 {
-                panel.push(catalog.text("mini.loading"));
+        }
+        let row = |i: usize| rows[i].clone();
+        let (open, menu, options) = (
+            self.text("hint.open"),
+            self.text("hint.menu"),
+            self.text("mini.options"),
+        );
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: "ArcherOS",
+                status: &self.status,
+                rows: Rows::of(rows.len(), &row),
+                selected,
+                panel: &panel,
+                hints: &[("A", &open), ("Y", &menu), ("START", &options)],
+                words: self.words(),
+                ratio: 0.6,
+            },
+        );
+    }
+
+    fn games(&self, g: &mut Grid, system: &str, folder: &str, cursor: usize) {
+        let (data, catalog) = (self.data, self.catalog);
+        let title = system_title(system, data, catalog);
+        let games = data.games(system);
+        let level = App::level(data, system, folder);
+        let len = App::list_len(data, system, folder);
+        let row = |i: usize| -> Row {
+            if let Some(name) = level.as_ref().and_then(|l| l.folder(i)) {
+                let count = level
+                    .as_ref()
+                    .and_then(|l| l.folders.get(i))
+                    .map_or(0, |f| f.1);
+                return Row {
+                    folder: true,
+                    ..Row::new(name).right(count.to_string())
+                };
             }
-            let (play, fav, menu) = (
-                catalog.text("hint.play"),
-                catalog.text("hint.favorite"),
-                catalog.text("hint.menu"),
+            let game = App::list_game(data, system, folder, i).and_then(|n| games.get(n));
+            game.map_or_else(Row::default, |game| Row {
+                star: game.favorite,
+                ..Row::new(game.name.clone())
+            })
+        };
+        let game = App::list_game(data, system, folder, cursor).and_then(|n| games.get(n));
+        let mut panel = Vec::new();
+        let mut facts = Vec::new();
+        if let Some(game) = game {
+            panel.push(game.name.clone());
+            if !game.details.genre.is_empty() {
+                facts.push(game.details.genre.clone());
+            }
+            if let Some(players) = &game.players {
+                facts.push(catalog.plural(
+                    "mini.players",
+                    players.parse().unwrap_or(1.),
+                    &[("count", players)],
+                ));
+            }
+            let year = game.year.map(|y| y.to_string()).unwrap_or_default();
+            let maker = &game.details.developer;
+            let line: Vec<&str> = [year.as_str(), maker.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !facts.is_empty() {
+                panel.push(facts.join(" · "));
+            }
+            if !line.is_empty() {
+                panel.push(line.join(" · "));
+            }
+        }
+        let position = if len > 0 {
+            catalog.format(
+                "mini.count",
+                &[
+                    ("n", &(cursor + 1).to_string()),
+                    ("total", &len.to_string()),
+                ],
+            )
+        } else {
+            String::new()
+        };
+        panel.push(position.clone());
+        if let Some(game) = game {
+            if let Some(at) = game.last_played {
+                let ago = catalog.relative_time(at, self.unix);
+                panel.push(catalog.format("details.played", &[("ago", &ago)]));
+            }
+        }
+        if self.shell.loading && len == 0 {
+            panel.push(self.text("mini.loading"));
+        }
+        let (play, back, fav, menu) = (
+            self.text("hint.play"),
+            self.text("hint.back"),
+            self.text("hint.favorite"),
+            self.text("hint.menu"),
+        );
+        let hints = [
+            ("A", play.as_str()),
+            ("B", &back),
+            ("X", &fav),
+            ("Y", &menu),
+        ];
+        if self.look.shelf {
+            let info = [position.as_str()]
+                .into_iter()
+                .chain(panel.get(1).map(String::as_str))
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            views::shelf(
+                g,
+                &title,
+                &self.status,
+                &Rows::of(len, &row),
+                cursor,
+                &info,
+                &hints,
             );
+        } else {
             views::list_screen(
                 g,
                 &ListScreen {
                     title: &title,
-                    status: &status,
+                    status: &self.status,
                     rows: Rows::of(len, &row),
-                    selected: app.cursor,
+                    selected: cursor,
                     panel: &panel,
-                    hints: &[("A", &play), ("B", &back), ("X", &fav), ("Y", &menu)],
-                    words,
+                    hints: &hints,
+                    words: self.words(),
+                    ratio: 0.6,
                 },
             );
         }
-        _ => {
-            views::pending(
-                g,
-                "ArcherOS",
-                &status,
-                &catalog.text("mini.pending"),
-                ("B", &back),
-            );
+    }
+
+    /// The game menu's rows (with its sections) and the cursor's place.
+    fn menu_rows(&self, game: Option<&(String, usize)>) -> (Vec<Row>, usize) {
+        let (app, data, catalog) = (self.app, self.data, self.catalog);
+        let items = app.quick_menu_items(data);
+        let found = game.and_then(|(s, n)| data.games(s).get(*n));
+        let mut rows = Vec::with_capacity(items.len() + 2);
+        let mut selected = 0;
+        let mut last = None;
+        for (i, item) in items.iter().enumerate() {
+            let section = item.section();
+            if section.is_some() && section != last {
+                rows.push(Row::section(catalog.text(section.unwrap_or_default())));
+            }
+            last = section;
+            if i == app.cursor {
+                selected = rows.len();
+            }
+            let label = match item {
+                QuickItem::Module(m) => app
+                    .quick_module(*m, data)
+                    .map(|(_, q)| q.label.clone())
+                    .unwrap_or_default(),
+                _ => catalog.text(item.key()),
+            };
+            let mut row = Row::new(label);
+            match item {
+                QuickItem::Favorite => row.toggle = Some(found.is_some_and(|g| g.favorite)),
+                QuickItem::Folders => {
+                    row.toggle = Some(app.list_system().is_some_and(|s| data.shows_folders(s)))
+                }
+                QuickItem::FavoritesFirst => row.toggle = Some(data.favorites_first()),
+                QuickItem::Saves => {
+                    let count = app.progress.saves.len().to_string();
+                    let value = match app.progress.latest() {
+                        Some(at) => catalog.format(
+                            "menu.saves_value",
+                            &[
+                                ("count", &count),
+                                ("ago", &catalog.relative_time(at, self.unix)),
+                            ],
+                        ),
+                        None => count,
+                    };
+                    row.right = Some(value);
+                }
+                QuickItem::Shots => row.right = Some(app.progress.shots.len().to_string()),
+                QuickItem::Core => row.value = Some(app.core_label(catalog)),
+                QuickItem::Mangohud => {
+                    row.value = Some(catalog.text(match app.selected_mangohud().0 {
+                        "" => "menu.as_system",
+                        "1" => "settings.on",
+                        _ => "settings.off",
+                    }))
+                }
+                QuickItem::Npu => {
+                    row.value = Some(catalog.text(match app.selected_npu().0 {
+                        "" => "menu.as_system",
+                        value => archr_ui::settings::npu_label(value),
+                    }))
+                }
+                QuickItem::OutputScale => {
+                    row.value = Some(catalog.text(match app.selected_output().0 {
+                        "" => "menu.as_system",
+                        value => archr_ui::settings::output_scale_label(value),
+                    }))
+                }
+                QuickItem::Compat => {
+                    row.value = Some(catalog.text(match app.selected_compat() {
+                        ("debian", _) => "menu.compat_debian",
+                        ("native", _) => "menu.compat_native",
+                        _ => "menu.compat_auto",
+                    }))
+                }
+                _ => {}
+            }
+            rows.push(row);
         }
+        (rows, selected)
+    }
+
+    fn menu(&self, g: &mut Grid, game: Option<&(String, usize)>) {
+        let (rows, selected) = self.menu_rows(game);
+        let title = game
+            .and_then(|(s, n)| self.data.games(s).get(*n))
+            .map_or_else(|| self.text("menu.title"), |g| g.name.clone());
+        let row = |i: usize| rows[i].clone();
+        views::menu(
+            g,
+            &title,
+            &Rows::of(rows.len(), &row),
+            selected,
+            &self.words(),
+        );
+    }
+
+    fn details(&self, g: &mut Grid, system: &str, game: usize) -> usize {
+        let (app, data, catalog) = (self.app, self.data, self.catalog);
+        let Some(found) = data.games(system).get(game) else {
+            return 0;
+        };
+        let d = &found.details;
+        let mut line = vec![system_title(system, data, catalog)];
+        if let Some(at) = found.last_played {
+            let ago = catalog.relative_time(at, self.unix);
+            line.push(catalog.format("details.played", &[("ago", &ago)]));
+        }
+        if d.playtime > 0 {
+            let (h, m) = (d.playtime / 3600, d.playtime % 3600 / 60);
+            line.push(if h > 0 {
+                format!("{h} h {m} min")
+            } else {
+                format!("{m} min")
+            });
+        }
+        let line = line.join(" · ");
+        let mut facts = Vec::new();
+        let mut fact = |key: &str, value: String| {
+            if !value.is_empty() {
+                facts.push((catalog.text(key), value));
+            }
+        };
+        fact("details.genre", d.genre.clone());
+        fact("details.players", found.players.clone().unwrap_or_default());
+        fact(
+            "details.released",
+            found
+                .year
+                .map(|y| y.to_string())
+                .unwrap_or_else(|| d.released.chars().take(4).collect()),
+        );
+        fact("details.developer", d.developer.clone());
+        fact(
+            "details.rating",
+            d.rating
+                .map(|r| format!("{}{}{}", r / 10, catalog.text("details.decimal"), r % 10))
+                .unwrap_or_default(),
+        );
+        let description = if d.description.is_empty() {
+            self.text("details.no_description")
+        } else {
+            d.description.clone()
+        };
+        let mut progress = Vec::new();
+        if !app.progress.saves.is_empty() {
+            progress.push(format!(
+                "{}: {}",
+                self.text("menu.saves"),
+                app.progress.saves.len()
+            ));
+        }
+        if !app.progress.shots.is_empty() {
+            progress.push(format!(
+                "{}: {}",
+                self.text("menu.shots"),
+                app.progress.shots.len()
+            ));
+        }
+        let (play, fav, rescrape) = (
+            self.text("hint.play"),
+            self.text("hint.favorite"),
+            self.text("details.rescrape"),
+        );
+        let (back, scroll) = (self.text("hint.back"), self.text("details.scroll"));
+        let title = self.text("menu.details");
+        views::details(
+            g,
+            &views::Details {
+                status_title: &title,
+                status: &self.status,
+                name: &found.name,
+                line: &line,
+                facts: &facts,
+                description: &description,
+                scroll: app.details_scroll,
+                progress: &progress,
+                buttons: &[("A", &play), ("X", &fav), ("R", &rescrape)],
+                focus: Some(app.details_focus),
+                hints: &[("B", &back), ("↑↓", &scroll)],
+            },
+        )
+    }
+
+    fn search(&self, g: &mut Grid, system: &str) {
+        let (app, data, catalog) = (self.app, self.data, self.catalog);
+        let Some(search) = app.search.as_ref() else {
+            return;
+        };
+        let keyboard = &search.keyboard;
+        let results = app.search_results(data, system);
+        let games = data.games(system);
+        let title = format!(
+            "{} / {}",
+            system_title(system, data, catalog),
+            self.text("mini.search")
+        );
+        let count = catalog.format(
+            "mini.count",
+            &[
+                ("n", &results.len().to_string()),
+                ("total", &games.len().to_string()),
+            ],
+        );
+        let row = |i: usize| {
+            results
+                .get(i)
+                .and_then(|n| games.get(*n))
+                .map_or_else(Row::default, |g| Row {
+                    star: g.favorite,
+                    ..Row::new(g.name.clone())
+                })
+        };
+        let label = |key: &Key| -> String {
+            match key {
+                Key::Char(t) => t.to_uppercase(),
+                Key::Shift => "⇧".into(),
+                Key::Back => self.text("hint.delete"),
+                Key::Space => self.text("mini.space"),
+                Key::Layer(_, name) => (*name).to_owned(),
+                Key::Clear => self.text("mini.clear"),
+                Key::Cancel => self.text("hint.back"),
+                Key::Reset => self.text("menu.default"),
+                Key::Submit => "OK".into(),
+            }
+        };
+        let rows: Vec<Vec<KeyCap>> = keyboard
+            .rows()
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|key| KeyCap {
+                        label: label(key),
+                        weight: keyboard.width(*key),
+                    })
+                    .collect()
+            })
+            .collect();
+        let (kind, erase, list) = (
+            self.text("mini.type"),
+            self.text("hint.delete"),
+            self.text("mini.to_results"),
+        );
+        views::search(
+            g,
+            &title,
+            &self.status,
+            &keyboard.display(),
+            &count,
+            &Rows::of(results.len(), &row),
+            search.results.then_some(app.cursor),
+            &rows,
+            (!search.results).then(|| keyboard.selected()),
+            &[("A", &kind), ("B", &erase), ("START", &list)],
+            &self.words(),
+        );
     }
 }

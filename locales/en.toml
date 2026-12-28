@@ -3812,3 +3812,13 @@
 "mini.apps" = "Apps"
 "mini.options" = "Options"
 "mini.pending" = "This screen comes to Classic in a coming version. B goes back."
+"mini.continue" = "Continue: {name}"
+"mini.continue_from" = "Continue where you left off"
+"mini.saved" = "saved {ago}"
+"mini.players" = { one = "{count} player", other = "{count} players" }
+"mini.count" = "{n} of {total}"
+"mini.search" = "Search"
+"mini.space" = "Space"
+"mini.clear" = "Clear"
+"mini.type" = "Type"
+"mini.to_results" = "To the list"

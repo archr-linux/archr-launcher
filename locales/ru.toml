@@ -3812,3 +3812,13 @@
 "mini.apps" = "Приложения"
 "mini.options" = "Опции"
 "mini.pending" = "Этот экран появится в следующей версии. B — назад."
+"mini.continue" = "Продолжить: {name}"
+"mini.continue_from" = "Продолжить с того же места"
+"mini.saved" = "сохранено {ago}"
+"mini.players" = { one = "{count} игрок", few = "{count} игрока", many = "{count} игроков", other = "{count} игрока" }
+"mini.count" = "{n} из {total}"
+"mini.search" = "Поиск"
+"mini.space" = "Пробел"
+"mini.clear" = "Очистить"
+"mini.type" = "Ввод"
+"mini.to_results" = "К списку"
