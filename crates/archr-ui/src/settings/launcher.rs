@@ -197,6 +197,8 @@ impl Settings {
             Id::ClearRecent if facts.recent == 0 => "launcher.none".into(),
             Id::ClearRecent => "launcher.clear".into(),
             Id::RestartLauncher | Id::RestoreLauncher | Id::LauncherLog => "›".into(),
+            // The Clássico has no theme: the version alone.
+            Id::LauncherVersion if self.minimal => facts.version.clone(),
             Id::LauncherVersion => format!("{} · {}", facts.version, self.value(Id::Theme)),
             _ => String::new(),
         }
@@ -400,6 +402,9 @@ mod tests {
         assert!(state
             .launcher_value(Id::LauncherVersion)
             .starts_with("1241a58 · "));
+        // The Clássico has no theme to name.
+        state.minimal = true;
+        assert_eq!(state.launcher_value(Id::LauncherVersion), "1241a58");
     }
 
     #[test]

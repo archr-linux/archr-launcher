@@ -47,7 +47,10 @@ pub mod store;
 mod tree;
 pub mod updates;
 mod usb;
-pub use information::{value as information_value, InfoCard, InfoDetail, InfoMeter, Information};
+pub use information::{
+    item_key as information_item, value as information_value, InfoCard, InfoDetail, InfoMeter,
+    Information,
+};
 use network::Network;
 pub use resume::LedCaps;
 
@@ -2144,7 +2147,8 @@ impl Settings {
             };
         }
         // The theme by the name it gives itself ("Grafite"), not its folder.
-        if id == Id::LauncherVersion && self.launcher.busy != Some(id) {
+        // The Clássico has none: the version alone (launcher_value).
+        if id == Id::LauncherVersion && self.launcher.busy != Some(id) && !self.minimal {
             if let Some(facts) = &self.launcher.facts {
                 let theme = self.choice_text(Id::Theme, self.value(Id::Theme), catalog);
                 return format!("{} · {theme}", facts.version);

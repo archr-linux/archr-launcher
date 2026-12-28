@@ -52,6 +52,19 @@ pub fn status(g: &mut Grid, title: &str, line: &StatusLine) {
 /// The gap between the status line's items, in logical pixels.
 pub const STATUS_GAP: i32 = 4;
 
+/// `text` cut with "…" to `max` pixels, as `Grid::text` cuts it.
+pub fn fit(g: &Grid, text: &str, max: i32) -> String {
+    if g.measure(text, Size::Text) <= max {
+        return text.to_owned();
+    }
+    let mut end = text.len();
+    let mut indices = text.char_indices().map(|(i, _)| i).rev();
+    while end > 0 && g.measure(&format!("{}…", &text[..end]), Size::Text) > max {
+        end = indices.next().unwrap_or(0);
+    }
+    format!("{}…", text[..end].trim_end())
+}
+
 /// The footer: each button's letter in a 1 px box, then its label.
 /// Returns whether the hints fit.
 pub fn footer(g: &mut Grid, hints: &[(&str, &str)], right: Option<&str>) -> bool {
@@ -185,6 +198,18 @@ pub fn list(g: &mut Grid, rows: &Rows<'_>, at: Place, words: &Words<'_>) -> (usi
             lx += 13;
         }
         let mut rw = 0;
+        // The label keeps its room: a value too long for the row is cut
+        // first, down to a third of it; the label after that.
+        let star;
+        let text = if row.star {
+            star = format!("{} ★", row.text);
+            star.as_str()
+        } else {
+            row.text.as_str()
+        };
+        let extras = if row.lock { 10 } else { 0 } + if row.bars.is_some() { 16 } else { 0 };
+        let room = right - 2 - lx - extras;
+        let budget = (room - g.measure(text, Size::Text) - 8).max(room / 3);
         let side = |on: bool| {
             if sel {
                 0
@@ -202,13 +227,15 @@ pub fn list(g: &mut Grid, rows: &Rows<'_>, at: Place, words: &Words<'_>) -> (usi
             rw = 13;
         } else if let Some(value) = &row.value {
             let shown = if sel {
-                format!("◀ {value} ▶")
+                let arrows = g.measure("◀  ▶", Size::Text);
+                format!("◀ {} ▶", fit(g, value, budget - arrows))
             } else {
-                value.clone()
+                fit(g, value, budget)
             };
             rw = g.text(right - 2, y, &shown, Text::tone(side(false)).right()) + 8;
         } else if let Some(value) = &row.right {
-            rw = g.text(right - 2, y, value, Text::tone(side(false)).right()) + 8;
+            let shown = fit(g, value, budget);
+            rw = g.text(right - 2, y, &shown, Text::tone(side(false)).right()) + 8;
         }
         if row.lock {
             icon::lock(g, right - rw - 8, y + 5, tone);
@@ -218,13 +245,6 @@ pub fn list(g: &mut Grid, rows: &Rows<'_>, at: Place, words: &Words<'_>) -> (usi
             icon::wifi(g, right - rw - 13, y + 3, bars, tone);
             rw += 16;
         }
-        let star;
-        let text = if row.star {
-            star = format!("{} ★", row.text);
-            star.as_str()
-        } else {
-            row.text.as_str()
-        };
         g.text(lx, y, text, Text::tone(tone).max(right - rw - lx - 2));
     }
     if scroll && n > 0 {

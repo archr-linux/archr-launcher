@@ -245,6 +245,19 @@ pub const SCRAPER_MEDIA: &[Row] = &[
 
 impl Settings {
     /// Checked `MEDIA` tokens, in page order.
+    /// The heading over a row's section, as a catalog reference both
+    /// launchers format: a module page's own heading, the media count, or
+    /// the section's key.
+    pub fn section_heading(&self, section: &str, row: Id) -> String {
+        if section == super::modules::SECTION || section == super::modules::SECTION_NEXT {
+            return self.section_text(row);
+        }
+        if section == MEDIA_SECTION {
+            let count = self.media_tokens().len();
+            return format!("{section}|count={count}|total={}", MEDIA.len());
+        }
+        section.to_owned()
+    }
     pub fn media_tokens(&self) -> Vec<&'static str> {
         let value = self.value(Id::ScraperMedia);
         MEDIA

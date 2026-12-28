@@ -12,6 +12,11 @@ pub(crate) const ITEMS: [(&str, Glyph); 6] = [
     ("settings.network", Glyph::Wifi),
     ("settings.battery", Glyph::Battery),
 ];
+/// The name of System information's item `index` (Processor … Battery),
+/// as both launchers title its card and its page.
+pub fn item_key(index: usize) -> &'static str {
+    ITEMS[index.min(ITEMS.len() - 1)].0
+}
 #[derive(Clone, Default)]
 pub struct InfoMeter {
     pub label: String,

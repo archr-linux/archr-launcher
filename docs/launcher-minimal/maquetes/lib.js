@@ -59,6 +59,13 @@
       return this.text(cx, Math.round(cy - capH / 2) - (F.ascent - capH), str, { ...o, align: 'center' });
     }
     measure(str, f = 10) { let w = 0; for (const ch of str) w += this.glyph(ch, f)[0]; return w; }
+    // O texto cortado com "…" em max pixels, como text() corta.
+    fit(str, max, f = 10) {
+      str = String(str);
+      if (this.measure(str, f) <= max) return str;
+      while (str.length && this.measure(str + '…', f) > max) str = str.slice(0, -1);
+      return str.replace(/\s+$/, '') + '…';
+    }
     // Onde a tinta do texto começa e termina (exclusivo), a partir da origem.
     ink(str, f = 10) {
       let x = 0, left = null, right = 0;
@@ -207,15 +214,19 @@
         let lx = x0 + 14;
         if (r.folder) { ICON.folder(g, lx, y + 4, c); lx += 13; }
         let rw = 0;
+        // O rótulo guarda o seu lugar: um valor longo demais é cortado antes,
+        // até um terço da linha; o rótulo depois.
+        const star = r.star ? ' ★' : '';
+        const room = right - 2 - lx - (r.lock ? 10 : 0) - (r.bars !== undefined ? 16 : 0);
+        const budget = Math.max(room - g.measure(r.t + star) - 8, Math.floor(room / 3));
         if (r.toggle !== undefined) rw = g.text(right - 2, y, r.toggle ? 'Ligado' : 'Desligado', { align: 'right', c: sel ? 0 : r.toggle ? 3 : 2 }) + 8;
         else if (r.check !== undefined) { ICON.check(g, right - 9, y + 4, r.check, c); rw = 13; }
         else if (r.value !== undefined) {
-          const v = sel ? `◀ ${r.value} ▶` : r.value;
+          const v = sel ? `◀ ${g.fit(r.value, budget - g.measure('◀  ▶'))} ▶` : g.fit(r.value, budget);
           rw = g.text(right - 2, y, v, { align: 'right', c: sel ? 0 : 2 }) + 8;
-        } else if (r.r !== undefined) rw = g.text(right - 2, y, r.r, { align: 'right', c: sel ? 0 : 2 }) + 8;
+        } else if (r.r !== undefined) rw = g.text(right - 2, y, g.fit(r.r, budget), { align: 'right', c: sel ? 0 : 2 }) + 8;
         if (r.lock) { ICON.lock(g, right - rw - 8, y + 5, c); rw += 10; }
         if (r.bars !== undefined) { ICON.wifi(g, right - rw - 13, y + 3, r.bars, c); rw += 16; }
-        const star = r.star ? ' ★' : '';
         g.text(lx, y, r.t + star, { c, max: right - rw - lx - 2 });
       });
       if (scroll) {

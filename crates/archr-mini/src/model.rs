@@ -96,9 +96,9 @@ pub fn system_title(name: &str, data: &dyn DataSource, catalog: &I18n) -> String
         return app.name.clone();
     }
     match name {
-        "@favorites" => catalog.text("collections.favorites"),
-        "@recent" => catalog.text("collections.recent"),
-        archr_ui::modules::SYSTEM => catalog.text("settings.modules"),
+        "@favorites" => info_text(catalog, "collections.favorites"),
+        "@recent" => info_text(catalog, "collections.recent"),
+        archr_ui::modules::SYSTEM => info_text(catalog, "settings.modules"),
         archr_ui::moonlight::SYSTEM => "Moonlight".to_owned(),
         archr_ui::apps::PLAYER => "Archer Player".to_owned(),
         _ => data
@@ -146,11 +146,14 @@ pub fn systems_rows(
     for (i, name) in names.iter().enumerate() {
         let g = group(name, data);
         if last != Some(g) {
-            rows.push(Row::section(catalog.text(match g {
-                Group::Collections => "mini.collections",
-                Group::Systems => "mini.systems",
-                Group::Apps => "mini.apps",
-            })));
+            rows.push(Row::section(info_text(
+                catalog,
+                match g {
+                    Group::Collections => "mini.collections",
+                    Group::Systems => "mini.systems",
+                    Group::Apps => "mini.apps",
+                },
+            )));
             last = Some(g);
         }
         if i == app.cursor {
@@ -203,12 +206,15 @@ pub fn draw(
             // A question with a focus of its own (m09b): its buttons; else
             // the answers by button.
             let (buttons, focus): (Vec<String>, Option<usize>) = match state.dialog_buttons() {
-                Some((keys, focus)) => (keys.iter().map(|k| cx.catalog.text(k)).collect(), focus),
+                Some((keys, focus)) => (
+                    keys.iter().map(|k| info_text(cx.catalog, k)).collect(),
+                    focus,
+                ),
                 None => (
                     hints
                         .unwrap_or_default()
                         .iter()
-                        .map(|(b, k)| format!("{} {}", hint_text(*b), cx.catalog.text(k)))
+                        .map(|(b, k)| format!("{} {}", hint_text(*b), info_text(cx.catalog, k)))
                         .collect(),
                     None,
                 ),
@@ -228,15 +234,18 @@ pub fn draw(
     if app.choice_shown() {
         let c = cx.catalog;
         g.clear();
-        let (full, classic) = (c.text("mini.ui_full"), c.text("mini.name"));
-        let (dfull, dclassic) = (c.text("mini.choice_full"), c.text("mini.choice_classic"));
+        let (full, classic) = (info_text(c, "mini.ui_full"), info_text(c, "mini.name"));
+        let (dfull, dclassic) = (
+            info_text(c, "mini.choice_full"),
+            info_text(c, "mini.choice_classic"),
+        );
         views::first_boot(
             g,
-            &c.text("mini.choice_title"),
+            &info_text(c, "mini.choice_title"),
             [(&full, &dfull), (&classic, &dclassic)],
             app.launcher_choice == Some(true),
-            &c.text("mini.choice_later"),
-            &c.text("mini.choice_keys"),
+            &info_text(c, "mini.choice_later"),
+            &info_text(c, "mini.choice_keys"),
         );
         return back;
     }
@@ -249,8 +258,8 @@ pub fn draw(
         };
         crate::ui::dialog(
             g,
-            Some(&c.text(title)),
-            Some(&c.text(body)),
+            Some(&info_text(c, title)),
+            Some(&info_text(c, body)),
             &["OK".to_owned()],
             Some(0),
             Some(280),
@@ -266,7 +275,7 @@ pub fn draw(
         let title = cx
             .catalog
             .format("mini.battery_title", &[("percent", &level.to_string())]);
-        let body = cx.catalog.text("mini.battery_body");
+        let body = info_text(cx.catalog, "mini.battery_body");
         crate::ui::dialog(
             g,
             Some(&title),
@@ -309,8 +318,11 @@ impl Cx<'_> {
             off: &self.off,
         }
     }
+    /// Every text this launcher draws from the catalog: a key, or a
+    /// `key|name=value` reference with nested keys and `@` literals, as the
+    /// full launcher formats it (`information::value`).
     fn text(&self, key: &str) -> String {
-        self.catalog.text(key)
+        info_text(self.catalog, key)
     }
 
     fn screen(&self, g: &mut Grid, screen: &Screen, cursor: usize) -> Readback {
@@ -1200,7 +1212,10 @@ impl Cx<'_> {
         for (i, item) in items.iter().enumerate() {
             let section = item.section();
             if section.is_some() && section != last {
-                rows.push(Row::section(catalog.text(section.unwrap_or_default())));
+                rows.push(Row::section(info_text(
+                    catalog,
+                    section.unwrap_or_default(),
+                )));
             }
             last = section;
             if i == app.cursor {
@@ -1211,7 +1226,7 @@ impl Cx<'_> {
                     .quick_module(*m, data)
                     .map(|(_, q)| q.label.clone())
                     .unwrap_or_default(),
-                _ => catalog.text(item.key()),
+                _ => info_text(catalog, item.key()),
             };
             let mut row = Row::new(label);
             match item {
@@ -1237,30 +1252,42 @@ impl Cx<'_> {
                 QuickItem::Shots => row.right = Some(app.progress.shots.len().to_string()),
                 QuickItem::Core => row.value = Some(app.core_label(catalog)),
                 QuickItem::Mangohud => {
-                    row.value = Some(catalog.text(match app.selected_mangohud().0 {
-                        "" => "menu.as_system",
-                        "1" => "settings.on",
-                        _ => "settings.off",
-                    }))
+                    row.value = Some(info_text(
+                        catalog,
+                        match app.selected_mangohud().0 {
+                            "" => "menu.as_system",
+                            "1" => "settings.on",
+                            _ => "settings.off",
+                        },
+                    ))
                 }
                 QuickItem::Npu => {
-                    row.value = Some(catalog.text(match app.selected_npu().0 {
-                        "" => "menu.as_system",
-                        value => archr_ui::settings::npu_label(value),
-                    }))
+                    row.value = Some(info_text(
+                        catalog,
+                        match app.selected_npu().0 {
+                            "" => "menu.as_system",
+                            value => archr_ui::settings::npu_label(value),
+                        },
+                    ))
                 }
                 QuickItem::OutputScale => {
-                    row.value = Some(catalog.text(match app.selected_output().0 {
-                        "" => "menu.as_system",
-                        value => archr_ui::settings::output_scale_label(value),
-                    }))
+                    row.value = Some(info_text(
+                        catalog,
+                        match app.selected_output().0 {
+                            "" => "menu.as_system",
+                            value => archr_ui::settings::output_scale_label(value),
+                        },
+                    ))
                 }
                 QuickItem::Compat => {
-                    row.value = Some(catalog.text(match app.selected_compat() {
-                        ("debian", _) => "menu.compat_debian",
-                        ("native", _) => "menu.compat_native",
-                        _ => "menu.compat_auto",
-                    }))
+                    row.value = Some(info_text(
+                        catalog,
+                        match app.selected_compat() {
+                            ("debian", _) => "menu.compat_debian",
+                            ("native", _) => "menu.compat_native",
+                            _ => "menu.compat_auto",
+                        },
+                    ))
                 }
                 _ => {}
             }
@@ -1307,7 +1334,7 @@ impl Cx<'_> {
         let mut facts = Vec::new();
         let mut fact = |key: &str, value: String| {
             if !value.is_empty() {
-                facts.push((catalog.text(key), value));
+                facts.push((info_text(catalog, key), value));
             }
         };
         fact("details.genre", d.genre.clone());
@@ -1323,7 +1350,14 @@ impl Cx<'_> {
         fact(
             "details.rating",
             d.rating
-                .map(|r| format!("{}{}{}", r / 10, catalog.text("details.decimal"), r % 10))
+                .map(|r| {
+                    format!(
+                        "{}{}{}",
+                        r / 10,
+                        info_text(catalog, "details.decimal"),
+                        r % 10
+                    )
+                })
                 .unwrap_or_default(),
         );
         let description = if d.description.is_empty() {
@@ -1409,17 +1443,17 @@ impl Cx<'_> {
         let hints: Vec<(String, String)> = state
             .hints()
             .iter()
-            .map(|(button, key)| (hint_text(*button), catalog.text(key)))
+            .map(|(button, key)| (hint_text(*button), info_text(catalog, key)))
             .collect();
         let hints: Vec<(&str, &str)> = hints
             .iter()
             .map(|(b, l)| (b.as_str(), l.as_str()))
             .collect();
-        let here = catalog.text(page.title());
+        let here = info_text(catalog, page.title());
         let title = match (page, state.parent_page()) {
-            (Page::Root, _) => catalog.text("settings.title"),
+            (Page::Root, _) => info_text(catalog, "settings.title"),
             (_, Page::Root) => here,
-            (_, parent) => format!("{} / {here}", catalog.text(parent.title())),
+            (_, parent) => format!("{} / {here}", info_text(catalog, parent.title())),
         };
         if let Some(keyboard) = state.keyboard.as_ref().filter(|_| page == Page::Keyboard) {
             let label = state
@@ -1435,7 +1469,7 @@ impl Cx<'_> {
                 g,
                 &title,
                 &self.status,
-                &catalog.text(&label),
+                &info_text(catalog, &label),
                 &keyboard.display(),
                 &rows,
                 Some(keyboard.selected()),
@@ -1448,7 +1482,7 @@ impl Cx<'_> {
             let mut selected = 0;
             for (i, choice) in picker.choices.iter().enumerate() {
                 if let Some((heading, _)) = picker.groups.iter().find(|(_, first)| *first == i) {
-                    rows.push(Row::section(catalog.text(heading)));
+                    rows.push(Row::section(info_text(catalog, heading)));
                 }
                 if i == picker.cursor {
                     selected = rows.len();
@@ -1456,7 +1490,10 @@ impl Cx<'_> {
                 rows.push(Row::new(state.choice_text(picker.row.id, choice, catalog)));
             }
             let row = |i: usize| rows[i].clone();
-            let title = format!("{title} / {}", catalog.text(&state.label(&picker.row)));
+            let title = format!(
+                "{title} / {}",
+                info_text(catalog, &state.label(&picker.row))
+            );
             views::full_list(
                 g,
                 &title,
@@ -1476,11 +1513,14 @@ impl Cx<'_> {
                 let categories = state.categories();
                 let rows: Vec<Row> = categories
                     .iter()
-                    .map(|(p, ..)| Row::new(catalog.text(p.title())))
+                    .map(|(p, ..)| Row::new(info_text(catalog, p.title())))
                     .collect();
                 let at = state.cursor.min(categories.len().saturating_sub(1));
                 let panel = categories.get(at).map_or_else(Vec::new, |(p, detail, _)| {
-                    vec![catalog.text(p.title()).to_uppercase(), catalog.text(detail)]
+                    vec![
+                        info_text(catalog, p.title()).to_uppercase(),
+                        info_text(catalog, detail),
+                    ]
                 });
                 let row = |i: usize| rows[i].clone();
                 views::list_screen(
@@ -1510,12 +1550,13 @@ impl Cx<'_> {
                 let mut selected = 0;
                 for (i, r) in visible.iter().enumerate() {
                     if let Some(section) = r.section {
-                        rows.push(Row::section(catalog.text(section)));
+                        let heading = state.section_heading(section, r.id);
+                        rows.push(Row::section(info_text(catalog, &heading)));
                     }
                     if i == state.cursor {
                         selected = rows.len();
                     }
-                    let mut row = Row::new(catalog.text(&state.label(r)));
+                    let mut row = Row::new(info_text(catalog, &state.label(r)));
                     row.dim = state.disabled(r.id);
                     let value = state.value(r.id);
                     match r.kind {
@@ -1536,9 +1577,9 @@ impl Cx<'_> {
                 }
                 let mut panel = Vec::new();
                 if let Some(r) = visible.get(state.cursor) {
-                    panel.push(catalog.text(&state.label(r)).to_uppercase());
+                    panel.push(info_text(catalog, &state.label(r)).to_uppercase());
                     if let Some(subtitle) = state.subtitle(r) {
-                        panel.push(catalog.text(&subtitle));
+                        panel.push(info_text(catalog, &subtitle));
                     }
                 }
                 let row = |i: usize| rows[i].clone();
@@ -1565,7 +1606,7 @@ impl Cx<'_> {
         let catalog = self.catalog;
         let mut rows = vec![Row {
             toggle: Some(state.value(archr_ui::settings::Id::WifiSwitch) == "1"),
-            ..Row::new(catalog.text("settings.wifi"))
+            ..Row::new(info_text(catalog, "settings.wifi"))
         }];
         let mut selected = 0;
         let mut last = None;
@@ -1583,7 +1624,7 @@ impl Cx<'_> {
                 } else {
                     "mini.wifi_nearby"
                 };
-                rows.push(Row::section(catalog.text(key)));
+                rows.push(Row::section(info_text(catalog, key)));
                 last = Some(network.connected);
             }
             if state.cursor == i + 1 {
@@ -1600,7 +1641,7 @@ impl Cx<'_> {
         if state.cursor == state.networks.len() + 1 {
             selected = rows.len();
         }
-        rows.push(Row::new(catalog.text("settings.hidden")));
+        rows.push(Row::new(info_text(catalog, "settings.hidden")));
         let row = |i: usize| rows[i].clone();
         views::full_list(
             g,
@@ -1623,8 +1664,9 @@ impl Cx<'_> {
                     .info
                     .cards
                     .iter()
-                    .map(|c| views::Card {
-                        title: catalog.text(&c.detail.heading),
+                    .enumerate()
+                    .map(|(i, c)| views::Card {
+                        title: info_text(catalog, archr_ui::settings::information_item(i)),
                         main: c
                             .lines
                             .first()
@@ -1641,13 +1683,35 @@ impl Cx<'_> {
                     return false;
                 };
                 let d = &card.detail;
-                let heading = catalog.text(&d.heading);
+                // As the full launcher: the item's name when the reading
+                // has no heading, "unavailable" for a value not read.
+                let item = archr_ui::settings::information_item(n);
+                let heading = info_text(
+                    catalog,
+                    if d.heading.is_empty() {
+                        item
+                    } else {
+                        &d.heading
+                    },
+                );
                 let sub = info_text(catalog, &d.subtitle);
-                let mut y = views::headed(g, title, &self.status, &heading, &sub);
+                let title = format!(
+                    "{} / {}",
+                    info_text(catalog, Page::Info.title()),
+                    info_text(catalog, item)
+                );
+                let mut y = views::headed(g, &title, &self.status, &heading, &sub);
                 let facts: Vec<(String, String)> = d
                     .rows
                     .iter()
-                    .map(|(k, v)| (catalog.text(k), info_text(catalog, v)))
+                    .map(|(k, v)| {
+                        let v = if v.is_empty() {
+                            "settings.unavailable"
+                        } else {
+                            v
+                        };
+                        (info_text(catalog, k), info_text(catalog, v))
+                    })
                     .collect();
                 y = crate::ui::facts(g, 6, y, g.w - 12, &facts);
                 g.hl(6, y + 1, g.w - 12, 1);
@@ -1675,7 +1739,7 @@ impl Cx<'_> {
                 let on = state.mangohud_items();
                 let items: Vec<(String, bool)> = archr_ui::settings::mangohud::ITEMS
                     .iter()
-                    .map(|(id, key)| (catalog.text(key), on.contains(id)))
+                    .map(|(id, key)| (info_text(catalog, key), on.contains(id)))
                     .collect();
                 views::checks(g, &items, state.cursor);
                 crate::ui::footer(g, hints, None);
@@ -1684,7 +1748,7 @@ impl Cx<'_> {
                 crate::ui::status(g, title, &self.status);
                 let tabs: Vec<String> = archr_ui::modules::Tab::ALL
                     .iter()
-                    .map(|t| catalog.text(t.key()))
+                    .map(|t| info_text(catalog, t.key()))
                     .collect();
                 let tab = archr_ui::modules::Tab::ALL
                     .iter()
@@ -1699,7 +1763,7 @@ impl Cx<'_> {
                         if installed(&c.id) {
                             right = format!(
                                 "{right} · {}",
-                                catalog.text("modules.installed").to_lowercase()
+                                info_text(catalog, "modules.installed").to_lowercase()
                             );
                         }
                         Row::new(c.title()).right(right)
@@ -1711,11 +1775,11 @@ impl Cx<'_> {
                     panel.push(format!("{} · ★ {}", c.owner, c.stars));
                     panel.push(c.description.clone());
                     if c.reviewed {
-                        panel.push(catalog.text("mini.reviewed"));
+                        panel.push(info_text(catalog, "mini.reviewed"));
                     }
                 }
                 if state.modules.loading {
-                    panel.push(catalog.text("mini.loading"));
+                    panel.push(info_text(catalog, "mini.loading"));
                 }
                 views::tabbed(
                     g,
@@ -1761,7 +1825,7 @@ impl Cx<'_> {
                     if y + 13 > g.h - 17 - 19 {
                         break;
                     }
-                    let mut text = catalog.text(p.key);
+                    let mut text = info_text(catalog, p.key);
                     if !p.detail.is_empty() {
                         text = format!("{text}: {}", p.detail);
                     }
@@ -1778,7 +1842,7 @@ impl Cx<'_> {
                     g.text(
                         6,
                         g.h - 17 - 32,
-                        &catalog.text(blocked),
+                        &info_text(catalog, blocked),
                         Text::default().max(w - 12),
                     );
                 }
@@ -1821,7 +1885,7 @@ impl Cx<'_> {
             Page::Bluetooth => {
                 let mut rows = vec![Row {
                     toggle: Some(state.value(archr_ui::settings::Id::BtSwitch) == "1"),
-                    ..Row::new(catalog.text("settings.bluetooth"))
+                    ..Row::new(info_text(catalog, "settings.bluetooth"))
                 }];
                 let mut selected = 0;
                 let mut last = None;
@@ -1948,21 +2012,21 @@ impl Cx<'_> {
                 g.text(
                     6,
                     19,
-                    &format!("{step}: {}", catalog.text(head)),
+                    &format!("{step}: {}", info_text(catalog, head)),
                     Text::default().title().max(w - 12),
                 );
                 let mut y = 36;
-                for l in g.wrap(&catalog.text(body), w - 12, crate::font::Size::Text) {
+                for l in g.wrap(&info_text(catalog, body), w - 12, crate::font::Size::Text) {
                     g.text(6, y, &l, Text::tone(2));
                     y += 13;
                 }
                 y += 4;
                 let [lx, ly, rx, ry] = state.joypad.sticks.map(i32::from);
                 let facts = vec![
-                    (catalog.text("pad.left"), format!("x {lx} · y {ly}")),
-                    (catalog.text("pad.right"), format!("x {rx} · y {ry}")),
+                    (info_text(catalog, "pad.left"), format!("x {lx} · y {ly}")),
+                    (info_text(catalog, "pad.right"), format!("x {rx} · y {ry}")),
                     (
-                        catalog.text("pad.deadzone"),
+                        info_text(catalog, "pad.deadzone"),
                         format!("{}% · {}%", cal.deadzone[0], cal.deadzone[1]),
                     ),
                 ];
@@ -2084,7 +2148,7 @@ impl Cx<'_> {
                     let step = t.steps.get(t.step).cloned().unwrap_or_default();
                     let mb = |b: u64| {
                         format!("{:.1}", b as f64 / 1e6)
-                            .replace('.', &catalog.text("details.decimal"))
+                            .replace('.', &info_text(catalog, "details.decimal"))
                     };
                     let mut line = format!("{} de {} MB", mb(t.now.done), mb(t.now.total));
                     if t.now.per_second > 0 {
@@ -2150,7 +2214,11 @@ impl Cx<'_> {
             panel.push(format!("{} · {}", r.host, r.place));
             panel.push(r.core.clone());
             if !r.relay.is_empty() {
-                panel.push(format!("{}: {}", catalog.text("netplay.relay"), r.relay));
+                panel.push(format!(
+                    "{}: {}",
+                    info_text(catalog, "netplay.relay"),
+                    r.relay
+                ));
             }
         } else {
             panel.push(self.text("netplay.title").to_uppercase());
@@ -2198,10 +2266,10 @@ impl Cx<'_> {
             .iter()
             .map(|r| match r {
                 M::App(i) => Row::new(state.apps.get(*i).cloned().unwrap_or_default()),
-                M::Pair => Row::new(catalog.text("moonlight.pair")),
+                M::Pair => Row::new(info_text(catalog, "moonlight.pair")),
                 M::Host(i) => Row::new(state.hosts.get(*i).cloned().unwrap_or_default()).right(
                     if *i == state.host {
-                        catalog.text(state.status.key())
+                        info_text(catalog, state.status.key())
                     } else {
                         String::new()
                     },
@@ -2214,10 +2282,10 @@ impl Cx<'_> {
         let mut panel = vec!["MOONLIGHT".to_owned()];
         if let Some(host) = state.hosts.get(state.host) {
             panel.push(host.clone());
-            panel.push(catalog.text(state.status.key()));
+            panel.push(info_text(catalog, state.status.key()));
         }
         if let Some(error) = state.error {
-            panel.push(catalog.text(error));
+            panel.push(info_text(catalog, error));
         }
         let (start, back) = (self.text("moonlight.start"), self.text("hint.back"));
         views::list_screen(
@@ -2234,10 +2302,10 @@ impl Cx<'_> {
             },
         );
         if let Some(pin) = &state.pin {
-            let body = format!("{}\n{pin}", catalog.text("moonlight.pair_hint"));
+            let body = format!("{}\n{pin}", info_text(catalog, "moonlight.pair_hint"));
             crate::ui::dialog(
                 g,
-                Some(&catalog.text("moonlight.pin")),
+                Some(&info_text(catalog, "moonlight.pin")),
                 Some(&body),
                 &[],
                 None,
@@ -2247,7 +2315,7 @@ impl Cx<'_> {
             crate::ui::dialog(
                 g,
                 None,
-                Some(&catalog.text("moonlight.working")),
+                Some(&info_text(catalog, "moonlight.working")),
                 &[],
                 None,
                 None,
