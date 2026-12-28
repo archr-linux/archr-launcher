@@ -691,14 +691,18 @@ fn whatsnew_is_this_versions() {
         VERSION, workspace,
         "the player's version is the workspace's"
     );
-    assert_eq!(VERSION, "0.21.0");
+    assert_eq!(VERSION, "0.21.5");
     assert!(news_for("0.18.9").is_some());
+    assert!(news_for("0.21.0").is_some());
     let news = news_for(VERSION).expect("novidades.toml has this version");
     assert_eq!(news.date, "2026-12-27");
     assert!(news_for("0.20.1").is_some());
     assert!(news_for("0.19.0").is_some());
     assert!(news_for("0.20.0").is_some());
     let keys: Vec<&str> = news.items.iter().map(|(_, k)| k.as_str()).collect();
+    assert!(keys.contains(&"player.news.card2"));
+    assert!(keys.contains(&"player.news.fastforward"));
+    assert!(keys.contains(&"player.news.turbo_boost"));
     assert!(keys.contains(&"player.news.xtream"));
     assert!(keys.contains(&"player.news.edit_lists"));
     assert!(keys.contains(&"player.news.restore_game"));

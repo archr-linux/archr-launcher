@@ -122,9 +122,13 @@ fn localized_values_and_footer_affordances_match_actions() {
         s.hints().iter().map(|h| h.0).collect::<Vec<_>>(),
         [Key('A'), Key('B')]
     );
-    // A switch: L/R and A (Turbo, in Performance).
+    // A switch: L/R and A (Turbo, in Performance). The row shows only
+    // where the kernel has a boost OPP (0.21.3).
     s.open(Page::Performance);
+    assert!(s.visible_rows().iter().all(|r| r.id != Id::Turbo));
+    s.turbo_supported = true;
     s.cursor = s.row_of(Id::Turbo);
+    assert_eq!(s.visible_rows()[s.cursor].id, Id::Turbo);
     assert_eq!(
         s.hints().iter().map(|h| h.0).collect::<Vec<_>>(),
         [Pair('L', 'R'), Key('A'), Key('B')]
