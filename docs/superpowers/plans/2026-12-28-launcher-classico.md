@@ -1,0 +1,458 @@
+# Launcher Clássico — plano de implementação
+
+> **Para agentes:** use superpowers:subagent-driven-development (recomendado)
+> ou superpowers:executing-plans, tarefa por tarefa. Passos com caixas
+> (`- [ ]`). Antes de explorar código, consulte o grafo
+> (`/media/disco-local/ArchR/.tools/graphify/bin/graphify query "<pergunta>"
+> --graph /media/disco-local/ArchR/graphify-out/graph.json`); ele indexa a
+> cópia `archr-launcher/`, não `launcher-integration/`, então confirme cada
+> achado no código deste repositório.
+
+**Objetivo:** um segundo launcher, **Clássico** (binário
+`archr-launcher-mini`), só texto e linhas em 4 tons no estilo das telas do
+Game Boy, com todas as funções de sistema do launcher padrão, **≤ 16 MB de
+VmRSS a 640×480** e zero de memória da GPU. O usuário escolhe um ou outro no
+primeiro boot e em Configurações › Sistema, nos dois sentidos.
+
+**Arquitetura:** o mesmo estado, outra pintura (opção B da spec).
+`archr-ui` e `archr-launcher` ganham a feature `sdl` (padrão ligada); sem
+ela, sobra o **núcleo** (máquinas de estado, serviços, workers). A cola do
+laço principal sai de `archr-launcher/src/main.rs` para `archr_launcher::host`
+(um `Host` dono do estado do laço e uma trait `Frontend` para o que é
+pintura, som e arte). O estado de tela que não é pintura (idioma, aviso,
+toasts, sessão de app, lobby, tela de descanso, leituras de estado) sai de
+`Ui` para `archr_ui::shell::Shell`. O padrão vira um `Frontend` SDL; o
+Clássico, um `Frontend` `wl_shm` em software (crate nova `crates/archr-mini`).
+
+**Tecnologia:** Rust 2021 (workspace, SemVer único), SDL2 só no padrão;
+no Clássico `smithay-client-toolkit` 0.19 sem features (o mesmo do
+`archr-osd`), `wl_shm` com 2 buffers, fonte bitmap Fusion Pixel 10/12 px
+(OFL 1.1) embutida, `poll()` sobre Wayland + entrada + `eventfd` + `timerfd`.
+Controle na fase 1 com SDL2 só no subsistema `GAMECONTROLLER` (sem vídeo).
+
+**Spec:** `docs/superpowers/specs/2026-12-28-launcher-minimal-design.md`,
+inclusive "Decisões do Douglas (28/12/2026)". **Maquetes são contrato:**
+`docs/launcher-minimal/maquetes/` (`index.html`, `png/`, `check.txt`,
+`lib.js` é a referência do renderizador).
+
+## Restrições globais
+
+- Industrial e enxuto: nada de clone por quadro, caches com limite, medir
+  memória (RSS ≥ 20 min antes de publicar). Nunca mais lento que hoje.
+- Toda mudança sobe a versão do workspace (`Cargo.toml`, SemVer) e os
+  docs com "hoje X.Y.Z" (`docs/modulos.md`, `docs/temas.md`).
+- Nunca `cargo fmt -p`: `rustfmt --edition 2021 <arquivos mexidos>`.
+- Testes: `cargo test --workspace` (pesado: com
+  `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 choom -n 1000 --`).
+- Commits: `git -c user.name="Douglas Teles" -c user.email="dga.teles@gmail.com" commit <caminhos explícitos>`,
+  mensagem `X.Y.Z: <o que muda>`, sem atribuição de IA. Sem push, sem
+  pacote de sistema, sem publicar (essas etapas são do Douglas).
+- O padrão não muda de comportamento em nenhuma fase: capturas douradas
+  (`crates/archr-ui/tests/golden/`) e todos os testes passam iguais.
+- Nada visível cita Nintendo/Game Boy; o nome é "Clássico".
+- Strings novas nos 6 idiomas (`locales/*.toml`: en, pt_BR, es, de, ru, zh_CN).
+
+## Foco da revisão
+
+1. Fase 0: diferença de comportamento zero no padrão (ordem das operações
+   do laço preservada linha a linha; mesmas esperas; mesmos sons).
+2. Núcleo sem SDL de verdade: `cargo tree -e normal` sem `sdl2` com
+   `--no-default-features`.
+3. Memória do Clássico: nenhum `Vec` crescendo por quadro, caches com teto,
+   nada de `/dev/mali0`.
+4. Paridade: o `match` exaustivo de `settings::Id` (Clássico ou
+   `PERSONALIZACAO`) e as maquetes.
+
+---
+
+## Fase 0 — núcleo sem SDL (refatoração pura)
+
+Termina testável: os testes de todas as crates passam como na linha de base,
+as capturas douradas batem pixel a pixel, `cargo check --no-default-features`
+das libs passa sem `sdl2` no grafo, o binário release tem o mesmo tamanho
+(±1%).
+
+### Tarefa 0.1 — linha de base
+
+**Arquivos:** nenhum (notas em `/home/douglas/archr-build/tmp/classico-work/`).
+
+- [ ] `cargo test --workspace --no-fail-fast` → guardar o total de testes
+      por binário (`baseline-tests.log`).
+- [ ] `cargo build --release -p archr-launcher` → tamanho de
+      `target/release/archr-launcher` (`stat -c %s`).
+- [ ] RSS do padrão no console .22: só leitura (`/proc/<pid>/status`); o
+      binário novo não é instalado (fase 0 não toca no console).
+
+### Tarefa 0.2 — feature `sdl` em `archr-ui`
+
+**Arquivos:** `crates/archr-ui/Cargo.toml`, `crates/archr-ui/src/lib.rs`,
+`pad.rs`, `input.rs`, `blackbox.rs`, `settings/mod.rs` (reexporta `render`),
+testes unitários que usam SDL.
+
+**Interface:**
+```toml
+[features]
+default = ["sdl"]
+sdl = ["dep:sdl2", "dep:image", "dep:ttf-parser"]
+```
+Módulos só com `sdl`: `render`, `settings::render`, `text`, `icons`,
+`covers`, `badges`, `primitives`, `controllers`, `input` (as funções de
+evento; `Repeat::press/poll/release/holding` ficam no núcleo),
+`pad::{Pad::of, Pad::pressed}` e a parte de evento de `Remap`,
+`blackbox::count`. O resto compila sem SDL.
+
+- [ ] Teste que falha primeiro: `cargo check -p archr-ui --lib --no-default-features` (falha: `sdl2` não existe).
+- [ ] Gating com `#[cfg(feature = "sdl")]`, sem mover código.
+- [ ] `cargo check -p archr-ui --lib --no-default-features` e
+      `cargo test -p archr-ui --lib --no-default-features` passam;
+      `cargo tree -p archr-ui --no-default-features -e normal | grep -c sdl2` = 0.
+- [ ] `cargo test -p archr-ui` (com SDL) igual à linha de base.
+
+### Tarefa 0.3 — feature `sdl` em `archr-launcher`
+
+**Arquivos:** `crates/archr-launcher/Cargo.toml`, `src/lib.rs`,
+`src/audio.rs`, `src/preview.rs`.
+
+**Interface:**
+```toml
+[features]
+default = ["sdl"]
+sdl = ["dep:sdl2", "archr-ui/sdl"]
+[[bin]]
+name = "archr-launcher"
+required-features = ["sdl"]
+```
+`archr-ui = { path = "../archr-ui", default-features = false }`.
+`audio::Audio` (SDL_mixer) e `preview` só com `sdl`; as funções de escolha
+de som (`browse`, `settings`, `by_button`, `Mark`, `saved`, `saved_music`)
+ficam no núcleo (o Clássico toca os bipes dele pelas mesmas regras).
+
+- [ ] Falha primeiro: `cargo check -p archr-launcher --lib --no-default-features`.
+- [ ] Gating; `cargo check`/`cargo test --lib --no-default-features` passam;
+      `cargo tree -p archr-launcher --no-default-features -e normal | grep -c sdl2` = 0.
+- [ ] `cargo test -p archr-launcher` igual à linha de base.
+
+### Tarefa 0.4 — `archr_ui::shell::Shell`
+
+**Arquivos:** novo `crates/archr-ui/src/shell.rs`; `render.rs` e
+`render/*.rs`, `settings/render*.rs` (acesso `self.shell.x`); chamadores em
+`archr-launcher/src/{main,transition,roms_move}.rs` e nos testes
+(`ui.shell.x`).
+
+**Interface:**
+```rust
+/// O estado de tela que não é pintura: o mesmo nos dois launchers.
+pub struct Shell {
+    pub catalog: I18n,
+    pub loading: bool,
+    pub banner: Option<String>,
+    pub dongle: Option<usb::Card>,
+    pub toasts: toast::Toasts,
+    pub screenshot: Option<PathBuf>,
+    pub lobby: Option<netplay::Lobby>,
+    pub transition: Option<String>,
+    pub moonlight: Option<moonlight::State>,
+    pub idle: Option<idle::View>,
+    pub app: Option<apps::Session>,
+    pub status: Option<status::Status>,
+}
+impl Shell {
+    pub fn wifi_enabled(&self) -> bool; pub fn bluetooth_enabled(&self) -> bool;
+    pub fn support(&self) -> Option<&support::Support>; pub fn online(&self) -> bool;
+    pub fn radios(&self) -> status::Radios; pub fn take_wifi_change(&mut self) -> Option<bool>;
+    pub fn wifi_network(&self) -> Option<String>; pub fn usb_seq(&self) -> u64;
+    pub fn wifi_refresh_signal(&self) -> Option<impl FnOnce() + Send + 'static>;
+}
+// Ui { pub shell: Shell, ... }  (Ui mantém métodos que delegam, para não
+// mudar a API pública usada pelos testes de captura)
+```
+- [ ] Falha primeiro: teste unitário `shell::tests::a_new_shell_is_quiet`
+      (sem `sdl`: `Shell::new(I18n::default())` sem aviso, sem app, sem status).
+- [ ] Mover os campos; o compilador acha cada acesso (renomeação mecânica).
+- [ ] `cargo test -p archr-ui` e capturas douradas iguais.
+
+### Tarefa 0.5 — `archr_launcher::host`
+
+**Arquivos:** novo `crates/archr-launcher/src/host.rs` (núcleo, sem SDL);
+`src/main.rs` encolhe para o `Frontend` SDL e o laço de eventos.
+
+**Interface:**
+```rust
+pub struct Options { pub windowed: bool, pub window_size: (u32, u32),
+    pub roms_screen: bool, pub script: Option<String> }
+pub enum Parsed { Run(Options), Done }
+pub fn parse_args(args: impl Iterator<Item = String>, name: &str) -> Result<Parsed, String>;
+
+/// O que o laço pede de quem desenha: pintura, som, arte e controles.
+pub trait Frontend {
+    fn shell(&mut self) -> &mut Shell;
+    fn sound(&mut self, cue: Sound);
+    fn configure_sounds(&mut self, on: bool, volume: u8, music: bool);
+    fn apply_look(&mut self, look: &Look, theme: &Theme, reload: bool) -> Result<(), String>;
+    fn forget_art(&mut self, which: Art);      // capas, shots, logos
+    fn set_remap(&mut self, remap: Remap, face: [char; 4]);
+    fn controllers(&self) -> String;            // configuração para o handoff
+    fn tick(&mut self) -> bool;                 // status, arte, animação
+    fn ...;
+}
+pub struct Host { pub app: App, pub library: Library, pub settings: settings::Runtime,
+    pub modules: Modules, /* … todo o estado do laço sem SDL … */ }
+impl Host {
+    pub fn poll(&mut self, fe: &mut impl Frontend) -> Result<(), String>;      // antes do quadro
+    pub fn press(&mut self, button: Button, fe: &mut impl Frontend) -> Result<(), String>;
+    pub fn settle(&mut self) -> Option<Outcome>;                              // adiados
+    pub fn before_handoff(&mut self, outcome: Option<&Outcome>);              // módulos, lugar
+    pub fn after_handoff(&mut self, game: bool, fe: &mut impl Frontend);
+    pub fn wait_ms(&self, now: Instant) -> u32;
+}
+pub fn lobby_input(..); pub fn app_input(..); pub fn app_art(..);
+pub fn details_art(..); pub fn badge_paths(..); pub fn cover_paths(..);
+pub fn pause_hotkeys(..); pub fn init_logging(name: &str); pub fn unix_millis() -> u64;
+```
+A ordem das operações de cada passada do laço é a de hoje, linha a linha;
+o que é SDL (capas, vídeo, `ui.draw_with_settings`, eventos, `transition`)
+fica em `main.rs` e é chamado no mesmo ponto.
+
+- [ ] Falha primeiro: `host::tests::parse_args_*` (os mesmos erros de hoje:
+      `--window-size`, `--script` sem `--windowed`, argumento desconhecido) e
+      `host::tests::lobby_input_closes_and_joins`.
+- [ ] Mover; `main.rs` usa `host`.
+- [ ] `cargo check -p archr-launcher --lib --no-default-features` (o `host`
+      compila sem SDL); testes completos iguais à linha de base
+      (inclusive `transition::tests`, que roda o laço de verdade, e
+      `tests/windowed.rs`, que roda o binário com `--script`).
+
+### Tarefa 0.6 — versão, medida e commit
+
+- [ ] `Cargo.toml` 0.21.4; `docs/modulos.md` e `docs/temas.md` "hoje 0.21.4".
+- [ ] `cargo build --release -p archr-launcher`: tamanho ±1% da linha de base.
+- [ ] `rustfmt --edition 2021` só nos arquivos mexidos.
+- [ ] Commits `0.21.4: …` com caminhos explícitos.
+
+---
+
+## Fase 1 — esqueleto do `archr-launcher-mini`
+
+Termina testável: no .22, sob o sway, o Clássico abre a lista de sistemas,
+navega com o controle, lê o idioma, sai com B na raiz por SELECT+START como o
+padrão; VmRSS medido; primeiro quadro medido; capturas determinísticas
+batem com `m00`, `m01`, `m01b` (640×480).
+
+### Tarefa 1.1 — crate `archr-mini`
+
+**Arquivos:** `crates/archr-mini/{Cargo.toml,src/main.rs}`, membro do
+workspace; dependências: `archr-launcher` e `archr-ui` com
+`default-features = false`, `archr-io`, `archr-config`, `archr-index`,
+`smithay-client-toolkit = { version = "0.19", default-features = false }`.
+Binário `archr-launcher-mini`.
+
+- [ ] Teste: `cargo tree -p archr-mini -e normal | grep -c "sdl2\|freetype\|mali"` = 0
+      (exceto `sdl2` com a feature `pad`, tarefa 1.5).
+
+### Tarefa 1.2 — `font`: Fusion Pixel 10/12 embutida
+
+**Arquivos:** `crates/archr-mini/src/font.rs`, `crates/archr-mini/fonts/`
+(`f10.bin`, `f12.bin`, `OFL.txt`), `tools/mini-font.js` (gera os `.bin` a
+partir de `docs/launcher-minimal/maquetes/font/f10.json`/`f12.json`, o mesmo
+subconjunto das maquetes).
+
+**Interface:** `Font::get(size: Size, ch: char) -> Option<Glyph<'static>>`
+(largura de avanço, bitmap 1 bit, deslocamento); `Font::width(&str)`;
+`Font::ellipsize(&str, max) -> Cow<str>`; `include_bytes!`, busca binária
+por `char`, sem alocação.
+
+- [ ] Falha primeiro: `font::tests::every_locale_char_is_covered` (lê
+      `locales/*.toml` exceto zh_CN; todo caractere existe na fonte; spec §9).
+- [ ] `font::tests::widths_match_the_mockups` (larguras de 10 frases das
+      maquetes, valores tirados de `lib.js`).
+- [ ] CJK: `/usr/share/archr-launcher/mini/cjk-10.bin`/`-12.bin` por `mmap`
+      só com zh_CN (`tools/subset-cjk.py` já existe; estender).
+
+### Tarefa 1.3 — `paint`: grade lógica de 2 bits e paletas
+
+**Arquivos:** `crates/archr-mini/src/paint.rs`, `palette.rs`.
+
+**Interface:** `Grid { w, h, px: Vec<u8> }` (2 bits/pixel, empacotado);
+`Grid::scale(w, h, large_text: bool) -> u32` = `max(2, floor(min(L/320, A/240)))`
+(+1 com "Texto grande"); `fill`, `hline`, `vline`, `rect`, `double_box`,
+`text(x, y, &str, Size, Tone)`, `bar(tone 3, texto no tom 0)`,
+`blit_to(&mut [u8], stride, Format, Palette, dirty_rows)`;
+`Palette::{Verde, Cinza, Ambar, Contraste}` com os 4 tons das maquetes p1–p4.
+Linhas sujas por faixa (`dirty_rows`), conversão e ampliação só delas.
+
+- [ ] Falha primeiro: `paint::tests::scale_table` (640×480→2/320×240,
+      720×720→2/360×360, 1024×768→3/341×256, 480×320→2/240×160; com texto
+      grande +1, nunca menos que 160 lógicos de largura).
+- [ ] `paint::tests::blit_has_four_colors` e `golden_m01` (PNG de referência
+      gerado pelo próprio renderizador, comparado com `png/m01-*.png` das
+      maquetes: mesmo pixel; diferenças documentadas e aprovadas).
+
+### Tarefa 1.4 — `wl`: janela `wl_shm` sob o sway
+
+**Arquivos:** `crates/archr-mini/src/wl.rs` (modelo: `crates/archr-osd/src/main.rs`).
+
+**Interface:** `Window::open(app_id = "archr-launcher") -> (Window, EventQueue)`;
+xdg toplevel em tela cheia; 2 buffers `SlotPool`; `present(&Grid, dirty)`
+com `damage_buffer` só nas linhas mudadas; XRGB8888, RGB565 se o sway
+anunciar (medir); `frame callback` só enquanto o direcional repete.
+
+- [ ] Teste manual no .22 (cópia do binário em `/storage/tmp`, sessão parada
+      só com ok do Douglas; ver "Riscos"): abre, nenhum `/dev/mali0` em
+      `/proc/<pid>/fd`.
+
+### Tarefa 1.5 — entrada e laço
+
+**Arquivos:** `crates/archr-mini/src/{input.rs,main.rs}`.
+
+- Controle: SDL2 só `GAMECONTROLLER` (feature `pad` da crate, padrão), o
+  mesmo `SDL_GAMECONTROLLERCONFIG_FILE`, `pad::Remap` do núcleo
+  (Controles › Botões do menu); `Repeat` do núcleo.
+- Teclado: `wl_keyboard` (setas, Enter, Esc, Backspace; texto pelo xkb do sway).
+- Laço: `poll()` sobre o fd do Wayland, o `eventfd` dos workers e um
+  `timerfd` (relógio por minuto, bateria a cada 30 s, repetição). Sem laço
+  de quadros. Implementa `host::Frontend` (fase 0) e chama `Host::poll` /
+  `Host::press` como o padrão.
+
+- [ ] Falha primeiro: `input::tests::held_down_repeats_like_the_full_launcher`
+      (mesmos 300 ms/intervalos de `archr_ui::input::Repeat`).
+- [ ] `tests/mini_script.rs`: `--script` + `--capture` gravam PNGs
+      determinísticos sem Wayland (backend de memória), como o `--script`
+      do padrão.
+
+### Tarefa 1.6 — medida da fase
+
+- [ ] No .22: VmRSS em repouso, `smaps_rollup`, primeiro quadro (ms desde o
+      `exec`), sway antes/depois (`MemAvailable`). Decidir RGB565 e evdev
+      direto (se SDL de controle passar de 2 MB). CSV em
+      `/home/douglas/archr-build/tmp/classico-work/`.
+- [ ] Versão 0.22.0 (binário novo = recurso novo).
+
+---
+
+## Fase 2 — telas de jogo
+
+Termina testável: capturas de `m01`–`m05`, `m11`, `m12`, `m13` em 4
+resoluções batem com as maquetes; fluxo completo jogar → voltar no .22.
+
+- **2.1 `views::systems`** (m01, m01b): lista com contagem e painel de texto
+  à direita (≥ 320 lógicos) ou linha de informação; **"Continuar" é a
+  primeira linha** (último jogo, `resume::switcher` com 1); coleções,
+  Moonlight, Módulos, apps, Arquivos, Archer Player, Ferramentas; ocultar,
+  mover, restaurar ordem.
+- **2.2 `views::games`** em dois modos: **lista** (m02) e **prateleira**
+  (linhas de "lombadas"/cartões só com texto). Ajuste novo
+  `launcher.mini.games_view = list|shelf` (dono: archr-config; aparece no
+  Clássico em Sistema › Clássico, nunca no padrão). Pastas (ícone de pasta
+  em linhas), favoritos primeiro, L1/R1 página/letra. Teste: o modo vem do
+  ajuste e sobrevive a sair e voltar.
+- **2.3 `views::menu_y`** (m03): os mesmos `QuickItem` do núcleo;
+  Screenshots **só lista** (data, tamanho, apagar), sem tela cheia e sem
+  "Usar captura".
+- **2.4 `views::details`** (m04): descrição com rolagem (`details_overflow`
+  devolvido ao `App` como no padrão), fatos, tempo jogado, "Mais de…".
+- **2.5 `views::search` e teclado** (m05): `archr_ui::keyboard` com teclas de
+  linha; senha oculta (m07b, reaproveitado na fase 3).
+- **2.6 saves, conquistas (sem selos), troca rápida (HOME), retomar ao
+  ligar, Start (m11), avisos (m10b), diálogos de borda dupla, tela de
+  descanso (m13)**.
+- Teste que falha primeiro em cada view: captura determinística
+  (`tests/mini_golden.rs`, PNG em `crates/archr-mini/tests/golden/`) contra
+  um `FakeData` de `archr-ui/tests/common`; a conferência das maquetes
+  (`check.txt`: sem glifo faltando, sem texto fora/sobreposto, ≤ 4 cores)
+  vira teste Rust sobre a grade.
+
+## Fase 3 — Configurações
+
+Termina testável: toda página abre, toda linha muda e grava o mesmo
+`system.cfg` que o padrão; m06, m07, m07b, m09 batem com as maquetes.
+
+- **3.1 `settings::minimal_tree`** em `archr-ui` (núcleo): mesma árvore, sem
+  Aparência; "Avisos" em Sistema; Sistema › **Clássico** com Paleta (4),
+  Texto grande, Sons (Ligado/Desligado), Modo das listas (lista/prateleira).
+  Teste que falha primeiro: `every_id_is_minimal_or_personalization`, um
+  `match` exaustivo sobre `Id` (ajuste novo sem decisão não compila).
+- **3.2 `views::settings`**: linhas `toggle` como "Ligado/Desligado",
+  `value ‹ ›`, `slider` em barra de linha, `progress`, `keyboard`, `page`.
+  Wi-Fi (barras de sinal em linhas), Bluetooth, armazenamento (uso em barra),
+  testar o controle (círculos em linhas), Imagem (aviso "vale para os jogos").
+- **3.3 Scraper no Clássico só texto**: com `launcher.ui=minimal`, as caixas
+  de Mídia ficam desligadas para a coleta (sem apagar a escolha do padrão);
+  teste no `archr-launcher::settings` (núcleo).
+
+## Fase 4 — módulos, apps, loja, avisos, OSD e sons
+
+Termina testável: Itch.io aberto em texto (m08b), loja de módulos com
+permissões, bateria fraca (m10), avisos, OSD em 4 tons, bipes.
+
+- **4.1 Apps (API 4)** em texto: coleção, `chips` como abas L/R, detalhe,
+  `transfer`, `screen.qr` em pixels de 2 tons (`qrcodegen`, já no
+  `archr-ui`), `toast/confirm/busy/offline`. `image`/`gallery` nunca lidas.
+  Campo opcional `initialize.display = {kind: "text", images: false}`
+  (docs/modulos.md, site, skill de módulos; testes em `tests/apps.rs`).
+- **4.2 Loja de módulos** (m08): lista e detalhe sem `preview.png`.
+- **4.3 Bateria fraca e avisos** (m10, m10b), Moonlight e lobby de netplay em texto.
+- **4.4 archr-osd em 4 tons**: com `launcher.ui=minimal`, o host publica a
+  paleta escolhida em `appearance::publish_osd_theme` (o arquivo que o OSD
+  já lê) com 4 cores e sem cantos; teste em `crates/archr-osd` (look).
+- **4.5 Sons**: bipes curtos **sintetizados** (onda quadrada/pulso com
+  envelope, gerados em código, nenhum som copiado), um por `sounds::Event`
+  usado pelo padrão (as mesmas regras `audio::browse/settings/by_button`
+  do núcleo); saída por ALSA/PipeWire sem SDL_mixer (medir: abrir a saída
+  só ao tocar e fechar após 2 s parado). Ajuste "Sons" Ligado/Desligado.
+  Teste: `sounds::tests::every_cue_is_short_and_original` (duração ≤ 120 ms,
+  amostras geradas pela função, determinísticas).
+
+## Fase 5 — troca de launcher e volta segura
+
+Termina testável: `session/test-session.sh` cobre as trocas e as 3 falhas
+nos dois sentidos; no .22, trocar leva ~1 s sem reiniciar.
+
+- **5.1 Ajuste `launcher.ui`** (`full|minimal`, ausente = `full`) em
+  `archr-config` (mesmo dono, escrita atômica); Restaurar ajustes e padrões
+  de fábrica apagam a chave.
+- **5.2 Linha nos dois launchers**: Sistema › Tipo de launcher
+  ‹ Padrão | Clássico › (no padrão, linha `value` em Sistema, nada em
+  Aparência — decisão 4), pergunta m09b ("Cancelar" no foco), "Trocar"
+  grava e sai com 0 sem `next` (caminho do "Reiniciar o launcher").
+- **5.3 Sessão** (`session/archr-launcher-session`, neste repositório):
+  escolhe o binário por `launcher.ui` a cada volta (com
+  `/usr/bin/archr-launcher-mini` presente); grava o nome certo no arquivo de
+  kill do `input_sense`; `archr-error-report launcher <tipo> <código>`;
+  conta falhas seguidas **por tipo**; **3 falhas do escolhido → abre o
+  outro, nos dois sentidos** (decisão 5), grava a chave, deixa
+  `/run/archr-launcher/fallback` e o outro mostra o aviso (m09c). A lógica
+  das 10ª/20ª falhas sem vídeo continua. Testes em `session/test-session.sh`
+  (falha primeiro: "três saídas com erro do mínimo abrem o padrão").
+- **5.4 Primeiro boot** (decisão 7): pergunta única "Padrão ou Clássico" na
+  primeira abertura dos dois launchers (marca em `/storage/.config/
+  archr-launcher/`); teste no núcleo (`state`), maquete nova antes do código
+  (regra das maquetes).
+- **5.5 Pacote**: os dois binários no mesmo pacote `archr-launcher` (o
+  `package.mk` fica em `distribution/`, fora deste repositório: anotar para
+  o Douglas; não construir pacote).
+
+## Fase 6 — verificação de memória e paridade
+
+Termina testável: CSV padrão × Clássico no relatório; metas da spec §5.
+
+- **6.1 `tools/mini-mem.sh`**: em repouso 60 s (VmRSS, VmHWM, RssAnon,
+  RssFile, `smaps_rollup`, `fd` sem mali, `gpu_memory` sem o PID); 20 min
+  parado com amostra a cada 30 s (inclinação ≤ 0); rolar 2 000 jogos; abrir
+  todas as páginas de Configurações; busca; Itch.io; coleta de 50 jogos;
+  abrir e fechar jogo 10×. Intercalar padrão e Clássico no .22 e no .16.
+- **6.2 Metas**: ≤ 16 MB a 640×480; ≤ 20 MB em qualquer tela/biblioteca até
+  10 000 jogos; VmHWM ≤ 24 MB; zero GPU; volta do jogo nunca mais lenta.
+- **6.3 Paridade**: tabela da spec §10 conferida item a item; capturas do
+  console comparadas com as maquetes (contrato).
+- **6.4 Imagem gravada e testada do zero** antes de publicar (regra).
+  Publicar como update é do Douglas (changelog do site, docs "hoje X.Y.Z").
+
+## Riscos e pontos em aberto
+
+- Fase 1+ no console: rodar um segundo launcher sob o sway exige parar a
+  sessão ou rodar ao lado; fazer com backup e rollback, no .22 (dono
+  liberou testes por script no .10/.14, nunca no .16).
+- Modo texto do Archer Player e do Arquivos (decisão 9) fica para depois da
+  fase 6, num plano próprio.
+- `package.mk` do pacote `archr-launcher` vive em `distribution/`, fora deste
+  repositório.
