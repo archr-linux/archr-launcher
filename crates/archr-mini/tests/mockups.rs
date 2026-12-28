@@ -67,7 +67,7 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
         "m00-inicio" => views::first_frame(
             &mut g,
             "ArcherOS",
-            "launcher mínimo",
+            "Clássico",
             "lendo a biblioteca…",
             40,
         ),

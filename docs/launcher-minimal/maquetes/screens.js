@@ -92,7 +92,7 @@
         g.rect(cx - 70, cy - 26, 140, 46, 3);
         g.rect(cx - 68, cy - 24, 136, 42, 3);
         g.text(cx, cy - 18, 'ArcherOS', { f: 12, align: 'center' });
-        g.text(cx, cy - 1, 'launcher mínimo', { align: 'center', c: 2 });
+        g.text(cx, cy - 1, 'Clássico', { align: 'center', c: 2 });
         g.text(cx, g.h - 18, 'lendo a biblioteca…', { align: 'center', c: 2 });
         UI.bar(g, cx - 50, g.h - 30, 100, 40);
       },
