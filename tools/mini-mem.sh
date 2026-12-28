@@ -23,6 +23,9 @@
 #   scroll    into the 2 000 games and down and up them, by script
 #   settings  every Settings page, by script (in and out, nothing changed)
 #   search    a game's menu, Search, a few letters
+# MEM_ARGS goes before the binary's other arguments: "--headless 1024x768"
+# measures the Clássico at another screen size (no Wayland buffers; they
+# add 2 × width × height × 4 bytes).
 # Each scene writes OUT/LABEL-SCENE.csv (one line a sample) and appends a
 # line to OUT/summary.csv; the full launcher's frame-stat lines (2 s each,
 # ARCHR_FRAME_STATS) go to OUT/LABEL-SCENE.frames.
@@ -137,9 +140,11 @@ run_scene() {
     esac
     began=$(date +%s)
     if [ -n "$script" ]; then
-        ARCHR_LAUNCHER_ROOT=$r ARCHR_FRAME_STATS=1 "$bin" --windowed --script "$script" >"$log" 2>&1 &
+        # shellcheck disable=SC2086 # MEM_ARGS: words of their own
+        ARCHR_LAUNCHER_ROOT=$r ARCHR_FRAME_STATS=1 "$bin" ${MEM_ARGS:-} --windowed --script "$script" >"$log" 2>&1 &
     else
-        ARCHR_LAUNCHER_ROOT=$r ARCHR_FRAME_STATS=1 "$bin" >"$log" 2>&1 &
+        # shellcheck disable=SC2086
+        ARCHR_LAUNCHER_ROOT=$r ARCHR_FRAME_STATS=1 "$bin" ${MEM_ARGS:-} >"$log" 2>&1 &
     fi
     pid=$!
     t=0
