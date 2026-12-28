@@ -42,6 +42,19 @@ pub(super) fn usb_error(error: &str) -> String {
 }
 /// A scraping job from the saved options. `only` names one system and ROM:
 /// a forced "scrape again" of that game. Blocking file reads: worker only.
+/// Which launcher the session opens (`full` or `minimal`); missing: full.
+pub const LAUNCHER_UI: &str = "launcher.ui";
+
+/// The Clássico draws no pictures: while it is the launcher, a scrape takes
+/// the texts only, and the media chosen for the full launcher stay saved.
+pub(crate) fn scrape_media(ui: Option<&str>, saved: &str) -> Vec<Media> {
+    if ui == Some("minimal") {
+        Vec::new()
+    } else {
+        Media::parse_list(saved)
+    }
+}
+
 pub(crate) fn start_scrape(
     paths: &crate::paths::Paths,
     only: Option<(&str, std::path::PathBuf)>,
@@ -55,7 +68,10 @@ pub(crate) fn start_scrape(
         .ok_or("settings.scraper_unavailable")?;
     let mut options = Options::new(&get(Id::Language));
     options.only_missing = get(Id::ScraperMissing) == "1";
-    options.media = Media::parse_list(&get(Id::ScraperMedia));
+    options.media = scrape_media(
+        cfg.get_setting(LAUNCHER_UI, None, None).as_deref(),
+        &get(Id::ScraperMedia),
+    );
     options.systems = Some(get(Id::ScraperSystems))
         .filter(|s| !s.is_empty())
         .into_iter()
@@ -460,6 +476,10 @@ impl Backend {
                 | Id::ModulesAuto
                 | Id::ResumeBoot
                 | Id::ResumeWait
+                | Id::ClassicPalette
+                | Id::ClassicLargeText
+                | Id::ClassicSounds
+                | Id::ClassicGamesView
                 | Id::Toasts
                 | Id::ToastsPosition
                 | Id::ToastsDuration
@@ -700,6 +720,13 @@ fn valid_xkb(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_classic_scrapes_texts_only_and_keeps_the_saved_media() {
+        assert!(scrape_media(Some("minimal"), "box,video").is_empty());
+        assert_eq!(scrape_media(Some("full"), "box").len(), 1);
+        assert_eq!(scrape_media(None, "box,wheel").len(), 2);
+    }
     use std::os::unix::fs::PermissionsExt;
     fn fixture(config: &str) -> (tempfile::TempDir, Paths) {
         let root = tempfile::tempdir().unwrap();

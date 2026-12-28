@@ -369,6 +369,13 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 
 /// Config entries and file names that look like catalog keys.
 const CONFIG_KEYS: &[&str] = &[
+    // The Clássico's own settings (System › Clássico).
+    "launcher.mini.palette",
+    "launcher.mini.large_text",
+    "launcher.mini.sounds",
+    "launcher.mini.games_view",
+    // Which launcher the session opens (full or minimal).
+    "launcher.ui",
     // Resume and switch, Power (Config-retomar, Config-energia).
     "hotkey.switcher",
     "hotkey.switcher.enabled",

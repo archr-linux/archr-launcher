@@ -1643,6 +1643,7 @@ pub fn seed_values(cfg: &SystemCfg, state: &mut Settings) {
         Page::Toasts,
         Page::IdleScreen,
         Page::Launcher,
+        Page::Classic,
     ]
     .iter()
     .flat_map(|page| page.rows().iter().map(|row| row.id))

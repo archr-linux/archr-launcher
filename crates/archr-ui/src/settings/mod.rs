@@ -14,6 +14,7 @@ pub mod datetime;
 pub use controls::Capture;
 mod custom;
 pub mod diag;
+pub mod dialog;
 pub(crate) mod games;
 pub(crate) mod information;
 pub mod launcher;
@@ -146,12 +147,15 @@ pub enum Page {
     Compat,
     /// System › Remote support (Suporte-*).
     RemoteSupport,
+    /// System › Clássico: the Clássico's own choices (only there).
+    Classic,
     Soon(&'static str),
 }
 impl Page {
     pub fn title(self) -> &'static str {
         match self {
             Self::Root => "settings.title",
+            Self::Classic => "mini.classic",
             Self::Sound => "settings.sound",
             Self::System => "settings.system",
             Self::Region => "settings.region",
@@ -295,6 +299,7 @@ impl Page {
             Self::SaveSyncTarget => savesync::TARGET,
             Self::SaveSyncConflict => &[],
             Self::Compat => compat::ROWS,
+            Self::Classic => CLASSIC,
             _ => &[],
         }
     }
@@ -665,6 +670,13 @@ pub enum Id {
     RemoteNetwork,
     RemoteCancel,
     RemoteEnd,
+    /// System link to the Clássico's page (only in the Clássico), and its
+    /// rows: the palette, large text, the beeps, the games lists' view.
+    ClassicLink,
+    ClassicPalette,
+    ClassicLargeText,
+    ClassicSounds,
+    ClassicGamesView,
 }
 impl Id {
     fn metadata(self) -> (&'static str, &'static str) {
@@ -970,7 +982,12 @@ impl Id {
             | Self::RemoteStart
             | Self::RemoteNetwork
             | Self::RemoteCancel
-            | Self::RemoteEnd => ("", ""),
+            | Self::RemoteEnd
+            | Self::ClassicLink => ("", ""),
+            Self::ClassicPalette => ("launcher.mini.palette", "verde"),
+            Self::ClassicLargeText => ("launcher.mini.large_text", "0"),
+            Self::ClassicSounds => ("launcher.mini.sounds", "1"),
+            Self::ClassicGamesView => ("launcher.mini.games_view", "list"),
             Self::PadTestLink
             | Self::DiagLink
             | Self::Crashes
@@ -998,6 +1015,297 @@ impl Id {
                 | Self::CompatPort(_)
         )
     }
+    /// Personalization (theme, look, art, theme music and menu sounds): the
+    /// Clássico has none of it. Every row is one or the other, on purpose
+    /// without a `_` arm: a new setting does not build until it is decided
+    /// (docs/superpowers/specs/2026-12-28-launcher-minimal-design.md, 4.2).
+    pub fn personalization(self) -> bool {
+        match self {
+            Self::Sounds
+            | Self::SoundsVolume
+            | Self::ThemeMusic
+            | Self::ScraperMedia
+            | Self::Theme
+            | Self::ThemeStore
+            | Self::View
+            | Self::ThemeOption(_)
+            | Self::ThemeOptionsLink
+            | Self::Accent
+            | Self::Background
+            | Self::Font
+            | Self::TextSize
+            | Self::Animations
+            | Self::FontWeight
+            | Self::BatteryPercent
+            | Self::GameArt
+            | Self::ArtWidth
+            | Self::ArtRadius
+            | Self::SwitcherCurtain
+            | Self::TextColor
+            | Self::SelectedTextColor
+            | Self::SecondaryColor
+            | Self::TextHints
+            | Self::SystemBackground
+            | Self::PreviewVideo
+            | Self::Restore
+            | Self::IdleBackground
+            | Self::IdleMusic
+            | Self::ShortcutsLink
+            | Self::Shortcut(_)
+            | Self::ToastsPosition => true,
+            Self::Volume
+            | Self::Brightness
+            | Self::Audio
+            | Self::Idle
+            | Self::IdleGame
+            | Self::Gpu
+            | Self::Suspend
+            | Self::SuspendKernel
+            | Self::Governor
+            | Self::Turbo
+            | Self::Update
+            | Self::Language
+            | Self::Timezone
+            | Self::DateTime
+            | Self::Mute
+            | Self::DateDay
+            | Self::DateMonth
+            | Self::DateYear
+            | Self::DateHour
+            | Self::DateMinute
+            | Self::DateApply
+            | Self::ClockFormat
+            | Self::KeyboardLayout
+            | Self::KeyboardVariant
+            | Self::WifiSwitch
+            | Self::InternalWifi
+            | Self::BtSwitch
+            | Self::Hidden
+            | Self::Ssh
+            | Self::Samba
+            | Self::Http
+            | Self::Adhoc
+            | Self::Player
+            | Self::Channel
+            | Self::UsbMode
+            | Self::UsbCompat
+            | Self::UsbAddress
+            | Self::UsbState
+            | Self::Emulator
+            | Self::Core
+            | Self::Ratio
+            | Self::Filter
+            | Self::Autosave
+            | Self::StateSlot
+            | Self::GameSystem
+            | Self::NetplayLink
+            | Self::NetplayEnabled
+            | Self::Nickname
+            | Self::NetplayHost
+            | Self::NetplayPort
+            | Self::Relay
+            | Self::CustomServer
+            | Self::OnlyRelay
+            | Self::MissingGames
+            | Self::Resync
+            | Self::PruneMissing
+            | Self::ShowEmpty
+            | Self::ClearCovers
+            | Self::OpenAt
+            | Self::HiddenSystems
+            | Self::ClearRecent
+            | Self::RestartLauncher
+            | Self::RestoreLauncher
+            | Self::LauncherLog
+            | Self::LauncherVersion
+            | Self::ScraperLink
+            | Self::ScraperSource
+            | Self::ScraperAccount
+            | Self::ScraperPassword
+            | Self::ScraperSystems
+            | Self::MediaKind(_)
+            | Self::ScraperMissing
+            | Self::ScraperStart
+            | Self::UnifiedCard
+            | Self::StorageCard
+            | Self::SecondCard
+            | Self::Automount
+            | Self::MergedStorage
+            | Self::Backup
+            | Self::RestoreBackup
+            | Self::RootPassword
+            | Self::FactoryReset
+            | Self::MangohudLink
+            | Self::MangohudGame
+            | Self::GraphicsBackend
+            | Self::NpuUpscale
+            | Self::OutputScale
+            | Self::Mangohud
+            | Self::MangohudShow
+            | Self::MangohudLayout
+            | Self::MangohudItems
+            | Self::MangohudPosition
+            | Self::MangohudSize
+            | Self::MangohudAlpha
+            | Self::MangohudFps
+            | Self::Cheevos
+            | Self::CheevosAccount
+            | Self::CheevosPassword
+            | Self::CheevosWebKey
+            | Self::CheevosWebKeyRemove
+            | Self::CheevosHardcore
+            | Self::CheevosOffline
+            | Self::CheevosRetry
+            | Self::CheevosVerbose
+            | Self::CheevosEncore
+            | Self::CheevosRichPresence
+            | Self::CheevosScreenshot
+            | Self::CheevosSound
+            | Self::CheevosLogout
+            | Self::LauncherLink
+            | Self::Buttons
+            | Self::Bind(_)
+            | Self::ButtonsRestore
+            | Self::HotkeysLink
+            | Self::HotkeyModifier
+            | Self::FunctionModifier
+            | Self::Hotkey(_)
+            | Self::HotkeyOn(_)
+            | Self::UpdateInstall
+            | Self::UpdateCheck
+            | Self::UpdateCard
+            | Self::UpdateChannel
+            | Self::UpdateBoot
+            | Self::UpdateNotify
+            | Self::ModulesLink
+            | Self::ModuleEntry(_)
+            | Self::ModuleStoreLink
+            | Self::ModulesAuto
+            | Self::ModuleRow(_)
+            | Self::ModuleItem(..)
+            | Self::RaImportLink
+            | Self::RaConfig
+            | Self::RaOverrides
+            | Self::RaShaders
+            | Self::RaPreview
+            | Self::RaBackup
+            | Self::RaRun
+            | Self::RaHotkeys
+            | Self::RomsLink
+            | Self::RomsNow
+            | Self::RomsCard
+            | Self::RomsNames
+            | Self::RomsPower
+            | Self::RomsMove
+            | Self::RomsCancel
+            | Self::RomsRetry
+            | Self::RomsLeft
+            | Self::PadTestLink
+            | Self::RumbleLink
+            | Self::Rumble
+            | Self::RumbleStrength
+            | Self::RumbleTest
+            | Self::LedsLink
+            | Self::LedsMode
+            | Self::LedsColor
+            | Self::LedsBrightness
+            | Self::DiagLink
+            | Self::DebugMode
+            | Self::Crashes
+            | Self::ReportNow
+            | Self::ReportLast
+            | Self::ReportSend
+            | Self::BiosLink
+            | Self::ResumeLink
+            | Self::ResumeBoot
+            | Self::ResumeWait
+            | Self::SwitcherOn
+            | Self::SwitcherKey
+            | Self::SwitcherCount
+            | Self::ResumeStandalone
+            | Self::PowerLink
+            | Self::IdleScreenLink
+            | Self::IdleAfter
+            | Self::IdleBrightness
+            | Self::IdleClock
+            | Self::IdleDate
+            | Self::IdleWeather
+            | Self::IdleStatus
+            | Self::IdleLastGame
+            | Self::InGameLink
+            | Self::PerformanceLink
+            | Self::InfoLink
+            | Self::WifiLink
+            | Self::BluetoothLink
+            | Self::UsbAdaptersLink
+            | Self::GameWifi
+            | Self::GameBluetooth
+            | Self::GameSharing
+            | Self::GameSsh
+            | Self::MemoryZram
+            | Self::MemoryRamPlus
+            | Self::MemoryGuard
+            | Self::ImageLink
+            | Self::Gamma
+            | Self::ColorTemp
+            | Self::Saturation
+            | Self::ImageRestore
+            | Self::SaveSyncLink
+            | Self::SaveSync
+            | Self::SaveSyncTargetLink
+            | Self::SaveSyncBoot
+            | Self::SaveSyncExit
+            | Self::SaveSyncStates
+            | Self::SaveSyncNow
+            | Self::SaveSyncConflicts
+            | Self::SaveSyncTarget
+            | Self::SaveSyncPc
+            | Self::SaveSyncCloud
+            | Self::SaveSyncAddress
+            | Self::SaveSyncUser
+            | Self::SaveSyncPassword
+            | Self::SaveSyncTest
+            | Self::BatteryCritical
+            | Self::BatteryLow
+            | Self::BatteryLed
+            | Self::PowerLed
+            | Self::PowerLedColor
+            | Self::ShutdownDelay
+            | Self::ToastsLink
+            | Self::Toasts
+            | Self::ToastsDuration
+            | Self::ToastsUpdates
+            | Self::ToastsNetwork
+            | Self::ToastsStorage
+            | Self::ToastsErrors
+            | Self::ReportsLink
+            | Self::ErrorReports
+            | Self::ReportsQueue
+            | Self::ReportsToday
+            | Self::ConsoleId
+            | Self::ReportsLatest
+            | Self::ReportsView
+            | Self::CompatLink
+            | Self::Compat
+            | Self::CompatTerminal
+            | Self::CompatRuntime
+            | Self::CompatDownload
+            | Self::CompatLayer
+            | Self::CompatReset
+            | Self::CompatNone
+            | Self::CompatPort(_)
+            | Self::RemoteLink
+            | Self::RemoteStart
+            | Self::RemoteNetwork
+            | Self::RemoteCancel
+            | Self::RemoteEnd
+            | Self::ClassicLink
+            | Self::ClassicPalette
+            | Self::ClassicLargeText
+            | Self::ClassicSounds
+            | Self::ClassicGamesView => false,
+        }
+    }
     /// A row of the remote support page, or the System link to it.
     pub fn remote(self) -> bool {
         matches!(
@@ -1018,6 +1326,8 @@ impl Id {
     }
     pub fn choices(self) -> &'static [&'static str] {
         match self {
+            Self::ClassicPalette => &["verde", "cinza", "ambar", "contraste"],
+            Self::ClassicGamesView => &["list", "shelf"],
             Self::Gpu => &["libmali", "panfrost"],
             Self::HotkeyModifier => &hotkeys::MODIFIERS,
             Self::Language => &["en_US", "pt_BR", "es_ES", "ru_RU", "de_DE", "zh_CN"],
@@ -1286,6 +1596,23 @@ const SOUND: &[Row] = &[
     described(Id::ImageLink, "settings.image", "image.link_detail").kind(Kind::Action),
 ];
 /// System: about, updates and modules; help; the launcher's maintenance.
+/// Sistema › Clássico (the Clássico's own page).
+const CLASSIC: &[Row] = &[
+    described(Id::ClassicPalette, "mini.palette", "mini.palette_detail"),
+    described(
+        Id::ClassicLargeText,
+        "mini.large_text",
+        "mini.large_text_detail",
+    )
+    .kind(Kind::Toggle),
+    described(Id::ClassicSounds, "mini.sounds", "mini.sounds_detail").kind(Kind::Toggle),
+    described(
+        Id::ClassicGamesView,
+        "mini.games_view",
+        "mini.games_view_detail",
+    ),
+];
+
 const SYSTEM: &[Row] = &[
     described(Id::InfoLink, "settings.about", "settings.about_detail").kind(Kind::Action),
     described(Id::Update, "settings.update", "settings.update_detail").kind(Kind::Action),
@@ -1621,6 +1948,9 @@ pub struct Settings {
     pub rumble_supported: bool,
     /// The kernel has a boost OPP (the Turbo row shows).
     pub turbo_supported: bool,
+    /// The Clássico's settings: no personalization (`Id::personalization`),
+    /// no Appearance, and System › Notifications and System › Clássico.
+    pub minimal: bool,
     pub leds_supported: bool,
     /// What `archr-leds caps` said: the Power page's LED rows.
     pub power_leds: resume::LedCaps,
@@ -1725,6 +2055,7 @@ impl Default for Settings {
             libmali_next: false,
             rumble_supported: false,
             turbo_supported: false,
+            minimal: false,
             leds_supported: false,
             power_leds: resume::LedCaps::default(),
             npu_systems: Vec::new(),
@@ -2042,7 +2373,8 @@ impl Settings {
                 | Id::LedsLink
                 | Id::ShortcutsLink
                 | Id::IdleScreenLink
-                | Id::ToastsLink,
+                | Id::ToastsLink
+                | Id::ClassicLink,
                 _,
             ) => return "›".into(),
             (Id::ColorTemp, "6500") => "image.neutral",
@@ -2106,6 +2438,12 @@ impl Settings {
             (Id::Relay, "saopaulo") => "settings.relay_saopaulo",
             (Id::Relay, "custom") => "settings.relay_custom",
             (Id::ScraperSource, _) => return "ScreenScraper".into(),
+            (Id::ClassicPalette, "verde") => "mini.palette_verde",
+            (Id::ClassicPalette, "cinza") => "mini.palette_cinza",
+            (Id::ClassicPalette, "ambar") => "mini.palette_ambar",
+            (Id::ClassicPalette, "contraste") => "mini.palette_contraste",
+            (Id::ClassicGamesView, "list") => "mini.view_list",
+            (Id::ClassicGamesView, "shelf") => "mini.view_shelf",
             (Id::ScraperMedia, _) => "settings.choose_link",
             (
                 Id::Nickname
@@ -2228,7 +2566,37 @@ impl Settings {
         card.as_ref()
             .map_or_else(|| row.label.into(), |card| card.name.clone())
     }
+    /// The root's categories: Appearance is not the Clássico's.
+    pub fn categories(&self) -> Vec<(Page, &'static str, Glyph)> {
+        CATEGORIES
+            .iter()
+            .filter(|(page, ..)| !(self.minimal && *page == Page::Appearance))
+            .copied()
+            .collect()
+    }
     pub fn visible_rows(&self) -> Vec<Row> {
+        let rows = self.page_rows();
+        if !self.minimal {
+            return rows;
+        }
+        let mut rows: Vec<Row> = rows
+            .into_iter()
+            .filter(|row| !row.id.personalization())
+            .collect();
+        if self.page() == Page::System {
+            rows.splice(
+                0..0,
+                [
+                    described(Id::ClassicLink, "mini.classic", "mini.classic_detail")
+                        .kind(Kind::Action),
+                    described(Id::ToastsLink, "settings.toasts", "mini.toasts_detail")
+                        .kind(Kind::Action),
+                ],
+            );
+        }
+        rows
+    }
+    fn page_rows(&self) -> Vec<Row> {
         if matches!(self.page(), Page::Modules | Page::Module(..)) {
             return self.module_rows();
         }
@@ -2829,8 +3197,9 @@ impl Settings {
         }
         let page = self.page();
         let rows = self.visible_rows();
+        let categories = self.categories();
         let len = if page == Page::Root {
-            CATEGORIES.len()
+            categories.len()
         } else {
             rows.len()
         };
@@ -2843,10 +3212,10 @@ impl Settings {
             // Config-inatividade: "Y Ver agora".
             Button::Y if page == Page::IdleScreen => return Effect::IdlePreview,
             Button::A if page == Page::Root => {
-                self.open(CATEGORIES[self.cursor.min(CATEGORIES.len() - 1)].0)
+                self.open(categories[self.cursor.min(categories.len() - 1)].0)
             }
             Button::R if page == Page::Root && right => {
-                self.open(CATEGORIES[self.cursor.min(CATEGORIES.len() - 1)].0)
+                self.open(categories[self.cursor.min(categories.len() - 1)].0)
             }
             Button::A | Button::L | Button::R if self.pending.is_none() && !self.loading => {
                 let Some(row) = rows.get(self.cursor) else {
@@ -3596,5 +3965,60 @@ mod dismiss_tests {
         assert_eq!(state.display_value(Id::UsbMode, &catalog), "Rede (RNDIS)");
         state.values.insert(Id::UsbMode, "file_transfer".into());
         assert_eq!(usb_rows(&state), 0);
+    }
+}
+
+#[cfg(test)]
+mod classic_tests {
+    use super::*;
+
+    fn minimal() -> Settings {
+        Settings {
+            minimal: true,
+            loading: false,
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn the_classic_has_no_appearance_and_its_own_system_rows() {
+        let mut s = minimal();
+        assert!(s.categories().iter().all(|(p, ..)| *p != Page::Appearance));
+        assert_eq!(s.categories().len(), CATEGORIES.len() - 1);
+        s.open(Page::System);
+        let ids: Vec<Id> = s.visible_rows().iter().map(|r| r.id).collect();
+        assert_eq!(&ids[..2], &[Id::ClassicLink, Id::ToastsLink]);
+        assert!(s.handle(Button::A) == Effect::None || s.page() == Page::Classic);
+        assert_eq!(s.page(), Page::Classic);
+        let ids: Vec<Id> = s.visible_rows().iter().map(|r| r.id).collect();
+        assert_eq!(
+            ids,
+            [
+                Id::ClassicPalette,
+                Id::ClassicLargeText,
+                Id::ClassicSounds,
+                Id::ClassicGamesView
+            ]
+        );
+        assert_eq!(Id::ClassicPalette.key(), "launcher.mini.palette");
+        assert_eq!(Id::ClassicGamesView.choices(), ["list", "shelf"]);
+    }
+
+    #[test]
+    fn personalization_hides_in_the_classic_only() {
+        let mut full = Settings {
+            loading: false,
+            ..Settings::default()
+        };
+        full.open(Page::Sound);
+        assert!(full.visible_rows().iter().any(|r| r.id == Id::Sounds));
+        let mut s = minimal();
+        s.open(Page::Sound);
+        assert!(s.visible_rows().iter().all(|r| !r.id.personalization()));
+        assert!(s.visible_rows().iter().any(|r| r.id == Id::Volume));
+        // The full launcher's System page is as it was.
+        full.open(Page::System);
+        assert!(full.visible_rows().iter().all(|r| r.id != Id::ClassicLink));
+        assert!(Id::Theme.personalization() && !Id::WifiSwitch.personalization());
     }
 }

@@ -593,6 +593,7 @@ impl Settings {
             Id::UsbAdaptersLink => return Some(self.open_usb_page()),
             Id::ShortcutsLink => self.open(Page::Shortcuts),
             Id::ToastsLink => self.open(Page::Toasts),
+            Id::ClassicLink => self.open(Page::Classic),
             Id::ThemeOptionsLink => self.open(Page::ThemeOptions),
             // Every visit looks at the folder again.
             Id::RaImportLink => {
