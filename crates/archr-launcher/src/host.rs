@@ -1900,6 +1900,13 @@ impl Host {
                     app.shortcuts = library.shortcuts().clone();
                     app.follow_row(library);
                     settings.persist_look();
+                    // Back to the full launcher at the next start (spec §6);
+                    // the first boot's question stays answered.
+                    forget_launcher_ui(paths);
+                    settings
+                        .state
+                        .values
+                        .insert(Id::LauncherUi, Id::LauncherUi.default_value().into());
                     Some("launcher.restored".to_owned())
                 }
                 // A clean exit: the session starts the launcher again.
@@ -2081,6 +2088,14 @@ pub fn save_launcher_ui(paths: &Paths, classic: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     mark_launcher_chosen(paths);
     Ok(())
+}
+
+/// Restore the launcher's settings: `launcher.ui` goes, so the session
+/// opens the full launcher at its next start.
+pub fn forget_launcher_ui(paths: &Paths) {
+    if let Err(e) = SystemCfg::remove_and_save(&paths.config, &paths.lock, Id::LauncherUi.key()) {
+        log::warn!("Cannot drop the launcher type: {e}");
+    }
 }
 
 /// The first boot's question (m21) was answered: it is not asked again.
@@ -2608,6 +2623,10 @@ mod tests {
             Some("minimal")
         );
         assert!(paths.store.join(LAUNCHER_CHOSEN).exists());
+        forget_launcher_ui(&paths);
+        let cfg = SystemCfg::load(&paths.config).unwrap();
+        assert_eq!(cfg.get_setting("launcher.ui", None, None), None, "restored");
+        assert!(paths.store.join(LAUNCHER_CHOSEN).exists(), "still chosen");
         let note = paths.at(FALLBACK);
         std::fs::create_dir_all(note.parent().unwrap()).unwrap();
         std::fs::write(&note, "full\n").unwrap();
