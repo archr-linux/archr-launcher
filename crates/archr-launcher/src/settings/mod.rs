@@ -559,6 +559,8 @@ pub(super) enum Work {
     Compat(archr_ui::settings::compat::Action),
     /// System › Remote support: start or stop, on the slow lane.
     Remote(archr_ui::settings::remote::Action),
+    /// Battery and power › Reset battery gauge: archr-battery-reset.
+    Battery(archr_ui::settings::battery::Action),
     /// The controller tester's lane (`joypad::lane`).
     Joypad(archr_ui::settings::joypad::Command),
 }
@@ -633,6 +635,8 @@ enum Reply {
     ),
     /// How a remote support start or stop went ("offline", "failed").
     Remote(archr_ui::settings::remote::Action, Result<(), &'static str>),
+    /// archr-battery-reset's exit code, or why it did not run.
+    Battery(archr_ui::settings::battery::Action, Result<i32, String>),
     /// The driver's axes; None without calibration.
     JoypadOpened(Option<Box<archr_ui::settings::joypad::Axes>>),
     JoypadRead(Box<archr_ui::settings::joypad::Axes>, std::time::Instant),
@@ -870,6 +874,7 @@ impl Worker {
                         | Work::Joypad(_) => {
                             unreachable!("these have their own lanes")
                         }
+                        Work::Battery(action) => Reply::Battery(action, backend.battery(action)),
                         Work::Scrape => Reply::Scrape(backend.scrape()),
                         Work::Theme(name) => Reply::Theme(Box::new(crate::appearance::load_theme(
                             &backend.paths,
@@ -1337,6 +1342,7 @@ impl Worker {
                 }
                 Reply::Compat(said, facts) => state.compat_done(said, *facts),
                 Reply::Remote(action, result) => state.remote_done(action, result),
+                Reply::Battery(action, result) => state.battery_done(action, result),
                 Reply::CompatProgress(progress) => state.compat_progress(progress),
                 Reply::JoypadOpened(axes) => state.joypad_opened(axes.map(|a| *a)),
                 Reply::JoypadRead(axes, at) => state.joypad_read(*axes, at),

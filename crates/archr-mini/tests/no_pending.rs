@@ -531,4 +531,27 @@ fn captures_for_the_report() {
     state.minimal = true;
     state.open(Page::ModuleOffer);
     shot("settings-module-offer-empty", &App::new(10), Some(&state));
+    // Battery and power › Reset battery gauge (m22, m22b, m22c).
+    use archr_ui::settings::{battery::Dialog, Id};
+    for (name, dialog) in [
+        (
+            "m22-zerar-bateria",
+            Some(Dialog::Confirm { on_reset: false }),
+        ),
+        (
+            "m22-zerar-bateria-foco",
+            Some(Dialog::Confirm { on_reset: true }),
+        ),
+        ("m22b-desconectar", Some(Dialog::Unplug)),
+        ("m22c-desligando", Some(Dialog::PoweringOff)),
+    ] {
+        let mut state = Settings::default();
+        state.minimal = true;
+        state.loading = false;
+        state.open(Page::Power);
+        state.battery.available = Some(true);
+        state.cursor = state.row_of(Id::BatteryReset);
+        state.battery.dialog = dialog;
+        shot(name, &App::new(10), Some(&state));
+    }
 }

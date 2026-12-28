@@ -57,6 +57,41 @@ pub fn output_scale_systems(paths: &Paths) -> Option<Vec<String>> {
 }
 
 impl Backend {
+    /// `archr-battery-reset --available | --charging | --run`: its exit
+    /// code. `--run` turns the console off when it succeeds.
+    pub(super) fn battery(
+        &self,
+        action: archr_ui::settings::battery::Action,
+    ) -> Result<i32, String> {
+        use archr_ui::settings::battery::{Action, TOOL};
+        let time = match action {
+            Action::Run => Duration::from_secs(60),
+            _ => TIMEOUT,
+        };
+        let mut command = self.tool(TOOL);
+        command.arg(action.arg());
+        let output = crate::process::capture_with_input(
+            &mut command,
+            None,
+            time,
+            &std::sync::atomic::AtomicBool::new(false),
+            64 * 1024,
+        )
+        .map_err(|e| format!("{TOOL}: {e}"))?;
+        match output.status.code() {
+            Some(code) => {
+                if code != 0 && action == Action::Run {
+                    log::warn!(
+                        "{TOOL} --run: {}; {}",
+                        output.status,
+                        String::from_utf8_lossy(&output.stderr).trim()
+                    );
+                }
+                Ok(code)
+            }
+            None => Err(format!("{TOOL}: {}", output.status)),
+        }
+    }
     pub(super) fn load_hardware(&self, cfg: &SystemCfg, state: &mut Settings) {
         let supported = |name| {
             self.command_with_timeout(name, &["supported"], TIMEOUT)
@@ -161,5 +196,158 @@ mod tests {
         assert_eq!(power_led(Some("0".into())), "1");
         assert_eq!(power_led(Some("1".into())), "0");
         assert_eq!(power_led(Some(String::new())), "1");
+    }
+
+    mod battery_reset {
+        use super::super::*;
+        use archr_ui::settings::battery::{Action, TOOL};
+        use archr_ui::settings::{Effect, Page};
+        use archr_ui::state::Button;
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        /// A fake tool that writes each argument it gets to `calls` and
+        /// exits with the code `codes/<argument>` holds (1 without one).
+        fn fake(codes: &[(&str, i32)]) -> (tempfile::TempDir, Backend) {
+            let root = tempfile::tempdir().unwrap();
+            let bin = root.path().join("usr/bin");
+            fs::create_dir_all(&bin).unwrap();
+            fs::create_dir_all(root.path().join("codes")).unwrap();
+            for (arg, code) in codes {
+                fs::write(root.path().join("codes").join(arg), code.to_string()).unwrap();
+            }
+            let tool = bin.join(TOOL);
+            fs::write(
+                &tool,
+                "#!/bin/sh\nR=\"$ARCHR_LAUNCHER_ROOT\"\necho \"$1\" >>\"$R/calls\"\n\
+                 [ -f \"$R/codes/$1\" ] || exit 1\nread code <\"$R/codes/$1\"\nexit $code\n",
+            )
+            .unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+            let backend = Backend::new(Paths::new(Some(root.path().to_owned())));
+            (root, backend)
+        }
+        fn calls(root: &tempfile::TempDir) -> Vec<String> {
+            fs::read_to_string(root.path().join("calls"))
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        }
+        /// The page opened, its look answered by the tool, as the runtime does.
+        fn opened(backend: &Backend) -> Settings {
+            let mut state = Settings::default();
+            state.loading = false;
+            state.open(Page::Power);
+            assert!(state.battery_wants_look());
+            state.battery.looking = true;
+            let code = backend.battery(Action::Available);
+            state.battery_done(Action::Available, code);
+            state
+        }
+        /// A press; an effect for the tool is run and answered.
+        fn press(state: &mut Settings, backend: &Backend, button: Button) {
+            if let Effect::Battery(action) = state.handle(button) {
+                let code = backend.battery(action);
+                state.battery_done(action, code);
+            }
+        }
+        fn to_row(state: &mut Settings) {
+            state.cursor = state
+                .visible_rows()
+                .iter()
+                .position(|r| r.id == Id::BatteryReset)
+                .expect("the row");
+        }
+
+        #[test]
+        fn hidden_when_available_fails() {
+            let (root, backend) = fake(&[("--available", 3)]);
+            let state = opened(&backend);
+            assert!(!state
+                .visible_rows()
+                .iter()
+                .any(|r| r.id == Id::BatteryReset));
+            assert_eq!(calls(&root), ["--available"]);
+            // No tool at all (an older system package): hidden too.
+            let empty = tempfile::tempdir().unwrap();
+            let missing = Backend::new(Paths::new(Some(empty.path().to_owned())));
+            let state = opened(&missing);
+            assert!(!state
+                .visible_rows()
+                .iter()
+                .any(|r| r.id == Id::BatteryReset));
+        }
+
+        #[test]
+        fn charging_shows_the_notice_and_never_runs() {
+            let (root, backend) = fake(&[("--available", 0), ("--charging", 0), ("--run", 0)]);
+            let mut state = opened(&backend);
+            to_row(&mut state);
+            press(&mut state, &backend, Button::A);
+            let (question, _, _) = state.dialog(&archr_ui::i18n::I18n::default()).unwrap();
+            assert_eq!(
+                question,
+                archr_ui::i18n::I18n::default().text("power.reset_unplug")
+            );
+            for button in [Button::R, Button::A, Button::A, Button::B] {
+                press(&mut state, &backend, button);
+            }
+            assert!(
+                !calls(&root).iter().any(|c| c == "--run"),
+                "{:?}",
+                calls(&root)
+            );
+        }
+
+        #[test]
+        fn confirm_runs_exactly_once_and_cancel_runs_nothing() {
+            let (root, backend) = fake(&[("--available", 0), ("--charging", 1), ("--run", 0)]);
+            let mut state = opened(&backend);
+            to_row(&mut state);
+            // Cancel in focus: A, then B, call nothing past --charging.
+            press(&mut state, &backend, Button::A);
+            press(&mut state, &backend, Button::A);
+            press(&mut state, &backend, Button::A);
+            press(&mut state, &backend, Button::B);
+            assert_eq!(calls(&root), ["--available", "--charging", "--charging"]);
+            // To Reset, A: --run once; the console turns off meanwhile.
+            press(&mut state, &backend, Button::A);
+            press(&mut state, &backend, Button::R);
+            press(&mut state, &backend, Button::A);
+            for button in [Button::A, Button::A, Button::B] {
+                press(&mut state, &backend, button);
+            }
+            let runs = calls(&root).iter().filter(|c| *c == "--run").count();
+            assert_eq!(runs, 1, "{:?}", calls(&root));
+            let (question, _, hints) = state.dialog(&archr_ui::i18n::I18n::default()).unwrap();
+            let off = archr_ui::i18n::I18n::default().text("power.reset_off");
+            assert_eq!((question, hints), (off, None));
+        }
+
+        #[test]
+        fn run_refused_with_a_charger_says_unplug_and_other_codes_fail() {
+            let (_root, backend) = fake(&[("--available", 0), ("--charging", 1), ("--run", 2)]);
+            let mut state = opened(&backend);
+            to_row(&mut state);
+            for button in [Button::A, Button::R, Button::A] {
+                press(&mut state, &backend, button);
+            }
+            let (question, _, _) = state.dialog(&archr_ui::i18n::I18n::default()).unwrap();
+            assert_eq!(
+                question,
+                archr_ui::i18n::I18n::default().text("power.reset_unplug")
+            );
+            let (_root, backend) = fake(&[("--available", 0), ("--charging", 1), ("--run", 7)]);
+            let mut state = opened(&backend);
+            to_row(&mut state);
+            for button in [Button::A, Button::R, Button::A] {
+                press(&mut state, &backend, button);
+            }
+            assert!(state.dialog(&archr_ui::i18n::I18n::default()).is_none());
+            assert_eq!(
+                state.error.as_ref().map(|e| e.1.as_str()),
+                Some("power.reset_failed|code=7")
+            );
+        }
     }
 }

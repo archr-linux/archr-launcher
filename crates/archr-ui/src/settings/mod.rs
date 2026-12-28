@@ -5,6 +5,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 use std::time::Instant;
+pub mod battery;
 pub mod bios;
 pub mod bluetooth;
 pub mod cheevos;
@@ -670,6 +671,9 @@ pub enum Id {
     RemoteNetwork,
     RemoteCancel,
     RemoteEnd,
+    /// Battery and power › Reset battery gauge (#132), where the console
+    /// can (`archr-battery-reset --available`).
+    BatteryReset,
     /// System link to the Clássico's page (only in the Clássico), and its
     /// rows: the palette, large text, the beeps, the games lists' view.
     ClassicLink,
@@ -986,6 +990,7 @@ impl Id {
             | Self::RemoteNetwork
             | Self::RemoteCancel
             | Self::RemoteEnd
+            | Self::BatteryReset
             | Self::ClassicLink => ("", ""),
             Self::ClassicPalette => ("launcher.mini.palette", "verde"),
             Self::ClassicLargeText => ("launcher.mini.large_text", "0"),
@@ -1303,6 +1308,7 @@ impl Id {
             | Self::RemoteNetwork
             | Self::RemoteCancel
             | Self::RemoteEnd
+            | Self::BatteryReset
             | Self::ClassicLink
             | Self::ClassicPalette
             | Self::ClassicLargeText
@@ -1786,6 +1792,8 @@ pub enum Effect {
     Remote(remote::Action),
     /// Power › Idle screen's Y: show it now.
     IdlePreview,
+    /// Battery and power › Reset battery gauge: the host runs the tool.
+    Battery(battery::Action),
 }
 /// A level slider held on L/R: a press starts the hold (up?), its repeats
 /// renew it, and the host releases it when the button comes up.
@@ -1843,6 +1851,7 @@ impl std::fmt::Debug for Effect {
             Self::Compat(action) => write!(f, "Compat({action:?})"),
             Self::Remote(action) => write!(f, "Remote({action:?})"),
             Self::IdlePreview => write!(f, "IdlePreview"),
+            Self::Battery(action) => write!(f, "Battery({action:?})"),
         }
     }
 }
@@ -1965,6 +1974,8 @@ pub struct Settings {
     pub leds_supported: bool,
     /// What `archr-leds caps` said: the Power page's LED rows.
     pub power_leds: resume::LedCaps,
+    /// Battery and power › Reset battery gauge (#132).
+    pub battery: battery::BatteryReset,
     /// Systems `npu-upscale systems` lists, asked once; empty without the NPU.
     pub npu_systems: Vec<String>,
     /// `archr-output-scale systems`, asked once: None where the screen has
@@ -2069,6 +2080,7 @@ impl Default for Settings {
             minimal: false,
             leds_supported: false,
             power_leds: resume::LedCaps::default(),
+            battery: battery::BatteryReset::default(),
             npu_systems: Vec::new(),
             output_scale: None,
             compat_supported: false,
@@ -2117,6 +2129,9 @@ impl Settings {
         }
         if id.roms() {
             return information::value(catalog, &self.roms_value(id));
+        }
+        if id == Id::BatteryReset {
+            return "›".into();
         }
         if id.remote() {
             return match id {
@@ -2664,6 +2679,7 @@ impl Settings {
                 Id::BatteryLed => self.power_leds.blink,
                 Id::CompatLink => self.compat_supported,
                 Id::RemoteLink => self.remote_supported,
+                Id::BatteryReset => self.battery_visible(),
                 _ => true,
             })
             .copied()
@@ -3041,6 +3057,9 @@ impl Settings {
         self.stack.push((page, 0));
         self.cursor = 0;
         // Every visit looks again.
+        if page == Page::Power {
+            self.battery = battery::BatteryReset::default();
+        }
         if matches!(page, Page::Launcher | Page::System) {
             self.launcher.facts = None;
             self.launcher.busy = None;

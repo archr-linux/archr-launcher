@@ -463,6 +463,7 @@ impl Runtime {
             Effect::SaveSync(action) => self.send(Work::SaveSync(action)),
             Effect::Compat(action) => self.send(Work::Compat(action)),
             Effect::Remote(action) => self.send(Work::Remote(action)),
+            Effect::Battery(action) => self.send(Work::Battery(action)),
             Effect::IdlePreview => return Outcome::IdlePreview,
             Effect::Module(request) => return Outcome::Module(request),
             Effect::Reboot => return Outcome::Action(SessionAction::Reboot),
@@ -579,6 +580,14 @@ impl Runtime {
         {
             self.state.raimport.scanning = true;
             self.send(Work::RaScan);
+            dirty = true;
+        }
+        // Battery and power: whether the gauge can be reset, once a visit.
+        if self.active && !self.closing && self.state.battery_wants_look() {
+            self.state.battery.looking = true;
+            self.send(Work::Battery(
+                archr_ui::settings::battery::Action::Available,
+            ));
             dirty = true;
         }
         if self.active && !self.closing && self.state.compat_wants_look() {

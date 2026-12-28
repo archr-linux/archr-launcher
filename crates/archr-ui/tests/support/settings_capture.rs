@@ -732,6 +732,22 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     network.host = "archr".into();
     let mut power = ready();
     power.open(Page::Power);
+    // Reset battery gauge (#132): the row where the console can, its
+    // question with Cancel in focus and with Reset, the unplug notice and
+    // the wait while the console turns off.
+    let reset = |dialog| {
+        let mut state = power.clone();
+        state.battery.available = Some(true);
+        state.cursor = state.row_of(Id::BatteryReset);
+        state.battery.dialog = dialog;
+        state
+    };
+    use crate::settings::battery::Dialog;
+    let power_reset_row = reset(None);
+    let power_reset = reset(Some(Dialog::Confirm { on_reset: false }));
+    let power_reset_focus = reset(Some(Dialog::Confirm { on_reset: true }));
+    let power_unplug = reset(Some(Dialog::Unplug));
+    let power_off = reset(Some(Dialog::PoweringOff));
     let mut idle = power.clone();
     idle.open(Page::IdleScreen);
     let mut performance = ready();
@@ -752,6 +768,11 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
         ("config-sistema-manutencao", system_end),
         ("config-rede", network),
         ("config-energia", power),
+        ("config-energia-zerar-linha", power_reset_row),
+        ("config-energia-zerar", power_reset),
+        ("config-energia-zerar-foco", power_reset_focus),
+        ("config-energia-desconectar", power_unplug),
+        ("config-energia-desligando", power_off),
         ("config-inatividade", idle),
         ("config-desempenho", performance),
         ("config-desempenho-fim", performance_end),
@@ -4359,6 +4380,8 @@ fn golden_frames_at_640x480() {
         ("settings-sistema-manutencao", "config-sistema-manutencao"),
         ("settings-rede", "config-rede"),
         ("settings-energia", "config-energia"),
+        ("settings-energia-zerar", "config-energia-zerar"),
+        ("settings-energia-desconectar", "config-energia-desconectar"),
         ("settings-inatividade", "config-inatividade"),
         ("settings-desempenho", "config-desempenho"),
         ("settings-desempenho-fim", "config-desempenho-fim"),

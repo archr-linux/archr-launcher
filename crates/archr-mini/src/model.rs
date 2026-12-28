@@ -200,12 +200,20 @@ pub fn draw(
     } else if let Some(state) = settings {
         cx.settings(g, state);
         if let Some((question, detail, hints)) = state.dialog(cx.catalog) {
-            let buttons: Vec<String> = hints
-                .unwrap_or_default()
-                .iter()
-                .map(|(b, k)| format!("{} {}", hint_text(*b), cx.catalog.text(k)))
-                .collect();
-            crate::ui::dialog(g, Some(&question), detail.as_deref(), &buttons, None, None);
+            // A question with a focus of its own (m09b): its buttons; else
+            // the answers by button.
+            let (buttons, focus): (Vec<String>, Option<usize>) = match state.dialog_buttons() {
+                Some((keys, focus)) => (keys.iter().map(|k| cx.catalog.text(k)).collect(), focus),
+                None => (
+                    hints
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|(b, k)| format!("{} {}", hint_text(*b), cx.catalog.text(k)))
+                        .collect(),
+                    None,
+                ),
+            };
+            crate::ui::dialog(g, Some(&question), detail.as_deref(), &buttons, focus, None);
         }
     } else if let Some(session) = &shell.app {
         back.app_overflow = cx.app(g, session);

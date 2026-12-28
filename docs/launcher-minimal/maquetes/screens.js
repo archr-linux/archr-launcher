@@ -49,6 +49,22 @@
 
   // Corpo comum: lista à esquerda e, com 320 lógicos ou mais, painel de texto
   // à direita separado por uma linha; abaixo de 320, uma linha de informação.
+  // Bateria e energia (#132), com a linha "Zerar medidor de bateria".
+  const RESET_TEXT = 'O medidor aprende a bateria de novo, como se ela fosse nova. O console desliga na hora; ligue-o com o carregador desconectado. A porcentagem pode errar até a primeira carga completa: carregue até 100% uma vez.';
+  function powerPage(g, UI) {
+    UI.status(g, 'Bateria e energia');
+    const rows = [
+      { sec: 'Bateria' },
+      { t: 'Bateria crítica', value: '5%' }, { t: 'Aviso de bateria fraca', value: '15%' },
+      { t: 'Piscar LED na bateria fraca', toggle: true }, { t: 'Zerar medidor de bateria' },
+      { sec: 'Sem uso' },
+      { t: 'No launcher', value: '5 min' }, { t: 'Durante o jogo', value: '15 min' },
+      { t: 'Tela de inatividade' }, { t: 'Desligar depois de suspenso', value: '15 min' },
+      { sec: 'Suspensão' }, { t: 'Modo', value: 'Suspender' },
+    ];
+    withPanel(g, UI, rows, 4, ['ZERAR MEDIDOR DE BATERIA', 'Lê a bateria do zero, como se fosse nova'], { ratio: 0.58 });
+    UI.footer(g, [['A', 'Escolher'], ['B', 'Voltar']]);
+  }
   function withPanel(g, UI, rows, sel, panel, o = {}) {
     const top = 18, bottom = g.h - 17;
     if (g.wide) {
@@ -625,6 +641,35 @@
         });
         if (y <= g.h - 36) g.text(Math.floor(g.w / 2), g.h - 36, 'Dá para trocar depois em Sistema.', { align: 'center', c: 2, max: g.w - 24 });
         g.text(Math.floor(g.w / 2), g.h - 22, 'A Escolher · ↑↓ Mudar', { align: 'center', max: g.w - 24 });
+      },
+    },
+    {
+      id: 'm22-zerar-bateria', group: 'Configurações', name: 'Bateria e energia › Zerar medidor (pergunta, Cancelar no foco)',
+      draw(g, UI) {
+        powerPage(g, UI);
+        UI.dialog(g, {
+          title: 'Zerar o medidor de bateria?',
+          body: RESET_TEXT,
+          buttons: ['Cancelar', 'Zerar'], focus: 0,
+        });
+      },
+    },
+    {
+      id: 'm22b-desconectar', group: 'Configurações', name: 'Zerar medidor: carregador ligado',
+      draw(g, UI) {
+        powerPage(g, UI);
+        UI.dialog(g, {
+          title: 'Desconecte o carregador primeiro',
+          body: 'O medidor só pode ser zerado com o carregador desconectado.',
+          buttons: ['OK'], focus: 0,
+        });
+      },
+    },
+    {
+      id: 'm22c-desligando', group: 'Configurações', name: 'Zerar medidor: desligando',
+      draw(g, UI) {
+        powerPage(g, UI);
+        UI.dialog(g, { title: 'Desligando…', buttons: [] });
       },
     },
     { id: 'p1-verde', group: 'Paletas (pergunta aberta)', name: 'Paleta Verde (padrão proposto)', pal: 'verde', draw: (g, UI) => systems(g, UI) },

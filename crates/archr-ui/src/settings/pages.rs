@@ -349,6 +349,7 @@ impl Settings {
             Page::Launcher | Page::System => self.launcher_input(button),
             Page::Compat => self.compat_input(button),
             Page::RemoteSupport => self.remote_input(button),
+            Page::Power => self.battery_input(button),
             Page::LauncherLog => self.launcher_log_input(button),
             Page::Shortcuts => self.shortcuts_input(button),
             Page::Modules
@@ -718,6 +719,7 @@ impl Settings {
             }
             id @ (Id::ReportsLink | Id::ReportsView) => return self.reports_activate(id),
             id if id.remote() => return self.remote_activate(id),
+            Id::BatteryReset => return Some(self.battery_activate()),
             id @ (Id::Resync
             | Id::PruneMissing
             | Id::ClearCovers

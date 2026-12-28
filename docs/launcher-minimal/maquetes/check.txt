@@ -1,4 +1,4 @@
-screens 35, renders 140, issues 0
+screens 38, renders 152, issues 0
 m00-inicio 640x480: ok
 m00-inicio 720x720: ok
 m00-inicio 1024x768: ok
@@ -123,6 +123,18 @@ m21-primeiro-boot 640x480: ok
 m21-primeiro-boot 720x720: ok
 m21-primeiro-boot 1024x768: ok
 m21-primeiro-boot 480x320: ok
+m22-zerar-bateria 640x480: ok
+m22-zerar-bateria 720x720: ok
+m22-zerar-bateria 1024x768: ok
+m22-zerar-bateria 480x320: ok
+m22b-desconectar 640x480: ok
+m22b-desconectar 720x720: ok
+m22b-desconectar 1024x768: ok
+m22b-desconectar 480x320: ok
+m22c-desligando 640x480: ok
+m22c-desligando 720x720: ok
+m22c-desligando 1024x768: ok
+m22c-desligando 480x320: ok
 p1-verde 640x480: ok
 p1-verde 720x720: ok
 p1-verde 1024x768: ok

@@ -36,6 +36,12 @@ pub const POWER: &[Row] = &[
     .under("power.battery"),
     described(Id::BatteryLow, "power.low", "power.low_detail"),
     described(Id::BatteryLed, "power.led_blink", "power.led_blink_detail").kind(Kind::Toggle),
+    described(
+        Id::BatteryReset,
+        "power.reset_gauge",
+        "power.reset_gauge_detail",
+    )
+    .kind(Kind::Action),
     described(Id::Idle, "power.idle", "power.idle_detail").under("power.unused"),
     described(Id::IdleGame, "power.idle_game", "power.idle_game_detail"),
     described(Id::IdleScreenLink, "idle.title", "idle.link_detail").kind(Kind::Action),
@@ -112,7 +118,7 @@ mod tests {
     #[test]
     fn pages_hold_their_rows_and_parents() {
         assert_eq!(Page::Resume.rows().len(), 7);
-        assert_eq!(Page::Power.rows().len(), 11);
+        assert_eq!(Page::Power.rows().len(), 12);
         assert_eq!(Page::Resume.parent(), &["settings.games"]);
         // Battery and power is a page of the root since 0.8.0.
         assert!(Page::Power.parent().is_empty());
