@@ -684,6 +684,8 @@ pub enum Id {
     ClassicLargeText,
     ClassicSounds,
     ClassicGamesView,
+    /// The systems screen as a list or a carousel (m23).
+    ClassicSystemsView,
     /// System › Launcher type (both launchers): which one the session
     /// opens, `full` or `minimal` (the Clássico).
     LauncherUi,
@@ -999,6 +1001,7 @@ impl Id {
             Self::ClassicLargeText => ("launcher.mini.large_text", "0"),
             Self::ClassicSounds => ("launcher.mini.sounds", "1"),
             Self::ClassicGamesView => ("launcher.mini.games_view", "list"),
+            Self::ClassicSystemsView => ("launcher.mini.systems_view", "list"),
             Self::LauncherUi => ("launcher.ui", "full"),
             Self::PadTestLink
             | Self::DiagLink
@@ -1317,6 +1320,7 @@ impl Id {
             | Self::ClassicLargeText
             | Self::ClassicSounds
             | Self::ClassicGamesView
+            | Self::ClassicSystemsView
             | Self::LauncherUi => false,
         }
     }
@@ -1341,7 +1345,8 @@ impl Id {
     pub fn choices(self) -> &'static [&'static str] {
         match self {
             Self::ClassicPalette => &["verde", "cinza", "ambar", "contraste"],
-            Self::ClassicGamesView => &["list", "shelf"],
+            Self::ClassicGamesView => &["list", "shelf", "carousel"],
+            Self::ClassicSystemsView => &["list", "carousel"],
             Self::LauncherUi => &["full", "minimal"],
             Self::Gpu => &["libmali", "panfrost"],
             Self::HotkeyModifier => &hotkeys::MODIFIERS,
@@ -1613,7 +1618,7 @@ const SOUND: &[Row] = &[
 /// System: about, updates and modules; help; the launcher's maintenance.
 /// Sistema › Clássico (the Clássico's own page).
 const CLASSIC: &[Row] = &[
-    described(Id::ClassicPalette, "mini.palette", "mini.palette_detail"),
+    described(Id::ClassicPalette, "mini.palette", "mini.palette_detail").under("mini.section_look"),
     described(
         Id::ClassicLargeText,
         "mini.large_text",
@@ -1621,6 +1626,12 @@ const CLASSIC: &[Row] = &[
     )
     .kind(Kind::Toggle),
     described(Id::ClassicSounds, "mini.sounds", "mini.sounds_detail").kind(Kind::Toggle),
+    described(
+        Id::ClassicSystemsView,
+        "mini.systems_view",
+        "mini.systems_view_detail",
+    )
+    .under("mini.section_screens"),
     described(
         Id::ClassicGamesView,
         "mini.games_view",
@@ -2476,6 +2487,8 @@ impl Settings {
             (Id::LauncherUi, "minimal") => "mini.name",
             (Id::LauncherUi, _) => "mini.ui_full",
             (Id::ClassicGamesView, "shelf") => "mini.view_shelf",
+            (Id::ClassicGamesView | Id::ClassicSystemsView, "carousel") => "mini.view_carousel",
+            (Id::ClassicSystemsView, _) => "mini.view_list",
             (Id::ScraperMedia, _) => "settings.choose_link",
             (
                 Id::Nickname
@@ -4039,11 +4052,17 @@ mod classic_tests {
                 Id::ClassicPalette,
                 Id::ClassicLargeText,
                 Id::ClassicSounds,
+                Id::ClassicSystemsView,
                 Id::ClassicGamesView
             ]
         );
         assert_eq!(Id::ClassicPalette.key(), "launcher.mini.palette");
-        assert_eq!(Id::ClassicGamesView.choices(), ["list", "shelf"]);
+        assert_eq!(
+            Id::ClassicGamesView.choices(),
+            ["list", "shelf", "carousel"]
+        );
+        assert_eq!(Id::ClassicSystemsView.key(), "launcher.mini.systems_view");
+        assert_eq!(Id::ClassicSystemsView.choices(), ["list", "carousel"]);
     }
 
     #[test]

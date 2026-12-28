@@ -111,6 +111,8 @@ fn said(g: &mut Grid, data: &common::FakeData, shell: &Shell, state: &Settings) 
     let look = Look {
         palette: VERDE,
         shelf: false,
+        games_carousel: false,
+        systems_carousel: false,
     };
     g.said = Some(Vec::new());
     let app = App::new(10);

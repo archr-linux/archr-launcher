@@ -480,6 +480,7 @@ impl Backend {
                 | Id::ClassicLargeText
                 | Id::ClassicSounds
                 | Id::ClassicGamesView
+                | Id::ClassicSystemsView
                 | Id::Toasts
                 | Id::ToastsPosition
                 | Id::ToastsDuration
@@ -726,6 +727,29 @@ mod tests {
         assert!(scrape_media(Some("minimal"), "box,video").is_empty());
         assert_eq!(scrape_media(Some("full"), "box").len(), 1);
         assert_eq!(scrape_media(None, "box,wheel").len(), 2);
+    }
+    #[test]
+    fn the_classic_views_are_saved_and_refused_when_unknown() {
+        let (_root, paths) = fixture("");
+        let backend = Backend::new(paths.clone());
+        for (id, value) in [
+            (Id::ClassicSystemsView, "carousel"),
+            (Id::ClassicGamesView, "carousel"),
+        ] {
+            assert_eq!(backend.apply(id, value), Ok(value.to_owned()));
+            let cfg = SystemCfg::load(&paths.config).unwrap();
+            assert_eq!(
+                cfg.get_setting(id.key(), None, None).as_deref(),
+                Some(value)
+            );
+        }
+        assert!(backend.apply(Id::ClassicSystemsView, "shelf").is_err());
+        let cfg = SystemCfg::load(&paths.config).unwrap();
+        assert_eq!(
+            cfg.get_setting("launcher.mini.systems_view", None, None)
+                .as_deref(),
+            Some("carousel")
+        );
     }
     use std::os::unix::fs::PermissionsExt;
     fn fixture(config: &str) -> (tempfile::TempDir, Paths) {

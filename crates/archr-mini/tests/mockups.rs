@@ -158,6 +158,52 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
                 ],
             );
         }
+        "m23-carrossel-sistemas" => views::carousel(
+            &mut g,
+            &views::Carousel {
+                title: "ArcherOS",
+                status: &status,
+                section: Some("Sistemas"),
+                name: "Game Boy Color",
+                lines: &[
+                    "31 jogos · 4 favoritos".into(),
+                    "Nintendo · 1998".into(),
+                    "Último: Tobu Tobu Girl Deluxe · há 2 dias".into(),
+                ],
+                prev: Some("Game Boy"),
+                next: Some("Game Boy Advance"),
+                position: "6 de 21",
+                hints: &[
+                    ("◀▶", "Mudar"),
+                    ("A", "Abrir"),
+                    ("Y", "Menu"),
+                    ("START", "Opções"),
+                ],
+            },
+        ),
+        "m23b-carrossel-jogos" => views::carousel(
+            &mut g,
+            &views::Carousel {
+                title: "Game Boy Color",
+                status: &status,
+                section: None,
+                name: "Tobu Tobu Girl Deluxe ★",
+                lines: &[
+                    "Plataforma · 2020 · 1 jogador".into(),
+                    "Jogado há 2 dias · 3 h 20 min".into(),
+                    "Salvo há 2 h (slot automático)".into(),
+                ],
+                prev: Some("The Legend of Zelda: Link's Awakening DX"),
+                next: Some("Wario Land 3"),
+                position: "24 de 31",
+                hints: &[
+                    ("◀▶", "Mudar"),
+                    ("A", "Jogar"),
+                    ("X", "Favorito"),
+                    ("Y", "Menu"),
+                ],
+            },
+        ),
         "m03-menu-y" => {
             games_screen(&mut g, &status);
             let mut rows = Vec::new();
@@ -826,6 +872,8 @@ fn the_first_screens_match_the_mockups_at_every_size() {
     let mut failures = Vec::new();
     for id in [
         "m00-inicio",
+        "m23-carrossel-sistemas",
+        "m23b-carrossel-jogos",
         "m01-sistemas",
         "m01b-continuar",
         "m02-jogos",

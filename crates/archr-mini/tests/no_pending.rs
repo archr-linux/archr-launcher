@@ -249,6 +249,8 @@ fn said(
     let look = Look {
         palette: VERDE,
         shelf: false,
+        games_carousel: false,
+        systems_carousel: false,
     };
     g.said = Some(Vec::new());
     model::draw(
@@ -468,6 +470,8 @@ fn captures_for_the_report() {
     let look = Look {
         palette: VERDE,
         shelf: false,
+        games_carousel: false,
+        systems_carousel: false,
     };
     let shot = |name: &str, app: &App, settings: Option<&Settings>| {
         let mut g = Grid::new(640, 480, false);

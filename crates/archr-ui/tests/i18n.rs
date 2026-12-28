@@ -374,6 +374,7 @@ const CONFIG_KEYS: &[&str] = &[
     "launcher.mini.large_text",
     "launcher.mini.sounds",
     "launcher.mini.games_view",
+    "launcher.mini.systems_view",
     // Which launcher the session opens (full or minimal).
     "launcher.ui",
     // Resume and switch, Power (Config-retomar, Config-energia).

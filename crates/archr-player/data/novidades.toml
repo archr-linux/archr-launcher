@@ -9,7 +9,7 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.21.17"
+version = "0.21.18"
 date = "2026-12-28"
 items = [
   ["gamepad-2", "player.news.shoulders"],

@@ -155,7 +155,28 @@ fn shelf_grid(host: &mut Host, look: &Look, grid: &Grid) {
     } else {
         model::SHELF_COLUMNS.1
     };
-    host.app.set_games_grid(look.shelf.then_some(columns));
+    // The carousel: one game a row, so ◀ ▶ step one by one too.
+    let columns = if look.games_carousel {
+        Some(1)
+    } else {
+        look.shelf.then_some(columns)
+    };
+    host.app.set_games_grid(columns);
+}
+
+/// The systems carousel moves with ◀ ▶ (the list's ↑ ↓).
+fn carousel_step(host: &Host, fe: &Mini, look: &Look, button: Button) -> Button {
+    let on = look.systems_carousel
+        && host.app.screen == Screen::Systems
+        && !host.settings.active
+        && fe.shell.app.is_none()
+        && fe.shell.lobby.is_none()
+        && !host.moonlight.active;
+    match button {
+        Button::Left if on => Button::Up,
+        Button::Right if on => Button::Down,
+        _ => button,
+    }
 }
 
 /// The Continuar row above the systems: the Clássico's own, so the press
@@ -221,14 +242,19 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         std::env::var("LANG").ok().as_deref(),
     );
     let mut large = setting("launcher.mini.large_text").is_some_and(|v| v == "1");
+    // ARCHR_MINI_GAMES_VIEW and ARCHR_MINI_SYSTEMS_VIEW override the saved
+    // choices (scripted runs).
     let forced_view = std::env::var("ARCHR_MINI_GAMES_VIEW").ok();
+    let forced_systems = std::env::var("ARCHR_MINI_SYSTEMS_VIEW").ok();
+    let games_view = forced_view.clone().or_else(|| setting(model::GAMES_VIEW));
+    let systems_view = forced_systems
+        .clone()
+        .or_else(|| setting(model::SYSTEMS_VIEW));
     let mut look = Look {
         palette: Palette::named(&setting(palette::KEY).unwrap_or_default()),
-        // ARCHR_MINI_GAMES_VIEW overrides the saved choice (scripted runs).
-        shelf: std::env::var("ARCHR_MINI_GAMES_VIEW")
-            .ok()
-            .or_else(|| setting(model::GAMES_VIEW))
-            .is_some_and(|v| v == "shelf"),
+        shelf: games_view.as_deref() == Some("shelf"),
+        games_carousel: games_view.as_deref() == Some("carousel"),
+        systems_carousel: systems_view.as_deref() == Some("carousel"),
     };
 
     // A scripted run on a PC never powers anything off: no programs.
@@ -360,14 +386,25 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let state = &host.settings.state;
             fe.beeper.on = state.value(Id::ClassicSounds) == "1" && headless.is_none();
             let palette = Palette::named(state.value(Id::ClassicPalette));
-            let shelf = forced_view
+            let games = forced_view
                 .as_deref()
-                .unwrap_or(state.value(Id::ClassicGamesView))
-                == "shelf";
+                .unwrap_or(state.value(Id::ClassicGamesView));
+            let (shelf, games_carousel) = (games == "shelf", games == "carousel");
+            let systems_carousel = forced_systems
+                .as_deref()
+                .unwrap_or(state.value(Id::ClassicSystemsView))
+                == "carousel";
             let big = state.value(Id::ClassicLargeText) == "1";
-            if palette != look.palette || shelf != look.shelf || big != large {
+            if palette != look.palette
+                || shelf != look.shelf
+                || games_carousel != look.games_carousel
+                || systems_carousel != look.systems_carousel
+                || big != large
+            {
                 look.palette = palette;
                 look.shelf = shelf;
+                look.games_carousel = games_carousel;
+                look.systems_carousel = systems_carousel;
                 if big != large {
                     large = big;
                     let (w, h) = out.size();
@@ -479,6 +516,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             host.deferred = None;
             fe.repeat.clear();
         } else if let Some(button) = button {
+            let button = carousel_step(&host, &fe, &look, button);
             if !continue_row(&mut host, &mut fe, button, &mut outcome) {
                 outcome = host.press(button, &mut fe)?;
             }

@@ -611,3 +611,57 @@ pub fn first_boot(
     }
     g.text(cx, g.h - 22, keys, Text::default().center().max(g.w - 24));
 }
+
+/// One item of a carousel (m23, m23b): its name in a box in the middle,
+/// facts under it, the neighbours' names dim at the sides, its place.
+pub struct Carousel<'a> {
+    pub title: &'a str,
+    pub status: &'a StatusLine,
+    /// The group over it ("Sistemas"); none on a games list.
+    pub section: Option<&'a str>,
+    pub name: &'a str,
+    pub lines: &'a [String],
+    /// The neighbours; none at either end (the carousel stops there).
+    pub prev: Option<&'a str>,
+    pub next: Option<&'a str>,
+    pub position: &'a str,
+    pub hints: &'a [(&'a str, &'a str)],
+}
+
+pub fn carousel(g: &mut Grid, c: &Carousel<'_>) {
+    ui::status(g, c.title, c.status);
+    let (top, bottom, cx) = (18, g.h - 17, g.w / 2);
+    let bw = (g.measure(c.name, Size::Title) + 24)
+        .max(120)
+        .min(g.w - 150);
+    let bh = 34;
+    let by = top + (bottom - top) / 2 - 52;
+    if let Some(section) = c.section {
+        g.text(cx, top + 6, section, Text::tone(2).center().upper());
+    }
+    g.double_box(cx - bw / 2, by, bw, bh, None);
+    g.text(
+        cx,
+        by + 9,
+        c.name,
+        Text::default().title().center().max(bw - 16),
+    );
+    let mut y = by + bh + 12;
+    for (i, line) in c.lines.iter().enumerate() {
+        let tone = if i == 0 { 3 } else { 2 };
+        g.text(cx, y, line, Text::tone(tone).center().max(g.w - 24));
+        y += 14;
+    }
+    let side = (g.w - bw) / 2 - 10;
+    let my = by + 10;
+    if let Some(prev) = c.prev {
+        g.text(6, my, "◀", Text::tone(2));
+        g.text(16, my, prev, Text::tone(1).max(side - 14));
+    }
+    if let Some(next) = c.next {
+        g.text(g.w - 6, my, "▶", Text::tone(2).right());
+        g.text(g.w - 16, my, next, Text::tone(1).right().max(side - 14));
+    }
+    g.text(cx, bottom - 18, c.position, Text::tone(2).center());
+    ui::footer(g, c.hints, None);
+}

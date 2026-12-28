@@ -18,6 +18,8 @@ use archr_ui::{
 
 /// Sistema › Clássico › Listas de jogos: `list` (default) or `shelf`.
 pub const GAMES_VIEW: &str = "launcher.mini.games_view";
+/// Sistema › Clássico › Tela de sistemas: `list` (default) or `carousel`.
+pub const SYSTEMS_VIEW: &str = "launcher.mini.systems_view";
 /// Columns of the shelf on a screen of 320 logical pixels or more, else.
 pub const SHELF_COLUMNS: (usize, usize) = (3, 2);
 
@@ -27,6 +29,10 @@ pub struct Look {
     pub palette: Palette,
     /// The games lists as a shelf of text cards.
     pub shelf: bool,
+    /// The games lists as a carousel, one game at a time (m23b).
+    pub games_carousel: bool,
+    /// The systems screen as a carousel, one system at a time (m23).
+    pub systems_carousel: bool,
 }
 
 /// The Clássico's own place on a screen, beside the loop's.
@@ -1025,6 +1031,9 @@ impl Cx<'_> {
     }
 
     fn systems(&self, g: &mut Grid) {
+        if self.look.systems_carousel {
+            return self.systems_carousel(g);
+        }
         let (app, data, catalog) = (self.app, self.data, self.catalog);
         let (rows, selected) = systems_rows(app, data, catalog, self.focus);
         let mut panel = Vec::new();
@@ -1075,6 +1084,129 @@ impl Cx<'_> {
                 hints: &[("A", &open), ("Y", &menu), ("START", &options)],
                 words: self.words(),
                 ratio: 0.6,
+            },
+        );
+    }
+
+    /// The systems one at a time (m23): ◀ ▶ (and ↑ ↓) move, it stops at
+    /// either end; Continuar, when there is a game to go back to, is the
+    /// one before the first.
+    fn systems_carousel(&self, g: &mut Grid) {
+        let (app, data, catalog) = (self.app, self.data, self.catalog);
+        let names = app.rows(data);
+        let at = app.cursor.min(names.len().saturating_sub(1));
+        let title = |name: &str| system_title(name, data, catalog);
+        let continuar = app
+            .recent
+            .first()
+            .map(|r| catalog.format("mini.continue", &[("name", &r.name)]));
+        let (section, name, lines, prev, next, position) = match app
+            .recent
+            .first()
+            .filter(|_| self.focus.on_continue)
+        {
+            Some(recent) => {
+                let mut line = system_title(&recent.system, data, catalog);
+                if let Some(at) = recent.left {
+                    let ago = catalog.relative_time(at, self.unix);
+                    line = format!(
+                        "{line} · {}",
+                        catalog.format("mini.saved", &[("ago", &ago)])
+                    );
+                }
+                (
+                    self.text("mini.continue_from"),
+                    recent.name.clone(),
+                    vec![line],
+                    None,
+                    names.first().map(|n| title(n)),
+                    String::new(),
+                )
+            }
+            None => {
+                let name = names.get(at).cloned().unwrap_or_default();
+                let mut lines = Vec::new();
+                let n = system_count(&name, data);
+                let mut first =
+                    catalog.plural("games.count", n as f64, &[("count", &n.to_string())]);
+                let games = data.games(&name);
+                let favorites = games.iter().filter(|g| g.favorite).count();
+                if favorites > 0 {
+                    let count = favorites.to_string();
+                    first = format!(
+                        "{first} · {}",
+                        catalog.plural("mini.favorites", favorites as f64, &[("count", &count)])
+                    );
+                }
+                lines.push(first);
+                let last = games
+                    .iter()
+                    .filter_map(|g| g.last_played.map(|at| (at, g)))
+                    .max_by_key(|(at, _)| *at);
+                if let Some((maker, year)) = data.manufacturer(&name) {
+                    let line: Vec<&str> = [maker, year]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if !line.is_empty() {
+                        lines.push(line.join(" · "));
+                    }
+                }
+                if let Some((at, game)) = last {
+                    let ago = catalog.relative_time(at, self.unix);
+                    lines.push(
+                        catalog.format("mini.last_played", &[("name", &game.name), ("ago", &ago)]),
+                    );
+                }
+                let section = self.text(match group(&name, data) {
+                    Group::Collections => "mini.collections",
+                    Group::Systems => "mini.systems",
+                    Group::Apps => "mini.apps",
+                });
+                let prev = match at.checked_sub(1) {
+                    Some(p) => names.get(p).map(|n| title(n)),
+                    None => continuar.clone(),
+                };
+                let position = catalog.format(
+                    "mini.count",
+                    &[
+                        ("n", &(at + 1).to_string()),
+                        ("total", &names.len().to_string()),
+                    ],
+                );
+                (
+                    section,
+                    title(&name),
+                    lines,
+                    prev,
+                    names.get(at + 1).map(|n| title(n)),
+                    position,
+                )
+            }
+        };
+        let (change, open, menu, options) = (
+            self.text("savesync.change"),
+            self.text("hint.open"),
+            self.text("hint.menu"),
+            self.text("mini.options"),
+        );
+        views::carousel(
+            g,
+            &views::Carousel {
+                title: "ArcherOS",
+                status: &self.status,
+                section: Some(&section),
+                name: &name,
+                lines: &lines,
+                prev: prev.as_deref(),
+                next: next.as_deref(),
+                position: &position,
+                hints: &[
+                    ("◀▶", &change),
+                    ("A", &open),
+                    ("Y", &menu),
+                    ("START", &options),
+                ],
             },
         );
     }
@@ -1163,7 +1295,43 @@ impl Cx<'_> {
             ("X", &fav),
             ("Y", &menu),
         ];
-        if self.look.shelf {
+        if self.look.games_carousel {
+            let name = |i: usize| {
+                let r = row(i);
+                if r.star {
+                    format!("{} ★", r.text)
+                } else {
+                    r.text
+                }
+            };
+            let lines: Vec<String> = panel
+                .iter()
+                .skip(1)
+                .filter(|line| **line != position)
+                .cloned()
+                .collect();
+            let change = self.text("savesync.change");
+            let hints = [
+                ("◀▶", change.as_str()),
+                ("A", &play),
+                ("X", &fav),
+                ("Y", &menu),
+            ];
+            views::carousel(
+                g,
+                &views::Carousel {
+                    title: &title,
+                    status: &self.status,
+                    section: None,
+                    name: &if len > 0 { name(cursor) } else { String::new() },
+                    lines: &lines,
+                    prev: cursor.checked_sub(1).map(name).as_deref(),
+                    next: (cursor + 1 < len).then(|| name(cursor + 1)).as_deref(),
+                    position: &position,
+                    hints: &hints,
+                },
+            );
+        } else if self.look.shelf {
             let info = [position.as_str()]
                 .into_iter()
                 .chain(
