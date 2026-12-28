@@ -347,7 +347,7 @@ anunciar (medir); `frame callback` só enquanto o direcional repete.
 
 - Controle: SDL2 só `GAMECONTROLLER` (feature `pad` da crate, padrão), o
   mesmo `SDL_GAMECONTROLLERCONFIG_FILE`, `pad::Remap` do núcleo
-  (Controles › Botões do menu); `Repeat` do núcleo.
+  (Controles › Botões do menu); `Repeat` sem SDL (hoje `archr_ui::input::Repeat` guarda `Keycode` do SDL: separar a contagem da origem do evento).
 - Teclado: `wl_keyboard` (setas, Enter, Esc, Backspace; texto pelo xkb do sway).
 - Laço: `poll()` sobre o fd do Wayland, o `eventfd` dos workers e um
   `timerfd` (relógio por minuto, bateria a cada 30 s, repetição). Sem laço
