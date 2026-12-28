@@ -417,6 +417,14 @@ resoluções batem com as maquetes; fluxo completo jogar → voltar no .22.
   (`check.txt`: sem glifo faltando, sem texto fora/sobreposto, ≤ 4 cores)
   vira teste Rust sobre a grade.
 
+**Resultado da fase 2 (28/12, 0.21.6):** commits bfaa3749, d50ec2c3,
+f27b36f9, 9bb4ce21. Continuar como 1ª linha, listas em lista ou prateleira
+(maquete m02b nova, a aprovar), detalhes sem fatos sem a segunda linha, menu Y, detalhes, busca com teclado,
+`--headless`/`--script`/SNAPSHOT. Maquetes m00–m05 (32 telas) iguais pixel
+a pixel. No .22 o hand-off do mesmo jogo saiu idêntico ao do padrão
+(mesmo `-p1guid`); VmRSS 15,7 MB. Ficaram para depois (2.6): saves,
+conquistas, troca rápida, Start, descanso e diálogos.
+
 ## Fase 3 — Configurações
 
 Termina testável: toda página abre, toda linha muda e grava o mesmo
@@ -434,6 +442,18 @@ Termina testável: toda página abre, toda linha muda e grava o mesmo
 - **3.3 Scraper no Clássico só texto**: com `launcher.ui=minimal`, as caixas
   de Mídia ficam desligadas para a coleta (sem apagar a escolha do padrão);
   teste no `archr-launcher::settings` (núcleo).
+
+**Resultado da fase 3 (28/12, 0.21.7):** `Settings::minimal` (raiz sem
+Aparência; Sistema com Clássico e Avisos; `Id::personalization`, um `match`
+sem `_` sobre os 283 Ids), página Sistema › Clássico (Paleta, Texto grande,
+Bipes, Listas de jogos, gravados em `launcher.mini.*` e aplicados na hora),
+Configurações em texto (raiz m06, páginas de linhas com painel m09, Wi-Fi
+m07, teclado m07b, listas abertas), coleta só de texto com
+`launcher.ui=minimal`. Maquetes m06, m07, m07b, m09 iguais pixel a pixel.
+Ficam com o aviso "chega numa próxima versão": Sobre o console (grade),
+loja de temas/módulos, módulos, MangoHud, testar controle, calibrar,
+atualizações (pacotes), relatórios, BIOS, importação do RetroArch, ROMs,
+Bluetooth (aparelhos), diálogos de confirmação.
 
 ## Fase 4 — módulos, apps, loja, avisos, OSD e sons
 
