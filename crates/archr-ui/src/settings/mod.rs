@@ -46,7 +46,7 @@ pub mod store;
 mod tree;
 pub mod updates;
 mod usb;
-pub use information::{InfoCard, InfoDetail, InfoMeter, Information};
+pub use information::{value as information_value, InfoCard, InfoDetail, InfoMeter, Information};
 use network::Network;
 pub use resume::LedCaps;
 

@@ -8,6 +8,7 @@ pub mod model;
 pub mod out;
 pub mod pad;
 pub mod palette;
+pub mod sound;
 pub mod ui;
 pub mod views;
 pub mod wl;

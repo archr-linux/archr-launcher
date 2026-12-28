@@ -74,7 +74,7 @@ impl Settings {
 
 /// Tagged translations carry their own parameter names. Only explicit numeric
 /// tokens (`@1234.5`) receive grouping/decimal localization, never IPs or versions.
-pub(crate) fn value(catalog: &crate::i18n::I18n, text: &str) -> String {
+pub fn value(catalog: &crate::i18n::I18n, text: &str) -> String {
     let mut fields = text.split('|');
     let key = fields.next().unwrap_or_default();
     if key.starts_with("settings.") || catalog.has(key) {

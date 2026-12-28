@@ -373,6 +373,326 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
                 ],
             );
         }
+        "m14-sobre" => {
+            let card = |t: &str, m: &str, s: &str, p: Option<i32>| views::Card {
+                title: t.into(),
+                main: m.into(),
+                second: Some(s.into()),
+                percent: p,
+            };
+            let items = [
+                card(
+                    "Processador",
+                    "RK3326 · 4 núcleos",
+                    "1,3 GHz · 52 °C",
+                    Some(18),
+                ),
+                card("Gráficos", "Mali-G31", "libmali · 600 MHz", Some(5)),
+                card("Memória", "412 MB livres", "de 1 GB", Some(59)),
+                card("Armazenamento", "46 GB livres", "de 58 GB", Some(21)),
+                card("Tela", "640×480", "R36S Clone", None),
+                card("Sistema", "ArcherOS 3.3.1", "Launcher 0.21.8", None),
+            ];
+            views::cards(
+                &mut g,
+                "Sistema / Sobre o console",
+                &status,
+                &items,
+                2,
+                &[("A", "Detalhes"), ("L/R", "Coluna"), ("B", "Voltar")],
+            );
+        }
+        "m14b-sobre-detalhe" => {
+            let mut y = views::headed(
+                &mut g,
+                "Sobre o console / Memória",
+                &status,
+                "Memória",
+                "412 MB livres de 1 GB",
+            );
+            let facts: Vec<(String, String)> = [
+                ("Total", "1 GB"),
+                ("Livre", "412 MB"),
+                ("zram", "256 MB · 12% em uso"),
+                ("Launcher", "16 MB"),
+            ]
+            .map(|(k, v)| (k.into(), v.into()))
+            .to_vec();
+            let w = g.w;
+            y = archr_mini::ui::facts(&mut g, 6, y, w - 12, &facts);
+            g.hl(6, y + 1, w - 12, 1);
+            y += 6;
+            for (k, p) in [("RAM", 59), ("zram", 12)] {
+                if y + 26 > g.h - 17 {
+                    break;
+                }
+                g.text(6, y, k, archr_mini::grid::Text::tone(2));
+                g.text(
+                    w - 6,
+                    y,
+                    &format!("{p}%"),
+                    archr_mini::grid::Text::default().right(),
+                );
+                y += 14;
+                archr_mini::grid::icon::bar(&mut g, 6, y, w - 12, p);
+                y += 12;
+            }
+            archr_mini::ui::footer(
+                &mut g,
+                &[("L/R", "Anterior/próximo"), ("B", "Voltar")],
+                None,
+            );
+        }
+        "m15-loja-modulos" => {
+            archr_mini::ui::status(&mut g, "Módulos / Loja", &status);
+            views::tabs(
+                &mut g,
+                &["Revisados", "Todos", "Instalados"].map(String::from),
+                0,
+            );
+            let rows = vec![
+                Row::new("Desempenho").right("0.3.0 · instalado"),
+                Row::new("Itch.io").right("0.3.1"),
+                Row::new("Clima").right("0.2.0"),
+                Row::new("Bateria detalhada").right("0.1.4"),
+                Row::new("Moonlight extra").right("0.1.0"),
+            ];
+            let row = |i: usize| rows[i].clone();
+            let panel = [
+                "ITCH.IO",
+                "por archr-linux · ★ 12",
+                "Jogos grátis do itch.io: busca, instala e abre.",
+                "Revisado",
+            ]
+            .map(String::from);
+            views::tabbed(&mut g, &Rows::of(rows.len(), &row), 1, &panel, &words());
+            archr_mini::ui::footer(
+                &mut g,
+                &[
+                    ("L/R", "Abas"),
+                    ("A", "Ver"),
+                    ("Y", "Atualizar"),
+                    ("B", "Voltar"),
+                ],
+                None,
+            );
+        }
+        "m15b-oferta" => {
+            let mut y = views::headed(
+                &mut g,
+                "Loja / Itch.io",
+                &status,
+                "Itch.io",
+                "Versão 0.3.1 · archr-linux · GPL-3.0 · 1,2 MB",
+            );
+            let w = g.w;
+            for line in g.wrap(
+                "Jogos grátis do itch.io: busca, instala e abre, com login pelo celular.",
+                w - 12,
+                archr_mini::font::Size::Text,
+            ) {
+                g.text(6, y, &line, archr_mini::grid::Text::default());
+                y += 13;
+            }
+            y += 3;
+            g.text(6, y, "PEDE", archr_mini::grid::Text::tone(2));
+            y += 14;
+            for (warn, t) in [
+                (true, "Internet"),
+                (false, "Instalar jogos em Ports"),
+                (false, "Uma tela própria (app)"),
+            ] {
+                if y + 13 > g.h - 17 - 19 {
+                    break;
+                }
+                g.text(
+                    6,
+                    y,
+                    if warn { "!" } else { "·" },
+                    archr_mini::grid::Text::default(),
+                );
+                g.text(
+                    16,
+                    y,
+                    t,
+                    archr_mini::grid::Text::tone(if warn { 3 } else { 2 }).max(w - 22),
+                );
+                y += 13;
+            }
+            let h = g.h;
+            archr_mini::ui::buttons(&mut g, 6, h - 17 - 17, &[("A", "Instalar")], Some(0));
+            archr_mini::ui::footer(&mut g, &[("A", "Instalar"), ("B", "Voltar")], None);
+        }
+        "m16-mangohud-itens" => {
+            archr_mini::ui::status(&mut g, "MangoHud / Itens", &status);
+            let names = [
+                "FPS",
+                "Tempo de quadro",
+                "Uso da CPU",
+                "Temperatura da CPU",
+                "Frequência da CPU",
+                "Uso da GPU",
+                "Temperatura da GPU",
+                "Frequência da GPU",
+                "Memória",
+                "Bateria",
+                "Hora",
+                "Nome do jogo",
+            ];
+            let on = [0, 2, 3, 8, 9];
+            let items: Vec<(String, bool)> = names
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (n.to_string(), on.contains(&i)))
+                .collect();
+            views::checks(&mut g, &items, 0);
+            archr_mini::ui::footer(
+                &mut g,
+                &[("A", "Marcar"), ("L/R", "Coluna"), ("B", "Voltar")],
+                None,
+            );
+        }
+        "m17-testar-controle" => {
+            use views::Lit;
+            archr_mini::ui::status(&mut g, "Controles / Testar", &status);
+            let w = g.w;
+            g.text(
+                6,
+                19,
+                "r36s_Gamepad · calibração do sistema",
+                archr_mini::grid::Text::tone(2).max(w - 12),
+            );
+            let names = [
+                "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SEL", "STA", "L3", "R3", "FN", "↑",
+                "↓", "←", "→",
+            ];
+            let down = ["A", "→"];
+            let seen = ["A", "B", "X", "L1", "↑", "→", "STA"];
+            let lits: Vec<(&str, Lit)> = names
+                .iter()
+                .map(|n| {
+                    (
+                        *n,
+                        if down.contains(n) {
+                            Lit::Down
+                        } else if seen.contains(n) {
+                            Lit::Seen
+                        } else {
+                            Lit::Never
+                        },
+                    )
+                })
+                .collect();
+            let y = views::pads(&mut g, &lits, 34) + 4;
+            let s = 48.min(g.h - 17 - y - 18);
+            if s >= 20 {
+                views::stick(
+                    &mut g,
+                    w / 4 - s / 2,
+                    y,
+                    s,
+                    (12000, -4000),
+                    "x 12000 · y -4000",
+                );
+                views::stick(&mut g, w * 3 / 4 - s / 2, y, s, (0, 0), "x 0 · y 0");
+            }
+            archr_mini::ui::footer(
+                &mut g,
+                &[("START+SELECT", "Sair (segure)"), ("Y", "Calibrar")],
+                None,
+            );
+        }
+        "m17b-calibrar" => {
+            archr_mini::ui::status(&mut g, "Testar / Calibrar", &status);
+            let w = g.w;
+            g.text(
+                6,
+                19,
+                "Passo 1 de 4: o centro",
+                archr_mini::grid::Text::default().title().max(w - 12),
+            );
+            let mut y = 36;
+            for line in g.wrap(
+                "Solte os dois analógicos e espere. A barra enche enquanto nada se mexe.",
+                w - 12,
+                archr_mini::font::Size::Text,
+            ) {
+                g.text(6, y, &line, archr_mini::grid::Text::tone(2));
+                y += 13;
+            }
+            y += 4;
+            archr_mini::grid::icon::bar(&mut g, 6, y, w - 12, 60);
+            y += 12;
+            let facts: Vec<(String, String)> = [
+                ("Esquerdo", "x 2048 · y 2051"),
+                ("Direito", "x 2040 · y 2063"),
+                ("Zona morta", "4% · 4%"),
+            ]
+            .map(|(k, v)| (k.into(), v.into()))
+            .to_vec();
+            archr_mini::ui::facts(&mut g, 6, y, w - 12, &facts);
+            archr_mini::ui::footer(&mut g, &[("B", "Cancelar")], None);
+        }
+        "m18-pacotes" => {
+            archr_mini::ui::status(&mut g, "Atualizações / Pacotes", &status);
+            let rows = vec![
+                Row::new("archr-launcher").right("0.21.7 → 0.21.8"),
+                Row::new("archr").right("163 → 165"),
+                Row::new("linux").right("38 → 39"),
+                Row::new("mesa").right("25.3.2 → 25.3.3"),
+                Row::new("retroarch").right("1.21.0 → 1.21.1"),
+                Row::new("ppsspp-sa").right("novo"),
+            ];
+            let row = |i: usize| rows[i].clone();
+            let (gw, gh) = (g.w, g.h);
+            let at = archr_mini::ui::Place {
+                x0: 0,
+                x1: gw,
+                top: 18,
+                bottom: gh - 17 - 15,
+                selected: usize::MAX,
+            };
+            archr_mini::ui::list(&mut g, &Rows::of(rows.len(), &row), at, &words());
+            g.dots(0, gh - 17 - 15, gw, 2);
+            g.text(
+                4,
+                gh - 17 - 14,
+                "6 pacotes · 48,2 MB · reinicia no fim",
+                archr_mini::grid::Text::tone(2).max(gw - 8),
+            );
+            archr_mini::ui::footer(&mut g, &[("B", "Voltar")], None);
+        }
+        "m19-bluetooth" => {
+            let rows = vec![
+                Row {
+                    toggle: Some(true),
+                    ..Row::new("Bluetooth")
+                },
+                Row::section("Pareados"),
+                Row::new("8BitDo Lite 2").right("conectado"),
+                Row::new("Fone JBL").right("pareado"),
+                Row::section("Por perto"),
+                Row::new("Xbox Wireless Controller"),
+                Row {
+                    dim: true,
+                    ..Row::new("Procurando…")
+                },
+            ];
+            let row = |i: usize| rows[i].clone();
+            let bt = StatusLine {
+                bluetooth: true,
+                ..status.clone()
+            };
+            views::full_list(
+                &mut g,
+                "Rede / Bluetooth",
+                &bt,
+                &Rows::of(rows.len(), &row),
+                2,
+                &[("A", "Desconectar"), ("Y", "Procurar"), ("B", "Voltar")],
+                &words(),
+            );
+        }
         "m09b-confirmar" => {
             g = draw("m09-sistema", (w, h));
             archr_mini::ui::dialog(
@@ -394,7 +714,7 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
                 Row::new("Suporte remoto"),
                 Row::section("Launcher"),
                 Row {
-                    value: Some("Mínimo".into()),
+                    value: Some("Clássico".into()),
                     ..Row::new("Tipo de launcher")
                 },
                 Row::new("Reiniciar o launcher"),
@@ -405,7 +725,7 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
             ];
             let panel = [
                 "TIPO DE LAUNCHER",
-                "Mínimo: só texto e linhas, quase sem memória. Padrão: temas, artes e vídeos.",
+                "Clássico: só texto e linhas, quase sem memória. Padrão: temas, artes e vídeos.",
                 "Os dois leem a mesma biblioteca e os mesmos ajustes.",
             ]
             .map(String::from);
@@ -493,6 +813,15 @@ fn the_first_screens_match_the_mockups_at_every_size() {
         "m07b-senha",
         "m09-sistema",
         "m09b-confirmar",
+        "m14-sobre",
+        "m14b-sobre-detalhe",
+        "m15-loja-modulos",
+        "m15b-oferta",
+        "m16-mangohud-itens",
+        "m17-testar-controle",
+        "m17b-calibrar",
+        "m18-pacotes",
+        "m19-bluetooth",
     ] {
         for size in SIZES {
             let g = draw(id, size);

@@ -13,6 +13,7 @@ use std::{
 };
 
 pub struct Mini {
+    pub beeper: crate::sound::Beeper,
     pub shell: Shell,
     /// The Clássico's own place (the Continuar row).
     pub focus: crate::model::Focus,
@@ -71,8 +72,15 @@ impl Frontend for Mini {
     fn clear_repeat(&mut self) {
         self.repeat.clear();
     }
-    fn sound(&mut self, _: Sound) {}
-    fn configure_sounds(&mut self, _: bool, _: u8, _: bool) {}
+    fn sound(&mut self, cue: Sound) {
+        self.beeper.play(cue);
+    }
+    /// The full launcher's switch is its theme's sounds; the Clássico's
+    /// beeps have their own (System › Clássico), set by the loop. The
+    /// volume is the one both share.
+    fn configure_sounds(&mut self, _: bool, volume: u8, _: bool) {
+        self.beeper.volume = volume;
+    }
     fn sound_focus(&mut self, _: Option<&str>, _: Instant) {}
     fn hold_music(&mut self, _: bool) {}
     fn poll_sounds(&mut self) {}

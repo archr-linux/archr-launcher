@@ -1,7 +1,7 @@
 //! What each screen shows, read from the loop's state (`archr_launcher::host`)
 //! and the screen state (`Shell`): no state of its own.
 use crate::{
-    grid::Grid,
+    grid::{icon, Grid, Text},
     palette::Palette,
     ui::{Row, Rows, StatusLine, Words},
     views::{self, KeyCap, ListScreen},
@@ -34,6 +34,8 @@ pub struct Look {
 pub struct Focus {
     /// The cursor is on the systems screen's Continuar row (above row 0).
     pub on_continue: bool,
+    /// The battery went below Power › Low: its percent, until a press.
+    pub battery_low: Option<u8>,
 }
 
 /// What a drawn frame tells the loop back (as the full launcher's).
@@ -41,6 +43,8 @@ pub struct Focus {
 pub struct Readback {
     /// Description lines below the details view.
     pub details_overflow: Option<usize>,
+    /// The same for an app's detail screen.
+    pub app_overflow: Option<usize>,
 }
 
 /// The status line from the status readers.
@@ -198,8 +202,33 @@ pub fn draw(
                 .collect();
             crate::ui::dialog(g, Some(&question), detail.as_deref(), &buttons, None, None);
         }
+    } else if let Some(session) = &shell.app {
+        back.app_overflow = cx.app(g, session);
+    } else if let Some(lobby) = &shell.lobby {
+        cx.lobby(g, lobby);
+    } else if let Some(state) = &shell.moonlight {
+        cx.moonlight(g, state);
     } else {
         back = cx.screen(g, &app.screen, app.cursor);
+    }
+    // The newest notice in the corner (m10b); the low battery question.
+    if let Some(toast) = shell.toasts.shown().first() {
+        let detail = Some(toast.toast.detail.as_str()).filter(|d| !d.is_empty());
+        crate::ui::toast(g, &toast.toast.title, detail);
+    }
+    if let Some(level) = cx.focus.battery_low {
+        let title = cx
+            .catalog
+            .format("mini.battery_title", &[("percent", &level.to_string())]);
+        let body = cx.catalog.text("mini.battery_body");
+        crate::ui::dialog(
+            g,
+            Some(&title),
+            Some(&body),
+            &["OK".to_owned()],
+            Some(0),
+            Some(220),
+        );
     }
     if let Some(banner) = shell
         .banner
@@ -252,6 +281,7 @@ impl Cx<'_> {
             Screen::Details { system, game } => {
                 return Readback {
                     details_overflow: Some(self.details(g, system, *game)),
+                    ..Readback::default()
                 };
             }
             Screen::Search { system } => self.search(g, system),
@@ -720,6 +750,9 @@ impl Cx<'_> {
             );
             return;
         }
+        if self.special(g, state, &title, &hints) {
+            return;
+        }
         match page {
             Page::Root => {
                 let categories = state.categories();
@@ -862,6 +895,647 @@ impl Cx<'_> {
         );
     }
 
+    /// The settings pages drawn their own way, by page; false when `page`
+    /// is a plain page of rows.
+    fn special(&self, g: &mut Grid, state: &Settings, title: &str, hints: &[(&str, &str)]) -> bool {
+        let catalog = self.catalog;
+        match state.page() {
+            Page::Info => {
+                let items: Vec<views::Card> = state
+                    .info
+                    .cards
+                    .iter()
+                    .map(|c| views::Card {
+                        title: catalog.text(&c.detail.heading),
+                        main: c
+                            .lines
+                            .first()
+                            .map(|l| info_text(catalog, l))
+                            .unwrap_or_default(),
+                        second: c.lines.get(1).map(|l| info_text(catalog, l)),
+                        percent: c.percent.map(i32::from),
+                    })
+                    .collect();
+                views::cards(g, title, &self.status, &items, state.cursor, hints);
+            }
+            Page::InfoDetail(n) => {
+                let Some(card) = state.info.cards.get(n) else {
+                    return false;
+                };
+                let d = &card.detail;
+                let heading = catalog.text(&d.heading);
+                let sub = info_text(catalog, &d.subtitle);
+                let mut y = views::headed(g, title, &self.status, &heading, &sub);
+                let facts: Vec<(String, String)> = d
+                    .rows
+                    .iter()
+                    .map(|(k, v)| (catalog.text(k), info_text(catalog, v)))
+                    .collect();
+                y = crate::ui::facts(g, 6, y, g.w - 12, &facts);
+                g.hl(6, y + 1, g.w - 12, 1);
+                y += 6;
+                for m in &d.meters {
+                    if y + 26 > g.h - 17 {
+                        break;
+                    }
+                    let w = g.w;
+                    g.text(6, y, &info_text(catalog, &m.label), Text::tone(2));
+                    g.text(
+                        w - 6,
+                        y,
+                        &info_text(catalog, &m.value),
+                        Text::default().right(),
+                    );
+                    y += 14;
+                    icon::bar(g, 6, y, w - 12, i32::from(m.percent.unwrap_or(0)));
+                    y += 12;
+                }
+                crate::ui::footer(g, hints, None);
+            }
+            Page::MangohudItems => {
+                crate::ui::status(g, title, &self.status);
+                let on = state.mangohud_items();
+                let items: Vec<(String, bool)> = archr_ui::settings::mangohud::ITEMS
+                    .iter()
+                    .map(|(id, key)| (catalog.text(key), on.contains(id)))
+                    .collect();
+                views::checks(g, &items, state.cursor);
+                crate::ui::footer(g, hints, None);
+            }
+            Page::ModuleStore => {
+                crate::ui::status(g, title, &self.status);
+                let tabs: Vec<String> = archr_ui::modules::Tab::ALL
+                    .iter()
+                    .map(|t| catalog.text(t.key()))
+                    .collect();
+                let tab = archr_ui::modules::Tab::ALL
+                    .iter()
+                    .position(|t| *t == state.modules.tab)
+                    .unwrap_or(0);
+                views::tabs(g, &tabs, tab);
+                let cards = state.modules.cards();
+                let installed = |id: &str| state.modules.view.modules.iter().any(|m| m.id == id);
+                let row = |i: usize| {
+                    cards.get(i).map_or_else(Row::default, |c| {
+                        let mut right = c.version.clone();
+                        if installed(&c.id) {
+                            right = format!(
+                                "{right} · {}",
+                                catalog.text("modules.installed").to_lowercase()
+                            );
+                        }
+                        Row::new(c.title()).right(right)
+                    })
+                };
+                let mut panel = Vec::new();
+                if let Some(c) = cards.get(state.cursor) {
+                    panel.push(c.title().to_uppercase());
+                    panel.push(format!("{} · ★ {}", c.owner, c.stars));
+                    panel.push(c.description.clone());
+                    if c.reviewed {
+                        panel.push(catalog.text("mini.reviewed"));
+                    }
+                }
+                if state.modules.loading {
+                    panel.push(catalog.text("mini.loading"));
+                }
+                views::tabbed(
+                    g,
+                    &Rows::of(cards.len(), &row),
+                    state.cursor,
+                    &panel,
+                    &self.words(),
+                );
+                crate::ui::footer(g, hints, None);
+            }
+            Page::ModuleOffer | Page::ModuleInfo => {
+                let Some(offer) = state.modules.offer.as_ref() else {
+                    let text = self.text(if state.modules.loading {
+                        "mini.loading"
+                    } else {
+                        "mini.pending"
+                    });
+                    views::pending(
+                        g,
+                        title,
+                        &self.status,
+                        &text,
+                        ("B", &self.text("hint.back")),
+                    );
+                    return true;
+                };
+                let size = format!("{:.1} MB", offer.size as f64 / 1e6);
+                let line = [offer.version.as_str(), &offer.author, &offer.license, &size]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let mut y = views::headed(g, title, &self.status, offer.card.title(), &line);
+                let w = g.w;
+                for l in g.wrap(&offer.card.description, w - 12, crate::font::Size::Text) {
+                    g.text(6, y, &l, Text::default());
+                    y += 13;
+                }
+                y += 3;
+                g.text(6, y, &self.text("mini.asks").to_uppercase(), Text::tone(2));
+                y += 14;
+                for p in &offer.permissions {
+                    if y + 13 > g.h - 17 - 19 {
+                        break;
+                    }
+                    let mut text = catalog.text(p.key);
+                    if !p.detail.is_empty() {
+                        text = format!("{text}: {}", p.detail);
+                    }
+                    g.text(6, y, if p.sensitive { "!" } else { "·" }, Text::default());
+                    g.text(
+                        16,
+                        y,
+                        &text,
+                        Text::tone(if p.sensitive { 3 } else { 2 }).max(w - 22),
+                    );
+                    y += 13;
+                }
+                if let Some(blocked) = offer.blocked {
+                    g.text(
+                        6,
+                        g.h - 17 - 32,
+                        &catalog.text(blocked),
+                        Text::default().max(w - 12),
+                    );
+                }
+                crate::ui::footer(g, hints, None);
+            }
+            Page::UpdatePackages => {
+                crate::ui::status(g, title, &self.status);
+                let Some(report) = state.updates.report.as_ref() else {
+                    return false;
+                };
+                let row = |i: usize| {
+                    report.packages.get(i).map_or_else(Row::default, |p| {
+                        let right = if p.old.is_empty() {
+                            self.text("mini.new_package")
+                        } else {
+                            format!("{} → {}", p.old, p.new)
+                        };
+                        Row::new(p.name.clone()).right(right)
+                    })
+                };
+                let (gw, gh) = (g.w, g.h);
+                let at = crate::ui::Place {
+                    x0: 0,
+                    x1: gw,
+                    top: 18,
+                    bottom: gh - 17 - 15,
+                    selected: state.cursor,
+                };
+                crate::ui::list(g, &Rows::of(report.packages.len(), &row), at, &self.words());
+                g.dots(0, gh - 17 - 15, gw, 2);
+                let n = report.packages.len();
+                let info = format!(
+                    "{} · {:.1} MB",
+                    catalog.plural("mini.packages", n as f64, &[("count", &n.to_string())]),
+                    report.download as f64 / 1e6
+                );
+                g.text(4, gh - 17 - 14, &info, Text::tone(2).max(gw - 8));
+                crate::ui::footer(g, hints, None);
+            }
+            Page::Bluetooth => {
+                let mut rows = vec![Row {
+                    toggle: Some(state.value(archr_ui::settings::Id::BtSwitch) == "1"),
+                    ..Row::new(catalog.text("settings.bluetooth"))
+                }];
+                let mut selected = 0;
+                let mut last = None;
+                for (i, d) in state.bt.iter().enumerate() {
+                    if last != Some(d.paired) {
+                        rows.push(Row::section(self.text(if d.paired {
+                            "mini.bt_paired"
+                        } else {
+                            "mini.bt_nearby"
+                        })));
+                        last = Some(d.paired);
+                    }
+                    if state.cursor == i + 1 {
+                        selected = rows.len();
+                    }
+                    let right = if d.connected {
+                        Some(self.text("mini.bt_connected"))
+                    } else if d.paired {
+                        Some(self.text("mini.bt_paired_one"))
+                    } else {
+                        None
+                    };
+                    rows.push(Row {
+                        right,
+                        ..Row::new(d.name.clone())
+                    });
+                }
+                if state.bt_scanning {
+                    rows.push(Row {
+                        dim: true,
+                        ..Row::new(self.text("mini.bt_searching"))
+                    });
+                }
+                let row = |i: usize| rows[i].clone();
+                views::full_list(
+                    g,
+                    title,
+                    &self.status,
+                    &Rows::of(rows.len(), &row),
+                    selected,
+                    hints,
+                    &self.words(),
+                );
+            }
+            Page::PadTest => {
+                use archr_ui::pad::Pad;
+                use views::Lit;
+                crate::ui::status(g, title, &self.status);
+                let pad = &state.joypad;
+                let w = g.w;
+                if let Some((name, _)) = &pad.device {
+                    g.text(6, 19, name, Text::tone(2).max(w - 12));
+                }
+                const PADS: [(Pad, &str); 17] = [
+                    (Pad::A, "A"),
+                    (Pad::B, "B"),
+                    (Pad::X, "X"),
+                    (Pad::Y, "Y"),
+                    (Pad::L1, "L1"),
+                    (Pad::R1, "R1"),
+                    (Pad::L2, "L2"),
+                    (Pad::R2, "R2"),
+                    (Pad::Select, "SEL"),
+                    (Pad::Start, "STA"),
+                    (Pad::L3, "L3"),
+                    (Pad::R3, "R3"),
+                    (Pad::Fn, "FN"),
+                    (Pad::Up, "↑"),
+                    (Pad::Down, "↓"),
+                    (Pad::Left, "←"),
+                    (Pad::Right, "→"),
+                ];
+                let lits: Vec<(&str, Lit)> = PADS
+                    .iter()
+                    .map(|(p, n)| {
+                        let bit = 1u32 << (*p as u32);
+                        let lit = if pad.down & bit != 0 {
+                            Lit::Down
+                        } else if pad.seen & bit != 0 {
+                            Lit::Seen
+                        } else {
+                            Lit::Never
+                        };
+                        (*n, lit)
+                    })
+                    .collect();
+                let y = views::pads(g, &lits, 34) + 4;
+                let s = 48.min(g.h - 17 - y - 18);
+                if s >= 20 {
+                    let [lx, ly, rx, ry] = pad.sticks.map(i32::from);
+                    views::stick(
+                        g,
+                        w / 4 - s / 2,
+                        y,
+                        s,
+                        (lx, ly),
+                        &format!("x {lx} · y {ly}"),
+                    );
+                    views::stick(
+                        g,
+                        w * 3 / 4 - s / 2,
+                        y,
+                        s,
+                        (rx, ry),
+                        &format!("x {rx} · y {ry}"),
+                    );
+                }
+                crate::ui::footer(g, hints, None);
+            }
+            Page::PadCalibrate => {
+                use archr_ui::settings::joypad::Step;
+                crate::ui::status(g, title, &self.status);
+                let Some(cal) = state.joypad.calibration.as_ref() else {
+                    return false;
+                };
+                let (head, body) = match cal.step {
+                    Step::Center => ("pad.center_title", "pad.center_text"),
+                    Step::Travel => ("pad.travel_title", "pad.travel_text"),
+                    Step::Deadzone => ("pad.deadzone", "pad.deadzone_text"),
+                    Step::Summary => ("pad.summary_title", "pad.summary_text"),
+                };
+                let w = g.w;
+                let step = catalog.format("pad.step", &[("n", &cal.step.number().to_string())]);
+                g.text(
+                    6,
+                    19,
+                    &format!("{step}: {}", catalog.text(head)),
+                    Text::default().title().max(w - 12),
+                );
+                let mut y = 36;
+                for l in g.wrap(&catalog.text(body), w - 12, crate::font::Size::Text) {
+                    g.text(6, y, &l, Text::tone(2));
+                    y += 13;
+                }
+                y += 4;
+                let [lx, ly, rx, ry] = state.joypad.sticks.map(i32::from);
+                let facts = vec![
+                    (catalog.text("pad.left"), format!("x {lx} · y {ly}")),
+                    (catalog.text("pad.right"), format!("x {rx} · y {ry}")),
+                    (
+                        catalog.text("pad.deadzone"),
+                        format!("{}% · {}%", cal.deadzone[0], cal.deadzone[1]),
+                    ),
+                ];
+                crate::ui::facts(g, 6, y, w - 12, &facts);
+                crate::ui::footer(g, hints, None);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The open app (API 4) in text: its collection or detail, and what it
+    /// shows over them.
+    fn app(&self, g: &mut Grid, session: &archr_ui::apps::Session) -> Option<usize> {
+        use archr_ui::apps::Layout;
+        let catalog = self.catalog;
+        let Some(screen) = session.top() else {
+            let text = session
+                .busy
+                .clone()
+                .unwrap_or_else(|| self.text("mini.loading"));
+            views::pending(
+                g,
+                &session.name,
+                &self.status,
+                &text,
+                ("B", &self.text("hint.back")),
+            );
+            return None;
+        };
+        let chosen = screen.chips.iter().position(|c| c.selected);
+        let title = match (
+            chosen.and_then(|i| screen.chips.get(i)),
+            screen.title.is_empty(),
+        ) {
+            (Some(chip), _) => format!("{} / {}", session.name, chip.label),
+            (None, false) => format!("{} / {}", session.name, screen.title),
+            (None, true) => session.name.clone(),
+        };
+        let mut overflow = None;
+        let (open, leave) = (self.text("hint.open"), self.text("mini.leave"));
+        match screen.layout {
+            Layout::Collection => {
+                crate::ui::status(g, &title, &self.status);
+                let names: Vec<String> = screen.chips.iter().map(|c| c.label.clone()).collect();
+                if !names.is_empty() {
+                    views::tabs(g, &names, chosen.unwrap_or(0));
+                }
+                let items = &screen.items;
+                let row = |i: usize| {
+                    items.get(i).map_or_else(Row::default, |it| {
+                        Row::new(it.title.clone()).right(it.badge.clone())
+                    })
+                };
+                let mut panel = Vec::new();
+                if let Some(it) = items.get(screen.cursor) {
+                    panel.push(it.title.to_uppercase());
+                    if !it.subtitle.is_empty() {
+                        panel.push(it.subtitle.clone());
+                    }
+                }
+                let mut hints: Vec<(String, String)> =
+                    vec![("A".into(), open), ("B".into(), leave)];
+                if !names.is_empty() {
+                    hints.push(("L/R".into(), self.text("mini.tabs")));
+                }
+                for (b, a) in [("X", &screen.x), ("Y", &screen.y)] {
+                    if let Some(a) = a {
+                        hints.push((b.into(), a.label.clone()));
+                    }
+                }
+                let hints: Vec<(&str, &str)> = hints
+                    .iter()
+                    .map(|(a, b)| (a.as_str(), b.as_str()))
+                    .collect();
+                if names.is_empty() {
+                    views::list_screen(
+                        g,
+                        &ListScreen {
+                            title: &title,
+                            status: &self.status,
+                            rows: Rows::of(items.len(), &row),
+                            selected: screen.cursor,
+                            panel: &panel,
+                            hints: &hints,
+                            words: self.words(),
+                            ratio: 0.6,
+                        },
+                    );
+                } else {
+                    views::tabbed(
+                        g,
+                        &Rows::of(items.len(), &row),
+                        screen.cursor,
+                        &panel,
+                        &self.words(),
+                    );
+                    crate::ui::footer(g, &hints, None);
+                }
+            }
+            Layout::Detail => {
+                let facts: Vec<(String, String)> = screen
+                    .facts
+                    .iter()
+                    .map(|f| (f.title.clone(), f.value.clone()))
+                    .collect();
+                let labels: Vec<String> = screen
+                    .buttons
+                    .iter()
+                    .map(|b| match b.progress {
+                        Some(p) => format!("{} {p}%", b.label),
+                        None => b.label.clone(),
+                    })
+                    .collect();
+                let buttons: Vec<(&str, &str)> = labels.iter().map(|l| ("", l.as_str())).collect();
+                let (back, scroll) = (self.text("hint.back"), self.text("details.scroll"));
+                let mut text = screen.text.clone();
+                if let Some(t) = &screen.transfer {
+                    let step = t.steps.get(t.step).cloned().unwrap_or_default();
+                    let mb = |b: u64| {
+                        format!("{:.1}", b as f64 / 1e6)
+                            .replace('.', &catalog.text("details.decimal"))
+                    };
+                    let mut line = format!("{} de {} MB", mb(t.now.done), mb(t.now.total));
+                    if t.now.per_second > 0 {
+                        line = format!("{line} · {} MB/s", mb(t.now.per_second));
+                    }
+                    text = format!(
+                        "{step} ({}%)\n{line}\n\n{text}",
+                        t.now.percent().unwrap_or(0)
+                    );
+                }
+                overflow = Some(views::details(
+                    g,
+                    &views::Details {
+                        status_title: &title,
+                        status: &self.status,
+                        name: &screen.title,
+                        line: &screen.subtitle,
+                        facts: &facts,
+                        description: &text,
+                        scroll: screen.scroll,
+                        progress: &[],
+                        buttons: &buttons,
+                        focus: Some(screen.focus),
+                        hints: &[("B", &back), ("↑↓", &scroll)],
+                    },
+                ));
+            }
+        }
+        if let Some(qr) = &session.qr {
+            views::qr(g, &qr.title, &qr.value, &qr.text, &qr.code);
+        } else if let Some(ask) = &session.ask {
+            let focus = if ask.on_yes { 1 } else { 0 };
+            crate::ui::dialog(
+                g,
+                None,
+                Some(&ask.text),
+                &[ask.no.clone(), ask.yes.clone()],
+                Some(focus),
+                None,
+            );
+        } else if let Some(text) = session.busy.as_ref().or(session.offline.as_ref()) {
+            crate::ui::dialog(g, None, Some(text), &[], None, None);
+        }
+        overflow
+    }
+    /// The netplay lobby in text: the rooms, their host and latency, and
+    /// the Join / Watch question.
+    fn lobby(&self, g: &mut Grid, lobby: &archr_ui::netplay::Lobby) {
+        let catalog = self.catalog;
+        let rooms = &lobby.rooms;
+        let row = |i: usize| {
+            rooms.get(i).map_or_else(Row::default, |r| {
+                let right = r
+                    .latency_ms
+                    .map(|ms| format!("{ms} ms"))
+                    .unwrap_or_default();
+                Row::new(r.game.clone()).right(right)
+            })
+        };
+        let mut panel = Vec::new();
+        if let Some(r) = rooms.get(lobby.cursor) {
+            panel.push(r.game.to_uppercase());
+            panel.push(format!("{} · {}", r.host, r.place));
+            panel.push(r.core.clone());
+            if !r.relay.is_empty() {
+                panel.push(format!("{}: {}", catalog.text("netplay.relay"), r.relay));
+            }
+        } else {
+            panel.push(self.text("netplay.title").to_uppercase());
+            panel.push(self.text(if lobby.loading {
+                "mini.loading"
+            } else if lobby.failed {
+                "netplay.failed"
+            } else {
+                "netplay.empty"
+            }));
+        }
+        let (join, refresh, back) = (
+            self.text("netplay.join"),
+            self.text("netplay.refresh"),
+            self.text("hint.back"),
+        );
+        let title = self.text("netplay.title");
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: &title,
+                status: &self.status,
+                rows: Rows::of(rooms.len(), &row),
+                selected: lobby.cursor,
+                panel: &panel,
+                hints: &[("A", &join), ("Y", &refresh), ("B", &back)],
+                words: self.words(),
+                ratio: 0.6,
+            },
+        );
+        if let Some(focus) = lobby.menu {
+            let buttons = [self.text("netplay.join"), self.text("netplay.watch")];
+            let name = rooms.get(lobby.cursor).map(|r| r.game.clone());
+            crate::ui::dialog(g, name.as_deref(), None, &buttons, Some(focus), None);
+        }
+    }
+
+    /// Moonlight in text: the computers and their games, pairing with its
+    /// PIN, the options.
+    fn moonlight(&self, g: &mut Grid, state: &archr_ui::moonlight::State) {
+        use archr_ui::moonlight::Row as M;
+        let catalog = self.catalog;
+        let rows = state.rows();
+        let list: Vec<Row> = rows
+            .iter()
+            .map(|r| match r {
+                M::App(i) => Row::new(state.apps.get(*i).cloned().unwrap_or_default()),
+                M::Pair => Row::new(catalog.text("moonlight.pair")),
+                M::Host(i) => Row::new(state.hosts.get(*i).cloned().unwrap_or_default()).right(
+                    if *i == state.host {
+                        catalog.text(state.status.key())
+                    } else {
+                        String::new()
+                    },
+                ),
+                #[allow(unreachable_patterns)]
+                _ => Row::default(),
+            })
+            .collect();
+        let row = |i: usize| list[i].clone();
+        let mut panel = vec!["MOONLIGHT".to_owned()];
+        if let Some(host) = state.hosts.get(state.host) {
+            panel.push(host.clone());
+            panel.push(catalog.text(state.status.key()));
+        }
+        if let Some(error) = state.error {
+            panel.push(catalog.text(error));
+        }
+        let (start, back) = (self.text("moonlight.start"), self.text("hint.back"));
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: "Moonlight",
+                status: &self.status,
+                rows: Rows::of(list.len(), &row),
+                selected: state.cursor,
+                panel: &panel,
+                hints: &[("A", &start), ("B", &back)],
+                words: self.words(),
+                ratio: 0.6,
+            },
+        );
+        if let Some(pin) = &state.pin {
+            let body = format!("{}\n{pin}", catalog.text("moonlight.pair_hint"));
+            crate::ui::dialog(
+                g,
+                Some(&catalog.text("moonlight.pin")),
+                Some(&body),
+                &[],
+                None,
+                None,
+            );
+        } else if state.busy {
+            crate::ui::dialog(
+                g,
+                None,
+                Some(&catalog.text("moonlight.working")),
+                &[],
+                None,
+                None,
+            );
+        }
+    }
     fn search(&self, g: &mut Grid, system: &str) {
         let (app, data, catalog) = (self.app, self.data, self.catalog);
         let Some(search) = app.search.as_ref() else {
@@ -922,4 +1596,10 @@ fn hint_text(button: HintButton) -> String {
         HintButton::Select => "SELECT".into(),
         HintButton::StartSelect => "START+SELECT".into(),
     }
+}
+
+/// An information value: a catalog key, or a key with `|name=value`
+/// arguments, or plain text.
+fn info_text(catalog: &I18n, text: &str) -> String {
+    archr_ui::settings::information_value(catalog, text)
 }

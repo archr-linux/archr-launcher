@@ -76,6 +76,8 @@ fn show(
     host: &mut Host,
     fe: &mut Mini,
 ) -> Result<(), String> {
+    // Moonlight's screen, as the full launcher hands it to its painter.
+    fe.shell.moonlight = host.moonlight.active.then(|| host.moonlight.state.clone());
     let settings = host.settings.active.then_some(&host.settings.state);
     let back = model::draw(
         grid,
@@ -87,6 +89,16 @@ fn show(
         fe.focus,
         host::unix_millis() / 1000,
     );
+    if let Some(overflow) = back.app_overflow {
+        if let Some(screen) = fe
+            .shell
+            .app
+            .as_mut()
+            .and_then(archr_ui::apps::Session::top_mut)
+        {
+            screen.overflow = overflow;
+        }
+    }
     if let Some(overflow) = back.details_overflow {
         host.app.details_overflow = overflow;
     }
@@ -95,6 +107,29 @@ fn show(
         write_png(&path, grid, &look.palette, out.size())?;
     }
     Ok(())
+}
+
+/// archr-osd draws over the Clássico in its four tones: the palette, square
+/// corners (the full launcher publishes its theme's look the same way).
+fn publish_osd(paths: &Paths, look: &Look) {
+    let mut theme = Theme::builtin();
+    let [t0, t1, t2, t3] = look
+        .palette
+        .0
+        .map(|[r, g, b]| archr_ui::Rgba { r, g, b, a: 255 });
+    theme.surface = t0;
+    theme.border = t3;
+    theme.badge = t1;
+    theme.text = t3;
+    theme.text_secondary = t2;
+    theme.muted = t2;
+    theme.highlight_bg = t3;
+    theme.success = t3;
+    theme.warning = t3;
+    theme.danger = t3;
+    theme.scrim = archr_ui::Rgba { a: 0xA6, ..t0 };
+    theme.screens.osd.radius = Some(0.);
+    archr_launcher::appearance::publish_osd_theme(paths, &theme);
 }
 
 /// The shelf moves by rows and columns; the list by rows.
@@ -246,6 +281,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     host.settings.state.minimal = true;
     shelf_grid(&mut host, &look, &grid);
     let mut fe = Mini {
+        beeper: archr_mini::sound::Beeper {
+            on: setting("launcher.mini.sounds").is_none_or(|v| v == "1") && headless.is_none(),
+            volume: 60,
+        },
         shell,
         focus: Default::default(),
         remap: Remap::saved(&buttons),
@@ -264,6 +303,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     let mut queued: Vec<Button> = Vec::new();
     let mut scanned = Instant::now();
     let mut fds: Vec<libc::pollfd> = Vec::new();
+    let mut raw = Vec::new();
+    // The battery as last seen, for the low battery question.
+    let mut battery_was: Option<u8> = None;
+    publish_osd(&paths, &look);
     loop {
         // A power request owns the screen until the system stops us.
         if fe.shell.transition.is_some() {
@@ -274,9 +317,26 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             continue;
         }
         host.poll(&mut fe)?;
+        // Low battery (Power › Low): asked once on the way down, not
+        // while it charges.
+        if let Some(battery) = fe.shell.status.as_ref().and_then(|s| s.battery) {
+            let low: u8 = host
+                .settings
+                .state
+                .value(Id::BatteryLow)
+                .parse()
+                .unwrap_or(0);
+            let above = battery_was.is_none_or(|was| was > low);
+            if !battery.charging && low > 0 && battery.percent <= low && above {
+                fe.focus.battery_low = Some(battery.percent);
+                host.dirty = true;
+            }
+            battery_was = Some(battery.percent);
+        }
         // Sistema › Clássico, applied as soon as it is saved.
         if !host.settings.state.loading {
             let state = &host.settings.state;
+            fe.beeper.on = state.value(Id::ClassicSounds) == "1" && headless.is_none();
             let palette = Palette::named(state.value(Id::ClassicPalette));
             let shelf = forced_view
                 .as_deref()
@@ -292,6 +352,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     grid = Grid::new(w, h, large);
                 }
                 shelf_grid(&mut host, &look, &grid);
+                publish_osd(&paths, &look);
                 host.dirty = true;
             }
         }
@@ -333,7 +394,29 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             pads,
             ..
         } = &mut fe;
-        pads.read(remap, repeat, &mut queued, &mut pressed);
+        // The controller tester and a "press a button" prompt take every
+        // control themselves, the launcher's actions none.
+        let tester = host.settings.active && host.settings.state.joypad_raw();
+        let capturing = host.settings.active && host.settings.state.capturing();
+        if tester || capturing {
+            raw.clear();
+            pads.read_raw(&mut raw);
+            repeat.clear();
+            for input in raw.drain(..) {
+                if tester {
+                    host.settings.pad(input);
+                } else if let archr_ui::settings::joypad::Input::Button(pad, true) = input {
+                    host.settings.capture(pad);
+                }
+                host.dirty = true;
+            }
+        } else {
+            pads.read(remap, repeat, &mut queued, &mut pressed);
+        }
+        if host.settings.active && host.settings.state.joypad_wants_device() {
+            host.settings.state.joypad.device = Some(pads.builtin().unwrap_or_default());
+            host.dirty = true;
+        }
         let now = Instant::now();
         for (key, down) in out.take_keys() {
             if key == u32::MAX {
@@ -358,6 +441,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         };
         if button.is_none() {
             button = repeat.poll(Instant::now());
+        }
+        if fe.focus.battery_low.is_some() && (pressed || button.is_some()) {
+            fe.focus.battery_low = None;
+            button = None;
+            host.dirty = true;
         }
         host.after_input(pressed, &mut button, &mut fe);
         let close = host.closing(close || out.closed(), &mut button, &mut fe);

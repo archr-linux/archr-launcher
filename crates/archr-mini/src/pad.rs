@@ -5,6 +5,7 @@
 use archr_ui::{
     chord::{Down, Shoulders},
     pad::{Pad, Remap},
+    settings::joypad::Input,
     state::Button,
 };
 use std::{
@@ -215,10 +216,14 @@ struct Range {
 struct Device {
     fd: OwnedFd,
     id: u32,
-    name: String,
+    pub name: String,
+    /// It has FN (BTN_MODE).
+    pub has_fn: bool,
     /// The SDL GUID of the pad, for the game's controller arguments.
     guid: String,
     axes: [Range; 2],
+    /// The right stick's ranges (ABS_RX, ABS_RY), for the tester.
+    right: [Range; 2],
     hat: (i32, i32),
     stick: (Option<Button>, Option<Button>),
 }
@@ -325,14 +330,28 @@ impl Pads {
                 };
             }
         }
+        let mut right = [Range::default(); 2];
+        for (i, axis) in [3u32, 4u32].into_iter().enumerate() {
+            let mut info = [0i32; 6];
+            // SAFETY: EVIOCGABS(axis) fills a struct input_absinfo (six i32).
+            if unsafe { libc::ioctl(raw, ioc(READ, 0x40 + axis, 24), info.as_mut_ptr()) } == 0 {
+                right[i] = Range {
+                    min: info[1],
+                    max: info[2],
+                };
+            }
+        }
+        let has_fn = has(BTN_MODE);
         let guid = sdl_guid(id[0], id[1], id[2], id[3], &name);
         self.next_id += 1;
         Some(Device {
             fd,
             id: self.next_id,
             name,
+            has_fn,
             guid,
             axes,
+            right,
             hat: (0, 0),
             stick: (None, None),
         })
@@ -342,6 +361,32 @@ impl Pads {
     }
     pub fn is_empty(&self) -> bool {
         self.devices.is_empty()
+    }
+    /// The built-in pad (the first) and whether it has FN, for the tester.
+    pub fn builtin(&self) -> Option<(String, bool)> {
+        self.devices.first().map(|d| (d.name.clone(), d.has_fn))
+    }
+    /// Every pad's events as the controller tester takes them: each control
+    /// up and down, the sticks in SDL's range. Nothing goes to the buttons.
+    pub fn read_raw(&mut self, out: &mut Vec<Input>) {
+        let mut buf = [0u8; 24 * 32];
+        for device in &mut self.devices {
+            loop {
+                // SAFETY: reads into a local buffer of whole input_event records.
+                let n = unsafe {
+                    libc::read(device.fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len())
+                };
+                if n <= 0 {
+                    break;
+                }
+                for chunk in buf[..n as usize].chunks_exact(24) {
+                    let kind = u16::from_ne_bytes([chunk[16], chunk[17]]);
+                    let code = u16::from_ne_bytes([chunk[18], chunk[19]]);
+                    let value = i32::from_ne_bytes([chunk[20], chunk[21], chunk[22], chunk[23]]);
+                    out.extend(device.raw(kind, code, value));
+                }
+            }
+        }
     }
     /// The game's controller arguments (ES's configureEmulators), as the
     /// full launcher gives them: SDL's index and GUID for each pad.
@@ -398,6 +443,49 @@ impl Pads {
 }
 
 impl Device {
+    /// One event for the tester.
+    fn raw(&mut self, kind: u16, code: u16, value: i32) -> Option<Input> {
+        let scale = |r: Range, v: i32| {
+            let half = ((r.max - r.min) / 2).max(1);
+            ((v - (r.min + half)) as i64 * 32767 / half as i64).clamp(-32768, 32767) as i16
+        };
+        match kind {
+            EV_KEY if value != 2 => {
+                let pad = key_name(code).and_then(Pad::from_evdev)?;
+                Some(Input::Button(pad, value == 1))
+            }
+            EV_ABS => match code {
+                0 => Some(Input::Stick(0, scale(self.axes[0], value))),
+                1 => Some(Input::Stick(1, scale(self.axes[1], value))),
+                3 => Some(Input::Stick(2, scale(self.right[0], value))),
+                4 => Some(Input::Stick(3, scale(self.right[1], value))),
+                ABS_HAT0X | ABS_HAT0Y => {
+                    let (neg, pos) = if code == ABS_HAT0X {
+                        (Pad::Left, Pad::Right)
+                    } else {
+                        (Pad::Up, Pad::Down)
+                    };
+                    let old = if code == ABS_HAT0X {
+                        self.hat.0
+                    } else {
+                        self.hat.1
+                    };
+                    if code == ABS_HAT0X {
+                        self.hat.0 = value.signum();
+                    } else {
+                        self.hat.1 = value.signum();
+                    }
+                    match value.signum() {
+                        -1 => Some(Input::Button(neg, true)),
+                        1 => Some(Input::Button(pos, true)),
+                        _ => Some(Input::Button(if old < 0 { neg } else { pos }, false)),
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
     #[allow(clippy::too_many_arguments)]
     fn feed(
         &mut self,

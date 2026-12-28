@@ -318,3 +318,243 @@ pub fn full_list(
     ui::list(g, rows, at, words);
     ui::footer(g, hints, None);
 }
+
+/// One card of a two-column grid (Sobre o console).
+pub struct Card {
+    pub title: String,
+    pub main: String,
+    pub second: Option<String>,
+    pub percent: Option<i32>,
+}
+
+/// Cards in two columns (m14): title, a large line, a smaller one and the
+/// usage bar at the foot when there is one; the selected card filled.
+pub fn cards(
+    g: &mut Grid,
+    title: &str,
+    status: &StatusLine,
+    items: &[Card],
+    selected: usize,
+    hints: &[(&str, &str)],
+) {
+    ui::status(g, title, status);
+    let (top, bottom, gap) = (19, g.h - 17, 4);
+    let lines = items.len().div_ceil(2) as i32;
+    let cw = (g.w - 8 - gap) / 2;
+    let ch = (bottom - top - 2 - gap * (lines - 1)) / lines.max(1);
+    for (i, c) in items.iter().enumerate() {
+        let x = 4 + (i as i32 % 2) * (cw + gap);
+        let y = top + (i as i32 / 2) * (ch + gap);
+        let on = i == selected;
+        let (t, d) = if on { (0, 0) } else { (3, 2) };
+        if on {
+            g.fill(x, y, cw, ch, 3);
+        } else {
+            g.rect(x, y, cw, ch, 3);
+        }
+        g.text(x + 4, y + 2, &c.title, Text::tone(d).upper().max(cw - 8));
+        if ch >= 32 {
+            g.text(x + 4, y + 15, &c.main, Text::tone(t).title().max(cw - 8));
+        }
+        if let Some(second) = c.second.as_deref().filter(|_| ch >= 46) {
+            g.text(x + 4, y + 31, second, Text::tone(d).max(cw - 8));
+        }
+        if let Some(p) = c.percent.filter(|_| ch >= 58) {
+            g.rect(x + 4, y + ch - 11, cw - 8, 7, t);
+            let fill = ((cw - 12) as f32 * p as f32 / 100.).round() as i32;
+            g.fill(x + 6, y + ch - 9, fill, 3, t);
+        }
+    }
+    ui::footer(g, hints, None);
+}
+
+/// Text tabs under the status line (an app's chips, the store's tabs),
+/// the chosen one filled.
+pub fn tabs(g: &mut Grid, names: &[String], selected: usize) {
+    let mut x = 6;
+    for (i, c) in names.iter().enumerate() {
+        let w = g.measure(c, Size::Text) + 8;
+        if x + w > g.w - 6 {
+            break;
+        }
+        if i == selected {
+            g.fill(x, 18, w, 14, 3);
+            g.text(x + 4, 18, c, Text::tone(0));
+        } else {
+            g.text(x + 4, 18, c, Text::tone(2));
+        }
+        x += w + 2;
+    }
+    g.hl(0, 33, g.w, 1);
+}
+
+/// The list under the tabs with the panel on the right (or the line of
+/// information below).
+pub fn tabbed(g: &mut Grid, rows: &Rows<'_>, selected: usize, panel: &[String], words: &Words<'_>) {
+    let (top, bottom) = (36, g.h - 17);
+    if g.wide() {
+        let split = (g.w as f32 * 0.6).round() as i32;
+        let at = ui::Place {
+            x0: 0,
+            x1: split,
+            top,
+            bottom,
+            selected,
+        };
+        ui::list(g, rows, at, words);
+        g.vl(split, 34, bottom - 34, 3);
+        let mut y = 38;
+        for (i, line) in panel.iter().enumerate() {
+            let size = if i == 0 { Size::Title } else { Size::Text };
+            for part in g.wrap(line, g.w - split - 14, size) {
+                if y + 16 > bottom {
+                    break;
+                }
+                let style = Text {
+                    size,
+                    tone: if i == 0 { 3 } else { 2 },
+                    ..Text::default()
+                };
+                g.text(split + 8, y, &part, style);
+                y += if i == 0 { 17 } else { 13 };
+            }
+            if i == 0 {
+                g.hl(split + 8, y, g.w - split - 16, 1);
+                y += 4;
+            }
+        }
+    } else {
+        let at = ui::Place {
+            x0: 0,
+            x1: g.w,
+            top,
+            bottom: bottom - 15,
+            selected,
+        };
+        ui::list(g, rows, at, words);
+        g.dots(0, bottom - 15, g.w, 2);
+        let info: Vec<String> = panel.iter().skip(1).take(2).cloned().collect();
+        g.text(
+            4,
+            bottom - 14,
+            &info.join(" · "),
+            Text::tone(2).max(g.w - 8),
+        );
+    }
+}
+
+/// A control's box in the tester: held now (filled), pressed since it
+/// opened (strong border), never (faint border).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Lit {
+    Down,
+    Seen,
+    Never,
+}
+
+/// The controls' boxes from `y0`; returns the y under them.
+pub fn pads(g: &mut Grid, names: &[(&str, Lit)], y0: i32) -> i32 {
+    let per: i32 = if g.wide() { 9 } else { 6 };
+    let kw = (g.w - 12) / per;
+    let kh = 18;
+    for (i, (n, lit)) in names.iter().enumerate() {
+        let (i, lit) = (i as i32, *lit);
+        let x = 6 + (i % per) * kw;
+        let y = y0 + (i / per) * (kh + 2);
+        match lit {
+            Lit::Down => g.fill(x + 1, y, kw - 2, kh, 3),
+            Lit::Seen => g.rect(x + 1, y, kw - 2, kh, 3),
+            Lit::Never => g.rect(x + 1, y, kw - 2, kh, 1),
+        }
+        let tone = match lit {
+            Lit::Down => 0,
+            Lit::Seen => 3,
+            Lit::Never => 2,
+        };
+        g.cap(x + kw / 2, y + kh / 2, n, Size::Text, tone);
+    }
+    y0 + (names.len() as i32).div_euclid(per).max(0) * (kh + 2)
+        + if names.len() as i32 % per != 0 {
+            kh + 2
+        } else {
+            0
+        }
+}
+
+/// A stick in lines: its frame, the centre cross and the point where it is.
+pub fn stick(g: &mut Grid, x: i32, y: i32, s: i32, (vx, vy): (i32, i32), label: &str) {
+    g.rect(x, y, s, s, 3);
+    g.dots(x + 2, y + s / 2, s - 4, 1);
+    for j in (2..s - 2).step_by(2) {
+        g.dot(x + s / 2, y + j, 1);
+    }
+    let reach = s as f32 / 2. - 3.;
+    let px = x + s / 2 + (vx as f32 / 32768. * reach).round() as i32;
+    let py = y + s / 2 + (vy as f32 / 32768. * reach).round() as i32;
+    g.fill(px - 1, py - 1, 3, 3, 3);
+    g.text(x + s / 2, y + s + 2, label, Text::tone(2).center());
+}
+
+/// A page about one thing (m14b, m15b): its name, a line under it, and the
+/// content from the returned y.
+pub fn headed(g: &mut Grid, title: &str, status: &StatusLine, name: &str, line: &str) -> i32 {
+    ui::status(g, title, status);
+    g.text(6, 19, name, Text::default().title().max(g.w - 12));
+    g.text(6, 36, line, Text::tone(2).max(g.w - 12));
+    g.hl(6, 51, g.w - 12, 1);
+    55
+}
+
+/// Two columns of check boxes (m16), the selected one filled.
+pub fn checks(g: &mut Grid, items: &[(String, bool)], selected: usize) {
+    let cw = (g.w - 8) / 2;
+    for (i, (t, on)) in items.iter().enumerate() {
+        let x = 4 + (i as i32 % 2) * cw;
+        let y = 19 + (i as i32 / 2) * 14;
+        let sel = i == selected;
+        let c = if sel { 0 } else { 3 };
+        if sel {
+            g.fill(x, y, cw - 2, 14, 3);
+        }
+        icon::check(g, x + 4, y + 4, *on, c);
+        g.text(x + 15, y, t, Text::tone(c).max(cw - 20));
+    }
+}
+
+/// `screen.qr` (an app's sign-in): a box with the code in two tones, two
+/// logical pixels a module, its text and the short code to compare.
+pub fn qr(g: &mut Grid, title: &str, value: &str, text: &str, code: &str) {
+    let Ok(qr) = qrcodegen::QrCode::encode_text(value, qrcodegen::QrCodeEcc::Low) else {
+        return;
+    };
+    let n = qr.size();
+    let m = (((g.h - 70) / (n + 4)).min(2)).max(1);
+    let side = (n + 4) * m;
+    let w = (g.w - 16).min(side + 160).max(side + 20);
+    let h = (side + 20).max(70);
+    let (x, y) = ((g.w - w) / 2, (g.h - h) / 2);
+    g.double_box(x, y, w, h, None);
+    let (qx, qy) = (x + 8, y + 10);
+    g.fill(qx, qy, side, side, 0);
+    for j in 0..n {
+        for i in 0..n {
+            if qr.get_module(i, j) {
+                g.fill(qx + (i + 2) * m, qy + (j + 2) * m, m, m, 3);
+            }
+        }
+    }
+    let tx = qx + side + 8;
+    let room = x + w - 8 - tx;
+    if room > 40 {
+        let mut ty = qy;
+        g.text(tx, ty, title, Text::default().title().max(room));
+        ty += 18;
+        for line in g.wrap(text, room, Size::Text) {
+            g.text(tx, ty, &line, Text::tone(2));
+            ty += 13;
+        }
+        if !code.is_empty() {
+            g.text(tx, ty + 4, code, Text::default().title().max(room));
+        }
+    }
+}
