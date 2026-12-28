@@ -115,6 +115,9 @@ fn show(
     if let Some(overflow) = back.details_overflow {
         host.app.details_overflow = overflow;
     }
+    if let Some(page) = back.saves_page {
+        host.app.saves_page = page;
+    }
     out.present(grid, &look.palette)?;
     if let Some(path) = fe.shell.screenshot.take() {
         write_png(&path, grid, &look.palette, out.size())?;
@@ -293,6 +296,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         status.start();
     }
     host.want_recent = true;
+    host.app.classic = true;
     host.settings.state.minimal = true;
     shelf_grid(&mut host, &look, &grid);
     let mut fe = Mini {

@@ -45,7 +45,14 @@ pub fn list_screen(g: &mut Grid, screen: &ListScreen<'_>) {
     ui::footer(g, screen.hints, None);
 }
 
-/// A screen the Clássico does not draw yet: its name and how to go back.
+/// Rows `list_screen` shows at once on this grid.
+pub fn rows_shown(g: &Grid) -> usize {
+    let bottom = g.h - 17 - if g.wide() { 0 } else { 15 };
+    ((bottom - 18) / crate::grid::ROW).max(1) as usize
+}
+
+/// A message in the middle of a screen (loading, nothing to list), and how
+/// to go back.
 pub fn pending(g: &mut Grid, title: &str, status: &StatusLine, text: &str, back: (&str, &str)) {
     ui::status(g, title, status);
     let lines = g.wrap(text, g.w - 32, Size::Text);

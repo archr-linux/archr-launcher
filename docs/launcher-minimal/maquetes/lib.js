@@ -59,6 +59,17 @@
       return this.text(cx, Math.round(cy - capH / 2) - (F.ascent - capH), str, { ...o, align: 'center' });
     }
     measure(str, f = 10) { let w = 0; for (const ch of str) w += this.glyph(ch, f)[0]; return w; }
+    // Onde a tinta do texto começa e termina (exclusivo), a partir da origem.
+    ink(str, f = 10) {
+      let x = 0, left = null, right = 0;
+      for (const ch of str) {
+        const [dw, bw, , bx] = this.glyph(ch, f);
+        if (left === null) left = bx;
+        right = Math.max(right, x + bx + bw);
+        x += dw;
+      }
+      return [left || 0, right];
+    }
     // Texto: y é o topo da caixa da linha (ascent + descent).
     text(x, y, str, o = {}) {
       const f = o.f || 10, c = o.c === undefined ? 3 : o.c, F = this.font(f);
@@ -119,11 +130,11 @@
       if (charging) { g.fill(x + 5, y + 1, 1, 5, 0); g.dot(x + 4, y + 3, 0); g.dot(x + 6, y + 3, 0); }
     },
     // 9x7: Wi-Fi em barras crescentes
-    wifi(g, x, y, bars, c = 3) {
+    wifi(g, x, y, bars, c = 3, height = 8) {
       const off = c === 0 ? 2 : 1;
       for (let i = 0; i < 4; i++) {
-        const h = 2 + i * 2;
-        g.fill(x + i * 3, y + 8 - h, 2, h, i < bars ? c : off);
+        const h = Math.max(1, height - (3 - i) * 2);
+        g.fill(x + i * 3, y + height - h, 2, h, i < bars ? c : off);
       }
     },
     // cadeado 5x6
@@ -146,12 +157,18 @@
     status(g, title, o = {}) {
       const bat = o.bat === undefined ? 78 : o.bat;
       g.text(4, 1, title, { upper: true, max: g.w - 104 });
-      let x = g.w - 4;
-      g.text(x, 1, `${bat}%`, { align: 'right' }); x -= g.measure(`${bat}%`) + 16;
-      ICON.battery(g, x, 5, bat, o.charging); x -= 13;
-      if (o.wifi !== 0) { ICON.wifi(g, x, 3, o.wifi === undefined ? 3 : o.wifi); x -= 7; }
-      if (o.bt) { ICON.bt(g, x, 4); x -= 7; }
-      g.text(x - 3, 1, o.clock || '14:32', { align: 'right' });
+      // Da direita para a esquerda, o mesmo vão entre a tinta de cada item;
+      // os ícones da altura de um dígito, apoiados na linha de base do texto.
+      const GAP = 4, cap = 7, top = 1 + 11 - cap;
+      let right = g.w - 4;
+      const pct = `${bat}%`;
+      g.text(right, 1, pct, { align: 'right' });
+      right = right - g.measure(pct) + g.ink(pct)[0] - GAP;
+      right -= 13; ICON.battery(g, right, top, bat, o.charging); right -= GAP;
+      if (o.wifi !== 0) { right -= 11; ICON.wifi(g, right, top, o.wifi === undefined ? 3 : o.wifi, 3, cap); right -= GAP; }
+      if (o.bt) { right -= 5; ICON.bt(g, right, top); right -= GAP; }
+      const clock = o.clock || '14:32';
+      g.text(right - g.ink(clock)[1], 1, clock);
       g.hl(0, 15, g.w, 3);
     },
     // Rodapé: letra do botão numa caixa de 1 px e o rótulo.

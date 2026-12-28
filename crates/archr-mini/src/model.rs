@@ -6,7 +6,7 @@ use crate::{
     ui::{Row, Rows, StatusLine, Words},
     views::{self, KeyCap, ListScreen},
 };
-use archr_launcher::state::{App, DataSource, QuickItem, Screen};
+use archr_launcher::state::{App, DataSource, HubLine, QuickItem, Screen};
 use archr_ui::{
     i18n::I18n,
     keyboard::{Key, Keyboard},
@@ -48,6 +48,8 @@ pub struct Readback {
     pub details_overflow: Option<usize>,
     /// The same for an app's detail screen.
     pub app_overflow: Option<usize>,
+    /// Rows a page of the saves list shows (L1/R1 move by it).
+    pub saves_page: Option<usize>,
 }
 
 /// The status line from the status readers.
@@ -213,6 +215,7 @@ pub fn draw(
         cx.moonlight(g, state);
     } else {
         back = cx.screen(g, &app.screen, app.cursor);
+        cx.questions(g);
     }
     if app.choice_shown() {
         let c = cx.catalog;
@@ -320,13 +323,685 @@ impl Cx<'_> {
                 };
             }
             Screen::Search { system } => self.search(g, system),
-            _ => {
-                let text = self.text("mini.pending");
-                let back = self.text("hint.back");
-                views::pending(g, "ArcherOS", &self.status, &text, ("B", &back));
+            // A theme's shelves: never the Clássico's (its view has none).
+            Screen::Home { .. } => self.systems(g),
+            Screen::StartHub { row, .. } => self.start_hub(g, *row),
+            Screen::Saves { system, game } => {
+                return Readback {
+                    saves_page: Some(self.saves(g, system, *game, cursor)),
+                    ..Readback::default()
+                };
             }
+            // A screenshot never opens full screen here (`App::classic`).
+            Screen::Shots { system, game } | Screen::Shot { system, game } => {
+                self.shots(g, system, *game, cursor)
+            }
+            Screen::Achievements { system, game } => self.achievements(g, system, *game, cursor),
+            Screen::Switcher => self.switcher(g, cursor),
+            Screen::Resume => self.resume(g),
         }
         Readback::default()
+    }
+
+    /// A date in the catalog's `key` pattern ({day} {d} {month}
+    /// {month_name} {year} {time}), as the full launcher writes it.
+    fn when(&self, unix: u64, key: &str) -> String {
+        let Some(tm) = archr_ui::status::local_time(unix) else {
+            return String::new();
+        };
+        let clock_12 = self
+            .shell
+            .status
+            .as_ref()
+            .is_some_and(archr_ui::status::Status::clock_12);
+        let months = self.text("saves.months");
+        let month = usize::try_from(tm.tm_mon).unwrap_or(0);
+        self.catalog.format(
+            key,
+            &[
+                ("day", &format!("{:02}", tm.tm_mday)),
+                ("d", &tm.tm_mday.to_string()),
+                ("month", &format!("{:02}", month + 1)),
+                ("month_name", months.split(' ').nth(month).unwrap_or("")),
+                ("year", &(tm.tm_year + 1900).to_string()),
+                ("time", &archr_ui::status::local_clock(unix, clock_12)),
+            ],
+        )
+    }
+    fn game_name(&self, system: &str, game: usize) -> String {
+        self.data
+            .games(system)
+            .get(game)
+            .map(|g| g.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// The START menu in text (m11): "Go to", the shortcuts in a fixed
+    /// order with their live values, the console's.
+    fn start_hub(&self, g: &mut Grid, row: usize) {
+        use archr_ui::shortcuts::{Builtin, Shortcut};
+        let (app, data) = (self.app, self.data);
+        let lines = app.hub_lines(data);
+        let at = row.min(lines.len().saturating_sub(1));
+        let status = self.shell.status.as_ref();
+        let (wifi, bluetooth) = status.map_or((Radio::Off, Radio::Off), |s| (s.wifi, s.bluetooth));
+        let module_value = |n: usize, place: String| {
+            app.modules
+                .modules
+                .get(n)
+                .and_then(|m| app.modules.value(&m.id, &place))
+                .map(str::to_owned)
+        };
+        let mut rows = Vec::with_capacity(lines.len() + 3);
+        let mut selected = 0;
+        let mut last = "";
+        for (i, line) in lines.iter().enumerate() {
+            let section = match line {
+                HubLine::Tile(_) => "mini.start_go",
+                HubLine::Shortcut(Shortcut::Builtin(
+                    Builtin::Suspend | Builtin::Reboot | Builtin::Shutdown,
+                )) => "menu.section_console",
+                _ => "mini.start_shortcuts",
+            };
+            if section != last {
+                rows.push(Row::section(self.text(section)));
+                last = section;
+            }
+            if i == at {
+                selected = rows.len();
+            }
+            let count = |name: &str| data.collection_len(name).to_string();
+            rows.push(match line {
+                HubLine::Tile(0) => {
+                    Row::new(self.text("collections.recent")).right(count("@recent"))
+                }
+                HubLine::Tile(1) => Row::new(self.text("start.games")),
+                HubLine::Tile(2) => {
+                    let tools = data
+                        .systems()
+                        .iter()
+                        .find(|s| s.name == "tools")
+                        .map_or(0, |s| s.game_count);
+                    Row::new(self.text("start.tools")).right(tools.to_string())
+                }
+                HubLine::Tile(t) => match app.modules.tiles().get(t - 3) {
+                    Some((n, e)) => Row::new(e.label.clone()).right(
+                        module_value(*n, format!("tile:{}", e.id))
+                            .unwrap_or_else(|| self.text("mini.module")),
+                    ),
+                    None => Row::new(String::new()),
+                },
+                HubLine::Shortcut(Shortcut::Builtin(b)) => {
+                    let row = Row::new(self.text(b.label()));
+                    let packages = |n: usize| {
+                        self.catalog
+                            .plural("mini.packages", n as f64, &[("count", &n.to_string())])
+                    };
+                    match b {
+                        Builtin::Update if app.updates > 0 => row.right(packages(app.updates)),
+                        Builtin::Modules if app.module_updates > 0 => {
+                            row.right(packages(app.module_updates))
+                        }
+                        Builtin::Wifi => row.right(match wifi {
+                            Radio::Connected => status
+                                .and_then(|s| s.network.as_ref())
+                                .map(|(ssid, _)| ssid.clone())
+                                .filter(|ssid| !ssid.is_empty())
+                                .unwrap_or_else(|| self.on.clone()),
+                            Radio::On => self.on.clone(),
+                            Radio::Off => self.off.clone(),
+                        }),
+                        Builtin::Bluetooth => row.right(match bluetooth {
+                            Radio::Connected => self.text("mini.bt_connected"),
+                            Radio::On => self.on.clone(),
+                            Radio::Off => self.off.clone(),
+                        }),
+                        _ => row,
+                    }
+                }
+                HubLine::Shortcut(Shortcut::Module(n, e)) => Row::new(e.label.clone()).right(
+                    module_value(*n, format!("shortcut:{}", e.id))
+                        .unwrap_or_else(|| self.text("mini.module")),
+                ),
+                HubLine::Widget(w) => match app.modules.widgets().get(*w) {
+                    Some((n, e)) => {
+                        let row = Row::new(e.label.clone());
+                        match module_value(*n, format!("widget:{}", e.id)) {
+                            Some(value) => row.right(value),
+                            None => row,
+                        }
+                    }
+                    None => Row::new(String::new()),
+                },
+            });
+        }
+        let (open, close) = (self.text("hint.open"), self.text("hint.close"));
+        let row = |i: usize| rows[i].clone();
+        views::full_list(
+            g,
+            &self.text("start.title"),
+            &self.status,
+            &Rows::of(rows.len(), &row),
+            selected,
+            &[("A", &open), ("B", &close)],
+            &self.words(),
+        );
+    }
+
+    /// The questions over the main screens, in the full launcher's order:
+    /// a save or a screenshot's, converting saves, deleting a game,
+    /// restoring its settings, a port's GPU driver or compatibility, the
+    /// error reports notice.
+    fn questions(&self, g: &mut Grid) {
+        use archr_ui::saves::{Action, Kind};
+        let (app, catalog) = (self.app, self.catalog);
+        let ask = |g: &mut Grid, title: &str, body: &str, buttons: [&str; 2], on_second: bool| {
+            let buttons = buttons.map(|k| self.text(k)).to_vec();
+            crate::ui::dialog(
+                g,
+                Some(title),
+                Some(body).filter(|b| !b.is_empty()),
+                &buttons,
+                Some(usize::from(on_second)),
+                Some(300),
+            );
+        };
+        let more = |shown: &[String], listed: usize, lines: &mut Vec<String>| {
+            lines.extend(shown.iter().take(listed).cloned());
+            let more = shown.len().saturating_sub(listed);
+            if more > 0 {
+                let count = more.to_string();
+                lines.push(catalog.plural("remove.more", more as f64, &[("count", &count)]));
+            }
+        };
+        if let (Some(confirm), true) = (
+            &app.confirm,
+            matches!(
+                app.screen,
+                Screen::Saves { .. } | Screen::Shots { .. } | Screen::Shot { .. }
+            ),
+        ) {
+            let progress = &app.progress;
+            let save = progress.saves.iter().find(|s| s.path == confirm.path);
+            let shot = progress.shots.iter().find(|s| s.path == confirm.path);
+            let slot = |key_n: &str, key_auto: &str, n: Option<u16>| match n {
+                Some(n) => catalog.format(key_n, &[("n", &n.to_string())]),
+                None => self.text(key_auto),
+            };
+            let (question, detail, action) = match (confirm.action, save, shot) {
+                (Action::Play, Some(s), _) => (
+                    slot("saves.play_question", "saves.play_auto_question", s.slot),
+                    self.text(match (!s.backup.is_empty(), s.kind) {
+                        (false, _) => "saves.play_detail",
+                        (true, Kind::RetroArch) => "saves.play_detail_srm",
+                        (true, Kind::Standalone) => "saves.play_detail_backup",
+                    }),
+                    "hint.play",
+                ),
+                (Action::DeleteSave, Some(s), _) => (
+                    slot(
+                        "saves.delete_question",
+                        "saves.delete_auto_question",
+                        s.slot,
+                    ),
+                    self.text("saves.delete_detail"),
+                    "hint.delete",
+                ),
+                (Action::DeleteShot, _, Some(_)) => (
+                    self.text("shots.delete_question"),
+                    self.text("shots.delete_detail"),
+                    "hint.delete",
+                ),
+                _ => return,
+            };
+            ask(
+                g,
+                &question,
+                &detail,
+                ["hint.cancel", action],
+                confirm.on_action,
+            );
+        } else if let Some(offer) = &app.convert {
+            let names = [
+                ("from", offer.from_name.as_str()),
+                ("to", offer.to_name.as_str()),
+            ];
+            let key = if offer.rom.is_some() {
+                "convert.title_game"
+            } else {
+                "convert.title"
+            };
+            let mut body = catalog.format("convert.detail", &[("keep", &offer.keep)]);
+            if offer.replace > 0 {
+                body.push(' ');
+                body.push_str(&catalog.plural(
+                    "convert.replace",
+                    offer.replace as f64,
+                    &[("count", &offer.replace.to_string())],
+                ));
+            }
+            body.push('\n');
+            body.push_str(&self.text("convert.states"));
+            ask(
+                g,
+                &catalog.format(key, &names),
+                &body,
+                ["convert.later", "convert.go"],
+                offer.on_convert,
+            );
+        } else if let Some(removal) = &app.removal {
+            let mut lines = Vec::new();
+            more(&removal.shown, 4, &mut lines);
+            if removal.media > 0 {
+                let count = removal.media.to_string();
+                lines.push(catalog.plural(
+                    "remove.media",
+                    removal.media as f64,
+                    &[("count", &count)],
+                ));
+            }
+            let folder = removal.shown.iter().any(|s| s.ends_with('/'));
+            if removal.port && !folder {
+                lines.push(self.text("remove.script_only"));
+            }
+            lines.push(self.text(if removal.port && folder {
+                "remove.port_detail"
+            } else {
+                "remove.game_detail"
+            }));
+            let question = catalog.format("remove.question", &[("name", &removal.name)]);
+            ask(
+                g,
+                &question,
+                &lines.join("\n"),
+                ["hint.cancel", "hint.delete"],
+                removal.on_action,
+            );
+        } else if let Some(restore) = &app.restore {
+            let mut lines = Vec::new();
+            more(&restore.shown, 3, &mut lines);
+            if restore.keys > 0 {
+                let count = restore.keys.to_string();
+                lines.push(catalog.plural(
+                    "restore.keys",
+                    restore.keys as f64,
+                    &[("count", &count)],
+                ));
+            }
+            lines.push(self.text("restore.detail"));
+            let question = catalog.format("restore.question", &[("name", &restore.name)]);
+            ask(
+                g,
+                &question,
+                &lines.join("\n"),
+                ["hint.cancel", "hint.restore"],
+                restore.on_action,
+            );
+        } else if let Some((name, driver)) = &app.gpu_offer {
+            use archr_launcher::state::GpuDriver;
+            let (heading, body) = match driver {
+                GpuDriver::Panfrost => ("ports.panfrost_title", "ports.panfrost_body"),
+                GpuDriver::Libmali => ("ports.libmali_title", "ports.libmali_body"),
+            };
+            let body = format!("{}\n{}", self.text(body), self.text("ports.panfrost_note"));
+            ask(
+                g,
+                &catalog.format(heading, &[("name", name)]),
+                &body,
+                ["hint.cancel", "ports.panfrost_switch"],
+                true,
+            );
+        } else if app.compat_offer.is_some() {
+            let body = format!(
+                "{}\n{}",
+                self.text("ports.compat_body"),
+                self.text("ports.compat_ask")
+            );
+            ask(
+                g,
+                &self.text("ports.compat_title"),
+                &body,
+                ["hint.cancel", "ports.compat_continue"],
+                true,
+            );
+        } else if let Some(notice) = app.reports_notice.as_ref().filter(|_| app.notice_shown()) {
+            let body = [
+                "reports.notice_body",
+                "reports.notice_detail",
+                "reports.notice_where",
+            ]
+            .map(|k| self.text(k))
+            .join("\n");
+            ask(
+                g,
+                &self.text("reports.notice_title"),
+                &body,
+                ["reports.notice_off", "reports.notice_ok"],
+                notice.on_ok,
+            );
+        }
+    }
+
+    /// The game's saves without pictures (m12): slot and date, the
+    /// selected one's facts on the right. Returns the rows a page shows.
+    fn saves(&self, g: &mut Grid, system: &str, game: usize, cursor: usize) -> usize {
+        use archr_ui::saves::{Blocked, Kind};
+        let (app, catalog) = (self.app, self.catalog);
+        let saves = &app.progress.saves;
+        let slot = |s: &archr_ui::saves::Save| match s.slot {
+            Some(n) => catalog.format("saves.slot", &[("n", &n.to_string())]),
+            None => self.text("saves.auto"),
+        };
+        let rows: Vec<Row> = saves
+            .iter()
+            .map(|s| {
+                let mut row = Row::new(slot(s)).right(self.when(s.saved, "saves.date_short"));
+                row.dim = !app.can_play(s);
+                row
+            })
+            .collect();
+        let at = cursor.min(rows.len().saturating_sub(1));
+        let mut panel = Vec::new();
+        if let Some(s) = saves.get(at) {
+            panel.push(slot(s).to_uppercase());
+            let ago = catalog.relative_time(s.saved, self.unix);
+            panel.push(catalog.format(
+                "saves.saved_line",
+                &[
+                    ("date", &self.when(s.saved, "saves.date_long")),
+                    ("ago", &ago),
+                ],
+            ));
+            panel.push(format!("{}: {}", self.text("saves.emulator"), s.emulator));
+            panel.push(format!(
+                "{}: {}",
+                self.text("saves.size"),
+                catalog.size(s.bytes)
+            ));
+            panel.push(match (s.kind, s.slot) {
+                _ if !s.playable => self.text("saves.note_other"),
+                (Kind::RetroArch, _) if app.progress.blocked == Some(Blocked::Hardcore) => {
+                    self.text("saves.note_hardcore")
+                }
+                (Kind::RetroArch, _) if app.progress.blocked == Some(Blocked::Netplay) => {
+                    self.text("saves.note_netplay")
+                }
+                (Kind::RetroArch, Some(n)) => {
+                    catalog.format("saves.note_slot", &[("n", &n.to_string())])
+                }
+                (Kind::RetroArch, None) => self.text("saves.note_auto"),
+                (Kind::Standalone, _) => self.text("saves.note_state"),
+            });
+        }
+        let (play, back, delete) = (
+            self.text("hint.play_here"),
+            self.text("hint.back"),
+            self.text("hint.delete"),
+        );
+        let mut hints: Vec<(&str, &str)> = Vec::new();
+        if saves.get(at).is_some_and(|s| app.can_play(s)) {
+            hints.push(("A", &play));
+        }
+        hints.push(("B", &back));
+        if !saves.is_empty() {
+            hints.push(("X", &delete));
+        }
+        let title = format!(
+            "{} / {}",
+            self.game_name(system, game),
+            self.text("menu.saves")
+        );
+        let row = |i: usize| rows[i].clone();
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: &title,
+                status: &self.status,
+                rows: Rows::of(rows.len(), &row),
+                selected: at,
+                panel: &panel,
+                hints: &hints,
+                words: self.words(),
+                ratio: 0.5,
+            },
+        );
+        views::rows_shown(g)
+    }
+
+    /// The game's screenshots as a list by date and size (spec §10.1: no
+    /// pictures, X deletes).
+    fn shots(&self, g: &mut Grid, system: &str, game: usize, cursor: usize) {
+        let (app, catalog) = (self.app, self.catalog);
+        let shots = &app.progress.shots;
+        let rows: Vec<Row> = shots
+            .iter()
+            .map(|s| Row::new(self.when(s.taken, "saves.date_short")).right(catalog.size(s.bytes)))
+            .collect();
+        let at = cursor.min(rows.len().saturating_sub(1));
+        let mut panel = Vec::new();
+        if let Some(s) = shots.get(at) {
+            panel.push(self.when(s.taken, "saves.date_long").to_uppercase());
+            panel.push(catalog.relative_time(s.taken, self.unix));
+            if let Some((w, h)) = s.size {
+                panel.push(format!("{w} × {h}"));
+            }
+            panel.push(format!(
+                "{}: {}",
+                self.text("saves.size"),
+                catalog.size(s.bytes)
+            ));
+            if s.details {
+                panel.push(self.text("shots.in_details"));
+            }
+        }
+        let (back, delete) = (self.text("hint.back"), self.text("hint.delete"));
+        let mut hints: Vec<(&str, &str)> = vec![("B", &back)];
+        if !shots.is_empty() {
+            hints.push(("X", &delete));
+        }
+        let title = format!(
+            "{} / {}",
+            self.game_name(system, game),
+            self.text("menu.shots")
+        );
+        let row = |i: usize| rows[i].clone();
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: &title,
+                status: &self.status,
+                rows: Rows::of(rows.len(), &row),
+                selected: at,
+                panel: &panel,
+                hints: &hints,
+                words: self.words(),
+                ratio: 0.5,
+            },
+        );
+    }
+
+    /// The game's RetroAchievements without badges: a check per unlocked
+    /// one, its points, the selected one's description.
+    fn achievements(&self, g: &mut Grid, system: &str, game: usize, cursor: usize) {
+        use archr_ui::cheevos::Fetch;
+        let (app, catalog) = (self.app, self.catalog);
+        let sheet = &app.sheet;
+        let title = format!(
+            "{} / {}",
+            self.game_name(system, game),
+            self.text("menu.achievements")
+        );
+        let back = self.text("hint.back");
+        let empty = match sheet.fetch {
+            Fetch::Loading if sheet.items.is_empty() => Some(self.text("mini.loading")),
+            Fetch::Failed(key) => Some(self.text(key)),
+            _ if sheet.items.is_empty() => Some(self.text("cheevos.empty")),
+            _ => None,
+        };
+        if let Some(text) = empty {
+            views::pending(g, &title, &self.status, &text, ("B", &back));
+            return;
+        }
+        let points = |n: u64| catalog.format("cheevos.points", &[("count", &n.to_string())]);
+        let rows: Vec<Row> = sheet
+            .items
+            .iter()
+            .map(|item| {
+                let mut row = Row::new(item.title.clone()).right(points(item.points));
+                row.check = Some(item.unlocked);
+                row
+            })
+            .collect();
+        let at = cursor.min(rows.len().saturating_sub(1));
+        let (done, got, all) = sheet.progress();
+        // The selected one first, then the game's count (cheevos.count).
+        let mut panel = Vec::new();
+        if let Some(item) = sheet.items.get(at) {
+            panel.push(item.title.to_uppercase());
+            panel.push(points(item.points));
+            panel.push(item.description.clone());
+        }
+        panel.push(catalog.format(
+            "cheevos.count",
+            &[
+                ("done", &done.to_string()),
+                ("total", &sheet.items.len().to_string()),
+                ("points", &got.to_string()),
+                ("max", &all.to_string()),
+            ],
+        ));
+        if sheet.hardcore {
+            panel.push(self.text("cheevos.hardcore"));
+        }
+        if sheet.fetch == Fetch::Saved {
+            panel.push(self.text("cheevos.saved"));
+        }
+        let row = |i: usize| rows[i].clone();
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: &title,
+                status: &self.status,
+                rows: Rows::of(rows.len(), &row),
+                selected: at,
+                panel: &panel,
+                hints: &[("B", &back)],
+                words: self.words(),
+                ratio: 0.5,
+            },
+        );
+    }
+
+    /// The recent games after HOME in a game: where each was left, A goes
+    /// back to it, B to the game just left.
+    fn switcher(&self, g: &mut Grid, cursor: usize) {
+        let (app, data, catalog) = (self.app, self.data, self.catalog);
+        let title = self.text("switcher.title");
+        let back = self.text("switcher.back");
+        if app.switcher.is_empty() {
+            let text = self.text(if self.shell.loading {
+                "mini.loading"
+            } else {
+                "switcher.empty"
+            });
+            views::pending(g, &title, &self.status, &text, ("B", &back));
+            return;
+        }
+        let rows: Vec<Row> = app
+            .switcher
+            .iter()
+            .map(|r| {
+                let right = match (&r.entry, r.left) {
+                    (Some(_), Some(at)) => catalog.format(
+                        "switcher.saved",
+                        &[("ago", &catalog.relative_time(at, self.unix))],
+                    ),
+                    _ => self.text("switcher.no_state"),
+                };
+                Row::new(r.name.clone()).right(right)
+            })
+            .collect();
+        let at = cursor.min(rows.len() - 1);
+        let mut panel = Vec::new();
+        if let Some(r) = app.switcher.get(at) {
+            panel.push(r.name.to_uppercase());
+            let system = system_title(&r.system, data, catalog);
+            panel.push(match r.left {
+                Some(left) => catalog.format(
+                    "switcher.played",
+                    &[
+                        ("system", &system),
+                        ("ago", &catalog.relative_time(left, self.unix)),
+                    ],
+                ),
+                None => system,
+            });
+            if app.switcher_left.as_ref() == Some(r) {
+                panel.push(self.text("switcher.now"));
+            }
+        }
+        let (go, remove) = (self.text("switcher.continue"), self.text("switcher.remove"));
+        let row = |i: usize| rows[i].clone();
+        views::list_screen(
+            g,
+            &ListScreen {
+                title: &title,
+                status: &self.status,
+                rows: Rows::of(rows.len(), &row),
+                selected: at,
+                panel: &panel,
+                hints: &[("A", &go), ("B", &back), ("X", &remove)],
+                words: self.words(),
+                ratio: 0.5,
+            },
+        );
+    }
+
+    /// Back to the last game at power on: its name, where it was left and
+    /// the countdown as a line bar.
+    fn resume(&self, g: &mut Grid) {
+        let (app, catalog) = (self.app, self.catalog);
+        let title = self.text("resume.returning");
+        let Some(boot) = app.boot.as_ref() else {
+            views::pending(
+                g,
+                &title,
+                &self.status,
+                &self.text("mini.loading"),
+                ("", ""),
+            );
+            return;
+        };
+        let system = system_title(&boot.game.system, self.data, catalog);
+        let when = boot
+            .game
+            .left
+            .map(|at| catalog.relative_time(at, self.unix))
+            .unwrap_or_default();
+        let key = match (&boot.game.entry, boot.power_off) {
+            (None, _) => "resume.no_state",
+            (Some(_), true) => "resume.saved_off",
+            (Some(_), false) => "resume.saved_switch",
+        };
+        let line = catalog.format(key, &[("system", &system), ("when", &when)]);
+        let y = views::headed(g, &title, &self.status, &boot.game.name, &line);
+        if boot.ready {
+            let w = g.w - 12;
+            icon::bar(
+                g,
+                6,
+                y + 6,
+                w,
+                (boot.progress.clamp(0., 1.) * 100.).round() as i32,
+            );
+        }
+        let (play, menu) = (self.text("resume.play_now"), self.text("resume.to_menu"));
+        let hints: Vec<(&str, &str)> = if boot.ready {
+            vec![("A", &play), ("B", &menu)]
+        } else {
+            vec![("B", &menu)]
+        };
+        crate::ui::footer(g, &hints, None);
     }
 
     fn systems(&self, g: &mut Grid) {
@@ -818,7 +1493,7 @@ impl Cx<'_> {
             _ => {
                 let visible = state.visible_rows();
                 if visible.is_empty() {
-                    let text = self.text("mini.pending");
+                    let text = self.text("mini.page_empty");
                     let back = self.text("hint.back");
                     views::pending(g, &title, &self.status, &text, ("B", &back));
                     return;
@@ -1045,10 +1720,10 @@ impl Cx<'_> {
             }
             Page::ModuleOffer | Page::ModuleInfo => {
                 let Some(offer) = state.modules.offer.as_ref() else {
-                    let text = self.text(if state.modules.loading {
-                        "mini.loading"
-                    } else {
-                        "mini.pending"
+                    let text = self.text(match state.modules.problem {
+                        Some(problem) => problem,
+                        None if state.modules.loading => "mini.loading",
+                        None => "mini.page_empty",
                     });
                     views::pending(
                         g,

@@ -7,6 +7,7 @@ use archr_index::{cache::SystemEntry, Game};
 use std::path::PathBuf;
 mod home;
 mod hub;
+pub use hub::HubLine;
 mod list;
 mod order;
 pub use home::{Item, Shelf};
@@ -677,6 +678,9 @@ impl Nav {
 pub struct App {
     pub screen: Screen,
     pub cursor: usize,
+    /// The Clássico draws this state: the START menu is one list of lines
+    /// (`hub_lines`, m11) and a screenshot never opens full screen.
+    pub classic: bool,
     /// List navigation of the systems and the games screens.
     pub systems_nav: Nav,
     pub games_nav: Nav,
@@ -860,6 +864,7 @@ impl App {
         Self {
             screen: Screen::Systems,
             cursor: 0,
+            classic: false,
             systems_nav: Nav::vertical(page_size),
             games_nav: Nav::vertical(page_size),
             games_navs: std::collections::BTreeMap::new(),
@@ -1982,7 +1987,8 @@ impl App {
             (Screen::Shots { .. } | Screen::Shot { .. }, Button::R) => {
                 self.cursor = (self.cursor + 1).min(last)
             }
-            (Screen::Shots { .. }, Button::A) if len > 0 => {
+            // The Clássico shows no picture (spec §10.1: full screen "sai").
+            (Screen::Shots { .. }, Button::A) if len > 0 && !self.classic => {
                 let at = self.cursor;
                 self.enter(Screen::Shot { system, game });
                 self.cursor = at;

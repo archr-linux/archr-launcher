@@ -85,6 +85,9 @@ pub struct Grid {
     pub scale: u32,
     /// One tone a pixel, row after row.
     pub px: Vec<u8>,
+    /// Every text drawn since `clear`, when kept (tests read what a
+    /// screen says); None, the console's case, keeps nothing.
+    pub said: Option<Vec<String>>,
 }
 
 impl Grid {
@@ -97,6 +100,7 @@ impl Grid {
             h,
             scale,
             px: vec![0; (w * h) as usize],
+            said: None,
         }
     }
     /// Two columns (list and panel) only from 320 logical pixels on.
@@ -105,6 +109,9 @@ impl Grid {
     }
     pub fn clear(&mut self) {
         self.px.fill(0);
+        if let Some(said) = self.said.as_mut() {
+            said.clear();
+        }
     }
     pub fn fill(&mut self, x: i32, y: i32, w: i32, h: i32, tone: Tone) {
         let (x0, y0) = (x.max(0), y.max(0));
@@ -181,6 +188,9 @@ impl Grid {
             Align::Right => x - w,
             Align::Center => x - w.div_euclid(2),
         };
+        if let Some(said) = self.said.as_mut() {
+            said.push(text.to_owned());
+        }
         let base = y + font.ascent;
         let mut cx = x;
         for ch in text.chars() {
@@ -249,6 +259,10 @@ pub mod icon {
     use super::{Grid, Tone};
 
     /// 13×7: a battery with its level in four bars.
+    /// The widths of the status line's icons.
+    pub const BATTERY_W: i32 = 13;
+    pub const WIFI_W: i32 = 11;
+    pub const BLUETOOTH_W: i32 = 5;
     pub fn battery(g: &mut Grid, x: i32, y: i32, level: i32, charging: bool) {
         g.rect(x, y, 12, 7, 3);
         g.fill(x + 12, y + 2, 1, 3, 3);
@@ -262,14 +276,18 @@ pub mod icon {
             g.dot(x + 6, y + 3, 0);
         }
     }
-    /// 9×7: Wi-Fi in growing bars.
+    /// 11×8: Wi-Fi in growing bars.
     pub fn wifi(g: &mut Grid, x: i32, y: i32, bars: i32, tone: Tone) {
+        wifi_sized(g, x, y, bars, tone, 8);
+    }
+    /// Wi-Fi bars `height` tall, the tallest that tall, 2 px less each.
+    pub fn wifi_sized(g: &mut Grid, x: i32, y: i32, bars: i32, tone: Tone, height: i32) {
         let off = if tone == 0 { 2 } else { 1 };
         for i in 0..4 {
-            let h = 2 + i * 2;
+            let h = (height - (3 - i) * 2).max(1);
             g.fill(
                 x + i * 3,
-                y + 8 - h,
+                y + height - h,
                 2,
                 h,
                 if i < bars { tone } else { off },

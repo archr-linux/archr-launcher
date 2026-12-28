@@ -81,6 +81,27 @@ impl Font {
         let per_row = ((glyph.w + 7) / 8) as usize;
         &self.bits[glyph.at..glyph.at + per_row * glyph.h as usize]
     }
+    /// Where the ink of `text` drawn at 0 starts and ends (exclusive), in
+    /// pixels from its origin: the glyphs' boxes, not their advances.
+    pub fn ink(&self, text: &str) -> (i32, i32) {
+        let mut chars = text.chars();
+        let Some(first) = chars.next() else {
+            return (0, 0);
+        };
+        let left = self.glyph(first).x;
+        let mut x = 0;
+        let mut right = 0;
+        for ch in text.chars() {
+            let g = self.glyph(ch);
+            right = right.max(x + g.x + g.w);
+            x += g.advance;
+        }
+        (left, right)
+    }
+    /// The height of a digit: the status line's icons are as tall.
+    pub fn cap(&self) -> i32 {
+        self.glyph('0').h
+    }
     /// The height of a text line (ascent and descent).
     pub fn line(&self) -> i32 {
         self.ascent + self.descent

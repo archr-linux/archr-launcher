@@ -19,25 +19,38 @@ pub struct StatusLine {
 /// The status line: the title on the left; clock, Wi-Fi, battery right.
 pub fn status(g: &mut Grid, title: &str, line: &StatusLine) {
     g.text(4, 1, title, Text::default().upper().max(g.w - 104));
-    let mut x = g.w - 4;
+    // Right to left, one gap between the ink of every item; the icons as
+    // tall as a digit, standing on the text's baseline.
+    let font = Size::Text.font();
+    let cap = font.cap();
+    let top = 1 + font.ascent - cap;
+    let mut right = g.w - 4;
     if let Some((level, charging)) = line.battery {
         let percent = format!("{level}%");
-        g.text(x, 1, &percent, Text::default().right());
-        x -= g.measure(&percent, Size::Text) + 16;
-        icon::battery(g, x, 5, level, charging);
-        x -= 13;
+        g.text(right, 1, &percent, Text::default().right());
+        let (left, _) = font.ink(&percent);
+        right = right - font.measure(&percent) + left - STATUS_GAP;
+        right -= icon::BATTERY_W;
+        icon::battery(g, right, top, level, charging);
+        right -= STATUS_GAP;
     }
     if let Some(bars) = line.wifi {
-        icon::wifi(g, x, 3, bars, 3);
-        x -= 7;
+        right -= icon::WIFI_W;
+        icon::wifi_sized(g, right, top, bars, 3, cap);
+        right -= STATUS_GAP;
     }
     if line.bluetooth {
-        icon::bluetooth(g, x, 4, 3);
-        x -= 7;
+        right -= icon::BLUETOOTH_W;
+        icon::bluetooth(g, right, top, 3);
+        right -= STATUS_GAP;
     }
-    g.text(x - 3, 1, &line.clock, Text::default().right());
+    let (_, ink) = font.ink(&line.clock);
+    g.text(right - ink, 1, &line.clock, Text::default());
     g.hl(0, 15, g.w, 3);
 }
+
+/// The gap between the status line's items, in logical pixels.
+pub const STATUS_GAP: i32 = 4;
 
 /// The footer: each button's letter in a 1 px box, then its label.
 /// Returns whether the hints fit.

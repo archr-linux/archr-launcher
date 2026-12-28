@@ -1,4 +1,4 @@
-screens 34, renders 136, issues 0
+screens 35, renders 140, issues 0
 m00-inicio 640x480: ok
 m00-inicio 720x720: ok
 m00-inicio 1024x768: ok
@@ -119,6 +119,10 @@ m19-bluetooth 640x480: ok
 m19-bluetooth 720x720: ok
 m19-bluetooth 1024x768: ok
 m19-bluetooth 480x320: ok
+m21-primeiro-boot 640x480: ok
+m21-primeiro-boot 720x720: ok
+m21-primeiro-boot 1024x768: ok
+m21-primeiro-boot 480x320: ok
 p1-verde 640x480: ok
 p1-verde 720x720: ok
 p1-verde 1024x768: ok

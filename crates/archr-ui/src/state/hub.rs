@@ -6,6 +6,29 @@ use crate::shortcuts::{Builtin, Shortcut};
 /// Recent, Games and Tools; module tiles follow.
 const TILES: usize = 3;
 
+/// One line of the Clássico's START menu (m11), in its fixed order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HubLine<'a> {
+    /// "Go to": a tile (0 Recent, 1 Games, 2 Tools, then the modules').
+    Tile(usize),
+    /// A built-in or a module's shortcut.
+    Shortcut(Shortcut<'a>),
+    /// A module's widget, by its place in `View::widgets`.
+    Widget(usize),
+}
+
+/// The built-ins of the Clássico's START menu, in order (spec §10.1); the
+/// theme store is not among them (the Clássico has no themes).
+const CLASSIC_SHORTCUTS: [Builtin; 6] = [
+    Builtin::Settings,
+    Builtin::Update,
+    Builtin::Wifi,
+    Builtin::Bluetooth,
+    Builtin::Levels,
+    Builtin::Modules,
+];
+const CLASSIC_CONSOLE: [Builtin; 3] = [Builtin::Suspend, Builtin::Reboot, Builtin::Shutdown];
+
 impl App {
     /// What choosing a module's tile or shortcut asks for.
     fn module_target(&self, module: usize, target: &Target) -> Outcome {
@@ -44,7 +67,109 @@ impl App {
         });
         row
     }
+    /// The Clássico's START menu (m11): where to go (Games, Recent, Tools,
+    /// the modules' tiles), the shortcuts in a fixed order with the
+    /// modules' shortcuts and widgets after them, then the console's.
+    pub fn hub_lines(&self, data: &dyn DataSource) -> Vec<HubLine<'_>> {
+        let mut lines: Vec<HubLine<'_>> = [1, 0, 2]
+            .into_iter()
+            .chain(TILES..TILES + self.modules.tiles().len())
+            .filter(|&t| self.hub_tile_enabled(data, t))
+            .map(HubLine::Tile)
+            .collect();
+        let radio = |b: &Builtin| match b {
+            Builtin::Wifi => self.radios.wifi,
+            Builtin::Bluetooth => self.radios.bluetooth,
+            _ => true,
+        };
+        lines.extend(
+            CLASSIC_SHORTCUTS
+                .iter()
+                .filter(|b| radio(b))
+                .map(|b| HubLine::Shortcut(Shortcut::Builtin(*b))),
+        );
+        lines.extend(
+            self.modules
+                .shortcuts()
+                .into_iter()
+                .map(|(n, e)| HubLine::Shortcut(Shortcut::Module(n, e))),
+        );
+        lines.extend((0..self.modules.widgets().len()).map(HubLine::Widget));
+        lines.extend(
+            CLASSIC_CONSOLE
+                .iter()
+                .map(|b| HubLine::Shortcut(Shortcut::Builtin(*b))),
+        );
+        lines
+    }
+    /// START, or B, closes the menu: back where it was opened.
+    fn leave_hub(&mut self) {
+        match self.hub_from.take() {
+            Some((screen, cursor)) => {
+                self.screen = screen;
+                self.cursor = cursor;
+            }
+            None => self.screen = self.root(),
+        }
+    }
+    /// The Clássico's START menu: one list, `row` its cursor.
+    fn handle_hub_lines(&mut self, button: Button, data: &dyn DataSource) -> Outcome {
+        let Screen::StartHub { row, .. } = self.screen else {
+            unreachable!()
+        };
+        let lines = self.hub_lines(data);
+        let last = lines.len().saturating_sub(1);
+        let row = match button {
+            Button::Start | Button::B => {
+                self.leave_hub();
+                return Outcome::None;
+            }
+            Button::Up => row.saturating_sub(1),
+            Button::Down => row + 1,
+            Button::L => row.saturating_sub(5),
+            Button::R => row + 5,
+            Button::A => {
+                return match lines.get(row.min(last)).copied() {
+                    Some(HubLine::Tile(tile)) if tile >= TILES => {
+                        match self.modules.tiles().get(tile - TILES) {
+                            Some((module, entry)) => self.module_target(*module, &entry.target),
+                            None => Outcome::None,
+                        }
+                    }
+                    Some(HubLine::Tile(tile)) => {
+                        self.screen = self.root();
+                        match tile {
+                            0 => self.enter(Screen::games("@recent")),
+                            2 => self.enter(Screen::games("tools")),
+                            _ => {}
+                        }
+                        Outcome::None
+                    }
+                    Some(HubLine::Shortcut(Shortcut::Builtin(builtin))) => builtin.outcome(),
+                    Some(HubLine::Shortcut(Shortcut::Module(module, entry))) => {
+                        self.module_target(module, &entry.target)
+                    }
+                    Some(HubLine::Widget(n)) => match self.modules.widgets().get(n) {
+                        Some((module, entry)) => self.module_target(*module, &entry.target),
+                        None => Outcome::None,
+                    },
+                    None => Outcome::None,
+                };
+            }
+            _ => row,
+        }
+        .min(last);
+        self.screen = Screen::StartHub {
+            row,
+            tile: 0,
+            shortcut: 0,
+        };
+        Outcome::None
+    }
     pub(super) fn handle_hub(&mut self, button: Button, data: &dyn DataSource) -> Outcome {
+        if self.classic {
+            return self.handle_hub_lines(button, data);
+        }
         let Screen::StartHub {
             mut row,
             mut tile,
@@ -67,13 +192,7 @@ impl App {
         shortcut = shortcut.min(shortcuts.saturating_sub(1));
         match button {
             Button::Start | Button::B => {
-                match self.hub_from.take() {
-                    Some((screen, cursor)) => {
-                        self.screen = screen;
-                        self.cursor = cursor;
-                    }
-                    None => self.screen = self.root(),
-                }
+                self.leave_hub();
                 return Outcome::None;
             }
             Button::Up => {
