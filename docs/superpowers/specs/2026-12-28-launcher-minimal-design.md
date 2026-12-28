@@ -602,3 +602,20 @@ comparada com a maquete da mesma tela.
 12. **Interruptores** mostrados como "Ligado / Desligado" em texto (como nas
     maquetes) em vez do desenho de chave: aprovado?
 13. **Continuar** como primeira linha dos sistemas (m01b): aprovado?
+
+## Decisões do Douglas (28/12/2026)
+
+1. Paleta: escolha entre as 4 (Verde, Cinza, Âmbar, Alto contraste) — única opção visual.
+2. Texto grande: sim (uma escala a mais).
+3. Screenshots: só a lista.
+4. No launcher padrão, a troca fica só em Sistema.
+5. Se o padrão falhar 3 vezes seguidas, abrir o Clássico como salva-vidas: sim.
+6. Nome visível: **Clássico** (binário `archr-launcher-mini`).
+7. Escolha no primeiro boot e nas Configurações, nos dois sentidos (normal ↔ Clássico).
+8. archr-osd ganha os 4 tons quando o Clássico está ligado: sim.
+9. Archer Player e Arquivos ganham um modo texto depois: sim (fase posterior).
+10. Sons: efeitos curtos no estilo dos portáteis antigos (bipes sintetizados, originais; nenhum som copiado), com opção de desligar.
+11. Scraper no Clássico: buscar só texto.
+12. Interruptores "Ligado / Desligado": aprovado.
+13. "Continuar" como primeira linha: aprovado.
+14. Novo: listas de jogos em dois modos, **lista** ou **prateleira** (prateleira em texto: linhas de "lombadas"/cartões só com texto), escolha do usuário.
