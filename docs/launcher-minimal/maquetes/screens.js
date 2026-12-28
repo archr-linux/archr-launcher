@@ -112,6 +112,78 @@
     UI.footer(g, [['A', 'Jogar'], ['B', 'Voltar'], ['X', 'Favorito'], ['Y', 'Menu']]);
   }
 
+
+  // Cartões em duas colunas (Sobre o console): título, linha grande, linha
+  // menor e, quando tem, a barra de uso no pé.
+  function cards(g, UI, items, sel, title, hints) {
+    UI.status(g, title);
+    const top = 19, bottom = g.h - 17, gap = 4, lines = Math.ceil(items.length / 2);
+    const cw = Math.floor((g.w - 8 - gap) / 2), ch = Math.floor((bottom - top - 2 - gap * (lines - 1)) / lines);
+    items.forEach((c, i) => {
+      const x = 4 + (i % 2) * (cw + gap), y = top + Math.floor(i / 2) * (ch + gap), on = i === sel, t = on ? 0 : 3, d = on ? 0 : 2;
+      if (on) g.fill(x, y, cw, ch, 3); else g.rect(x, y, cw, ch, 3);
+      g.text(x + 4, y + 2, c.t, { c: d, upper: true, max: cw - 8 });
+      if (ch >= 32) g.text(x + 4, y + 15, c.l1, { c: t, f: 12, max: cw - 8 });
+      if (c.l2 && ch >= 46) g.text(x + 4, y + 31, c.l2, { c: d, max: cw - 8 });
+      if (c.p !== undefined && ch >= 58) { g.rect(x + 4, y + ch - 11, cw - 8, 7, t); g.fill(x + 6, y + ch - 9, Math.round((cw - 12) * c.p / 100), 3, t); }
+    });
+    UI.footer(g, hints);
+  }
+  // Abas de texto (chips, abas da loja): a escolhida cheia no tom 3.
+  function tabs(g, names, sel) {
+    let x = 6;
+    for (const [i, c] of names.entries()) {
+      const w = g.measure(c) + 8;
+      if (x + w > g.w - 6) break;
+      if (i === sel) { g.fill(x, 18, w, 14, 3); g.text(x + 4, 18, c, { c: 0 }); } else g.text(x + 4, 18, c, { c: 2 });
+      x += w + 2;
+    }
+    g.hl(0, 33, g.w, 1);
+  }
+  // Lista sob as abas, com painel à direita (ou a linha de informação).
+  function tabbed(g, UI, rows, sel, panel) {
+    const top = 36, bottom = g.h - 17;
+    if (g.wide) {
+      const split = Math.round(g.w * 0.6);
+      UI.list(g, rows, { top, bottom, sel, x1: split });
+      g.vl(split, 34, bottom - 34, 3);
+      let y = 38;
+      for (const [i, l] of panel.entries()) {
+        for (const ln of g.wrap(l, g.w - split - 14, i === 0 ? 12 : 10)) {
+          if (y + 16 > bottom) break;
+          g.text(split + 8, y, ln, { f: i === 0 ? 12 : 10, c: i === 0 ? 3 : 2 });
+          y += i === 0 ? 17 : 13;
+        }
+        if (i === 0) { g.hl(split + 8, y, g.w - split - 16, 1); y += 4; }
+      }
+    } else {
+      UI.list(g, rows, { top, bottom: bottom - 15, sel });
+      g.dots(0, bottom - 15, g.w, 2);
+      g.text(4, bottom - 14, panel.slice(1, 3).join(' · '), { c: 2, max: g.w - 8 });
+    }
+  }
+  // Caixas de controle (testar o controle): apertado agora cheio, já
+  // apertado com borda forte, nunca apertado com borda fraca.
+  function pads(g, names, down, seen, y0) {
+    const per = g.w >= 320 ? 9 : 6, kw = Math.floor((g.w - 12) / per), kh = 18;
+    names.forEach((n, i) => {
+      const x = 6 + (i % per) * kw, y = y0 + Math.floor(i / per) * (kh + 2);
+      if (down.includes(n)) g.fill(x + 1, y, kw - 2, kh, 3);
+      else g.rect(x + 1, y, kw - 2, kh, seen.includes(n) ? 3 : 1);
+      g.cap(x + Math.floor(kw / 2), y + Math.floor(kh / 2), n, { c: down.includes(n) ? 0 : seen.includes(n) ? 3 : 2 });
+    });
+    return y0 + Math.ceil(names.length / per) * (kh + 2);
+  }
+  // Um analógico em linhas: o quadro, a cruz do centro e o ponto onde está.
+  function stick(g, x, y, s, vx, vy, label) {
+    g.rect(x, y, s, s, 3);
+    g.dots(x + 2, y + Math.floor(s / 2), s - 4, 1);
+    for (let j = 2; j < s - 2; j += 2) g.dot(x + Math.floor(s / 2), y + j, 1);
+    const px = x + Math.floor(s / 2) + Math.round(vx / 32768 * (s / 2 - 3)), py = y + Math.floor(s / 2) + Math.round(vy / 32768 * (s / 2 - 3));
+    g.fill(px - 1, py - 1, 3, 3, 3);
+    g.text(x + Math.floor(s / 2), y + s + 2, label, { align: 'center', c: 2 });
+  }
+
   const SCREENS = [
     {
       id: 'm00-inicio', group: 'Início', name: 'Abertura (primeiro quadro, sem animação)',
@@ -314,11 +386,11 @@
           { t: 'Sobre o console' }, { t: 'Atualizações', r: '1 pacote' }, { t: 'Módulos', r: '3' }, { t: 'Diagnóstico' },
           { t: 'Relatórios de erro' }, { t: 'Suporte remoto' },
           { sec: 'Launcher' },
-          { t: 'Tipo de launcher', value: 'Mínimo' },
+          { t: 'Tipo de launcher', value: 'Clássico' },
           { t: 'Reiniciar o launcher' }, { t: 'Registro do launcher' }, { t: 'Versão do launcher', r: '0.22.0' },
           { t: 'Restaurar ajustes do launcher' }, { t: 'Restaurar padrões de fábrica' },
         ];
-        withPanel(g, UI, rows, 7, ['TIPO DE LAUNCHER', 'Mínimo: só texto e linhas, quase sem memória. Padrão: temas, artes e vídeos.', 'Os dois leem a mesma biblioteca e os mesmos ajustes.'], { ratio: 0.58 });
+        withPanel(g, UI, rows, 7, ['TIPO DE LAUNCHER', 'Clássico: só texto e linhas, quase sem memória. Padrão: temas, artes e vídeos.', 'Os dois leem a mesma biblioteca e os mesmos ajustes.'], { ratio: 0.58 });
         UI.footer(g, [['◀▶', 'Escolher'], ['B', 'Voltar']]);
       },
     },
@@ -339,7 +411,7 @@
         systems(g, UI);
         UI.dialog(g, {
           title: 'O launcher padrão não abriu',
-          body: 'Ele falhou 3 vezes seguidas, então o mínimo voltou. Um relatório de erro foi salvo.',
+          body: 'Ele falhou 3 vezes seguidas, então o Clássico voltou. Um relatório de erro foi salvo.',
           buttons: ['OK'], focus: 0, w: 280,
         });
       },
@@ -394,6 +466,165 @@
         g.hl(cx - 40, cy - 6, 80, 2);
         g.text(cx, cy - 2, 'sábado, 27 de dezembro', { align: 'center', c: 2 });
         g.text(cx, cy + 14, 'Bateria 78% · Wi-Fi Casa-5G', { align: 'center', c: 2 });
+      },
+    },
+    {
+      id: 'm14-sobre', group: 'Configurações', name: 'Sistema › Sobre o console',
+      draw(g, UI) {
+        cards(g, UI, [
+          { t: 'Processador', l1: 'RK3326 · 4 núcleos', l2: '1,3 GHz · 52 °C', p: 18 },
+          { t: 'Gráficos', l1: 'Mali-G31', l2: 'libmali · 600 MHz', p: 5 },
+          { t: 'Memória', l1: '412 MB livres', l2: 'de 1 GB', p: 59 },
+          { t: 'Armazenamento', l1: '46 GB livres', l2: 'de 58 GB', p: 21 },
+          { t: 'Tela', l1: '640×480', l2: 'R36S Clone' },
+          { t: 'Sistema', l1: 'ArcherOS 3.3.1', l2: 'Launcher 0.21.8' },
+        ], 2, 'Sistema / Sobre o console', [['A', 'Detalhes'], ['L/R', 'Coluna'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm14b-sobre-detalhe', group: 'Configurações', name: 'Sobre o console › um cartão',
+      draw(g, UI) {
+        UI.status(g, 'Sobre o console / Memória');
+        g.text(6, 19, 'Memória', { f: 12, max: g.w - 12 });
+        g.text(6, 36, '412 MB livres de 1 GB', { c: 2, max: g.w - 12 });
+        g.hl(6, 51, g.w - 12, 1);
+        let y = UI.facts(g, 6, 55, g.w - 12, [['Total', '1 GB'], ['Livre', '412 MB'], ['zram', '256 MB · 12% em uso'], ['Launcher', '16 MB']]);
+        g.hl(6, y + 1, g.w - 12, 1); y += 6;
+        for (const [k, p] of [['RAM', 59], ['zram', 12]]) {
+          if (y + 26 > g.h - 17) break;
+          g.text(6, y, k, { c: 2 }); g.text(g.w - 6, y, `${p}%`, { align: 'right' }); y += 14;
+          UI.bar(g, 6, y, g.w - 12, p); y += 12;
+        }
+        UI.footer(g, [['L/R', 'Anterior/próximo'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm15-loja-modulos', group: 'Módulos e apps', name: 'Loja de módulos',
+      draw(g, UI) {
+        UI.status(g, 'Módulos / Loja');
+        tabs(g, ['Revisados', 'Todos', 'Instalados'], 0);
+        tabbed(g, UI, [
+          { t: 'Desempenho', r: '0.3.0 · instalado' }, { t: 'Itch.io', r: '0.3.1' }, { t: 'Clima', r: '0.2.0' },
+          { t: 'Bateria detalhada', r: '0.1.4' }, { t: 'Moonlight extra', r: '0.1.0' },
+        ], 1, ['ITCH.IO', 'por archr-linux · ★ 12', 'Jogos grátis do itch.io: busca, instala e abre.', 'Revisado']);
+        UI.footer(g, [['L/R', 'Abas'], ['A', 'Ver'], ['Y', 'Atualizar'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm15b-oferta', group: 'Módulos e apps', name: 'Loja › um módulo (permissões)',
+      draw(g, UI) {
+        UI.status(g, 'Loja / Itch.io');
+        g.text(6, 19, 'Itch.io', { f: 12, max: g.w - 12 });
+        g.text(6, 36, 'Versão 0.3.1 · archr-linux · GPL-3.0 · 1,2 MB', { c: 2, max: g.w - 12 });
+        g.hl(6, 51, g.w - 12, 1);
+        let y = 55;
+        for (const l of g.wrap('Jogos grátis do itch.io: busca, instala e abre, com login pelo celular.', g.w - 12)) { g.text(6, y, l); y += 13; }
+        y += 3; g.text(6, y, 'PEDE', { c: 2 }); y += 14;
+        for (const [warn, t] of [[true, 'Internet'], [false, 'Instalar jogos em Ports'], [false, 'Uma tela própria (app)']]) {
+          if (y + 13 > g.h - 17 - 19) break;
+          g.text(6, y, warn ? '!' : '·', { c: 3 }); g.text(16, y, t, { c: warn ? 3 : 2, max: g.w - 22 }); y += 13;
+        }
+        UI.buttons(g, 6, g.h - 17 - 17, [['A', 'Instalar']], 0);
+        UI.footer(g, [['A', 'Instalar'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm16-mangohud-itens', group: 'Configurações', name: 'MangoHud › Itens',
+      draw(g, UI) {
+        UI.status(g, 'MangoHud / Itens');
+        const items = ['FPS', 'Tempo de quadro', 'Uso da CPU', 'Temperatura da CPU', 'Frequência da CPU', 'Uso da GPU', 'Temperatura da GPU', 'Frequência da GPU', 'Memória', 'Bateria', 'Hora', 'Nome do jogo'];
+        const on = [0, 2, 3, 8, 9];
+        const cw = Math.floor((g.w - 8) / 2);
+        items.forEach((t, i) => {
+          const x = 4 + (i % 2) * cw, y = 19 + Math.floor(i / 2) * 14, sel = i === 0, c = sel ? 0 : 3;
+          if (sel) g.fill(x, y, cw - 2, 14, 3);
+          g.rect(x + 4, y + 4, 7, 7, c); if (on.includes(i)) g.fill(x + 6, y + 6, 3, 3, c);
+          g.text(x + 15, y, t, { c, max: cw - 20 });
+        });
+        UI.footer(g, [['A', 'Marcar'], ['L/R', 'Coluna'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm17-testar-controle', group: 'Configurações', name: 'Controles › Testar o controle',
+      draw(g, UI) {
+        UI.status(g, 'Controles / Testar');
+        g.text(6, 19, 'r36s_Gamepad · calibração do sistema', { c: 2, max: g.w - 12 });
+        const names = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'SEL', 'STA', 'L3', 'R3', 'FN', '↑', '↓', '←', '→'];
+        let y = pads(g, names, ['A', '→'], ['A', 'B', 'X', 'L1', '↑', '→', 'STA'], 34) + 4;
+        const s = Math.min(48, g.h - 17 - y - 18);
+        if (s >= 20) {
+          stick(g, Math.floor(g.w / 4) - Math.floor(s / 2), y, s, 12000, -4000, 'x 12000 · y -4000');
+          stick(g, Math.floor(g.w * 3 / 4) - Math.floor(s / 2), y, s, 0, 0, 'x 0 · y 0');
+        }
+        UI.footer(g, [['START+SELECT', 'Sair (segure)'], ['Y', 'Calibrar']]);
+      },
+    },
+    {
+      id: 'm17b-calibrar', group: 'Configurações', name: 'Testar › Calibrar os analógicos',
+      draw(g, UI) {
+        UI.status(g, 'Testar / Calibrar');
+        g.text(6, 19, 'Passo 1 de 4: o centro', { f: 12, max: g.w - 12 });
+        let y = 36;
+        for (const l of g.wrap('Solte os dois analógicos e espere. A barra enche enquanto nada se mexe.', g.w - 12)) { g.text(6, y, l, { c: 2 }); y += 13; }
+        y += 4; UI.bar(g, 6, y, g.w - 12, 60); y += 12;
+        UI.facts(g, 6, y, g.w - 12, [['Esquerdo', 'x 2048 · y 2051'], ['Direito', 'x 2040 · y 2063'], ['Zona morta', '4% · 4%']]);
+        UI.footer(g, [['B', 'Cancelar']]);
+      },
+    },
+    {
+      id: 'm18-pacotes', group: 'Configurações', name: 'Atualizações › Pacotes',
+      draw(g, UI) {
+        UI.status(g, 'Atualizações / Pacotes');
+        const rows = [
+          { t: 'archr-launcher', r: '0.21.7 → 0.21.8' }, { t: 'archr', r: '163 → 165' }, { t: 'linux', r: '38 → 39' },
+          { t: 'mesa', r: '25.3.2 → 25.3.3' }, { t: 'retroarch', r: '1.21.0 → 1.21.1' }, { t: 'ppsspp-sa', r: 'novo' },
+        ];
+        UI.list(g, rows, { top: 18, bottom: g.h - 17 - 15, sel: -1 });
+        g.dots(0, g.h - 17 - 15, g.w, 2);
+        g.text(4, g.h - 17 - 14, '6 pacotes · 48,2 MB · reinicia no fim', { c: 2, max: g.w - 8 });
+        UI.footer(g, [['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm19-bluetooth', group: 'Configurações', name: 'Rede › Bluetooth',
+      draw(g, UI) {
+        UI.status(g, 'Rede / Bluetooth', { bt: true });
+        const rows = [
+          { t: 'Bluetooth', toggle: true },
+          { sec: 'Pareados' },
+          { t: '8BitDo Lite 2', r: 'conectado' },
+          { t: 'Fone JBL', r: 'pareado' },
+          { sec: 'Por perto' },
+          { t: 'Xbox Wireless Controller' },
+          { t: 'Procurando…', dim: true },
+        ];
+        UI.list(g, rows, { top: 18, bottom: g.h - 17, sel: 2 });
+        UI.footer(g, [['A', 'Desconectar'], ['Y', 'Procurar'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm21-primeiro-boot', group: 'Trocar de launcher', name: 'Primeiro boot: qual launcher',
+      draw(g, UI) {
+        g.rect(4, 4, g.w - 8, g.h - 8, 3);
+        g.rect(6, 6, g.w - 12, g.h - 12, 3);
+        g.text(Math.floor(g.w / 2), 14, 'ArcherOS', { f: 12, align: 'center' });
+        g.text(Math.floor(g.w / 2), 31, 'Como você quer o launcher?', { align: 'center', c: 2, max: g.w - 24 });
+        g.hl(14, 46, g.w - 28, 1);
+        const opts = [
+          ['Padrão', 'Temas, artes, vídeos e animações.'],
+          ['Clássico', 'Só texto e linhas, em 4 tons. Quase sem memória.'],
+        ];
+        let y = 52;
+        opts.forEach(([t, d], i) => {
+          const sel = i === 1, lines = g.wrap(d, g.w - 52), h = 18 + lines.length * 13;
+          if (sel) g.fill(14, y, g.w - 28, h, 3); else g.rect(14, y, g.w - 28, h, 3);
+          if (sel) { for (let k = 0; k < 4; k++) g.vl(20 + k, y + 5 + k, 7 - 2 * k, 0); }
+          g.text(30, y + 2, t, { f: 12, c: sel ? 0 : 3 });
+          lines.forEach((l, k) => g.text(30, y + 18 + k * 13, l, { c: sel ? 0 : 2 }));
+          y += h + 6;
+        });
+        if (y <= g.h - 36) g.text(Math.floor(g.w / 2), g.h - 36, 'Dá para trocar depois em Sistema.', { align: 'center', c: 2, max: g.w - 24 });
+        g.text(Math.floor(g.w / 2), g.h - 22, 'A Escolher · ↑↓ Mudar', { align: 'center', max: g.w - 24 });
       },
     },
     { id: 'p1-verde', group: 'Paletas (pergunta aberta)', name: 'Paleta Verde (padrão proposto)', pal: 'verde', draw: (g, UI) => systems(g, UI) },
