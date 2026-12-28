@@ -125,7 +125,7 @@ fn the_delete_row_and_its_question_draw_in_both_themes() {
             ui.set_motion(archr_ui::motion::Motion::Off);
             ui.configure(&ttf, &creator, &theme, Some(root.path()))
                 .unwrap();
-            ui.catalog = I18n::load(&locales, Some("pt_BR"), None);
+            ui.shell.catalog = I18n::load(&locales, Some("pt_BR"), None);
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
             let mut covers =
                 archr_ui::covers::CoverCache::new(&creator, root.path().join("covers"), 320, 240);

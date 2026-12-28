@@ -549,7 +549,7 @@ fn draw(dir: &Path, prefix: &str, shots: Option<&Path>) {
             ui.configure(&ttf, &creator, &theme, Some(root.path()))
                 .unwrap();
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
-            ui.catalog =
+            ui.shell.catalog =
                 archr_ui::i18n::I18n::load(&manifest.join("../../locales"), Some("pt_BR"), None);
             ui.pin_clock(std::time::Instant::now(), 1_794_916_800);
             let mut covers =

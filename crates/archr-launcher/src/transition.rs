@@ -29,8 +29,8 @@ pub fn apply(
     if outcome.as_ref().is_none_or(is_terminal) {
         audio.release();
     }
-    ui.transition = message(outcome.as_ref(), library, &ui.catalog);
-    if ui.transition.is_some() {
+    ui.shell.transition = message(outcome.as_ref(), library, &ui.shell.catalog);
+    if ui.shell.transition.is_some() {
         ui.draw(app, library, theme, cover)?; // draw includes present, before any flush
     }
     let power = matches!(
@@ -115,7 +115,7 @@ pub fn apply(
         None => library.finish().map(|()| true),
     };
     if !power || result.is_err() {
-        ui.transition = None;
+        ui.shell.transition = None;
     }
     match result {
         Ok(exit) => Ok(exit),
@@ -124,11 +124,13 @@ pub fn apply(
             // The system lacks a system app's start script: it needs an
             // update, which the user can do.
             let missing = error == archr_launcher::modules::system_app::MISSING;
-            ui.banner = Some(ui.catalog.text(if error.starts_with("error.") || missing {
-                &error
-            } else {
-                "error.operation"
-            }));
+            ui.shell.banner = Some(ui.shell.catalog.text(
+                if error.starts_with("error.") || missing {
+                    &error
+                } else {
+                    "error.operation"
+                },
+            ));
             ui.draw(app, library, theme, cover)?;
             Ok(false)
         }
@@ -255,10 +257,10 @@ mod tests {
             Some(SessionAction::Suspend),
             None,
         ] {
-            ui.banner = None;
+            ui.shell.banner = None;
             assert!(!invoke(&mut ui, &mut library, outcome));
-            assert!(ui.banner.is_some());
-            assert!(ui.transition.is_none());
+            assert!(ui.shell.banner.is_some());
+            assert!(ui.shell.transition.is_none());
         }
         // Repair the destinations and verify the same launcher can retry.
         fs::remove_dir(paths.store.join("store.toml")).unwrap();
@@ -291,15 +293,15 @@ esac
         .unwrap();
         fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o700)).unwrap();
         std::env::set_var("ARCHR_TEST_SYSTEMCTL", &systemctl);
-        ui.catalog = I18n::load(root.path(), Some("pt_BR"), None);
+        ui.shell.catalog = I18n::load(root.path(), Some("pt_BR"), None);
         for (action, notice) in [
             (SessionAction::Shutdown, "Desligando…"),
             (SessionAction::Reboot, "Reiniciando…"),
         ] {
             fs::remove_file(paths.store.join("store.toml")).unwrap();
-            ui.screenshot = Some(root.path().join("power.png"));
+            ui.shell.screenshot = Some(root.path().join("power.png"));
             assert!(!invoke(&mut ui, &mut library, Some(action)));
-            assert_eq!(ui.transition.as_deref(), Some(notice));
+            assert_eq!(ui.shell.transition.as_deref(), Some(notice));
             assert!(!paths.run.join("next").exists());
         }
         assert_eq!(
@@ -308,10 +310,10 @@ esac
         );
         for program in [Path::new("/bin/false"), &root.path().join("missing")] {
             std::env::set_var("ARCHR_TEST_SYSTEMCTL", program);
-            ui.banner = None;
+            ui.shell.banner = None;
             assert!(!invoke(&mut ui, &mut library, Some(SessionAction::Reboot)));
-            assert!(ui.transition.is_none());
-            assert!(ui.banner.is_some());
+            assert!(ui.shell.transition.is_none());
+            assert!(ui.shell.banner.is_some());
             assert!(!paths.run.join("next").exists());
         }
         // The settings helper selects a detached, nonblocking command on
@@ -341,10 +343,10 @@ esac
             fs::write(&paths.config, config).unwrap();
             fs::remove_file(paths.store.join("store.toml")).unwrap();
             fs::remove_file(root.path().join("power.png")).unwrap();
-            ui.screenshot = Some(root.path().join("power.png"));
+            ui.shell.screenshot = Some(root.path().join("power.png"));
             assert!(!invoke(&mut ui, &mut library, Some(SessionAction::Suspend)));
             assert!(
-                ui.transition.is_none(),
+                ui.shell.transition.is_none(),
                 "suspend must not idle the event loop"
             );
             assert!(!paths.run.join("next").exists());
@@ -391,16 +393,19 @@ esac
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));
         }
-        let warning = ui.catalog.text("error.store_load");
-        assert_eq!(readonly.banner.take().unwrap().render(&ui.catalog), warning);
-        ui.banner = Some(warning.clone());
+        let warning = ui.shell.catalog.text("error.store_load");
+        assert_eq!(
+            readonly.banner.take().unwrap().render(&ui.shell.catalog),
+            warning
+        );
+        ui.shell.banner = Some(warning.clone());
         fs::remove_file(root.path().join("commands")).unwrap();
         assert!(!invoke(
             &mut ui,
             &mut readonly,
             Some(SessionAction::Shutdown)
         ));
-        assert_eq!(ui.transition.as_deref(), Some("Desligando…"));
+        assert_eq!(ui.shell.transition.as_deref(), Some("Desligando…"));
         assert_eq!(
             fs::read_to_string(root.path().join("commands")).unwrap(),
             "poweroff\n"
@@ -436,7 +441,7 @@ esac
         let next = fs::read_to_string(paths.run.join("next")).unwrap();
         assert!(next.starts_with("game "));
         assert!(next.contains("A.nes' '-Pnes' '--core=a' '--emulator=retroarch'"));
-        assert_eq!(ui.banner.as_deref(), Some(warning.as_str()));
+        assert_eq!(ui.shell.banner.as_deref(), Some(warning.as_str()));
         assert!(invoke(&mut ui, &mut readonly, None));
         assert_eq!(fs::read(paths.store.join("store.toml")).unwrap(), invalid);
         fs::remove_file(paths.run.join("next")).unwrap();

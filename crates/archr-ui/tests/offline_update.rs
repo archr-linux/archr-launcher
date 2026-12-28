@@ -142,9 +142,10 @@ fn the_card_update_draws_in_every_language_at_every_size() {
             .unwrap();
         ui.set_motion(Motion::Off);
         for language in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
-            ui.catalog = I18n::load(Path::new("/nonexistent"), Some(language), None);
+            ui.shell.catalog = I18n::load(Path::new("/nonexistent"), Some(language), None);
             for (name, state) in screens() {
-                ui.screenshot = Some(dir.join(format!("{name}-{language}-{width}x{height}.png")));
+                ui.shell.screenshot =
+                    Some(dir.join(format!("{name}-{language}-{width}x{height}.png")));
                 for _ in 0..2 {
                     ui.snap_animations();
                     ui.draw_with_settings(

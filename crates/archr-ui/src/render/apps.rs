@@ -53,6 +53,7 @@ impl Ui<'_, '_> {
             let list = self.area(layout.list.rect);
             if session.waiting(self.frame.now) == Some(true) {
                 let text = self
+                    .shell
                     .catalog
                     .format("apps.silent", &[("name", &session.name)]);
                 let lines = self.wrap(&text, Face::Regular, 15., list.width())?;
@@ -63,7 +64,7 @@ impl Ui<'_, '_> {
                     self.label_aligned(line, (Face::Regular, 15., theme.muted), at, Align::Center)?;
                 }
             } else {
-                let text = self.catalog.text("loading");
+                let text = self.shell.catalog.text("loading");
                 self.app_busy(&text, list, true, theme)?;
             }
             self.app_footer(session, None, theme)?;
@@ -171,7 +172,7 @@ impl Ui<'_, '_> {
             let note = if screen.items.is_empty() {
                 String::new()
             } else {
-                self.catalog.format(
+                self.shell.catalog.format(
                     "switcher.position",
                     &[
                         ("n", &(cursor + 1).to_string()),
@@ -228,7 +229,7 @@ impl Ui<'_, '_> {
         let mut right = band.right();
         if let Some(text) = offline {
             let text = if text.is_empty() {
-                self.catalog.text("apps.offline")
+                self.shell.catalog.text("apps.offline")
             } else {
                 text.to_owned()
             };
@@ -354,7 +355,7 @@ impl Ui<'_, '_> {
         let height = self.frame.height;
         let h = self.frame.size(theme.footer_height).round().max(1.) as u32;
         let y = height as i32 - h as i32;
-        let text = |ui: &Self, key: &str| ui.catalog.text(key);
+        let text = |ui: &Self, key: &str| ui.shell.catalog.text(key);
         let mut hints: Vec<(HintButton, String)> = Vec::new();
         match screen {
             Some(s) if s.layout == Kind::Collection => {
@@ -378,7 +379,7 @@ impl Ui<'_, '_> {
                 }
                 if s.pictures() > 1 {
                     let n = format!("{}/{}", s.picture + 1, s.pictures());
-                    let label = self.catalog.format("apps.pictures", &[("n", &n)]);
+                    let label = self.shell.catalog.format("apps.pictures", &[("n", &n)]);
                     hints.push(('X'.into(), label));
                 }
             }
@@ -478,7 +479,8 @@ impl Ui<'_, '_> {
         let tall = self.frame.reference().1;
         // A removal is the launcher's question, in its own words.
         let text = if ask.launcher {
-            self.catalog
+            self.shell
+                .catalog
                 .format("apps.remove_question", &[("name", &ask.text)])
         } else {
             ask.text.clone()
@@ -511,15 +513,15 @@ impl Ui<'_, '_> {
         let row = top + 40. + lines.len() as f32 * 22.;
         let answer = |text: &str, key: &str| {
             if text.is_empty() {
-                self.catalog.text(key)
+                self.shell.catalog.text(key)
             } else {
                 text.to_owned()
             }
         };
         let (no, yes) = if ask.launcher {
             (
-                self.catalog.text("hint.cancel"),
-                self.catalog.text("apps.remove"),
+                self.shell.catalog.text("hint.cancel"),
+                self.shell.catalog.text("apps.remove"),
             )
         } else {
             (
@@ -660,7 +662,7 @@ impl Ui<'_, '_> {
             theme.surface,
             Some(theme.border),
         )?;
-        let title = self.catalog.text("apps.search");
+        let title = self.shell.catalog.text("apps.search");
         self.label(
             &title,
             (Face::Regular, 18., theme.text),
@@ -673,8 +675,8 @@ impl Ui<'_, '_> {
             at(self, (68., 124., 504., 34.)),
         )?;
         let labels = (
-            self.catalog.text("settings.space"),
-            self.catalog.text("apps.search"),
+            self.shell.catalog.text("settings.space"),
+            self.shell.catalog.text("apps.search"),
         );
         self.keyboard_keys(keyboard, 172., (&labels.0, &labels.1), theme)
     }

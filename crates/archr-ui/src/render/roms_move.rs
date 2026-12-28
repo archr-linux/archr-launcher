@@ -48,7 +48,7 @@ impl Ui<'_, '_> {
         self.frame = self.fresh_frame()?;
         (self.frame.font, self.frame.grid, self.frame.min) =
             (theme.font_scale, theme.font_grid, theme.font_min);
-        if let Some(status) = &mut self.status {
+        if let Some(status) = &mut self.shell.status {
             status.poll(self.frame.now);
         }
         self.finish(theme, true);
@@ -57,7 +57,7 @@ impl Ui<'_, '_> {
         self.roms_move(view, step, theme)?;
         self.capture()?;
         self.canvas.present();
-        if let Some(status) = &mut self.status {
+        if let Some(status) = &mut self.shell.status {
             status.start();
         }
         Ok(())
@@ -65,9 +65,9 @@ impl Ui<'_, '_> {
     fn roms_move(&mut self, view: &RomsMove, step: u32, theme: &Theme) -> Result<(), String> {
         let Frame { width, height, .. } = self.frame;
         let wide = width.saturating_sub(self.px(40.) as u32).max(1);
-        let title = self.catalog.text("roms_move.title");
+        let title = self.shell.catalog.text("roms_move.title");
         let title = self.wrap(&title, Face::Semibold, 20., wide)?;
-        let warning = self.catalog.text("roms_move.warning");
+        let warning = self.shell.catalog.text("roms_move.warning");
         let warning = self.wrap(&warning, Face::Regular, 14., wide)?;
         let footer = self.roms_move_footer(view);
         let footer = self.wrap(&footer, Face::Regular, 12.5, wide)?;
@@ -181,7 +181,7 @@ impl Ui<'_, '_> {
     }
     /// "[34/55] snes · conferindo" and "4,8 de 7,8 GB".
     fn roms_move_row(&self, view: &RomsMove) -> (String, String) {
-        let catalog = &self.catalog;
+        let catalog = &self.shell.catalog;
         let (n, all, name) = &view.entry;
         let doing = match view.stage {
             MoveStage::Preparing => return (catalog.text("roms_move.preparing"), String::new()),
@@ -204,7 +204,7 @@ impl Ui<'_, '_> {
     }
     /// "Faltam cerca de 3 minutos · bateria 84% · no carregador".
     fn roms_move_footer(&self, view: &RomsMove) -> String {
-        let catalog = &self.catalog;
+        let catalog = &self.shell.catalog;
         let mut parts = Vec::new();
         if let Some(secs) = view.left {
             let minutes = secs.div_ceil(60);
@@ -224,7 +224,7 @@ impl Ui<'_, '_> {
                 ),
             });
         }
-        if let Some(battery) = self.status.as_ref().and_then(|s| s.battery) {
+        if let Some(battery) = self.shell.status.as_ref().and_then(|s| s.battery) {
             parts.push(catalog.format(
                 "roms_move.battery",
                 &[("percent", &battery.percent.to_string())],

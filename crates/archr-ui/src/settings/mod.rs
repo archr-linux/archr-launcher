@@ -1,6 +1,6 @@
 //! Declarative settings pages and pure navigation. Effects belong to the host.
 use crate::{
-    appearance, appearance::Appearance, icons::Glyph, keyboard::Keyboard, state::Button,
+    appearance, appearance::Appearance, glyph::Glyph, keyboard::Keyboard, state::Button,
     HintButton, Theme,
 };
 use std::collections::BTreeMap;

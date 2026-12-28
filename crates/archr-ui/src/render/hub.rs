@@ -160,7 +160,7 @@ impl Ui<'_, '_> {
         let center = width as i32 / 2;
         // A view that titles screens already says "Start" in the header.
         let title = if self.view(theme).systems.brand {
-            self.catalog.text("start.title")
+            self.shell.catalog.text("start.title")
         } else {
             String::new()
         };
@@ -196,7 +196,7 @@ impl Ui<'_, '_> {
         let labels: Vec<String> = (0..count)
             .map(|i| match i.checked_sub(TILES.len()) {
                 Some(n) => modules[n].1.label.clone(),
-                None => self.catalog.text(TILES[i].0),
+                None => self.shell.catalog.text(TILES[i].0),
             })
             .collect();
         // Tile labels may go 2 px under the theme's smallest text, so a
@@ -277,7 +277,7 @@ impl Ui<'_, '_> {
                 }
                 None => {
                     self.icon(glyph, icon, ink)?;
-                    (self.catalog.text(key), None)
+                    (self.shell.catalog.text(key), None)
                 }
             };
             // Tile text sits on the tile, not the background: no outline.
@@ -395,12 +395,13 @@ impl Ui<'_, '_> {
         if let Some(item) = shortcuts.get(shortcut).filter(|_| row == 1) {
             let count = pending(app, item);
             let radios = self
+                .shell
                 .status
                 .as_ref()
                 .map(|s| ((s.wifi, s.bluetooth), s.network.clone()));
             let caption = match (item, radios) {
                 (Shortcut::Builtin(builtin), Some((radios, network))) => {
-                    radio_caption(&self.catalog, *builtin, radios, network.as_ref())
+                    radio_caption(&self.shell.catalog, *builtin, radios, network.as_ref())
                 }
                 _ => None,
             };
@@ -417,20 +418,20 @@ impl Ui<'_, '_> {
                         None => entry.label.clone(),
                     }
                 }
-                Shortcut::Builtin(Builtin::Update) if count > 0 => self.catalog.plural(
+                Shortcut::Builtin(Builtin::Update) if count > 0 => self.shell.catalog.plural(
                     "start.update_ready",
                     count as f64,
                     &[("count", &count.to_string())],
                 ),
-                Shortcut::Builtin(builtin) if count > 0 => self.catalog.plural(
+                Shortcut::Builtin(builtin) if count > 0 => self.shell.catalog.plural(
                     "start.store_updates",
                     count as f64,
                     &[
-                        ("name", &self.catalog.text(builtin.label())),
+                        ("name", &self.shell.catalog.text(builtin.label())),
                         ("count", &count.to_string()),
                     ],
                 ),
-                Shortcut::Builtin(builtin) => self.catalog.text(builtin.label()),
+                Shortcut::Builtin(builtin) => self.shell.catalog.text(builtin.label()),
             };
             let line = Rect::new(
                 px(12.),

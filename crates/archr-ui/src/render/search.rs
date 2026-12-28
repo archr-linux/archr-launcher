@@ -39,7 +39,7 @@ impl Ui<'_, '_> {
         } else {
             self.frame.width as i32 - self.px(24.)
         };
-        let count = self.catalog.format(
+        let count = self.shell.catalog.format(
             "search.count",
             &[
                 ("n", &found.len().to_string()),
@@ -53,12 +53,15 @@ impl Ui<'_, '_> {
             u32::MAX,
             Align::Right,
         )?;
-        let name = system_title(system, data, &self.catalog);
+        let name = system_title(system, data, &self.shell.catalog);
         if theme.screens.header.capsule {
             // The theme's capsule header: back to the system.
             self.back_capsule(&name, theme)?;
         } else {
-            let title = self.catalog.format("search.title", &[("system", &name)]);
+            let title = self
+                .shell
+                .catalog
+                .format("search.title", &[("system", &name)]);
             let pad = self.px(24.);
             let width = (right - pad - self.px(10.)).max(1) as u32;
             self.label(
@@ -75,7 +78,7 @@ impl Ui<'_, '_> {
         self.icon(Glyph::Search, at(self, 38., 60., 18., 18.), theme.muted)?;
         let text = search.keyboard.text();
         let (shown, ink) = if text.is_empty() && !typing {
-            (self.catalog.text("search.placeholder"), theme.muted)
+            (self.shell.catalog.text("search.placeholder"), theme.muted)
         } else if typing && self.blink_on(self.frame.now) {
             (format!("{text}_"), theme.text)
         } else {
@@ -95,7 +98,7 @@ impl Ui<'_, '_> {
             .min(found.len().saturating_sub(fits));
         if found.is_empty() {
             self.label(
-                &self.catalog.text("search.empty"),
+                &self.shell.catalog.text("search.empty"),
                 (Face::Regular, 15., theme.muted),
                 at(self, 38., top, 560., ROW),
             )?;
@@ -117,8 +120,10 @@ impl Ui<'_, '_> {
             // The folder the game lies in, by its last name; the system at the root.
             let dir = dirs.get(game).copied().unwrap_or_default();
             let place = dir.rsplit('/').next().filter(|d| !d.is_empty());
-            let place =
-                place.map_or_else(|| system_title(system, data, &self.catalog), str::to_owned);
+            let place = place.map_or_else(
+                || system_title(system, data, &self.shell.catalog),
+                str::to_owned,
+            );
             let row = (self.px(604.), self.px(y), self.px(ROW - 2.) as u32);
             let end = self.packed_label(
                 &place,
@@ -137,8 +142,8 @@ impl Ui<'_, '_> {
             )?;
         }
         let labels = (
-            self.catalog.text("settings.space"),
-            self.catalog.text("search.list"),
+            self.shell.catalog.text("settings.space"),
+            self.shell.catalog.text("search.list"),
         );
         self.keyboard_keys(&search.keyboard, keys, (&labels.0, &labels.1), theme)?;
         self.search_hints(app, typing, theme)
@@ -203,9 +208,9 @@ impl Ui<'_, '_> {
         if !capsule {
             let header = self.frame.size(theme.header_height).round() as u32;
             let right = self.status_header(theme)?;
-            let title = self.catalog.format(
+            let title = self.shell.catalog.format(
                 "search.title",
-                &[("system", &system_title(system, data, &self.catalog))],
+                &[("system", &system_title(system, data, &self.shell.catalog))],
             );
             let pad = self.px(24.);
             self.label(
@@ -220,7 +225,7 @@ impl Ui<'_, '_> {
         let field = match style.field_at {
             Some(r) => self.area(r),
             None if capsule => {
-                let cancel = self.catalog.text("hint.cancel");
+                let cancel = self.shell.catalog.text("hint.cancel");
                 let right = self.frame.width as i32 - self.px(24.);
                 let left = self.packed_label(
                     &cancel,
@@ -250,7 +255,7 @@ impl Ui<'_, '_> {
             side as u32,
         );
         self.icon(Glyph::Search, icon, theme.text_secondary)?;
-        let count = self.catalog.format(
+        let count = self.shell.catalog.format(
             "search.count",
             &[
                 ("n", &found.len().to_string()),
@@ -268,7 +273,7 @@ impl Ui<'_, '_> {
         let tx = icon.right() + self.px(10.);
         let room = (end - self.px(12.) - tx).max(1) as u32;
         if text.is_empty() && !typing {
-            let hint = self.catalog.text("search.placeholder");
+            let hint = self.shell.catalog.text("search.placeholder");
             self.label(
                 &hint,
                 (Face::Regular, 16., theme.muted),
@@ -344,7 +349,7 @@ impl Ui<'_, '_> {
             .min(found.len().saturating_sub(fits));
         if found.is_empty() {
             self.label(
-                &self.catalog.text("search.empty"),
+                &self.shell.catalog.text("search.empty"),
                 (Face::Regular, 15., theme.muted),
                 at(self, gx + 14., top, gw - 28., row),
             )?;
@@ -392,8 +397,10 @@ impl Ui<'_, '_> {
             }
             let dir = dirs.get(game).copied().unwrap_or_default();
             let place = dir.rsplit('/').next().filter(|d| !d.is_empty());
-            let place =
-                place.map_or_else(|| system_title(system, data, &self.catalog), str::to_owned);
+            let place = place.map_or_else(
+                || system_title(system, data, &self.shell.catalog),
+                str::to_owned,
+            );
             let line = (self.px(gx + gw - 16.), self.px(y), self.px(row) as u32);
             let end = self.packed_label(
                 &place,
@@ -408,8 +415,8 @@ impl Ui<'_, '_> {
             self.term_label(name, &term, (x, line.1, room, line.2), theme)?;
         }
         let labels = (
-            self.catalog.text("settings.space"),
-            self.catalog.text("search.list"),
+            self.shell.catalog.text("settings.space"),
+            self.shell.catalog.text("search.list"),
         );
         self.keyboard_keys(&search.keyboard, keys, (&labels.0, &labels.1), theme)
     }
@@ -519,12 +526,15 @@ impl Ui<'_, '_> {
             }
         }
         if let Some(meta) = layout.meta {
-            let games = self.catalog.plural(
+            let games = self.shell.catalog.plural(
                 "games.count",
                 count as f64,
                 &[("count", &count.to_string())],
             );
-            let text = self.catalog.format("folder.summary", &[("games", &games)]);
+            let text = self
+                .shell
+                .catalog
+                .format("folder.summary", &[("games", &games)]);
             let ink = (Face::Regular, meta.size * 480., theme.muted);
             self.label(&text, ink, self.area(meta.rect))?;
         }

@@ -14,7 +14,7 @@ const SLIDE: Duration = Duration::from_millis(220);
 
 impl Ui<'_, '_> {
     pub(super) fn toasts(&mut self, theme: &Theme) -> Result<(), String> {
-        let cards = self.toasts.shown().to_vec();
+        let cards = self.shell.toasts.shown().to_vec();
         if cards.is_empty() {
             return Ok(());
         }
@@ -73,7 +73,7 @@ impl Ui<'_, '_> {
             };
             let shift = ((1. - shown) * (w + margin) as f32).round() as i32;
             let left = match style.position {
-                Corner::User => self.toasts.prefs.left,
+                Corner::User => self.shell.toasts.prefs.left,
                 Corner::TopLeft => true,
                 Corner::TopRight | Corner::Top => false,
             };

@@ -126,7 +126,7 @@ impl Ui<'_, '_> {
                 }
                 None => {
                     self.icon(glyph, icon, ink)?;
-                    self.catalog.text(key)
+                    self.shell.catalog.text(key)
                 }
             };
             let at = Rect::new(
@@ -264,6 +264,7 @@ impl Ui<'_, '_> {
         let scale = self.frame.scale;
         let px = |n: f32| (n * scale).round() as i32;
         let Some((clock, battery, wifi, network)) = self
+            .shell
             .status
             .as_ref()
             .map(|s| (s.clock.clone(), s.battery, s.wifi, s.network.clone()))
@@ -309,11 +310,13 @@ impl Ui<'_, '_> {
                 .map(|(ssid, _)| ssid.clone())
                 .filter(|ssid| !ssid.is_empty() && wifi == crate::status::Radio::Connected);
             let words = joined.unwrap_or_else(|| {
-                self.catalog.text(if wifi == crate::status::Radio::Off {
-                    "start.wifi_off"
-                } else {
-                    "start.wifi_on"
-                })
+                self.shell
+                    .catalog
+                    .text(if wifi == crate::status::Radio::Off {
+                        "start.wifi_off"
+                    } else {
+                        "start.wifi_on"
+                    })
             });
             let cap = px(wide / 3.) as u32;
             right = self.packed_label(&words, text, (right, y, h), cap, Align::Right)?;
@@ -328,17 +331,18 @@ impl Ui<'_, '_> {
     /// the tools, a module's value.
     fn tile_caption(&self, app: &App, data: &dyn DataSource, tile: usize) -> (String, String) {
         let games = |n: usize| {
-            self.catalog
+            self.shell
+                .catalog
                 .plural("games.count", n as f64, &[("count", &n.to_string())])
         };
         match tile {
             0 => (
-                self.catalog.text(TILES[0].0),
+                self.shell.catalog.text(TILES[0].0),
                 games(data.collection_len("@recent")),
             ),
             1 => (
-                self.catalog.text(TILES[1].0),
-                library_summary(data, &self.catalog),
+                self.shell.catalog.text(TILES[1].0),
+                library_summary(data, &self.shell.catalog),
             ),
             2 => {
                 let tools = data
@@ -346,7 +350,7 @@ impl Ui<'_, '_> {
                     .iter()
                     .find(|s| s.name == "tools")
                     .map_or(0, |s| s.game_count as usize);
-                (self.catalog.text(TILES[2].0), games(tools))
+                (self.shell.catalog.text(TILES[2].0), games(tools))
             }
             n => {
                 let tiles = app.modules.tiles();
@@ -372,27 +376,28 @@ impl Ui<'_, '_> {
                 (entry.label.clone(), value.unwrap_or_default().to_owned())
             }
             Shortcut::Builtin(builtin) => {
-                let name = self.catalog.text(builtin.label());
+                let name = self.shell.catalog.text(builtin.label());
                 let count = pending(app, item);
                 let radios = self
+                    .shell
                     .status
                     .as_ref()
                     .map(|s| ((s.wifi, s.bluetooth), s.network.clone()));
                 let detail = match radios {
                     Some((radios, network)) => {
-                        radio_caption(&self.catalog, builtin, radios, network.as_ref())
+                        radio_caption(&self.shell.catalog, builtin, radios, network.as_ref())
                             .map(|(words, address)| format!("{words}{address}"))
                     }
                     None => None,
                 };
                 let detail = match (detail, builtin) {
                     (Some(detail), _) => detail,
-                    (None, Builtin::Update) if count > 0 => self.catalog.plural(
+                    (None, Builtin::Update) if count > 0 => self.shell.catalog.plural(
                         "start.update_ready",
                         count as f64,
                         &[("count", &count.to_string())],
                     ),
-                    (None, _) if count > 0 => self.catalog.plural(
+                    (None, _) if count > 0 => self.shell.catalog.plural(
                         "start.store_updates",
                         count as f64,
                         &[("name", &name), ("count", &count.to_string())],

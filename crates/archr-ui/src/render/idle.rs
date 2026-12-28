@@ -106,7 +106,7 @@ impl Ui<'_, '_> {
         let mut y = ceiling + (floor - ceiling - total).max(0) / 2;
         let unix = self.frame.unix;
         if prefs.clock {
-            let twelve = self.status.as_ref().is_some_and(Status::clock_12);
+            let twelve = self.shell.status.as_ref().is_some_and(Status::clock_12);
             let clock = match &view.fixed {
                 Some((clock, _)) => clock.clone(),
                 None => crate::status::local_clock(unix, twelve),
@@ -118,7 +118,7 @@ impl Ui<'_, '_> {
         if prefs.date {
             let date = match &view.fixed {
                 Some((_, date)) => date.clone(),
-                None => date_text(&self.catalog, unix),
+                None => date_text(&self.shell.catalog, unix),
             };
             let band = Rect::new(0, y, w as u32, date_h as u32);
             self.label_aligned(&date, (Face::Regular, 18., SOFT), band, Align::Center)?;
@@ -127,12 +127,13 @@ impl Ui<'_, '_> {
         if let Some(weather) = weather {
             y += between;
             let temp = weather.temp.to_string();
-            let sky = self.catalog.text(&weather.sky);
+            let sky = self.shell.catalog.text(&weather.sky);
             let line = if weather.city.is_empty() {
-                self.catalog
+                self.shell
+                    .catalog
                     .format("idle.weather_short", &[("temp", &temp), ("sky", &sky)])
             } else {
-                self.catalog.format(
+                self.shell.catalog.format(
                     "idle.weather_line",
                     &[("temp", &temp), ("sky", &sky), ("city", &weather.city)],
                 )
@@ -200,7 +201,7 @@ impl Ui<'_, '_> {
             }
             let x = thumb.right() + pad;
             let room = (card.right() - pad - x).max(1) as u32;
-            let label = self.catalog.text("idle.last_game");
+            let label = self.shell.catalog.text("idle.last_game");
             let band = Rect::new(x, card.y() + self.px(11.), room, self.px(16.) as u32);
             self.label(&label, (Face::Regular, 12., DIM), band)?;
             let band = Rect::new(x, card.y() + self.px(27.), room, self.px(18.) as u32);
@@ -212,7 +213,7 @@ impl Ui<'_, '_> {
     /// Wi-Fi, the battery and its percent, right-aligned at `right` in the
     /// 24 px row at `top`; only what the console has.
     fn idle_status(&mut self, right: i32, top: i32) -> Result<(), String> {
-        let Some((battery, wifi)) = self.status.as_ref().map(|s| (s.battery, s.wifi)) else {
+        let Some((battery, wifi)) = self.shell.status.as_ref().map(|s| (s.battery, s.wifi)) else {
             return Ok(());
         };
         let row = self.px(24.);

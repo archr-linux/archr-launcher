@@ -43,7 +43,7 @@ impl View<'_, '_, '_> {
             (14., self.theme.highlight_bg, Align::Left),
             Face::Mono,
         )?;
-        let device = self.ui.catalog.format(
+        let device = self.ui.shell.catalog.format(
             "settings.device_line",
             &[("device", &info.device), ("kernel", &info.kernel)],
         );
@@ -149,7 +149,7 @@ impl View<'_, '_, '_> {
             (13., self.theme.highlight_bg, Align::Left),
             Face::Mono,
         )?;
-        let device = self.ui.catalog.format(
+        let device = self.ui.shell.catalog.format(
             "settings.device_line",
             &[("device", &info.device), ("kernel", &info.kernel)],
         );

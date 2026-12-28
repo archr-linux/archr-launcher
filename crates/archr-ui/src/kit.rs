@@ -5,7 +5,7 @@
 //! colors and fonts, the on-screen keyboard, button input and sounds.
 
 pub use crate::covers::CoverCache;
-pub use crate::icons::Glyph;
+pub use crate::glyph::Glyph;
 pub use crate::input::{map_event, Repeat};
 pub use crate::keyboard::Keyboard;
 pub use crate::pad::Remap;

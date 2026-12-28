@@ -162,7 +162,7 @@ impl View<'_, '_, '_> {
                     return view.row(state, row, (y, position.height), right, selected);
                 };
                 let theme = view.theme;
-                let value = state.display_value(row.id, &view.ui.catalog);
+                let value = state.display_value(row.id, &view.ui.shell.catalog);
                 let value_w = view.width(&value, Face::Mono, 12.)?;
                 view.text(
                     (30., y + 4., RIGHT - 72. - value_w, 20.),
@@ -216,7 +216,7 @@ impl View<'_, '_, '_> {
         let ink = self.ink(selected);
         let soft = selection(selected, theme.muted, theme.accent_text_secondary);
         let face = selection(selected, Face::Regular, Face::Semibold);
-        let value = state.display_value(row.id, &self.ui.catalog);
+        let value = state.display_value(row.id, &self.ui.shell.catalog);
         let edge = right - 14.;
         // Grouped rows (Ellegance) keep the theme's face for numbers.
         let digits = if self.look().inset {

@@ -300,7 +300,7 @@ impl View<'_, '_, '_> {
     /// Items page: a two-column grid of check boxes.
     pub(super) fn mangohud_items(&mut self, state: &Settings) -> Result<(), String> {
         let items = state.mangohud_items();
-        let mut heading = self.ui.catalog.format(
+        let mut heading = self.ui.shell.catalog.format(
             "mangohud.items_heading",
             &[
                 ("count", &items.len().to_string()),

@@ -685,7 +685,7 @@ fn free_screens_draw_at_every_size() {
             ui.configure(&ttf, &creator, &theme, Some(root.path()))
                 .unwrap();
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
-            ui.catalog = archr_ui::i18n::I18n::load(
+            ui.shell.catalog = archr_ui::i18n::I18n::load(
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales"),
                 Some("pt_BR"),
                 None,
@@ -1063,7 +1063,7 @@ fn collections_draw_and_glide_at_every_size() {
             ui.configure(&ttf, &creator, &theme, Some(root.path()))
                 .unwrap();
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
-            ui.catalog = archr_ui::i18n::I18n::load(
+            ui.shell.catalog = archr_ui::i18n::I18n::load(
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales"),
                 Some("pt_BR"),
                 None,
@@ -1829,7 +1829,7 @@ fn elements_enter_and_follow_the_focus_by_the_animations_setting() {
             ui.configure(&ttf, &creator, &theme, Some(root.path()))
                 .unwrap();
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
-            ui.catalog = archr_ui::i18n::I18n::load(
+            ui.shell.catalog = archr_ui::i18n::I18n::load(
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales"),
                 Some("pt_BR"),
                 None,
@@ -2260,7 +2260,7 @@ fn details_screens_draw_and_scroll_at_every_size() {
             ui.configure(&ttf, &creator, &theme, Some(root.path()))
                 .unwrap();
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
-            ui.catalog = archr_ui::i18n::I18n::load(
+            ui.shell.catalog = archr_ui::i18n::I18n::load(
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales"),
                 Some("pt_BR"),
                 None,

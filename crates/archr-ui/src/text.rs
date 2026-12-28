@@ -1,6 +1,7 @@
 //! Bounded text textures, lazily loaded font faces, and measured ellipsis.
 // CJK uses a lazy, embedded OFL subset only for glyphs absent from the theme
 // face. Covered text keeps its original shaping, hinting and rasterization.
+pub use crate::style::{Align, Hinting};
 use crate::{
     badges::{self, BadgeKey},
     icons::{self, Glyph},
@@ -82,16 +83,6 @@ pub(crate) fn production_font<'a>(
     font
 }
 
-/// How glyphs fit the pixel grid (a theme's `font_hinting`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Hinting {
-    /// Stems snapped both ways: approved on the device (see force_autohint).
-    #[default]
-    Mono,
-    /// Heights snapped only: the font's own widths and spacing.
-    Light,
-    None,
-}
 impl Hinting {
     fn sdl(self) -> sdl2::ttf::Hinting {
         match self {
@@ -143,12 +134,6 @@ impl Style {
     fn track(self) -> f32 {
         f32::from(self.tracking) / 64.
     }
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Align {
-    Left,
-    Center,
-    Right,
 }
 struct Entry<'a> {
     source: String,

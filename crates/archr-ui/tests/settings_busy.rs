@@ -51,7 +51,7 @@ fn applying_controls_animate_in_place_and_hold_still_without_motion() {
         let mut shots = Vec::new();
         for n in 0..3 {
             if let Some(dir) = &saved {
-                ui.screenshot = Some(dir.join(format!("busy-{id:?}-{n}.png")));
+                ui.shell.screenshot = Some(dir.join(format!("busy-{id:?}-{n}.png")));
             }
             shots.push(frame(&mut ui, &state));
             assert!(

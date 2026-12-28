@@ -221,7 +221,7 @@ impl View<'_, '_, '_> {
         } else {
             self.stars(card.stars, right, line, (11., self.theme.muted))?
         };
-        let title = card.title(self.ui.catalog.language()).to_owned();
+        let title = card.title(self.ui.shell.catalog.language()).to_owned();
         self.plain(
             &title,
             (x + 8., line.0, left - x - 14., line.1),
@@ -338,7 +338,7 @@ impl View<'_, '_, '_> {
     pub(super) fn store_detail(&mut self, state: &Settings) -> Result<(), String> {
         let store = &state.store;
         let theme = self.theme;
-        let language = self.ui.catalog.language().to_owned();
+        let language = self.ui.shell.catalog.language().to_owned();
         let detail = store.detail.as_ref();
         let card = detail
             .map(|d| &d.card)

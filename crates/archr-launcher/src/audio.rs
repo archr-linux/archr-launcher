@@ -12,6 +12,7 @@ use archr_ui::{
     sounds::{Event, Sounds},
     state::{Button, Outcome, Screen},
 };
+#[cfg(feature = "sdl")]
 use sdl2::mixer::{self, Channel, Chunk, Music};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -33,18 +34,26 @@ const OPENING_POLL_MS: u32 = 4;
 const FREQUENCY: i32 = 44100;
 const CHUNK_SIZE: i32 = 1024;
 /// Repeated moves cut the previous one; system sounds and the rest have their own.
+#[cfg(feature = "sdl")]
 const NAVIGATION: Channel = Channel(0);
+#[cfg(feature = "sdl")]
 const SYSTEM: Channel = Channel(1);
+#[cfg(feature = "sdl")]
 const OTHER: Channel = Channel(2);
 
 /// A decoded chunk is plain memory, handed from the loader to the owner once.
+#[cfg(feature = "sdl")]
 struct Loaded(Chunk);
 // SAFETY: the loader thread never touches a chunk after returning it.
+#[cfg(feature = "sdl")]
 unsafe impl Send for Loaded {}
+#[cfg(feature = "sdl")]
 type Chunks = HashMap<PathBuf, Loaded>;
 /// Frequency, format and channels the output was opened with.
+#[cfg(feature = "sdl")]
 type Spec = (i32, u16, i32);
 
+#[cfg(feature = "sdl")]
 enum Device {
     Closed,
     Loading(JoinHandle<Chunks>),
@@ -59,6 +68,7 @@ enum Device {
     Mute,
 }
 
+#[cfg(feature = "sdl")]
 pub struct Audio {
     sounds: Sounds,
     enabled: bool,
@@ -83,6 +93,7 @@ pub struct Audio {
     trace: bool,
 }
 
+#[cfg(feature = "sdl")]
 impl Audio {
     pub fn new(sounds: Sounds, enabled: bool, volume: u8) -> Self {
         let mut audio = Self {
@@ -429,12 +440,14 @@ impl Audio {
 }
 
 /// Opens the output with the launcher's request and its three channels.
+#[cfg(feature = "sdl")]
 fn open_output() -> Result<(), String> {
     mixer::open_audio(FREQUENCY, mixer::AUDIO_S16LSB, 2, CHUNK_SIZE)?;
     mixer::allocate_channels(3);
     Ok(())
 }
 
+#[cfg(feature = "sdl")]
 fn start(channel: Channel, chunk: &Chunk, volume: u8) {
     channel.set_volume(i32::from(volume) * mixer::MAX_VOLUME / 100);
     if let Err(error) = channel.play(chunk, 0) {
@@ -624,7 +637,7 @@ pub fn by_button(button: Button) -> Option<Event> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "sdl"))]
 pub(crate) mod tests {
     use super::*;
 

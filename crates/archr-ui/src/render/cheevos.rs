@@ -11,7 +11,7 @@ impl Ui<'_, '_> {
         theme: &Theme,
         art: Art<'_, '_>,
     ) -> Result<(), String> {
-        let current = self.catalog.text("menu.achievements");
+        let current = self.shell.catalog.text("menu.achievements");
         let style = theme.screens.achievements;
         // Under the theme's capsule header the ring carries the title
         // beside it, on the line the title would take.
@@ -36,7 +36,7 @@ impl Ui<'_, '_> {
         let pad = self.px(10.);
         let mut right = block.right() - pad;
         if sheet.hardcore && !style.ring {
-            let text = self.catalog.text("cheevos.hardcore");
+            let text = self.shell.catalog.text("cheevos.hardcore");
             let w = self.measure(&text, Face::Regular, 12.)? + self.px(18.) as u32;
             let chip = Rect::new(
                 right - w as i32,
@@ -63,11 +63,11 @@ impl Ui<'_, '_> {
         if !sheet.items.is_empty() && !style.ring {
             let line = Rect::new(x, block.y(), w, self.px(20.) as u32);
             self.label(
-                &self.catalog.text("cheevos.progress"),
+                &self.shell.catalog.text("cheevos.progress"),
                 (Face::Regular, 13., theme.muted),
                 line,
             )?;
-            let counts = self.catalog.format(
+            let counts = self.shell.catalog.format(
                 "cheevos.count",
                 &[
                     ("done", &done.to_string()),
@@ -99,7 +99,7 @@ impl Ui<'_, '_> {
         };
         if let Some(key) = message {
             self.label_aligned(
-                &self.catalog.text(key),
+                &self.shell.catalog.text(key),
                 (Face::Regular, 14., theme.muted),
                 Rect::new(list.x(), list.y(), list.width(), self.px(80.) as u32),
                 Align::Center,
@@ -219,6 +219,7 @@ impl Ui<'_, '_> {
                 }
             }
             let points = self
+                .shell
                 .catalog
                 .format("cheevos.points", &[("count", &item.points.to_string())]);
             let points_w = self.measure(&points, Face::Mono, 12.)?;
@@ -285,7 +286,7 @@ impl Ui<'_, '_> {
         };
         if let Some(key) = status {
             self.label(
-                &self.catalog.text(key),
+                &self.shell.catalog.text(key),
                 (Face::Regular, 13., theme.muted),
                 Rect::new(self.px(24.), y, (left - self.px(40.)).max(1) as u32, h),
             )?;
@@ -378,7 +379,7 @@ impl Ui<'_, '_> {
         )?;
         y += title_h;
         if total > 0 {
-            let counts = self.catalog.format(
+            let counts = self.shell.catalog.format(
                 "cheevos.count",
                 &[
                     ("done", &done.to_string()),
@@ -395,7 +396,7 @@ impl Ui<'_, '_> {
         }
         y += line_h + self.px(6.);
         if sheet.hardcore {
-            let text = self.catalog.text("cheevos.hardcore");
+            let text = self.shell.catalog.text("cheevos.hardcore");
             let cw = self.measure(&text, Face::Semibold, 12.)? + self.px(20.) as u32;
             let chip = Rect::new(x, y, cw, self.px(22.) as u32);
             self.rounded(chip, chip.height() as f32 / 2., theme.warning, None)?;

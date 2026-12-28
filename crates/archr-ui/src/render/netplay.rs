@@ -17,7 +17,7 @@ impl Ui<'_, '_> {
     }
     pub(super) fn lobby_page(&mut self, lobby: &Lobby, theme: &Theme) -> Result<(), String> {
         let right = self.status_header(theme)?;
-        let crumb = format!("{} /", self.catalog.text("start.games"));
+        let crumb = format!("{} /", self.shell.catalog.text("start.games"));
         let crumb_w = self.measure(&crumb, Face::Regular, 13.)?;
         self.label(
             &crumb,
@@ -25,7 +25,7 @@ impl Ui<'_, '_> {
             Rect::new(self.px(24.), 0, crumb_w, self.px(44.) as u32),
         )?;
         let title_x = self.px(24.) + crumb_w as i32 + self.px(8.);
-        let title = self.catalog.text("netplay.title");
+        let title = self.shell.catalog.text("netplay.title");
         self.label(
             &title,
             (Face::Semibold, 15., theme.text),
@@ -47,7 +47,7 @@ impl Ui<'_, '_> {
         };
         if let Some(key) = message {
             self.label(
-                &self.catalog.text(key),
+                &self.shell.catalog.text(key),
                 (Face::Regular, 15., theme.muted),
                 self.at((28., 60., 366., 24.)),
             )?;
@@ -65,7 +65,7 @@ impl Ui<'_, '_> {
         };
         if let Some(key) = note {
             self.label(
-                &self.catalog.text(key),
+                &self.shell.catalog.text(key),
                 (Face::Regular, 13., theme.muted),
                 self.at((24., self.frame.reference().1 - 48., 300., 48.)),
             )?;
@@ -109,7 +109,7 @@ impl Ui<'_, '_> {
                 let top = LIST.1 + y;
                 match item {
                     Item::Header(group) => self.label(
-                        &self.catalog.text(group.title()),
+                        &self.shell.catalog.text(group.title()),
                         (Face::Regular, 11., theme.dim_text),
                         self.at((LIST.0 + 12., top + 6., LIST.2 - 24., 16.)),
                     )?,
@@ -140,7 +140,7 @@ impl Ui<'_, '_> {
         }
         let ink = selection(selected, theme.text, theme.highlight_text);
         let sub_ink = selection(selected, theme.muted, theme.accent_text_secondary);
-        let status = self.catalog.text(room.rom.label());
+        let status = self.shell.catalog.text(room.rom.label());
         let status_ink = if selected {
             theme.highlight_text
         } else {
@@ -197,7 +197,7 @@ impl Ui<'_, '_> {
             Some(theme.border),
         )?;
         self.label(
-            &self.catalog.text("netplay.room"),
+            &self.shell.catalog.text("netplay.room"),
             (Face::Regular, 12., theme.muted),
             self.at((424., 62., 182., 16.)),
         )?;
@@ -207,7 +207,7 @@ impl Ui<'_, '_> {
             self.at((424., 85., 182., 22.)),
         )?;
         let relay = if room.relay.is_empty() {
-            self.catalog.text("netplay.none")
+            self.shell.catalog.text("netplay.none")
         } else {
             room.relay.clone()
         };
@@ -222,7 +222,7 @@ impl Ui<'_, '_> {
         ];
         for (n, (key, value, face)) in rows.into_iter().enumerate() {
             let y = 114. + n as f32 * 23.;
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             let label_w = self.measure(&label, Face::Regular, 13.)?;
             self.label(
                 &label,
@@ -253,7 +253,7 @@ impl Ui<'_, '_> {
             x += 20.;
         }
         self.label(
-            &self.catalog.text(room.rom.note()),
+            &self.shell.catalog.text(room.rom.note()),
             (Face::Regular, 12., ink),
             self.at((x, 217., 606. - x, 16.)),
         )
@@ -286,7 +286,7 @@ impl Ui<'_, '_> {
                 )?;
             }
             self.label(
-                &self.catalog.text(key),
+                &self.shell.catalog.text(key),
                 (
                     selection(on, Face::Regular, Face::Semibold),
                     15.,

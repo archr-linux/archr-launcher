@@ -356,7 +356,7 @@ fn frames(theme: &Theme, size: (u32, u32), out: Option<&Path>, tag: &str) {
     ui.theme_dir = Some(root.path().to_path_buf());
     ui.default_theme_dir = Some(themes().join("default"));
     ui.set_motion(archr_ui::motion::Motion::Off);
-    ui.catalog = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
+    ui.shell.catalog = I18n::load(Path::new("/nonexistent"), Some("pt_BR"), None);
     let theme = theme.fitted(size.0, size.1);
     ui.configure(&ttf, &creator, &theme, Some(root.path()))
         .unwrap();

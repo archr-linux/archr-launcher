@@ -164,7 +164,7 @@ impl Shape {
         screen: (640, 480),
     };
     pub fn of(width: u32, height: u32) -> Self {
-        let scale = crate::render::scale(width, height);
+        let scale = crate::metrics::scale(width, height);
         Self {
             aspect: Aspect::of(width, height),
             reference: (width as f32 / scale, height as f32 / scale),
@@ -301,7 +301,7 @@ pub struct Theme {
     /// How glyphs fit the pixel grid: "mono" (the default, approved on the
     /// device: stems snapped both ways), "light" (only heights snapped,
     /// the font's own widths and spacing) or "none".
-    pub font_hinting: crate::text::Hinting,
+    pub font_hinting: crate::style::Hinting,
     pub text_outline: Option<Outline>,
     /// Pictures of the browsing screens: the background and the frames.
     pub background_image: Option<PathBuf>,
@@ -858,7 +858,7 @@ impl Theme {
         }
         let began = std::time::Instant::now();
         let view = self.view_uncounted(id);
-        crate::render::span("theme view", began);
+        crate::metrics::span("theme view", began);
         self.view_memo.keep(id, self, &view);
         view
     }
@@ -1869,8 +1869,8 @@ fn choice<T: Copy>(value: &str, options: &[(&str, T)]) -> Option<T> {
 fn some<T>(value: T) -> Option<T> {
     Some(value)
 }
-fn hinting(value: String) -> Option<crate::text::Hinting> {
-    use crate::text::Hinting;
+fn hinting(value: String) -> Option<crate::style::Hinting> {
+    use crate::style::Hinting;
     match value.as_str() {
         "mono" => Some(Hinting::Mono),
         "light" => Some(Hinting::Light),

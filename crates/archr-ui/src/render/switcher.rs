@@ -59,11 +59,14 @@ impl Ui<'_, '_> {
     fn saved_badge(&mut self, game: &Recent, at: (i32, i32), theme: &Theme) -> Result<(), String> {
         let (text, ink) = match (&game.entry, game.left) {
             (Some(_), Some(left)) => {
-                let ago = self.catalog.relative_time(left, self.frame.unix);
-                let text = self.catalog.format("switcher.saved", &[("ago", &ago)]);
+                let ago = self.shell.catalog.relative_time(left, self.frame.unix);
+                let text = self
+                    .shell
+                    .catalog
+                    .format("switcher.saved", &[("ago", &ago)]);
                 (text, theme.highlight_bg)
             }
-            _ => (self.catalog.text("switcher.no_state"), theme.muted),
+            _ => (self.shell.catalog.text("switcher.no_state"), theme.muted),
         };
         let w = self.measure(&text, Face::Regular, 12.)?;
         let h = self.px(22.) as u32;
@@ -116,7 +119,7 @@ impl Ui<'_, '_> {
         }
         let header = self.frame.size(theme.header_height).round() as u32;
         let right = self.status_header(theme)?;
-        let title = self.catalog.text("switcher.title");
+        let title = self.shell.catalog.text("switcher.title");
         let pad = self.px(24.);
         self.label(
             &title,
@@ -129,7 +132,7 @@ impl Ui<'_, '_> {
         let side = picture_pixels(theme.switcher_side, width, height);
         let info = pixels(theme.switcher_info, width, height);
         if games.is_empty() {
-            let text = self.catalog.text(if self.loading {
+            let text = self.shell.catalog.text(if self.shell.loading {
                 "loading"
             } else {
                 "switcher.empty"
@@ -185,11 +188,12 @@ impl Ui<'_, '_> {
                 band,
                 Align::Center,
             )?;
-            let system = system_title(&game.system, data, &self.catalog);
+            let system = system_title(&game.system, data, &self.shell.catalog);
             let line = match game.left {
                 Some(left) => {
-                    let ago = self.catalog.relative_time(left, self.frame.unix);
-                    self.catalog
+                    let ago = self.shell.catalog.relative_time(left, self.frame.unix);
+                    self.shell
+                        .catalog
                         .format("switcher.played", &[("system", &system), ("ago", &ago)])
                 }
                 None => system,
@@ -231,7 +235,7 @@ impl Ui<'_, '_> {
         let summary = if games.is_empty() {
             String::new()
         } else {
-            self.catalog.format(
+            self.shell.catalog.format(
                 "switcher.position",
                 &[
                     ("n", &(at + 1).to_string()),
@@ -289,7 +293,7 @@ impl Ui<'_, '_> {
             *y = band.bottom();
             ui.label_aligned(text, (face, size, ink), band, Align::Center)
         };
-        let returning = self.catalog.text("resume.returning");
+        let returning = self.shell.catalog.text("resume.returning");
         line(
             self,
             &mut y,
@@ -301,7 +305,7 @@ impl Ui<'_, '_> {
         let name = boot.game.name.clone();
         line(self, &mut y, &name, (Face::Semibold, 22., theme.text), 28.)?;
         y += self.px(4.);
-        let system = system_title(&boot.game.system, data, &self.catalog);
+        let system = system_title(&boot.game.system, data, &self.shell.catalog);
         let when = boot
             .game
             .left
@@ -313,6 +317,7 @@ impl Ui<'_, '_> {
             (Some(_), false) => "resume.saved_switch",
         };
         let detail = self
+            .shell
             .catalog
             .format(key, &[("system", &system), ("when", &when)]);
         line(
@@ -343,7 +348,7 @@ impl Ui<'_, '_> {
         let hints = [('A', "resume.play_now"), ('B', "resume.to_menu")];
         let mut total = self.px(16.) * (hints.len() as i32 - 1);
         for (_, key) in hints {
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             total += self.px(26.) + self.measure(&label, Face::Regular, 13.)? as i32;
         }
         let end = info.x() + (info.width() as i32 + total) / 2 + self.px(24.);
@@ -433,7 +438,7 @@ impl Ui<'_, '_> {
         let card = picture_pixels(theme.switcher_card, width, height);
         let info = pixels(theme.switcher_info, width, height);
         if games.is_empty() {
-            let text = self.catalog.text(if self.loading {
+            let text = self.shell.catalog.text(if self.shell.loading {
                 "loading"
             } else {
                 "switcher.empty"
@@ -489,8 +494,8 @@ impl Ui<'_, '_> {
         self.focus_ring(ring, radius + out as f32, theme)?;
         // Above it: playing now, or when it was left.
         let above = match (at, game.left) {
-            (0, _) => self.catalog.text("switcher.now"),
-            (_, Some(left)) => self.catalog.relative_time(left, self.frame.unix),
+            (0, _) => self.shell.catalog.text("switcher.now"),
+            (_, Some(left)) => self.shell.catalog.relative_time(left, self.frame.unix),
             _ => String::new(),
         };
         let line_h = self.px(18.);
@@ -524,7 +529,7 @@ impl Ui<'_, '_> {
             band,
             Align::Center,
         )?;
-        let system = system_title(&game.system, data, &self.catalog);
+        let system = system_title(&game.system, data, &self.shell.catalog);
         let band = Rect::new(
             band.x(),
             band.bottom() + self.px(2.),
@@ -595,7 +600,7 @@ impl Ui<'_, '_> {
         let block = self.px(20.) + step * shown + self.px(28.) + self.px(30.) + self.px(30.);
         let mut y = (height as i32 - block) / 2;
         let center = |y: i32, h: i32| Rect::new(pad, y, room, h.max(1) as u32);
-        let returning = self.catalog.text("resume.returning");
+        let returning = self.shell.catalog.text("resume.returning");
         self.caps_label(
             &returning,
             (Face::Semibold, 12., theme.text_secondary),
@@ -612,7 +617,7 @@ impl Ui<'_, '_> {
             )?;
             y += step;
         }
-        let system = system_title(&boot.game.system, data, &self.catalog);
+        let system = system_title(&boot.game.system, data, &self.shell.catalog);
         let when = boot
             .game
             .left
@@ -624,6 +629,7 @@ impl Ui<'_, '_> {
             (Some(_), false) => "resume.saved_switch",
         };
         let detail = self
+            .shell
             .catalog
             .format(key, &[("system", &system), ("when", &when)]);
         let size = self
@@ -670,7 +676,7 @@ impl Ui<'_, '_> {
         let hints = [('A', "resume.play_now"), ('B', "resume.to_menu")];
         let mut total = self.px(16.) * (hints.len() as i32 - 1);
         for (_, key) in hints {
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             total += self.px(26.) + self.measure(&label, Face::Regular, 13.)? as i32;
         }
         let end = (width as i32 + total) / 2 + self.px(24.);
@@ -685,19 +691,23 @@ impl Ui<'_, '_> {
     }
     /// "today at 23:40", "yesterday at 23:40", else the day and time.
     fn resume_when(&self, unix: u64) -> String {
-        let clock_12 = self.status.as_ref().is_some_and(Status::clock_12);
+        let clock_12 = self.shell.status.as_ref().is_some_and(Status::clock_12);
         let time = crate::status::local_clock(unix, clock_12);
         let day = |t: u64| crate::status::local_time(t).map(|tm| (tm.tm_year, tm.tm_yday));
         let (then, now) = (day(unix), day(self.frame.unix));
         let yesterday = day(self.frame.unix.saturating_sub(86_400));
         if then.is_some() && then == now {
-            self.catalog.format("resume.today", &[("time", &time)])
+            self.shell
+                .catalog
+                .format("resume.today", &[("time", &time)])
         } else if then.is_some() && then == yesterday {
-            self.catalog.format("resume.yesterday", &[("time", &time)])
+            self.shell
+                .catalog
+                .format("resume.yesterday", &[("time", &time)])
         } else {
             let tm = crate::status::local_time(unix);
             let (d, m) = tm.map_or((0, 0), |tm| (tm.tm_mday, tm.tm_mon + 1));
-            self.catalog.format(
+            self.shell.catalog.format(
                 "resume.date",
                 &[
                     ("day", &format!("{d:02}")),

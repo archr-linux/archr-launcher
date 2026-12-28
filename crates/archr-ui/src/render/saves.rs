@@ -22,10 +22,10 @@ impl Ui<'_, '_> {
         let Some(tm) = crate::status::local_time(unix) else {
             return String::new();
         };
-        let clock_12 = self.status.as_ref().is_some_and(Status::clock_12);
-        let months = self.catalog.text("saves.months");
+        let clock_12 = self.shell.status.as_ref().is_some_and(Status::clock_12);
+        let months = self.shell.catalog.text("saves.months");
         let month = usize::try_from(tm.tm_mon).unwrap_or(0);
-        self.catalog.format(
+        self.shell.catalog.format(
             key,
             &[
                 ("day", &format!("{:02}", tm.tm_mday)),
@@ -39,8 +39,11 @@ impl Ui<'_, '_> {
     }
     fn slot_name(&self, save: &Save) -> String {
         match save.slot {
-            Some(n) => self.catalog.format("saves.slot", &[("n", &n.to_string())]),
-            None => self.catalog.text("saves.auto"),
+            Some(n) => self
+                .shell
+                .catalog
+                .format("saves.slot", &[("n", &n.to_string())]),
+            None => self.shell.catalog.text("saves.auto"),
         }
     }
     /// A picture filling `rect` (cropped), or the image icon on a plain box.
@@ -123,8 +126,11 @@ impl Ui<'_, '_> {
         theme: &Theme,
     ) -> Result<i32, String> {
         let name = data.games(system).get(game).map_or("", |g| g.name.as_str());
-        let trail = format!("{} / {name}", system_title(system, data, &self.catalog));
-        let current = self.catalog.text(key);
+        let trail = format!(
+            "{} / {name}",
+            system_title(system, data, &self.shell.catalog)
+        );
+        let current = self.shell.catalog.text(key);
         self.game_header((&trail, name), &current, true, theme)
     }
 
@@ -136,9 +142,10 @@ impl Ui<'_, '_> {
                 let count = progress.saves.len().to_string();
                 let ago = progress
                     .latest()
-                    .map(|at| self.catalog.relative_time(at, self.frame.unix))
+                    .map(|at| self.shell.catalog.relative_time(at, self.frame.unix))
                     .unwrap_or_default();
                 let full = self
+                    .shell
                     .catalog
                     .format("menu.saves_value", &[("count", &count), ("ago", &ago)]);
                 Some((full, count))
@@ -192,7 +199,10 @@ impl Ui<'_, '_> {
                 .and_then(|path| art.thumbs.and_then(|cache| cache.peek(path)));
             self.filled(texture, thumb, 5., theme)?;
             let soft = selection(selected, theme.dim_text, theme.accent_text_secondary);
-            let ago = self.catalog.relative_time(save.saved, self.frame.unix);
+            let ago = self
+                .shell
+                .catalog
+                .relative_time(save.saved, self.frame.unix);
             let x = thumb.right() + self.px(12.);
             let end = rect.right() - self.px(10.);
             // The date never loses characters: it shrinks, and when it
@@ -219,7 +229,7 @@ impl Ui<'_, '_> {
             let line = Rect::new(x, y + self.px(11.), room, self.px(20.) as u32);
             let title_w = self.measure(&title, face, 15.)?.min(room);
             self.label(&title, (face, 15., ink), line)?;
-            let note = self.catalog.text("saves.on_exit");
+            let note = self.shell.catalog.text("saves.on_exit");
             let note_w = self.measure(&note, Face::Regular, 11.)? as i32;
             // The automatic state says when it is written, where that fits.
             if save.slot.is_none() && title_w as i32 + self.px(23.) + note_w <= room as i32 {
@@ -267,14 +277,18 @@ impl Ui<'_, '_> {
                     Face::Regular,
                 ),
                 ("saves.emulator", save.emulator.clone(), Face::Regular),
-                ("saves.size", self.catalog.size(save.bytes), Face::Mono),
+                (
+                    "saves.size",
+                    self.shell.catalog.size(save.bytes),
+                    Face::Mono,
+                ),
             ];
             let line = self.px(27.);
             for (key, value, face) in facts {
                 if y + line > card.bottom() {
                     break;
                 }
-                let label = self.catalog.text(key);
+                let label = self.shell.catalog.text(key);
                 let lw = self.measure(&label, Face::Regular, 13.)?;
                 let room = card.width().saturating_sub(lw + self.px(12.) as u32).max(1);
                 let floor = self.frame.min_size();
@@ -306,18 +320,19 @@ impl Ui<'_, '_> {
     /// What playing `save` does, or why it cannot.
     fn save_note(&self, app: &App, save: &Save) -> String {
         match (save.kind, save.slot) {
-            _ if !save.playable => self.catalog.text("saves.note_other"),
+            _ if !save.playable => self.shell.catalog.text("saves.note_other"),
             (Kind::RetroArch, _) if app.progress.blocked == Some(Blocked::Hardcore) => {
-                self.catalog.text("saves.note_hardcore")
+                self.shell.catalog.text("saves.note_hardcore")
             }
             (Kind::RetroArch, _) if app.progress.blocked == Some(Blocked::Netplay) => {
-                self.catalog.text("saves.note_netplay")
+                self.shell.catalog.text("saves.note_netplay")
             }
             (Kind::RetroArch, Some(n)) => self
+                .shell
                 .catalog
                 .format("saves.note_slot", &[("n", &n.to_string())]),
-            (Kind::RetroArch, None) => self.catalog.text("saves.note_auto"),
-            (Kind::Standalone, _) => self.catalog.text("saves.note_state"),
+            (Kind::RetroArch, None) => self.shell.catalog.text("saves.note_auto"),
+            (Kind::Standalone, _) => self.shell.catalog.text("saves.note_state"),
         }
     }
     /// The saves' count and size, and the buttons.
@@ -325,12 +340,12 @@ impl Ui<'_, '_> {
         let saves = &app.progress.saves;
         let selected = saves.get(app.cursor);
         let total: u64 = saves.iter().map(|s| s.bytes).sum();
-        let summary = self.catalog.plural(
+        let summary = self.shell.catalog.plural(
             "saves.total",
             saves.len() as f64,
             &[
                 ("count", &saves.len().to_string()),
-                ("size", &self.catalog.size(total)),
+                ("size", &self.shell.catalog.size(total)),
             ],
         );
         let mut hints: Vec<(HintButton, &str)> = Vec::new();
@@ -411,9 +426,13 @@ impl Ui<'_, '_> {
                 (Face::Bold, size, theme.text),
                 Rect::new(x, shot.bottom() - self.px(48.), room, self.px(24.) as u32),
             )?;
-            let ago = self.catalog.relative_time(save.saved, self.frame.unix);
+            let ago = self
+                .shell
+                .catalog
+                .relative_time(save.saved, self.frame.unix);
             let date = self.when(save.saved, "saves.date_long");
             let line = self
+                .shell
                 .catalog
                 .format("saves.saved_line", &[("date", &date), ("ago", &ago)]);
             let size = self
@@ -501,7 +520,10 @@ impl Ui<'_, '_> {
                 (face, 14., theme.text),
                 Rect::new(x, middle - self.px(19.), room, self.px(19.) as u32),
             )?;
-            let ago = self.catalog.relative_time(save.saved, self.frame.unix);
+            let ago = self
+                .shell
+                .catalog
+                .relative_time(save.saved, self.frame.unix);
             self.label(
                 &ago,
                 (Face::Regular, 12., theme.text_secondary),
@@ -588,7 +610,11 @@ impl Ui<'_, '_> {
                     grid.width(),
                     (title_h - self.px(6.)).max(1) as u32,
                 );
-                self.label(&self.catalog.text(key), (Face::Bold, 15., theme.text), at)?;
+                self.label(
+                    &self.shell.catalog.text(key),
+                    (Face::Bold, 15., theme.text),
+                    at,
+                )?;
             }
         }
         for (n, shot) in shots.iter().enumerate().skip(first).take(page) {
@@ -657,12 +683,12 @@ impl Ui<'_, '_> {
             }
         }
         let total: u64 = shots.iter().map(|s| s.bytes).sum();
-        let summary = self.catalog.format(
+        let summary = self.shell.catalog.format(
             "shots.position",
             &[
                 ("n", &(app.cursor + 1).min(shots.len()).to_string()),
                 ("total", &shots.len().to_string()),
-                ("size", &self.catalog.size(total)),
+                ("size", &self.shell.catalog.size(total)),
             ],
         );
         let hints = [
@@ -681,7 +707,7 @@ impl Ui<'_, '_> {
         size: f32,
         theme: &Theme,
     ) -> Result<Rect, String> {
-        let text = self.catalog.text(key);
+        let text = self.shell.catalog.text(key);
         let (icon, gap, pad) = (self.px(12.), self.px(4.), self.px(7.));
         let tw = self.measure(&text, Face::Regular, size)? as i32;
         let h = self.px(if size > 11. { 24. } else { 20. });
@@ -794,7 +820,7 @@ impl Ui<'_, '_> {
         let left = self.hints(&hints, theme, width, y, footer)?;
         // ‹ › at the left edge: the pair is two 20px badges and a slash.
         let browse = [(HintButton::Pair('‹', '›'), "hint.browse")];
-        let label = self.catalog.text("hint.browse");
+        let label = self.shell.catalog.text("hint.browse");
         let w = self.measure(&label, Face::Regular, 13.)? as i32 + self.px(56.);
         if self.px(24.) + w < left - self.px(16.) {
             let end = (self.px(48.) + w) as u32;
@@ -823,9 +849,10 @@ impl Ui<'_, '_> {
             (Action::Play, Some(save), _) => {
                 let question = match save.slot {
                     Some(n) => self
+                        .shell
                         .catalog
                         .format("saves.play_question", &[("n", &n.to_string())]),
-                    None => self.catalog.text("saves.play_auto_question"),
+                    None => self.shell.catalog.text("saves.play_auto_question"),
                 };
                 let detail = match (!save.backup.is_empty(), save.kind) {
                     (false, _) => "saves.play_detail",
@@ -834,7 +861,7 @@ impl Ui<'_, '_> {
                 };
                 (
                     question,
-                    self.catalog.text(detail),
+                    self.shell.catalog.text(detail),
                     save.picture.as_ref(),
                     save.saved,
                 )
@@ -842,16 +869,17 @@ impl Ui<'_, '_> {
             (Action::DeleteSave, Some(save), _) => {
                 let question = match save.slot {
                     Some(n) => self
+                        .shell
                         .catalog
                         .format("saves.delete_question", &[("n", &n.to_string())]),
-                    None => self.catalog.text("saves.delete_auto_question"),
+                    None => self.shell.catalog.text("saves.delete_auto_question"),
                 };
-                let detail = self.catalog.text("saves.delete_detail");
+                let detail = self.shell.catalog.text("saves.delete_detail");
                 (question, detail, save.picture.as_ref(), save.saved)
             }
             (Action::DeleteShot, _, Some(shot)) => (
-                self.catalog.text("shots.delete_question"),
-                self.catalog.text("shots.delete_detail"),
+                self.shell.catalog.text("shots.delete_question"),
+                self.shell.catalog.text("shots.delete_detail"),
                 Some(&shot.path),
                 shot.taken,
             ),
@@ -880,6 +908,7 @@ impl Ui<'_, '_> {
     ) -> Result<(), String> {
         const LISTED: usize = 4;
         let question = self
+            .shell
             .catalog
             .format("remove.question", &[("name", &removal.name)]);
         let mut lines: Vec<String> = removal.shown.iter().take(LISTED).cloned().collect();
@@ -887,24 +916,29 @@ impl Ui<'_, '_> {
         if more > 0 {
             let count = more.to_string();
             let text = self
+                .shell
                 .catalog
                 .plural("remove.more", more as f64, &[("count", &count)]);
             lines.push(text);
         }
         if removal.media > 0 {
             let (n, count) = (removal.media as f64, removal.media.to_string());
-            lines.push(self.catalog.plural("remove.media", n, &[("count", &count)]));
+            lines.push(
+                self.shell
+                    .catalog
+                    .plural("remove.media", n, &[("count", &count)]),
+            );
         }
         let folder = removal.shown.iter().any(|s| s.ends_with('/'));
         if removal.port && !folder {
-            lines.push(self.catalog.text("remove.script_only"));
+            lines.push(self.shell.catalog.text("remove.script_only"));
         }
-        lines.push(self.catalog.text(if removal.port && folder {
+        lines.push(self.shell.catalog.text(if removal.port && folder {
             "remove.port_detail"
         } else {
             "remove.game_detail"
         }));
-        let system = super::system_title(&removal.system, data, &self.catalog);
+        let system = super::system_title(&removal.system, data, &self.shell.catalog);
         let texture = data
             .games(&removal.system)
             .iter()
@@ -931,6 +965,7 @@ impl Ui<'_, '_> {
     ) -> Result<(), String> {
         const LISTED: usize = 3;
         let question = self
+            .shell
             .catalog
             .format("restore.question", &[("name", &restore.name)]);
         let mut lines: Vec<String> = restore.shown.iter().take(LISTED).cloned().collect();
@@ -938,16 +973,21 @@ impl Ui<'_, '_> {
         if more > 0 {
             let count = more.to_string();
             let text = self
+                .shell
                 .catalog
                 .plural("remove.more", more as f64, &[("count", &count)]);
             lines.push(text);
         }
         if restore.keys > 0 {
             let (n, count) = (restore.keys as f64, restore.keys.to_string());
-            lines.push(self.catalog.plural("restore.keys", n, &[("count", &count)]));
+            lines.push(
+                self.shell
+                    .catalog
+                    .plural("restore.keys", n, &[("count", &count)]),
+            );
         }
-        lines.push(self.catalog.text("restore.detail"));
-        let system = super::system_title(&restore.system, data, &self.catalog);
+        lines.push(self.shell.catalog.text("restore.detail"));
+        let system = super::system_title(&restore.system, data, &self.shell.catalog);
         let texture = data
             .games(&restore.system)
             .iter()
@@ -1126,7 +1166,7 @@ impl Ui<'_, '_> {
                 (focused, danger),
                 (fill, border, ink, face),
             )?;
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             let floor = self.frame.min_size();
             let lw_room = rect.width().saturating_sub(self.px(40.) as u32).max(1);
             let size = self
@@ -1298,7 +1338,7 @@ impl Ui<'_, '_> {
                 let radius = self.px(10.) as f32;
                 self.answer_button(theme, rect, radius, (focused, n == 1 && !play), plain)?
             };
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             let floor = self.frame.min_size();
             let lw_room = rect.width().saturating_sub(self.px(16.) as u32).max(1);
             let size = self

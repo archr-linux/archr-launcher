@@ -403,7 +403,7 @@ fn shelves_draw(run: &mut Run) {
         app.handle(Button::B, &data);
         // Pushed a second and a half before the pinned clock: its timer
         // stands at the same place on every run.
-        ui.toasts.push(
+        ui.shell.toasts.push(
             Toast::new(Kind::Info, Category::Updates, "Atualização disponível")
                 .detail("3 pacotes do sistema estão prontos para instalar."),
             instant - std::time::Duration::from_millis(1500),
@@ -733,9 +733,9 @@ fn every_screen_table_draws_at_every_size(run: &mut Run) {
         settings.wifi_ssid = "Casa".into();
         shot(&mut ui, "teclado", &fresh(), Some(&settings));
         // [app]: an app's catalog (API 4) with the focused item's picture.
-        ui.app = Some(app_session(&pictures_at[0]));
+        ui.shell.app = Some(app_session(&pictures_at[0]));
         shot(&mut ui, "app", &fresh(), None);
-        ui.app = None;
+        ui.shell.app = None;
     }
     run.keep = keep;
 }
@@ -826,7 +826,7 @@ fn an_app_shows_its_pictures_in_every_view() {
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
             let mut covers =
                 archr_ui::covers::CoverCache::new(&creator, root.path().join("c"), 320, 240);
-            ui.app = Some(app_session(&picture));
+            ui.shell.app = Some(app_session(&picture));
             let mut app = App::new(10);
             app.set_view(&view);
             let data = FakeData::default();
@@ -918,13 +918,13 @@ fn a_layer_keeps_its_hints_bright() {
             "{dir}: a question's hints dimmed ({asked} < {plain})"
         );
         let mut session = app_session(&picture);
-        ui.app = Some(session.clone());
+        ui.shell.app = Some(session.clone());
         let screen = light(&mut ui, None);
         session.ask = Some(archr_ui::apps::Ask {
             text: "Baixar?".into(),
             ..Default::default()
         });
-        ui.app = Some(session.clone());
+        ui.shell.app = Some(session.clone());
         let asked = light(&mut ui, None);
         assert!(
             asked * 10 >= screen * 9,
@@ -935,13 +935,13 @@ fn a_layer_keeps_its_hints_bright() {
             archr_ui::keyboard::Mode::Text,
             String::new(),
         ));
-        ui.app = Some(session);
+        ui.shell.app = Some(session);
         let typing = light(&mut ui, None);
         assert!(
             typing * 10 >= screen * 9,
             "{dir}: an app's keyboard dims its hints ({typing} < {screen})"
         );
-        ui.app = None;
+        ui.shell.app = None;
     }
 }
 
@@ -1016,6 +1016,6 @@ fn ellegance_frame_cost() {
     app.handle(Button::A, &data);
     cost(&mut ui, "jogos", &app);
     app.handle(Button::B, &data);
-    ui.app = Some(app_session(&picture));
+    ui.shell.app = Some(app_session(&picture));
     cost(&mut ui, "app", &app);
 }

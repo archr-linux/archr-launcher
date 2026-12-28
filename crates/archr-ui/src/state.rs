@@ -597,8 +597,8 @@ impl Nav {
     /// taller selected one among them; a centered one, the rows it spans.
     pub fn of(layout: &Layout, (width, height): (u32, u32)) -> Self {
         let list = &layout.list;
-        let scale = crate::render::scale(width, height);
-        let area = crate::render::pixels(list.rect, width, height).height() as f32;
+        let scale = crate::metrics::scale(width, height);
+        let area = crate::metrics::pixel_height(list.rect.h, height) as f32;
         let pixels = |fraction: f32| (fraction * 480. * scale).round();
         let pitch = (pixels(list.row) + pixels(list.gap)).max(1.);
         let taller = match list.scroll {
@@ -889,7 +889,7 @@ impl App {
         let id = system.trim_start_matches('@');
         self.games_navs
             .get(id)
-            .or_else(|| crate::render::shared_system(id).and_then(|o| self.games_navs.get(o)))
+            .or_else(|| crate::metrics::shared_system(id).and_then(|o| self.games_navs.get(o)))
             .copied()
             .unwrap_or(self.games_nav)
     }

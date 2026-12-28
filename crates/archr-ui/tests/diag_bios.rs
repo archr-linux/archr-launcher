@@ -105,7 +105,7 @@ fn diagnostics_and_bios_draw_in_every_language() {
     off.cursor = 4;
     off.values.insert(Id::ErrorReports, "0".into());
     for language in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in [
             ("diagnostico", diagnostics()),
             ("diagnostico-gerando", running.clone()),
@@ -115,7 +115,7 @@ fn diagnostics_and_bios_draw_in_every_language() {
             ("bios-livre", question.clone()),
             ("bios-msx", msx.clone()),
         ] {
-            ui.screenshot = Some(dir.join(format!("{name}-{language}.png")));
+            ui.shell.screenshot = Some(dir.join(format!("{name}-{language}.png")));
             ui.draw_with_settings(
                 &App::new(9),
                 &FakeData::default(),

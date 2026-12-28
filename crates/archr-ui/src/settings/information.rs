@@ -1,6 +1,6 @@
 //! System information model and two-column navigation, independent of settings rows.
 use super::{Effect, Page, Settings};
-use crate::{icons::Glyph, state::Button};
+use crate::{glyph::Glyph, state::Button};
 
 pub(crate) const CPU: usize = 0;
 pub(crate) const STORAGE: usize = 3;

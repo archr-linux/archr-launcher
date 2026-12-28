@@ -199,6 +199,7 @@ impl View<'_, '_, '_> {
                 self.tr("settings.connected")
             } else {
                 self.ui
+                    .shell
                     .catalog
                     .format("settings.connected_ip", &[("ip", &state.access_ip)])
             };
@@ -268,6 +269,7 @@ impl View<'_, '_, '_> {
         let (caption, rule) = match state.keyboard_target {
             Some(Id::WifiSwitch) => (
                 self.ui
+                    .shell
                     .catalog
                     .format("settings.password_of", &[("name", &state.wifi_ssid)]),
                 Some(if keyboard.optional {
@@ -345,7 +347,10 @@ impl View<'_, '_, '_> {
                 .icon(eye, self.rect((584., 84., 18., 18.)), self.theme.muted)?;
         }
         let submit = Self::submit_key(state);
-        let labels = (self.tr("settings.space"), self.ui.catalog.text(submit));
+        let labels = (
+            self.tr("settings.space"),
+            self.ui.shell.catalog.text(submit),
+        );
         self.ui
             .keyboard_keys(keyboard, 129., (&labels.0, &labels.1), self.theme)
     }
@@ -393,7 +398,7 @@ impl View<'_, '_, '_> {
             &cancel,
             (14., theme.highlight_bg, Align::Left),
         )?;
-        let submit = self.ui.catalog.text(Self::submit_key(state));
+        let submit = self.ui.shell.catalog.text(Self::submit_key(state));
         self.text_face(
             (448., head, 160., 30.),
             &submit,
@@ -512,7 +517,7 @@ impl View<'_, '_, '_> {
             12.,
         )?;
         let headline = if scrape.running || scrape.outcome.is_some() {
-            let count = self.ui.catalog.format(
+            let count = self.ui.shell.catalog.format(
                 "settings.scrape_count",
                 &[
                     ("done", &scrape.done.to_string()),
@@ -541,7 +546,7 @@ impl View<'_, '_, '_> {
                 self.theme.highlight_bg,
                 false,
             )?;
-            let found = self.ui.catalog.format(
+            let found = self.ui.shell.catalog.format(
                 "settings.scrape_found",
                 &[
                     ("found", &scrape.scraped.to_string()),

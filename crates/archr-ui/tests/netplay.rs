@@ -109,31 +109,31 @@ fn every_locale_renders_the_lobby_and_menu_without_warnings() {
     let (app, data) = (App::new(10), FakeData::default());
     let shots = std::env::var_os("ARCHR_NETPLAY_SHOTS").map(std::path::PathBuf::from);
     for language in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         let mut lobby = Lobby::default();
-        ui.lobby = Some(Lobby::default());
+        ui.shell.lobby = Some(Lobby::default());
         ui.draw(&app, &data, &theme, None).unwrap(); // loading
         lobby.set(sample(), false);
-        ui.lobby = Some(lobby);
+        ui.shell.lobby = Some(lobby);
         ui.draw(&app, &data, &theme, None).unwrap();
         if let Some(dir) = &shots {
-            ui.screenshot = Some(dir.join(format!("lobby-{language}.png")));
+            ui.shell.screenshot = Some(dir.join(format!("lobby-{language}.png")));
             ui.draw(&app, &data, &theme, None).unwrap();
         }
-        ui.lobby.as_mut().unwrap().handle(Button::A);
-        ui.lobby.as_mut().unwrap().handle(Button::Down);
+        ui.shell.lobby.as_mut().unwrap().handle(Button::A);
+        ui.shell.lobby.as_mut().unwrap().handle(Button::Down);
         if let Some(dir) = &shots {
-            ui.screenshot = Some(dir.join(format!("menu-{language}.png")));
+            ui.shell.screenshot = Some(dir.join(format!("menu-{language}.png")));
         }
         ui.draw(&app, &data, &theme, None).unwrap();
         // Defensive: a menu left open over no rooms must not panic the renderer.
-        ui.lobby = Some(Lobby {
+        ui.shell.lobby = Some(Lobby {
             menu: Some(0),
             loading: false,
             ..Lobby::default()
         });
         ui.draw(&app, &data, &theme, None).unwrap();
-        ui.lobby = Some(Lobby {
+        ui.shell.lobby = Some(Lobby {
             failed: true,
             loading: false,
             ..Lobby::default()

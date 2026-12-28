@@ -128,20 +128,20 @@ impl Ui<'_, '_> {
         let (title, subtitle) = match &game {
             Some((system, n)) => {
                 let found = data.games(system).get(*n);
-                let mut line = system_title(system, data, &self.catalog);
+                let mut line = system_title(system, data, &self.shell.catalog);
                 if let Some(year) = found.and_then(|g| g.year) {
                     line = format!("{line} · {year}");
                 }
                 (
-                    found.map_or_else(|| self.catalog.text("menu.title"), |g| g.name.clone()),
+                    found.map_or_else(|| self.shell.catalog.text("menu.title"), |g| g.name.clone()),
                     line,
                 )
             }
             None => (
-                self.catalog.text("menu.title"),
+                self.shell.catalog.text("menu.title"),
                 app.list_system().map_or_else(
-                    || self.catalog.text("systems.title"),
-                    |system| system_title(system, data, &self.catalog),
+                    || self.shell.catalog.text("systems.title"),
+                    |system| system_title(system, data, &self.shell.catalog),
                 ),
             ),
         };
@@ -257,7 +257,7 @@ impl Ui<'_, '_> {
                     ink
                 };
                 self.icon(glyph(item), icon, ink_icon)?;
-                let label = self.catalog.text(quick_key(item));
+                let label = self.shell.catalog.text(quick_key(item));
                 let at = Rect::new(
                     rect.x() + 2,
                     rect.y() + px(self, 32.),
@@ -291,7 +291,7 @@ impl Ui<'_, '_> {
             if titled(n) {
                 let key = section(item).unwrap_or_default();
                 self.caps_label(
-                    &self.catalog.text(key),
+                    &self.shell.catalog.text(key),
                     (Face::Semibold, 10., theme.muted),
                     Rect::new(
                         left + px(self, 4.),
@@ -325,7 +325,7 @@ impl Ui<'_, '_> {
                     .quick_module(*m, data)
                     .map(|(_, q)| q.label.clone())
                     .unwrap_or_default(),
-                _ => self.catalog.text(quick_key(item)),
+                _ => self.shell.catalog.text(quick_key(item)),
             };
             let face = if focused {
                 Face::Semibold
@@ -379,21 +379,25 @@ impl Ui<'_, '_> {
                 QuickItem::Saves | QuickItem::Shots => {
                     self.progress_value(app, *item).map(|(_, short)| short)
                 }
-                QuickItem::Core => Some(app.core_label(&self.catalog)),
-                QuickItem::Mangohud => Some(self.catalog.text(match app.selected_mangohud().0 {
-                    "" => "menu.as_system",
-                    "1" => "settings.on",
-                    _ => "settings.off",
-                })),
-                QuickItem::Npu => Some(self.catalog.text(match app.selected_npu().0 {
+                QuickItem::Core => Some(app.core_label(&self.shell.catalog)),
+                QuickItem::Mangohud => {
+                    Some(self.shell.catalog.text(match app.selected_mangohud().0 {
+                        "" => "menu.as_system",
+                        "1" => "settings.on",
+                        _ => "settings.off",
+                    }))
+                }
+                QuickItem::Npu => Some(self.shell.catalog.text(match app.selected_npu().0 {
                     "" => "menu.as_system",
                     value => crate::settings::npu_label(value),
                 })),
-                QuickItem::OutputScale => Some(self.catalog.text(match app.selected_output().0 {
-                    "" => "menu.as_system",
-                    value => crate::settings::output_scale_label(value),
-                })),
-                QuickItem::Compat => Some(self.catalog.text(super::compat_texts(app).0)),
+                QuickItem::OutputScale => {
+                    Some(self.shell.catalog.text(match app.selected_output().0 {
+                        "" => "menu.as_system",
+                        value => crate::settings::output_scale_label(value),
+                    }))
+                }
+                QuickItem::Compat => Some(self.shell.catalog.text(super::compat_texts(app).0)),
                 _ => None,
             };
             let tx = icon.right() + px(self, 12.);

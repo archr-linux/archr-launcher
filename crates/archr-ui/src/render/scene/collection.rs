@@ -728,10 +728,10 @@ impl<'t> Ui<'_, 't> {
             let text_cache = self
                 .text
                 .as_mut()
-                .ok_or_else(|| self.catalog.text("error.font_init"))?;
+                .ok_or_else(|| self.shell.catalog.text("error.font_init"))?;
             text_cache
                 .draw_ex(&mut self.canvas, line, style, at, turn)
-                .map_err(|e| localized_error(&self.catalog, e))?;
+                .map_err(|e| localized_error(&self.shell.catalog, e))?;
         }
         Ok(())
     }

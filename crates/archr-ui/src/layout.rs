@@ -5,7 +5,7 @@
 //! the theme's top-level geometry; any other view starts from it and takes
 //! the builtin theme's table for that id, then the theme's own. Values out of
 //! range are limited, unknown keys are logged and ignored.
-pub use crate::text::Align;
+pub use crate::style::Align;
 use crate::theme::{Gradient, Rect01, Theme};
 use toml::{Table, Value};
 mod home;
@@ -989,6 +989,7 @@ mod tests {
         view
     }
     #[test]
+    #[cfg(feature = "sdl")]
     fn the_classic_layout_matches_the_grafite_pixels() {
         let lista = View::lista(&Theme::builtin());
         let px = |r: Rect01| crate::render::pixels(r, 640, 480);

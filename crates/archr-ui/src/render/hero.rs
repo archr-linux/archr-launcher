@@ -71,7 +71,7 @@ impl Ui<'_, '_> {
         )?;
 
         // Back to the system, in a capsule of glass; the status at the right.
-        let name = system_title(system, data, &self.catalog);
+        let name = system_title(system, data, &self.shell.catalog);
         let margin = self.px(28.);
         let capsule = self.back_capsule(&name, theme)?;
         self.status_header(theme)?;
@@ -138,7 +138,7 @@ impl Ui<'_, '_> {
             facts.push(details.genre.trim().to_owned());
         }
         if let Some(players) = &game.players {
-            facts.push(self.catalog.players(players));
+            facts.push(self.shell.catalog.players(players));
         }
         if !details.developer.trim().is_empty() {
             facts.push(details.developer.trim().to_owned());
@@ -209,8 +209,11 @@ impl Ui<'_, '_> {
         let buttons_y = y + self.px(12.);
         self.hero_actions(app, game.favorite, (margin, buttons_y, button_h), theme)?;
         if let Some(at) = game.last_played {
-            let ago = self.catalog.relative_time(at, self.frame.unix);
-            let played = self.catalog.format("details.played", &[("ago", &ago)]);
+            let ago = self.shell.catalog.relative_time(at, self.frame.unix);
+            let played = self
+                .shell
+                .catalog
+                .format("details.played", &[("ago", &ago)]);
             self.label(
                 &played,
                 (Face::Regular, 12., theme.muted),
@@ -241,7 +244,7 @@ impl Ui<'_, '_> {
         for (n, key) in DETAILS_ACTIONS.iter().enumerate() {
             let focused = app.details_focus == n;
             let rect = if n == 0 {
-                let label = self.catalog.text(key);
+                let label = self.shell.catalog.text(key);
                 let icon = self.px(13.);
                 let tw = self.measure(&label, Face::Semibold, 14.)? as i32;
                 let pw = self.px(16.) + icon + self.px(8.) + tw + self.px(20.);
@@ -314,8 +317,9 @@ impl Ui<'_, '_> {
         (x, top): (i32, i32),
     ) -> Result<(), String> {
         let Frame { width, height, .. } = self.frame;
-        let name = system_title(system, data, &self.catalog);
+        let name = system_title(system, data, &self.shell.catalog);
         let title = self
+            .shell
             .catalog
             .format("details.more_from", &[("system", &name)]);
         let title_h = self.px(22.);

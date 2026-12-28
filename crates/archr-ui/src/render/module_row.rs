@@ -103,7 +103,7 @@ impl Ui<'_, '_> {
         let line = (f32::from(self.frame.font_size(size)) * 1.45).round() as i32;
         let mut y = rect.bottom() + self.px(10.);
         let width = rect.width();
-        let left = origin(module, &self.catalog);
+        let left = origin(module, &self.shell.catalog);
         let lw = self.measure(&left, Face::Mono, size)?;
         let who = author(module);
         let aw = self.measure(who, Face::Regular, size)?;

@@ -4,12 +4,23 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# The SDL launcher (the binary, its sounds and video previews). Without it
+# the library is the core both launchers share (`host`, state, services).
+default = ["sdl"]
+sdl = ["dep:sdl2", "archr-ui/sdl"]
+
+[[bin]]
+name = "archr-launcher"
+path = "src/main.rs"
+required-features = ["sdl"]
+
 [dependencies]
 libc = "0.2"
 archr-io = { path = "../archr-io" }
 archr-config = { path = "../archr-config" }
-archr-ui = { path = "../archr-ui" }
-sdl2 = { version = "0.38", features = ["ttf", "image", "mixer"] }
+archr-ui = { path = "../archr-ui", default-features = false }
+sdl2 = { version = "0.38", features = ["ttf", "image", "mixer"], optional = true }
 archr-index = { path = "../archr-index" }
 archr-scraper = { path = "../archr-scraper" }
 archr-cheevos = { path = "../archr-cheevos" }

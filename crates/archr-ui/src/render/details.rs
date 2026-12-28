@@ -99,7 +99,7 @@ impl Ui<'_, '_> {
     /// Over a playing preview: a "Preview" tag and a thin progress line.
     fn preview_marks(&mut self, inner: Rect, progress: f32, theme: &Theme) -> Result<(), String> {
         let edge = self.px(10.);
-        let text = self.catalog.text("details.preview");
+        let text = self.shell.catalog.text("details.preview");
         let (icon, gap, pad) = (self.px(12.), self.px(6.), self.px(8.));
         let tw = self.measure(&text, Face::Regular, 11.)? as i32;
         let tag = Rect::new(
@@ -208,7 +208,7 @@ impl Ui<'_, '_> {
         data: &dyn DataSource,
         theme: &Theme,
     ) -> Result<(), String> {
-        let trail = system_title(system, data, &self.catalog);
+        let trail = system_title(system, data, &self.shell.catalog);
         self.look.outlining = true;
         let drawn = self.crumbs(&trail, game, theme);
         self.look.outlining = false;
@@ -345,7 +345,11 @@ impl Ui<'_, '_> {
         let mut facts = Vec::new();
         let mut add = |key, value: &str| {
             if !value.trim().is_empty() {
-                facts.push((self.catalog.text(key), value.trim().to_owned(), theme.text));
+                facts.push((
+                    self.shell.catalog.text(key),
+                    value.trim().to_owned(),
+                    theme.text,
+                ));
             }
         };
         add("details.genre", &details.genre);
@@ -359,9 +363,9 @@ impl Ui<'_, '_> {
             add("details.publisher", &details.publisher);
         }
         // System and last played; the date goes before the text ever shrinks away.
-        let mut subtitle = vec![system_title(system, data, &self.catalog)];
+        let mut subtitle = vec![system_title(system, data, &self.shell.catalog)];
         if let Some(played) = game.last_played {
-            subtitle.push(self.catalog.relative_time(played, self.frame.unix));
+            subtitle.push(self.shell.catalog.relative_time(played, self.frame.unix));
         }
         let buttons = self.details_buttons(app, game);
         let sheet = Sheet {
@@ -370,7 +374,7 @@ impl Ui<'_, '_> {
             facts,
             rating: details.rating,
             text: details.description.trim(),
-            placeholder: system_title(system, data, &self.catalog),
+            placeholder: system_title(system, data, &self.shell.catalog),
             buttons,
             focus: app.details_focus,
             scroll: app.details_scroll,
@@ -389,11 +393,11 @@ impl Ui<'_, '_> {
             .iter()
             .enumerate()
             .map(|(n, key)| Button {
-                label: self.catalog.text(key),
+                label: self.shell.catalog.text(key),
                 icon: (n == 1).then_some(Icon::Star(game.favorite)),
                 // Sized for both of its states (resting, and dots with
                 // "Scraping…"), so a running job never moves the row.
-                busy: (n == 2).then(|| self.catalog.text("details.rescraping")),
+                busy: (n == 2).then(|| self.shell.catalog.text("details.rescraping")),
                 working: n == 2 && app.rescraping,
                 disabled: n == 2 && (!app.can_rescrape || app.rescraping),
                 progress: None,
@@ -510,7 +514,7 @@ impl Ui<'_, '_> {
             self.divider(info.x(), y - 1, info.width(), theme.border)?;
         }
         if let Some(rating) = sheet.rating.filter(|_| y + line + pad * 2 <= info.bottom()) {
-            let label = self.catalog.text("details.rating");
+            let label = self.shell.catalog.text("details.rating");
             let lw = self.measure(&label, Face::Regular, 12.)?;
             self.label(
                 &label,
@@ -518,7 +522,7 @@ impl Ui<'_, '_> {
                 Rect::new(info.x(), y + pad, lw.max(1), line as u32),
             )?;
             let score = format!("{:.1}", f32::from(rating) / 20.)
-                .replace('.', &self.catalog.text("details.decimal"));
+                .replace('.', &self.shell.catalog.text("details.decimal"));
             let sw = self.measure(&score, Face::Regular, 12.)?;
             self.label(
                 &score,
@@ -670,7 +674,7 @@ impl Ui<'_, '_> {
         if transfer.now.done == 0 && transfer.now.total == 0 {
             return Ok(());
         }
-        let (text, left) = crate::progress::describe(&self.catalog, transfer.now);
+        let (text, left) = crate::progress::describe(&self.shell.catalog, transfer.now);
         let mut room = area.width();
         if let Some(left) = left {
             let width = self.measure(&left, Face::Regular, 12.)?;
@@ -692,7 +696,7 @@ impl Ui<'_, '_> {
         if text.is_empty() {
             self.details_overflow = 0;
             let lines = self.wrap(
-                &self.catalog.text("details.no_description"),
+                &self.shell.catalog.text("details.no_description"),
                 Face::Regular,
                 13.,
                 area.width(),

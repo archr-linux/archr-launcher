@@ -116,7 +116,7 @@ impl View<'_, '_, '_> {
     }
     /// "9,4 de 17,5 MB · 2,6 MB/s" and "faltam ~4 s" when the speed is known.
     fn transfer_text(&self, transfer: Transfer) -> (String, Option<String>) {
-        crate::progress::describe(&self.ui.catalog, transfer)
+        crate::progress::describe(&self.ui.shell.catalog, transfer)
     }
     /// A row that carries its own wait (Progresso-linha): the title and the
     /// percent, a thin bar, then what it is doing with the bytes and the

@@ -106,7 +106,7 @@ impl<'t> Ui<'_, 't> {
             }
             Tab::Library => {
                 let count = shelves.first().map_or(0, |s| s.items.len());
-                let note = self.catalog.plural(
+                let note = self.shell.catalog.plural(
                     "home.systems_count",
                     count as f64,
                     &[("count", &count.to_string())],
@@ -118,7 +118,7 @@ impl<'t> Ui<'_, 't> {
             }
             Tab::Favorites => {
                 let count: usize = shelves.iter().map(|s| s.items.len()).sum();
-                let note = self.catalog.plural(
+                let note = self.shell.catalog.plural(
                     "games.count",
                     count as f64,
                     &[("count", &count.to_string())],
@@ -129,7 +129,7 @@ impl<'t> Ui<'_, 't> {
             }
         }
         if shelves.is_empty() {
-            let text = self.catalog.text("home.empty");
+            let text = self.shell.catalog.text("home.empty");
             let rect = self.area(home.library.rect);
             self.label_aligned(
                 &text,
@@ -164,7 +164,7 @@ impl<'t> Ui<'_, 't> {
             if on {
                 self.rounded(cell, h as f32 / 2., alpha(theme.text, 0x33), None)?;
             }
-            let text = self.catalog.text(own.key());
+            let text = self.shell.catalog.text(own.key());
             let style = if on {
                 (Face::Semibold, 12., theme.text)
             } else {
@@ -178,7 +178,7 @@ impl<'t> Ui<'_, 't> {
     /// The Library's and the Favorites' large title, a note at its right.
     fn heading(&mut self, home: &Home, tab: Tab, note: &str, theme: &Theme) -> Result<(), String> {
         let rect = self.area(home.heading);
-        let text = self.catalog.text(tab.key());
+        let text = self.shell.catalog.text(tab.key());
         let size = home.heading_size * 480.;
         self.label(&text, (Face::Bold, size, theme.text), rect)?;
         self.label_aligned(
@@ -254,7 +254,7 @@ impl<'t> Ui<'_, 't> {
         focused: &Item,
     ) -> Result<(), String> {
         let rect = self.area(home.hero.rect);
-        let catalog = &self.catalog;
+        let catalog = &self.shell.catalog;
         let game_line = |system: &str, game: usize| {
             let Some(g) = data.games(system).get(game) else {
                 return String::new();
@@ -589,8 +589,8 @@ impl<'t> Ui<'_, 't> {
                 break;
             }
             let title = match &shelf.system {
-                Some(system) => system_title(system, data, &self.catalog),
-                None => self.catalog.text(shelf_title(shelf.kind)),
+                Some(system) => system_title(system, data, &self.shell.catalog),
+                None => self.shell.catalog.text(shelf_title(shelf.kind)),
             };
             let ink = if n == focus_shelf {
                 theme.text
@@ -821,7 +821,7 @@ impl<'t> Ui<'_, 't> {
         );
         let path = self.art.as_ref().and_then(|a| a.key(system));
         if !self.console_image(inner, path.as_ref(), 255) {
-            let text = short_label(system, &self.catalog);
+            let text = short_label(system, &self.shell.catalog);
             self.label_aligned(
                 &text,
                 (Face::Semibold, 13., theme.text_secondary),
@@ -939,7 +939,7 @@ impl<'t> Ui<'_, 't> {
                 .iter()
                 .find(|s| s.name == *system)
                 .map_or(0, |s| s.game_count);
-            let name = system_title(system, data, &self.catalog);
+            let name = system_title(system, data, &self.shell.catalog);
             self.system_card(rect, r, system, theme, Some((name, count.to_string())))?;
             if on {
                 self.focus_ring(rect, r, theme)?;
@@ -982,14 +982,14 @@ impl<'t> Ui<'_, 't> {
     ) -> Result<(), String> {
         if let Some(home) = home {
             let len = App::list_len(data, system, folder);
-            let note = self.catalog.format(
+            let note = self.shell.catalog.format(
                 "switcher.position",
                 &[
                     ("n", &(cursor + 1).min(len).to_string()),
                     ("count", &len.to_string()),
                 ],
             );
-            let title = system_title(system, data, &self.catalog);
+            let title = system_title(system, data, &self.shell.catalog);
             self.large_title(&title, &note, home.heading, home.heading_size, theme)?;
         }
         if let Some(strip) = layout.strip {
@@ -1180,7 +1180,7 @@ impl<'t> Ui<'_, 't> {
         let widths: Vec<i32> = systems
             .iter()
             .map(|s| {
-                let name = system_title(s, data, &self.catalog);
+                let name = system_title(s, data, &self.shell.catalog);
                 self.measure(&name, Face::Semibold, 12.)
                     .map(|w| w as i32 + 2 * pad)
             })
@@ -1196,7 +1196,7 @@ impl<'t> Ui<'_, 't> {
             let w = widths[n];
             if cx + w > x - gap && cx < x + room {
                 let chip = Rect::new(cx, y, w as u32, h);
-                let name = system_title(system, data, &self.catalog);
+                let name = system_title(system, data, &self.shell.catalog);
                 if n == at {
                     self.rounded(chip, h as f32 / 2., theme.text, None)?;
                     self.label_aligned(

@@ -27,6 +27,7 @@ pub fn made(w: u32, h: u32) {
 }
 
 /// Counts `texture`, just made.
+#[cfg(feature = "sdl")]
 pub fn count(texture: &sdl2::render::Texture<'_>) {
     let query = texture.query();
     made(query.width, query.height);

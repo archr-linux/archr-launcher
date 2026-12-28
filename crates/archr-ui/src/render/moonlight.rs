@@ -38,7 +38,7 @@ impl Ui<'_, '_> {
     pub(super) fn moonlight_page(&mut self, state: &State, theme: &Theme) -> Result<(), String> {
         let right = self.status_header(theme)? as f32 / self.frame.scale;
         self.moon_text(
-            &format!("{} / Moonlight", self.catalog.text("start.games")),
+            &format!("{} / Moonlight", self.shell.catalog.text("start.games")),
             (24., 0., right - 32., 44.),
             15.,
             theme.text,
@@ -59,7 +59,7 @@ impl Ui<'_, '_> {
             Some(theme.border),
         )?;
         self.moon_text(
-            &self.catalog.text("moonlight.computer"),
+            &self.shell.catalog.text("moonlight.computer"),
             (414., 58., 192., 20.),
             12.,
             theme.muted,
@@ -73,7 +73,7 @@ impl Ui<'_, '_> {
         self.moon_text(
             &format!(
                 "● {}",
-                self.catalog.text(if state.busy {
+                self.shell.catalog.text(if state.busy {
                     "moonlight.working"
                 } else {
                     state.status.key()
@@ -98,7 +98,7 @@ impl Ui<'_, '_> {
             format!("{}×{}", o.width, o.height),
             format!("{} fps", o.fps),
             format!("{} Mb/s", o.bitrate / 1000),
-            self.catalog.text(o.codec.label()),
+            self.shell.catalog.text(o.codec.label()),
         ];
         for (i, key) in [
             "moonlight.resolution",
@@ -125,7 +125,7 @@ impl Ui<'_, '_> {
                 theme.text
             };
             self.moon_text(
-                &self.catalog.text(key),
+                &self.shell.catalog.text(key),
                 (414., y, 98., 38.),
                 13.,
                 if selected { ink } else { theme.muted },
@@ -147,7 +147,7 @@ impl Ui<'_, '_> {
                 )?;
             }
             self.moon_text(
-                &self.catalog.text("moonlight.unpair"),
+                &self.shell.catalog.text("moonlight.unpair"),
                 (414., 336., 192., 40.),
                 13.,
                 if state.option == Some(4) {
@@ -164,12 +164,12 @@ impl Ui<'_, '_> {
         let heading = if state.address().is_some() {
             state.address().unwrap_or_default().to_owned()
         } else {
-            self.catalog.text("moonlight.computers")
+            self.shell.catalog.text("moonlight.computers")
         };
         self.moon_text(&heading, (28., 48., 344., 24.), 11., theme.dim_text)?;
         if empty {
             self.moon_text(
-                &self.catalog.text("moonlight.empty"),
+                &self.shell.catalog.text("moonlight.empty"),
                 (28., 76., 344., 60.),
                 14.,
                 theme.muted,
@@ -180,7 +180,7 @@ impl Ui<'_, '_> {
         for (index, row) in rows.iter().enumerate().skip(start).take(visible) {
             if matches!(row, Row::Host(_) | Row::Add) && !others {
                 self.moon_text(
-                    &self.catalog.text("moonlight.other_computers"),
+                    &self.shell.catalog.text("moonlight.other_computers"),
                     (28., y, 344., 24.),
                     11.,
                     theme.dim_text,
@@ -224,7 +224,7 @@ impl Ui<'_, '_> {
                         self.moon_rect((28., y + 3., 344., 22.)),
                     )?;
                     self.moon_text(
-                        &self.catalog.text("moonlight.launch"),
+                        &self.shell.catalog.text("moonlight.launch"),
                         (28., y + 25., 344., 18.),
                         12.,
                         secondary,
@@ -232,20 +232,20 @@ impl Ui<'_, '_> {
                 }
                 Row::Host(i) => self.moon_text(&state.hosts[*i], (28., y, 344., 46.), 15., ink)?,
                 Row::Pair => self.moon_text(
-                    &self.catalog.text("moonlight.pair"),
+                    &self.shell.catalog.text("moonlight.pair"),
                     (28., y, 344., 46.),
                     15.,
                     ink,
                 )?,
                 Row::Add => {
                     self.moon_text(
-                        &self.catalog.text("moonlight.add"),
+                        &self.shell.catalog.text("moonlight.add"),
                         (28., y + 2., 344., 22.),
                         15.,
                         ink,
                     )?;
                     self.moon_text(
-                        &self.catalog.text("moonlight.add_detail"),
+                        &self.shell.catalog.text("moonlight.add_detail"),
                         (28., y + 24., 344., 20.),
                         12.,
                         secondary,
@@ -256,7 +256,7 @@ impl Ui<'_, '_> {
         }
         if let Some(error) = state.error {
             self.moon_text(
-                &self.catalog.text(error),
+                &self.shell.catalog.text(error),
                 (28., 370., 344., 56.),
                 12.,
                 theme.warning,
@@ -280,7 +280,7 @@ impl Ui<'_, '_> {
                 Some(theme.border),
             )?;
             self.moon_text(
-                &self.catalog.text("moonlight.pin"),
+                &self.shell.catalog.text("moonlight.pin"),
                 (96., 132., 448., 56.),
                 18.,
                 theme.text,
@@ -292,7 +292,7 @@ impl Ui<'_, '_> {
                 Align::Center,
             )?;
             self.moon_text(
-                &self.catalog.text("moonlight.wait_pair"),
+                &self.shell.catalog.text("moonlight.wait_pair"),
                 (96., 286., 448., 56.),
                 14.,
                 theme.muted,
@@ -307,7 +307,7 @@ impl Ui<'_, '_> {
                 Some(theme.border),
             )?;
             self.moon_text(
-                &self.catalog.text("moonlight.unpair_question"),
+                &self.shell.catalog.text("moonlight.unpair_question"),
                 (96., 166., 448., 86.),
                 18.,
                 theme.text,
@@ -370,7 +370,7 @@ impl Ui<'_, '_> {
             Some(theme.border),
         )?;
         self.moon_text(
-            &self.catalog.text("moonlight.ip"),
+            &self.shell.catalog.text("moonlight.ip"),
             (68., 90., 504., 30.),
             18.,
             theme.text,
@@ -382,13 +382,13 @@ impl Ui<'_, '_> {
             theme.text,
         )?;
         let labels = (
-            self.catalog.text("settings.space"),
-            self.catalog.text("moonlight.connect"),
+            self.shell.catalog.text("settings.space"),
+            self.shell.catalog.text("moonlight.connect"),
         );
         self.keyboard_keys(keyboard, 172., (&labels.0, &labels.1), theme)?;
         if let Some(error) = error {
             self.moon_text(
-                &self.catalog.text(error),
+                &self.shell.catalog.text(error),
                 (68., 310., 504., 40.),
                 13.,
                 theme.text,

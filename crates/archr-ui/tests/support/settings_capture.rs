@@ -937,10 +937,10 @@ fn capture_network_and_games_pages() {
     let languages =
         std::env::var("ARCHR_SETTINGS_CAPTURE_LANGUAGES").unwrap_or_else(|_| "pt_BR,ru".into());
     for language in languages.split(',') {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, mut state) in pages() {
             if state.page() == Page::Region {
-                let code = match ui.catalog.language() {
+                let code = match ui.shell.catalog.language() {
                     "en" => "en_US",
                     "es" => "es_ES",
                     "ru" => "ru_RU",
@@ -1226,7 +1226,8 @@ fn capture_views() {
         let view_id = view;
         let view = &*format!("{view}{}", if noart { "-noart" } else { "" });
         for language in languages.split(',') {
-            ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+            ui.shell.catalog =
+                I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
             let mut app = crate::state::App::new(10);
             app.set_view(&theme.view(view_id));
             app.cursor = 1;
@@ -1262,7 +1263,7 @@ fn capture_views() {
                 save(&mut ui, format!("{label}-{view}-{name}-{language}.png"));
             }
             // The ROMs partition went read-only: the footer says so.
-            if let Some(status) = &mut ui.status {
+            if let Some(status) = &mut ui.shell.status {
                 status.roms = Some("roms.alert_readonly");
             }
             for _ in 0..2 {
@@ -1273,7 +1274,7 @@ fn capture_views() {
                 &mut ui,
                 format!("{label}-{view}-games-alert-{language}.png"),
             );
-            if let Some(status) = &mut ui.status {
+            if let Some(status) = &mut ui.shell.status {
                 status.roms = None;
             }
             ui.snap_animations();
@@ -1508,7 +1509,7 @@ fn capture_achievements() {
             percent: 87,
             charging: false,
         });
-        ui.status = Some(status);
+        ui.shell.status = Some(status);
     }
     let save = |ui: &mut Ui, name: String| {
         let pixels = ui
@@ -1580,7 +1581,7 @@ fn capture_achievements() {
     }
     let shelf = Shelf::new();
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         if pilot {
             // Long labels can otherwise silently turn into "Unavailable".
             let mut view = View {
@@ -1606,7 +1607,7 @@ fn capture_achievements() {
                 if !matches!(name, "offline" | "hardcore" | "desativado") {
                     continue;
                 }
-                ui.status.as_mut().unwrap().wifi = if name == "offline" {
+                ui.shell.status.as_mut().unwrap().wifi = if name == "offline" {
                     crate::status::Radio::On
                 } else {
                     crate::status::Radio::Connected
@@ -1901,7 +1902,7 @@ fn capture_store() {
     ui.root = Some(images.path().to_path_buf());
     let pages = store_pages(images.path());
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in &pages {
             // Draw, let the loader decode what the page asked for, draw again.
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -2139,7 +2140,7 @@ fn capture_updates() {
     };
     let shelf = Shelf::new();
     for language in ["pt_BR", "ru", "en", "es", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in updates_pages() {
             ui.switches.clear();
             ui.frame.now = ui.born + Duration::from_millis(480);
@@ -2208,7 +2209,7 @@ fn update_versions_stay_inside_their_line() {
         report.packages.clear();
     }
     for language in ["pt_BR", "ru", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         // The gap column and the right margin, beside the package lines.
         for area in [
             sdl2::rect::Rect::new(370, 70, 12, 140),
@@ -2247,11 +2248,11 @@ fn update_versions_stay_inside_their_line() {
         format!("{:-<40}", "rk3326-mali-bifrost-userspace-driver"),
     ];
     for language in ["pt_BR", "ru", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         if language == "pt_BR" {
-            assert_eq!(ui.catalog.size(1_048_471_142), "999,9 MB");
+            assert_eq!(ui.shell.catalog.size(1_048_471_142), "999,9 MB");
         }
-        let unavailable = ui.catalog.text("settings.unavailable");
+        let unavailable = ui.shell.catalog.text("settings.unavailable");
         for (page, start) in [
             ("atualizacoes-hash", sdl2::rect::Rect::new(384, 75, 36, 16)),
             (
@@ -2281,12 +2282,15 @@ fn update_versions_stay_inside_their_line() {
         ui: &mut ui,
         theme: &theme,
     };
-    view.ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+    view.ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
     let report = pages["atualizacoes-hash"].updates.report.clone().unwrap();
     for package in &report.packages {
         let (kind, size) = view.package_note(package);
         let line = format!("{}{kind}{size}", package.name);
-        assert!(line.contains(&view.ui.catalog.size(package.size)), "{line}");
+        assert!(
+            line.contains(&view.ui.shell.catalog.size(package.size)),
+            "{line}"
+        );
         let expected = if package.old.is_empty() {
             "novo"
         } else {
@@ -3088,7 +3092,7 @@ fn capture_modules() {
         .unwrap();
     };
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in &pages {
             let deadline = Instant::now() + Duration::from_secs(5);
             ui.switches.clear();
@@ -3243,7 +3247,7 @@ fn capture_dongle_and_saves() {
     let languages =
         std::env::var("ARCHR_SETTINGS_CAPTURE_LANGUAGES").unwrap_or_else(|_| "pt_BR,ru".into());
     for language in languages.split(',') {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in [
             ("usb-adapters", &usb),
             ("usb-adapters-seen", &usb_seen),
@@ -3269,7 +3273,7 @@ fn capture_dongle_and_saves() {
             ("dongle-card", advice.now[0].clone()),
             ("dongle-card-works", crate::usb::parse_seen(seen)[0].clone()),
         ] {
-            ui.dongle = Some(crate::usb::Card {
+            ui.shell.dongle = Some(crate::usb::Card {
                 adapter,
                 chips: crate::usb::Table::parse(table).chips,
                 since: Instant::now(),
@@ -3280,7 +3284,7 @@ fn capture_dongle_and_saves() {
             }
             save(&mut ui, format!("{name}-{language}.png"));
         }
-        ui.dongle = None;
+        ui.shell.dongle = None;
         app.convert = Some(crate::convert::Offer {
             rom: Some("Mario Kart DS.nds".into()),
             count: 1,
@@ -3366,7 +3370,7 @@ fn capture_status_wifi() {
                 percent: 87,
                 charging: false,
             });
-            ui.status = Some(status);
+            ui.shell.status = Some(status);
             for _ in 0..2 {
                 ui.snap_animations();
                 ui.draw_with_settings(&app, &shelf, &theme, Default::default(), None)
@@ -3410,7 +3414,7 @@ fn capture_start_radios() {
     ui.theme_dir = Some(themes.join("default"));
     ui.set_motion(crate::motion::Motion::Off);
     ui.configure(&ttf, &creator, &theme, None).unwrap();
-    ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+    ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
     let shelf = Shelf::new();
     let mut app = crate::state::App::new(10);
     app.set_view(&theme.view(&theme.active_view));
@@ -3438,7 +3442,7 @@ fn capture_start_radios() {
             percent: 87,
             charging: false,
         });
-        ui.status = Some(status);
+        ui.shell.status = Some(status);
         app.radios = radios;
         app.screen = crate::state::Screen::StartHub {
             row: 1,
@@ -3489,7 +3493,7 @@ fn capture_resume() {
         percent: 87,
         charging: false,
     });
-    ui.status = Some(status);
+    ui.shell.status = Some(status);
     let save = |ui: &mut Ui, name: String| {
         let pixels = ui
             .canvas
@@ -3567,7 +3571,7 @@ fn capture_resume() {
     performance.open(Page::Performance);
     performance.values.insert(Id::Governor, "ondemand".into());
     for language in ["pt_BR", "ru", "de", "zh_CN", "en", "es"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in [
             ("config-retomar", &resume),
             ("config-energia", &power),
@@ -3967,7 +3971,7 @@ fn capture_tune() {
     .save(&picture)
     .unwrap();
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in tune_pages(language, &picture) {
             let deadline = Instant::now() + Duration::from_secs(5);
             ui.switches.clear();
@@ -4030,7 +4034,7 @@ fn golden_frames_at_640x480() {
     ui.default_theme_dir = Some(empty.path().to_path_buf());
     ui.set_motion(crate::motion::Motion::Off);
     ui.configure(&ttf, &creator, &theme, None).unwrap();
-    ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+    ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
     let mut status = crate::status::Status::new(Some(empty.path()), Instant::now());
     status.clock = "14:32".into();
     status.wifi = crate::status::Radio::Connected;
@@ -4043,7 +4047,7 @@ fn golden_frames_at_640x480() {
         percent: 87,
         charging: false,
     });
-    ui.status = Some(status);
+    ui.shell.status = Some(status);
     let cover = box_art(&creator);
     let shelf = Shelf::new();
     let picture = empty.path().join("screen.png");
@@ -4196,7 +4200,7 @@ fn golden_frames_at_640x480() {
             ..Page::default()
         })));
         session.top_mut().unwrap().cursor = 1;
-        ui.app = Some(session);
+        ui.shell.app = Some(session);
         browse(&mut ui, &app, &theme, with_cover);
         keep(&mut ui, "app-collection");
         let detail = Page {
@@ -4234,7 +4238,8 @@ fn golden_frames_at_640x480() {
             ],
             ..Page::default()
         };
-        ui.app
+        ui.shell
+            .app
             .as_mut()
             .unwrap()
             .apply(Message::Show(Box::new(detail.clone())));
@@ -4264,13 +4269,14 @@ fn golden_frames_at_640x480() {
             done: 16_462_643,
             total: 28_311_552,
         }));
-        ui.app
+        ui.shell
+            .app
             .as_mut()
             .unwrap()
             .apply(Message::Show(Box::new(busy)));
         browse(&mut ui, &app, &theme, shot);
         keep(&mut ui, "app-detail-transfer");
-        ui.app = None;
+        ui.shell.app = None;
     }
     app.screen = crate::state::Screen::StartHub {
         row: 0,
@@ -4309,12 +4315,12 @@ fn golden_frames_at_640x480() {
     // The idle screen (Inatividade) over the switcher, which it hides:
     // everything on, over black, then over the last game's picture.
     let mut idle = idle_sample(Some(picture.clone()));
-    ui.idle = Some(idle.clone());
+    ui.shell.idle = Some(idle.clone());
     browse(&mut ui, &app, &theme, pictures);
     keep(&mut ui, "idle");
     idle.prefs.background = crate::idle::Background::Cover;
     idle.picture = Some(picture.clone());
-    ui.idle = Some(idle.clone());
+    ui.shell.idle = Some(idle.clone());
     browse(&mut ui, &app, &theme, pictures);
     keep(&mut ui, "idle-cover");
     // Only the clock and the date: the middle takes the screen.
@@ -4325,10 +4331,10 @@ fn golden_frames_at_640x480() {
         last_game: false,
         ..crate::idle::Prefs::default()
     };
-    ui.idle = Some(idle);
+    ui.shell.idle = Some(idle);
     browse(&mut ui, &app, &theme, pictures);
     keep(&mut ui, "idle-clock");
-    ui.idle = None;
+    ui.shell.idle = None;
     // Settings read "updated 5 s ago" against this frame time.
     let start = ui.born + Duration::from_secs(10);
     let settled = |ui: &mut Ui, state: &Settings| {
@@ -4472,7 +4478,7 @@ fn capture_toasts() {
         percent: 87,
         charging: false,
     });
-    ui.status = Some(status);
+    ui.shell.status = Some(status);
     let shelf = Shelf::new();
     let mut app = crate::state::App::new(10);
     app.set_view(&theme.view(&theme.active_view));
@@ -4503,8 +4509,8 @@ fn capture_toasts() {
     let languages =
         std::env::var("ARCHR_SETTINGS_CAPTURE_LANGUAGES").unwrap_or_else(|_| "pt_BR,en".into());
     for language in languages.split(',') {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
-        let text = |key: &str| ui.catalog.text(key);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        let text = |key: &str| ui.shell.catalog.text(key);
         let joined =
             Toast::new(Kind::Done, Category::Network, text("toast.wifi_joined")).detail("Casa_5G");
         let failed = Toast::new(Kind::Error, Category::Errors, text("toast.scrape_failed"))
@@ -4512,10 +4518,11 @@ fn capture_toasts() {
         let found = Toast::new(
             Kind::Info,
             Category::Updates,
-            ui.catalog
+            ui.shell
+                .catalog
                 .plural("updates.available", 3., &[("count", "3")]),
         )
-        .detail(ui.catalog.format(
+        .detail(ui.shell.catalog.format(
             "updates.card",
             &[("version", "3.0.3"), ("channel", &text("updates.stable"))],
         ));
@@ -4530,11 +4537,11 @@ fn capture_toasts() {
             ),
             ("toast-left", vec![(long, 900), (joined, 300)], true),
         ] {
-            ui.toasts = Default::default();
-            ui.toasts.prefs.left = left;
-            ui.toasts.prefs.show = [true; 4];
+            ui.shell.toasts = Default::default();
+            ui.shell.toasts.prefs.left = left;
+            ui.shell.toasts.prefs.show = [true; 4];
             for (toast, at) in toasts {
-                ui.toasts.push(toast, ago(at));
+                ui.shell.toasts.push(toast, ago(at));
             }
             for _ in 0..2 {
                 ui.snap_animations();
@@ -4554,10 +4561,12 @@ fn capture_toasts() {
         };
         (hub.updates, hub.theme_updates, hub.module_updates) = (3, 1, 2);
         let modules = ui
+            .shell
             .catalog
             .plural("toast.module_updates", 2., &[("count", "2")]);
-        ui.toasts = Default::default();
-        ui.toasts
+        ui.shell.toasts = Default::default();
+        ui.shell
+            .toasts
             .push(Toast::new(Kind::Info, Category::Updates, modules), ago(600));
         for _ in 0..2 {
             ui.snap_animations();
@@ -4565,7 +4574,7 @@ fn capture_toasts() {
                 .unwrap();
         }
         save(&mut ui, format!("toast-start-badges-{language}"));
-        ui.toasts = Default::default();
+        ui.shell.toasts = Default::default();
         for _ in 0..2 {
             ui.snap_animations();
             ui.draw_with_settings(&app, &shelf, &theme, Default::default(), Some(&page))
@@ -4740,10 +4749,10 @@ fn sidebar_settings(theme_dir: &str, out: Option<std::path::PathBuf>, golden: Op
         ui.set_motion(crate::motion::Motion::Off);
         ui.configure(&ttf, &creator, &theme, None).unwrap();
         ui.root = Some(images.path().to_path_buf());
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
         let mut status = crate::status::Status::new(None, Instant::now());
         status.clock = "14:32".into();
-        ui.status = Some(status);
+        ui.shell.status = Some(status);
         for (name, state) in &states {
             for _ in 0..2 {
                 ui.canvas.set_draw_color(color(theme.background));
@@ -4910,7 +4919,7 @@ fn ellegance_groups_follow_the_rows_scrolled_under_the_title() {
         let theme = base.fitted(w, h);
         ui.set_motion(crate::motion::Motion::Off);
         ui.configure(&ttf, &creator, &theme, None).unwrap();
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
         // Where the page's stage stands under the title's line (under_title).
         let scale = ui.frame.scale;
         let line = ui.px(TITLE_LINE) as u32;
@@ -5145,7 +5154,7 @@ fn capture_compat() {
             ui.configure(&ttf, &creator, &theme, None).unwrap();
             let mut status = crate::status::Status::new(None, Instant::now());
             status.clock = "14:32".into();
-            ui.status = Some(status);
+            ui.shell.status = Some(status);
             let fresh = || {
                 let mut app = crate::state::App::new(10);
                 app.set_view(&theme.view(&theme.active_view));
@@ -5156,7 +5165,8 @@ fn capture_compat() {
             };
             let mut app = fresh();
             for language in languages.split(',') {
-                ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+                ui.shell.catalog =
+                    I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
                 let shot = |ui: &mut Ui,
                             app: &crate::state::App,
                             data: &Ports,
@@ -5180,7 +5190,7 @@ fn capture_compat() {
                     )
                     .unwrap();
                 };
-                ui.toasts = Default::default();
+                ui.shell.toasts = Default::default();
                 app.screen = crate::state::Screen::Systems;
                 for (name, state) in states {
                     ui.switches.clear();
@@ -5211,12 +5221,12 @@ fn capture_compat() {
                 let offline = Toast::new(Kind::Error, Category::Network, "Terminal-Launcher")
                     .detail("Precisa baixar o Debian: conecte à internet (63 MB)");
                 for (name, toast) in [("toast-marcado", marked), ("toast-sem-rede", offline)] {
-                    ui.toasts = Default::default();
-                    ui.toasts.prefs.show = [true; 4];
-                    ui.toasts.push(toast, Instant::now());
+                    ui.shell.toasts = Default::default();
+                    ui.shell.toasts.prefs.show = [true; 4];
+                    ui.shell.toasts.push(toast, Instant::now());
                     shot(&mut ui, &app, &data, None, name);
                 }
-                ui.toasts = Default::default();
+                ui.shell.toasts = Default::default();
             }
         }
     }
@@ -5308,7 +5318,8 @@ fn capture_remote() {
             ui.set_motion(crate::motion::Motion::Off);
             ui.configure(&ttf, &creator, &theme, None).unwrap();
             for language in languages.split(',') {
-                ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+                ui.shell.catalog =
+                    I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
                 for (name, state, support) in states {
                     let mut status = crate::status::Status::frozen("14:32");
                     status.battery = Some(crate::status::Battery {
@@ -5321,7 +5332,7 @@ fn capture_remote() {
                         crate::status::Radio::On
                     };
                     status.set_support(support.cloned(), unix);
-                    ui.status = Some(status);
+                    ui.shell.status = Some(status);
                     ui.switches.clear();
                     for _ in 0..2 {
                         ui.canvas.set_draw_color(color(theme.background));
@@ -5373,7 +5384,7 @@ fn capture_internal_wifi() {
             percent: 87,
             charging: false,
         });
-        ui.status = Some(status);
+        ui.shell.status = Some(status);
     }
     let save = |ui: &mut Ui, name: String| {
         let pixels = ui
@@ -5389,7 +5400,7 @@ fn capture_internal_wifi() {
         )
         .unwrap();
     };
-    ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+    ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
     for (value, name) in [("1", "ligado"), ("0", "desativado")] {
         let mut state = ready();
         state.internal_wifi_available = true;
@@ -5398,7 +5409,7 @@ fn capture_internal_wifi() {
         state.values.insert(Id::Samba, "1".into());
         state.host = "archeros".into();
         state.cursor = state.row_of(Id::InternalWifi);
-        ui.status.as_mut().unwrap().wifi = if value == "1" {
+        ui.shell.status.as_mut().unwrap().wifi = if value == "1" {
             state.networks.push(network("Casa", "psk", 80, true));
             crate::status::Radio::Connected
         } else {

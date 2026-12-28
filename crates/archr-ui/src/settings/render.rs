@@ -358,12 +358,12 @@ struct View<'a, 'ttf, 'tex> {
 }
 impl Ui<'_, '_> {
     pub fn invalidate_settings_clock(&mut self) {
-        if let Some(status) = &mut self.status {
+        if let Some(status) = &mut self.shell.status {
             status.invalidate_clock();
         }
     }
     pub fn set_settings_clock_format(&mut self, format: &str) {
-        if let Some(status) = &mut self.status {
+        if let Some(status) = &mut self.shell.status {
             status.set_clock_format(format);
         }
     }
@@ -619,7 +619,7 @@ impl View<'_, '_, '_> {
         selection(selected, self.theme.text, self.theme.highlight_text)
     }
     fn tr(&self, text: &str) -> String {
-        crate::settings::information::value(&self.ui.catalog, text)
+        crate::settings::information::value(&self.ui.shell.catalog, text)
     }
     /// Wrap at measured character boundaries, preserve explicit newlines, never
     /// send an oversized line to the ellipsizing game-text API. Minimum: 12 px.
@@ -822,7 +822,7 @@ impl View<'_, '_, '_> {
                 let card = card.or_else(|| state.store.cards().get(state.cursor));
                 card.map_or_else(
                     || self.tr(page.title()),
-                    |c| c.title(self.ui.catalog.language()).to_owned(),
+                    |c| c.title(self.ui.shell.catalog.language()).to_owned(),
                 )
             }
             // Calibrar-*: "Testar controle / Calibrar analógicos".
@@ -1126,7 +1126,7 @@ impl View<'_, '_, '_> {
         }
         let left = self.footer_hints(state)?;
         let status = if state.loading {
-            Some(self.ui.catalog.text("loading"))
+            Some(self.ui.shell.catalog.text("loading"))
         } else if let Some(picker) = picker.filter(|p| p.full()) {
             Some(self.picker_status(picker))
         } else if matches!(state.page(), Page::Store | Page::StoreTheme) {
@@ -1145,9 +1145,9 @@ impl View<'_, '_, '_> {
                 .as_ref()
                 .map(|usb| match usb.table.date.as_str() {
                     "" => self.tr("usb.no_table"),
-                    _ => self.ui.catalog.format(
+                    _ => self.ui.shell.catalog.format(
                         "usb.table_date",
-                        &[("date", &usb.table.day(self.ui.catalog.language()))],
+                        &[("date", &usb.table.day(self.ui.shell.catalog.language()))],
                     ),
                 })
         } else if let Some(note) = state.joypad_note() {
@@ -1157,8 +1157,13 @@ impl View<'_, '_, '_> {
         } else if state.page() == Page::ReportText {
             self.report_status(state)
         } else if let Some(ago) = state.launcher_note(std::time::SystemTime::now()) {
-            let ago = crate::settings::information::value(&self.ui.catalog, &ago);
-            Some(self.ui.catalog.format("launcher.synced", &[("time", &ago)]))
+            let ago = crate::settings::information::value(&self.ui.shell.catalog, &ago);
+            Some(
+                self.ui
+                    .shell
+                    .catalog
+                    .format("launcher.synced", &[("time", &ago)]),
+            )
         } else if state.page() == Page::Resume {
             Some(self.tr("resume.note"))
         } else if state.page() == Page::Power {
@@ -1193,6 +1198,7 @@ impl View<'_, '_, '_> {
                 at.map(|at| {
                     let seconds = self.ui.frame.now.saturating_duration_since(at).as_secs();
                     self.ui
+                        .shell
                         .catalog
                         .format("settings.updated_ago", &[("count", &seconds.to_string())])
                 })
@@ -1218,9 +1224,13 @@ impl View<'_, '_, '_> {
             state.store.progress.as_ref(),
             state.store.detail.as_ref(),
         ) {
-            let name = detail.card.title(self.ui.catalog.language()).to_owned();
+            let name = detail
+                .card
+                .title(self.ui.shell.catalog.language())
+                .to_owned();
             let title = self
                 .ui
+                .shell
                 .catalog
                 .format("store.installing", &[("name", &name)]);
             return self.progress_window(
@@ -1238,6 +1248,7 @@ impl View<'_, '_, '_> {
         ) {
             let title = self
                 .ui
+                .shell
                 .catalog
                 .format("store.installing", &[("name", offer.card.title())]);
             return self.progress_window(
@@ -1270,7 +1281,7 @@ impl View<'_, '_, '_> {
                     "settings.forget_question"
                 };
                 Some((
-                    self.ui.catalog.format(key, &[("name", name)]),
+                    self.ui.shell.catalog.format(key, &[("name", name)]),
                     None,
                     Some(&[(Key('A'), "settings.forget"), (Key('B'), "hint.cancel")]),
                 ))
@@ -1285,6 +1296,7 @@ impl View<'_, '_, '_> {
             {
                 Some((
                     self.ui
+                        .shell
                         .catalog
                         .format("updates.card_question", &[("id", &card.id)]),
                     Some(self.tr("updates.card_what")),
@@ -1298,7 +1310,7 @@ impl View<'_, '_, '_> {
                 ))
             } else if let Some((question, detail)) = state.launcher_question() {
                 Some((
-                    crate::settings::information::value(&self.ui.catalog, &question),
+                    crate::settings::information::value(&self.ui.shell.catalog, &question),
                     Some(self.tr(detail)),
                     Some(crate::settings::launcher::CONFIRM_HINTS),
                 ))
@@ -1306,7 +1318,7 @@ impl View<'_, '_, '_> {
                 Some((self.tr(question), Some(self.tr(detail)), Some(hints)))
             } else if let Some((question, detail)) = state.compat_question() {
                 Some((
-                    crate::settings::information::value(&self.ui.catalog, &question),
+                    crate::settings::information::value(&self.ui.shell.catalog, &question),
                     Some(self.tr(detail)),
                     Some(crate::settings::compat::CONFIRM_HINTS),
                 ))
@@ -1322,15 +1334,19 @@ impl View<'_, '_, '_> {
                 .as_ref()
                 .filter(|_| state.store.working.is_some() || state.store.confirm_remove)
             {
-                let name = detail.card.title(self.ui.catalog.language()).to_owned();
+                let name = detail
+                    .card
+                    .title(self.ui.shell.catalog.language())
+                    .to_owned();
                 Some(match state.store.working {
                     Some(key) => (
-                        self.ui.catalog.format(key, &[("name", &name)]),
+                        self.ui.shell.catalog.format(key, &[("name", &name)]),
                         Some(self.tr("store.wait")),
                         None,
                     ),
                     None => (
                         self.ui
+                            .shell
                             .catalog
                             .format("store.remove_question", &[("name", &name)]),
                         Some(self.tr("store.remove_detail")),
@@ -1350,6 +1366,7 @@ impl View<'_, '_, '_> {
             {
                 Some((
                     self.ui
+                        .shell
                         .catalog
                         .format("modules.remove_question", &[("name", &module.name)]),
                     Some(self.tr("modules.remove_detail")),
@@ -1367,6 +1384,7 @@ impl View<'_, '_, '_> {
             {
                 Some((
                     self.ui
+                        .shell
                         .catalog
                         .format("store.installing", &[("name", offer.card.title())]),
                     Some(self.tr("store.wait")),
@@ -1379,6 +1397,7 @@ impl View<'_, '_, '_> {
             {
                 Some((
                     self.ui
+                        .shell
                         .catalog
                         .format("bios.installing", &[("name", &name)]),
                     Some(self.tr("bios.wait")),
@@ -1399,7 +1418,7 @@ impl View<'_, '_, '_> {
                     .map_or(&[][..], |u| &u.table.chips[..]);
                 Some((
                     adapter.name.clone(),
-                    Some(adapter.advice(chips, &self.ui.catalog)),
+                    Some(adapter.advice(chips, &self.ui.shell.catalog)),
                     Some(&[(Key('B'), "hint.back")]),
                 ))
             } else {
@@ -1409,6 +1428,7 @@ impl View<'_, '_, '_> {
                 state.connecting.as_ref().map(|ssid| {
                     (
                         self.ui
+                            .shell
                             .catalog
                             .format("settings.connecting", &[("name", ssid)]),
                         Some(self.tr("settings.wait")),
@@ -1899,9 +1919,11 @@ impl View<'_, '_, '_> {
         // short reading: the label may use the rest.
         let link = match row.kind {
             Kind::Action => {
-                self.ui
-                    .measure(&state.display_value(row.id, &self.ui.catalog), face, 14.)?
-                    as f32
+                self.ui.measure(
+                    &state.display_value(row.id, &self.ui.shell.catalog),
+                    face,
+                    14.,
+                )? as f32
                     / self.ui.frame.scale
             }
             // Resume and Power: short choices between arrows leave the
@@ -1919,7 +1941,7 @@ impl View<'_, '_, '_> {
                 ) =>
             {
                 self.ui
-                    .measure(&state.display_value(row.id, &self.ui.catalog), face, 14.)?
+                    .measure(&state.display_value(row.id, &self.ui.shell.catalog), face, 14.)?
                     as f32
                     / self.ui.frame.scale
                     + 36.
@@ -1928,7 +1950,7 @@ impl View<'_, '_, '_> {
             }
             _ if reading(row.id) => {
                 self.ui.measure(
-                    &state.display_value(row.id, &self.ui.catalog),
+                    &state.display_value(row.id, &self.ui.shell.catalog),
                     Face::Mono,
                     14.,
                 )? as f32
@@ -1942,7 +1964,9 @@ impl View<'_, '_, '_> {
             Id::ScraperMedia => Some(self.media_summary(state, full)?),
             Id::RaOverrides | Id::RaShaders => state
                 .raimport_detail(row.id)
-                .map(|refs: Vec<String>| crate::settings::raimport::joined(&self.ui.catalog, &refs))
+                .map(|refs: Vec<String>| {
+                    crate::settings::raimport::joined(&self.ui.shell.catalog, &refs)
+                })
                 .or_else(|| row.subtitle.map(|key| self.tr(key))),
             Id::RomsLink | Id::RomsLeft | Id::RomsRetry => {
                 warning = state.roms_warning(row.id);
@@ -1975,8 +1999,11 @@ impl View<'_, '_, '_> {
                     row.id,
                     Id::MangohudItems | Id::SaveSyncAddress | Id::SaveSyncUser
                 ))
-            && self.span(&state.display_value(row.id, &self.ui.catalog), face, 14.)?
-                > right - full - 66.;
+            && self.span(
+                &state.display_value(row.id, &self.ui.shell.catalog),
+                face,
+                14.,
+            )? > right - full - 66.;
         let label_width = if expand {
             // The items summary is the long value of a short title.
             let least = if row.id == Id::MangohudItems {
@@ -2241,7 +2268,7 @@ impl View<'_, '_, '_> {
                 self.toggle(id, (on, busy), selected, (x, y, w, h))?;
             }
             _ => {
-                let v = state.display_value(id, &self.ui.catalog);
+                let v = state.display_value(id, &self.ui.shell.catalog);
                 let chevrons = kind == Kind::Value
                     && !Settings::text_input(id)
                     && !state.disabled(id)

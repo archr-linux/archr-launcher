@@ -13,9 +13,9 @@ impl Ui<'_, '_> {
             "reports.notice_detail",
             "reports.notice_where",
         ]
-        .map(|key| self.catalog.text(key));
+        .map(|key| self.shell.catalog.text(key));
         self.notice_dialog(
-            &self.catalog.text("reports.notice_title"),
+            &self.shell.catalog.text("reports.notice_title"),
             &paragraphs,
             (
                 ["reports.notice_ok", "reports.notice_off"],
@@ -41,9 +41,9 @@ impl Ui<'_, '_> {
             GpuDriver::Panfrost => ("ports.panfrost_title", "ports.panfrost_body"),
             GpuDriver::Libmali => ("ports.libmali_title", "ports.libmali_body"),
         };
-        let paragraphs = [body, "ports.panfrost_note"].map(|key| self.catalog.text(key));
+        let paragraphs = [body, "ports.panfrost_note"].map(|key| self.shell.catalog.text(key));
         self.notice_dialog(
-            &self.catalog.format(heading, &[("name", title)]),
+            &self.shell.catalog.format(heading, &[("name", title)]),
             &paragraphs,
             // The switch restarts the console.
             (["ports.panfrost_switch", "hint.cancel"], true, true),
@@ -59,9 +59,9 @@ impl Ui<'_, '_> {
     /// the accent (nothing is at risk), B goes back to the list.
     pub(crate) fn compat_notice(&mut self, theme: &Theme) -> Result<(), String> {
         let paragraphs =
-            ["ports.compat_body", "ports.compat_ask"].map(|key| self.catalog.text(key));
+            ["ports.compat_body", "ports.compat_ask"].map(|key| self.shell.catalog.text(key));
         self.notice_dialog(
-            &self.catalog.text("ports.compat_title"),
+            &self.shell.catalog.text("ports.compat_title"),
             &paragraphs,
             (["ports.compat_continue", "hint.cancel"], true, false),
             &[
@@ -169,7 +169,7 @@ impl Ui<'_, '_> {
             let radius = self.px(10.) as f32;
             let (ink, face) =
                 self.answer_button(theme, rect, radius, (focused, danger && n == 0), plain)?;
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             let floor = self.frame.min_size();
             let room = rect.width().saturating_sub(self.px(20.) as u32).max(1);
             let size = self

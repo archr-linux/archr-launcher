@@ -116,9 +116,9 @@ fn grafite_layout_motion_glyphs_and_untrusted_text_render_offscreen() {
         .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
         .unwrap();
     assert_button_ink_is_centered(&rgba);
-    ui.banner = Some("Failed\0message".into());
+    ui.shell.banner = Some("Failed\0message".into());
     ui.draw(&app, &data, &theme, None).unwrap();
-    ui.banner = None;
+    ui.shell.banner = None;
     app.screen = Screen::QuickMenu {
         game: Some(("nes".into(), 0)),
     };
@@ -252,7 +252,7 @@ fn first_hub_present_has_icons() {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| shots.path().to_path_buf())
         .join("hub-first-present.png");
-    ui.screenshot = Some(shot.clone());
+    ui.shell.screenshot = Some(shot.clone());
     ui.draw(&app, &data, &theme, None).unwrap();
     let first = image::open(&shot).unwrap().to_rgba8().into_raw();
     let icon = (130..178).flat_map(|y| (126..174).map(move |x| (y * 640 + x) * 4));
@@ -288,13 +288,13 @@ fn first_systems_present_has_prepared_collection_icons() {
     )
     .unwrap();
     ui.configure_prepared(&creator, prepared, None).unwrap();
-    ui.catalog = catalog;
+    ui.shell.catalog = catalog;
     let shots = tempfile::tempdir().unwrap();
     let shot = std::env::var_os("ARCHR_ICON_SCREENSHOTS")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| shots.path().to_path_buf())
         .join("systems-first-present.png");
-    ui.screenshot = Some(shot.clone());
+    ui.shell.screenshot = Some(shot.clone());
     ui.draw(&App::new(10), &data, &theme, None).unwrap();
     let first = image::open(&shot).unwrap().to_rgba8().into_raw();
     let icon = (50..105).flat_map(|y| (25..60).map(move |x| (y * 640 + x) * 4));
@@ -346,7 +346,7 @@ fn move_mode_draws_from_prepared_icons_without_touching_the_filesystem() {
     .unwrap();
     drop(icons);
     ui.configure_prepared(&creator, prepared, None).unwrap();
-    ui.catalog = catalog;
+    ui.shell.catalog = catalog;
     let mut app = App::new(10);
     app.handle(Button::Y, &data);
     app.handle(Button::Down, &data);
@@ -355,7 +355,7 @@ fn move_mode_draws_from_prepared_icons_without_touching_the_filesystem() {
     let shots = tempfile::tempdir().unwrap();
     let shot = shots.path().join("move.png");
     ui.draw(&app, &data, &theme, None).unwrap();
-    ui.screenshot = Some(shot.clone());
+    ui.shell.screenshot = Some(shot.clone());
     ui.draw(&app, &data, &theme, None).unwrap();
     let frame = image::open(&shot).unwrap().to_rgba8().into_raw();
     let at = (72 * 640 + 44) * 4;

@@ -102,7 +102,7 @@ impl View<'_, '_, '_> {
                 let tick = self.rect((left + 10., y + (ENTRY - 2. - 14.) / 2., 14., 14.));
                 self.ui.icon(Glyph::Check, tick, ink)?;
             }
-            let (text, note) = state.picker_entry(code, &self.ui.catalog);
+            let (text, note) = state.picker_entry(code, &self.ui.shell.catalog);
             let mut end = right - 12.;
             if let Some(note) = note {
                 let width = self.span(&note, Face::Regular, 12.)?.min(120.);
@@ -250,12 +250,13 @@ impl View<'_, '_, '_> {
         let n = (picker.cursor - start + 1).to_string();
         let total = (end - start).to_string();
         match picker.groups.get(group) {
-            Some((heading, _)) => self.ui.catalog.format(
+            Some((heading, _)) => self.ui.shell.catalog.format(
                 "picker.position",
                 &[("group", &self.tr(heading)), ("n", &n), ("total", &total)],
             ),
             None => self
                 .ui
+                .shell
                 .catalog
                 .format("picker.count", &[("n", &n), ("total", &total)]),
         }

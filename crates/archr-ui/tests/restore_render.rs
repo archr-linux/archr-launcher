@@ -81,7 +81,7 @@ fn the_restore_row_its_question_and_toasts_draw_in_every_language() {
         ui.configure(&ttf, &creator, &theme, None).unwrap();
         ui.set_status(archr_ui::status::Status::frozen("14:32"));
         for language in LOCALES {
-            ui.catalog = I18n::load(&locales, Some(language), None);
+            ui.shell.catalog = I18n::load(&locales, Some(language), None);
             let mut shot = |ui: &mut Ui, name: &str, app: &App| -> Vec<u8> {
                 for _ in 0..3 {
                     ui.tick();
@@ -145,7 +145,7 @@ fn the_restore_row_its_question_and_toasts_draw_in_every_language() {
                     Toast::new(
                         Kind::Done,
                         Category::Storage,
-                        ui.catalog.format("toast.restored", &name),
+                        ui.shell.catalog.format("toast.restored", &name),
                     ),
                 ),
                 (
@@ -153,18 +153,19 @@ fn the_restore_row_its_question_and_toasts_draw_in_every_language() {
                     Toast::new(
                         Kind::Info,
                         Category::Storage,
-                        ui.catalog.text("toast.restore_none"),
+                        ui.shell.catalog.text("toast.restore_none"),
                     )
-                    .detail(ui.catalog.format("toast.restore_none_detail", &name)),
+                    .detail(ui.shell.catalog.format("toast.restore_none_detail", &name)),
                 ),
             ] {
-                ui.toasts = Default::default();
-                ui.toasts.prefs.show = [true; 4];
-                ui.toasts
+                ui.shell.toasts = Default::default();
+                ui.shell.toasts.prefs.show = [true; 4];
+                ui.shell
+                    .toasts
                     .push(toast, Instant::now() - Duration::from_millis(900));
                 shot(&mut ui, file, &app);
             }
-            ui.toasts = Default::default();
+            ui.shell.toasts = Default::default();
         }
     }
 }

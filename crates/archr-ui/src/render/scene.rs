@@ -951,7 +951,7 @@ impl<'t> Ui<'_, 't> {
             }
         };
         let [logo, image, clip] = self.system_pictures(&system);
-        let catalog = &self.catalog;
+        let catalog = &self.shell.catalog;
         let (maker, year) = data.manufacturer(&system).unwrap_or_default();
         let count = system_count(&system, data);
         let rating = game
@@ -1015,6 +1015,7 @@ impl<'t> Ui<'_, 't> {
             rating,
             rating_short,
             clock: self
+                .shell
                 .status
                 .as_ref()
                 .map(|s| s.clock.clone())
@@ -1040,8 +1041,8 @@ impl<'t> Ui<'_, 't> {
             format!("details.{key}"),
             key.to_owned(),
         ] {
-            if self.catalog.has(&wanted) {
-                return self.catalog.text(&wanted);
+            if self.shell.catalog.has(&wanted) {
+                return self.shell.catalog.text(&wanted);
             }
         }
         key.to_owned()
@@ -1376,9 +1377,9 @@ impl<'t> Ui<'_, 't> {
         // "Not played" that does not fit even shrunk: the shorter word.
         // A default word that does not fit even shrunk: its short form.
         if t.shrink && !t.wrap {
-            let short = if text == self.catalog.text("game.unplayed") {
+            let short = if text == self.shell.catalog.text("game.unplayed") {
                 Some("game.never")
-            } else if text == self.catalog.text("game.unknown") {
+            } else if text == self.shell.catalog.text("game.unknown") {
                 Some("game.unknown_short")
             } else {
                 None
@@ -1387,7 +1388,7 @@ impl<'t> Ui<'_, 't> {
                 let face = face(t.font);
                 let least = t.size * self.frame.reference().1 * t.shrink_min;
                 if self.measure(&text, face, least)? > rect.width() {
-                    text = self.catalog.text(key);
+                    text = self.shell.catalog.text(key);
                 }
             }
         }
@@ -1726,7 +1727,7 @@ impl<'t> Ui<'_, 't> {
         let text_cache = self
             .text
             .as_mut()
-            .ok_or_else(|| self.catalog.text("error.font_init"))?;
+            .ok_or_else(|| self.shell.catalog.text("error.font_init"))?;
         // A wrapped line fits its box by its advances: drawn as is, its last
         // letter's ink may reach a little past (never "…" nor cut there).
         let reach = if t.wrap { i32::from(px) } else { 0 };
@@ -1748,12 +1749,12 @@ impl<'t> Ui<'_, 't> {
                 let shade = Style { color, ..style };
                 text_cache
                     .draw(&mut self.canvas, text, shade, under, t.align)
-                    .map_err(|e| localized_error(&self.catalog, e))?;
+                    .map_err(|e| localized_error(&self.shell.catalog, e))?;
             }
             style.color = ink;
             text_cache
                 .draw(&mut self.canvas, text, style, at, t.align)
-                .map_err(|e| localized_error(&self.catalog, e))?;
+                .map_err(|e| localized_error(&self.shell.catalog, e))?;
         }
         Ok(())
     }
@@ -2227,7 +2228,7 @@ impl Ui<'_, '_> {
     /// on, the battery's level and its percent, each a picture of the
     /// theme's as tall as the box.
     fn system_status(&mut self, s: &crate::layout::SystemStatus, rect: Rect) -> Result<(), String> {
-        let Some(status) = self.status.as_ref() else {
+        let Some(status) = self.shell.status.as_ref() else {
             return Ok(());
         };
         let (battery, wifi, bluetooth) = (status.battery, status.wifi, status.bluetooth);
@@ -2328,7 +2329,7 @@ impl Ui<'_, '_> {
                     '↕' => vec!["dpad_updown"],
                     _ => vec![],
                 };
-                let word = self.catalog.text(key);
+                let word = self.shell.catalog.text(key);
                 let word = if hints.upper {
                     word.to_uppercase()
                 } else {

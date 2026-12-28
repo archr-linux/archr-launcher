@@ -94,7 +94,7 @@ impl View<'_, '_, '_> {
                 || "—".to_owned(),
                 |v| {
                     let mut digits = v.to_string();
-                    let group = match self.ui.catalog.language() {
+                    let group = match self.ui.shell.catalog.language() {
                         "pt_BR" | "es" | "de" => ".",
                         "ru" => "\u{a0}",
                         _ => ",",

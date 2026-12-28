@@ -1,3 +1,7 @@
+//! The launchers' library. With the `sdl` feature (the default) it also has
+//! the SDL launcher's sounds and video previews; without it, the core both
+//! launchers share, whose helpers for those are then unused, unwarned.
+#![cfg_attr(not(feature = "sdl"), allow(dead_code, unused_imports))]
 pub mod appearance;
 pub mod audio;
 pub mod cheevos;
@@ -16,6 +20,7 @@ pub mod netplay;
 pub mod notice;
 mod panfrost;
 pub mod paths;
+#[cfg(feature = "sdl")]
 pub mod preview;
 pub mod raimport;
 pub mod remove;

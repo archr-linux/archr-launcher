@@ -122,7 +122,7 @@ pub fn run(paths: &Paths, file: &Path, windowed: bool) -> Result<(), String> {
     let creator;
     let mut ui = Ui::with_video(sdl, video, size, true, StartupTrace::default())?;
     creator = ui.canvas.texture_creator();
-    ui.catalog = catalog;
+    ui.shell.catalog = catalog;
     ui.default_theme_dir = Some(default);
     ui.configure(&ttf, &creator, &theme, paths.root.as_deref())?;
     let capture = std::env::var_os("ARCHR_LAUNCHER_SCREENSHOT");
@@ -140,7 +140,7 @@ pub fn run(paths: &Paths, file: &Path, windowed: bool) -> Result<(), String> {
         }
         let shot = capture.is_some() && began.elapsed() >= CAPTURE_AFTER;
         if shot {
-            ui.screenshot = capture.clone().map(Into::into);
+            ui.shell.screenshot = capture.clone().map(Into::into);
         }
         ui.draw_roms_move(&view, step, &theme)?;
         if let Some(fb) = &mut screen {

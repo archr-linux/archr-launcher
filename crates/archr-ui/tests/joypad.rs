@@ -167,7 +167,7 @@ fn tester_and_calibration_draw_in_every_language() {
     let mut summary = zone.clone();
     press(&mut summary, Pad::A, now);
     for language in ["en", "pt_BR", "es", "ru", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         for (name, state) in [
             ("testar-controle", tester()),
             ("calibrar-centro", center()),
@@ -175,7 +175,7 @@ fn tester_and_calibration_draw_in_every_language() {
             ("calibrar-zona-morta", zone.clone()),
             ("calibrar-resumo", summary.clone()),
         ] {
-            ui.screenshot = Some(dir.join(format!("{name}-{language}.png")));
+            ui.shell.screenshot = Some(dir.join(format!("{name}-{language}.png")));
             ui.draw_with_settings(
                 &App::new(9),
                 &FakeData::default(),

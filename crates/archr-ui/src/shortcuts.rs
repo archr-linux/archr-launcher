@@ -2,7 +2,7 @@
 //! the row the user arranges in Settings › Appearance › Start shortcuts,
 //! kept in store.toml.
 use crate::{
-    icons::Glyph,
+    glyph::Glyph,
     modules::{Entry, View},
     settings::Page,
     state::{Outcome, SessionAction},

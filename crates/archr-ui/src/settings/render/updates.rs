@@ -24,7 +24,7 @@ fn card_name(file: &str) -> String {
 
 impl View<'_, '_, '_> {
     fn size(&self, bytes: u64) -> String {
-        self.ui.catalog.size(bytes)
+        self.ui.shell.catalog.size(bytes)
     }
     fn tinted(&self, ink: Rgba) -> Rgba {
         mix(self.theme.background, ink, 0.18)
@@ -63,9 +63,10 @@ impl View<'_, '_, '_> {
             .report
             .as_ref()
             .map_or(state.info.version.as_str(), |r| r.version.as_str());
-        let channel = state.display_value(Id::UpdateChannel, &self.ui.catalog);
+        let channel = state.display_value(Id::UpdateChannel, &self.ui.shell.catalog);
         let title = self
             .ui
+            .shell
             .catalog
             .format(
                 "updates.card",
@@ -80,7 +81,7 @@ impl View<'_, '_, '_> {
         )?;
         let ago = updates.checked.map(|at| {
             let age = self.ui.frame.now.saturating_duration_since(at).as_secs();
-            self.ui.catalog.relative_time(0, age)
+            self.ui.shell.catalog.relative_time(0, age)
         });
         let ago = ago.unwrap_or_default();
         let (headline, detail) = if updates.checking {
@@ -98,12 +99,15 @@ impl View<'_, '_, '_> {
             if count == 0 {
                 (
                     self.tr("updates.current"),
-                    self.ui.catalog.format("updates.checked", &[("ago", &ago)]),
+                    self.ui
+                        .shell
+                        .catalog
+                        .format("updates.checked", &[("ago", &ago)]),
                 )
             } else {
                 (
                     self.tr(&format!("updates.available|count={count}")),
-                    self.ui.catalog.format(
+                    self.ui.shell.catalog.format(
                         "updates.to_download",
                         &[("size", &self.size(report.download)), ("ago", &ago)],
                     ),
@@ -337,6 +341,7 @@ impl View<'_, '_, '_> {
             }
             Stage::Download => (
                 self.ui
+                    .shell
                     .catalog
                     .format("updates.now_download", &[("name", name)]),
                 progress.percent,
@@ -344,6 +349,7 @@ impl View<'_, '_, '_> {
             Stage::Extract => (self.tr("updates.now_extract"), progress.percent),
             Stage::Install => (
                 self.ui
+                    .shell
                     .catalog
                     .format("updates.now_install", &[("name", name)]),
                 progress.percent,
@@ -363,7 +369,7 @@ impl View<'_, '_, '_> {
             now
         };
         let install = if progress.stage == Stage::Install && !progress.package.is_empty() {
-            self.ui.catalog.format(
+            self.ui.shell.catalog.format(
                 "updates.install_now",
                 &[
                     ("done", &progress.current.to_string()),
@@ -405,7 +411,7 @@ impl View<'_, '_, '_> {
                 .rounded(bar, self.ui.px(4.) as f32, theme.highlight_bg, None)?;
         }
         let download = if progress.stage == Stage::Download && progress.total > 0 {
-            let mut text = self.ui.catalog.format(
+            let mut text = self.ui.shell.catalog.format(
                 "updates.of",
                 &[
                     ("done", &self.size(progress.bytes)),
@@ -413,7 +419,7 @@ impl View<'_, '_, '_> {
                 ],
             );
             if progress.speed > 0 {
-                let speed = self.ui.catalog.format(
+                let speed = self.ui.shell.catalog.format(
                     "updates.per_second",
                     &[("size", &self.size(progress.speed))],
                 );
@@ -630,7 +636,7 @@ impl View<'_, '_, '_> {
     ) -> Result<(), String> {
         let packages = self.tr(&format!("updates.updated|count={count}"));
         let first = if !from.is_empty() && !to.is_empty() && from != to {
-            self.ui.catalog.format(
+            self.ui.shell.catalog.format(
                 "updates.version_change",
                 &[("from", from), ("to", to), ("packages", &packages)],
             )
@@ -674,6 +680,7 @@ impl View<'_, '_, '_> {
             self.tr("updates.partly_installed")
         } else {
             self.ui
+                .shell
                 .catalog
                 .format("updates.nothing_installed", &[("version", version)])
         };
@@ -706,9 +713,12 @@ impl View<'_, '_, '_> {
                 Some(self.tr("updates.card_rule"))
             }
             Some(Run::Working(_)) => Some(self.tr("updates.cancel_rule")),
-            Some(Run::Failed { .. }) => {
-                Some(self.ui.catalog.format("updates.log", &[("path", LOG)]))
-            }
+            Some(Run::Failed { .. }) => Some(
+                self.ui
+                    .shell
+                    .catalog
+                    .format("updates.log", &[("path", LOG)]),
+            ),
             Some(Run::Done { .. }) => None,
         }
     }

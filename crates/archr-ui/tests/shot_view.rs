@@ -82,13 +82,13 @@ fn render(output: &std::path::Path, language: &str) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     for (name, theme) in themes() {
         ui.configure(ttf, creator, &theme, None).unwrap();
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         let art = Art {
             picture: Some(&picture),
             ..Art::default()
         };
         let file = output.join(format!("shot-{name}-{language}.png"));
-        ui.screenshot = Some(file.clone());
+        ui.shell.screenshot = Some(file.clone());
         ui.draw_with_settings(&app, &data, &theme, art, None)
             .unwrap();
         out.push((name.to_string(), std::fs::read(file).unwrap()));

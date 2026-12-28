@@ -6,6 +6,7 @@ use crate::{
     layout::{Backdrop, Container, Header, Layout, List, Mark, Scroll, View},
     motion::{Motion, Tween, CROSSFADE, LIFT, SELECT},
     primitives::{crop, gradient, Geometry, Shadow, WHOLE},
+    shell::Shell,
     startup::StartupTrace,
     startup_phase,
     state::{App, DataSource, QuickItem, Screen},
@@ -58,9 +59,7 @@ use std::{
 
 mod system_art;
 /// The name a system shares its pictures with (`megadrive` → `genesis`).
-pub fn shared_system(name: &str) -> Option<&'static str> {
-    system_art::shared(name)
-}
+pub use crate::metrics::{scale, shared_system, span};
 use system_art::SystemArt;
 
 /// EmulationStation's horizontal container, measured on ES-DE 3.4 at
@@ -95,12 +94,6 @@ fn text_key(text: &str, width: u32) -> u64 {
 /// miniature of the game's overlay, which sets `Frame::floor` to 0 while
 /// it draws.
 const MIN_TEXT: i32 = 10;
-
-/// Screen pixels per reference pixel: the 640×480 design fits whole, so
-/// the same text keeps its size on screens of the same density.
-pub fn scale(width: u32, height: u32) -> f32 {
-    (width as f32 / 640.).min(height as f32 / 480.)
-}
 
 #[derive(Clone, Copy)]
 struct Frame {
@@ -499,7 +492,6 @@ pub struct Ui<'font, 'texture> {
     store_wanted: Vec<PathBuf>,
     root: Option<PathBuf>,
     geometry: Geometry,
-    status: Option<Status>,
     /// The support chip's text and width, per minutes and language: made
     /// once a minute, not every frame.
     chip_label: Option<(u64, String, String, i32)>,
@@ -592,22 +584,9 @@ pub struct Ui<'font, 'texture> {
     frame: Frame,
     /// The screen area of the composition being staged, if any.
     stage: Option<Rect>,
-    pub catalog: I18n,
-    pub loading: bool,
-    pub banner: Option<String>,
-    /// A USB adapter just plugged (Dongle-aviso), over any screen.
-    pub dongle: Option<crate::usb::Card>,
-    /// Toasts (Avisos) in a top corner, over any screen; never input.
-    pub toasts: crate::toast::Toasts,
-    pub screenshot: Option<PathBuf>,
-    /// Open Netplay lobby; it replaces the browsing screens while present.
-    pub lobby: Option<crate::netplay::Lobby>,
-    pub transition: Option<String>,
-    pub moonlight: Option<crate::moonlight::State>,
-    /// The idle screen (Inatividade): drawn alone while the host sets it.
-    pub idle: Option<crate::idle::View>,
-    /// The open app (API 4); the main loop owns and changes it here.
-    pub app: Option<crate::apps::Session>,
+    /// What the screen shows that is not painting: the same in both
+    /// launchers (`Shell`).
+    pub shell: Shell,
     /// The modules as the frame being drawn sees them (`App::modules`):
     /// the Modules row draws their icons and texts.
     modules: std::sync::Arc<crate::modules::View>,
@@ -689,7 +668,6 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             store_wanted: Vec::new(),
             root: None,
             geometry: Geometry::new(),
-            status: None,
             chip_label: None,
             list: ListMotion::new(),
             menu_pill: Tween::new(0., SELECT),
@@ -700,7 +678,6 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             focus_at: None,
             lift: (None, Tween::new(1., LIFT)),
             switches: std::collections::BTreeMap::new(),
-            lobby: None,
             cover_key: None,
             cover_visible: false,
             cover_fade: Tween::new(0., CROSSFADE),
@@ -741,16 +718,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             has_presented: false,
             frame: Frame::new(width, height),
             stage: None,
-            catalog: I18n::default(),
-            loading: false,
-            banner: None,
-            dongle: None,
-            toasts: Default::default(),
-            screenshot: None,
-            transition: None,
-            moonlight: None,
-            idle: None,
-            app: None,
+            shell: Shell::default(),
             modules: Default::default(),
             theme_dir: None,
             default_theme_dir: None,
@@ -800,7 +768,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         }
         let text = TextCache::from_prepared(creator, prepared)?;
         self.text = Some(text);
-        self.status = Some(Status::new(root, Instant::now()));
+        self.shell.status = Some(Status::new(root, Instant::now()));
         startup_phase!(self.startup, "status initialization");
         Ok(())
     }
@@ -820,7 +788,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.text.as_ref().map_or(0, TextCache::kept),
             self.text.as_ref().map_or(0, TextCache::kept_bytes) >> 10,
             self.motions.len(),
-            self.toasts.counts(),
+            self.shell.toasts.counts(),
             covers(self.art.as_ref().map(SystemArt::covers)),
             covers(self.store_art.as_ref()),
             self.scene_cache.stats(),
@@ -846,39 +814,36 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     }
     /// Replaces the status bar's source (see `Status::frozen`).
     pub fn set_status(&mut self, status: Status) {
-        self.status = Some(status);
+        self.shell.status = Some(status);
     }
     pub fn wifi_enabled(&self) -> bool {
-        self.status.as_ref().is_some_and(|s| s.wifi.radio())
+        self.shell.wifi_enabled()
     }
     pub fn bluetooth_enabled(&self) -> bool {
-        self.status.as_ref().is_some_and(|s| s.bluetooth.radio())
+        self.shell.bluetooth_enabled()
     }
-    /// The radios the console has now (the Start menu's switches).
     /// The remote support session, as the status worker read it.
     pub fn support(&self) -> Option<&crate::support::Support> {
-        self.status.as_ref()?.support.as_ref()
+        self.shell.support()
     }
     /// A Wi-Fi network is joined.
     pub fn online(&self) -> bool {
-        self.status
-            .as_ref()
-            .is_some_and(|s| s.wifi == crate::status::Radio::Connected)
+        self.shell.online()
     }
+    /// The radios the console has now (the Start menu's switches).
     pub fn radios(&self) -> crate::status::Radios {
-        self.status.as_ref().map(|s| s.radios).unwrap_or_default()
+        self.shell.radios()
     }
     /// See `Status::take_joined`.
     pub fn take_wifi_change(&mut self) -> Option<bool> {
-        self.status.as_mut()?.take_joined()
+        self.shell.take_wifi_change()
     }
     /// The Wi-Fi network the status names (the one iwd joined, #90).
     pub fn wifi_network(&self) -> Option<String> {
-        let network = self.status.as_ref()?.network.as_ref()?;
-        Some(network.0.clone()).filter(|name| !name.is_empty())
+        self.shell.wifi_network()
     }
     pub fn wifi_refresh_signal(&self) -> Option<impl FnOnce() + Send + 'static> {
-        self.status.as_ref().and_then(|s| s.refresh_signal())
+        self.shell.wifi_refresh_signal()
     }
     /// Called before applying input: finish old targets, never queue gestures.
     pub fn snap_animations(&mut self) {
@@ -949,7 +914,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     /// Timer work, separate from rendering; sysfs refresh is rate limited.
     /// The USB advice's sequence, to notice that it changed.
     pub fn usb_seq(&self) -> u64 {
-        self.status.as_ref().map_or(0, Status::usb_seq)
+        self.shell.usb_seq()
     }
     pub fn tick(&mut self) -> bool {
         // Artwork loading starts after the first frame, never before it.
@@ -958,15 +923,20 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let art = self.art.as_mut().is_some_and(SystemArt::tick);
         let store = self.store_tick();
         let now = self.now();
-        let status = self.status.as_mut().is_some_and(|s| s.poll(now));
-        if let Some(card) = self.status.as_mut().and_then(Status::take_announcement) {
-            self.dongle = Some(card);
+        let status = self.shell.status.as_mut().is_some_and(|s| s.poll(now));
+        if let Some(card) = self
+            .shell
+            .status
+            .as_mut()
+            .and_then(Status::take_announcement)
+        {
+            self.shell.dongle = Some(card);
         }
         let blink = self.blink.is_some_and(|on| on != self.blink_on(now));
         let marquee = self.motion_wake.is_some_and(|at| at <= now);
         let look = self.look_tick();
         let scene = self.scene_cache.poll();
-        let toasts = self.toasts.tick(now);
+        let toasts = self.shell.toasts.tick(now);
         created || art || store || status || blink || marquee || look || scene || toasts
     }
     /// Loads what the theme store page asked for, sized for its largest box.
@@ -1228,7 +1198,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let text_cache = self
             .text
             .as_mut()
-            .ok_or_else(|| self.catalog.text("error.font_init"))?;
+            .ok_or_else(|| self.shell.catalog.text("error.font_init"))?;
         if let Some((ring, width)) = outline {
             // The text again in the outline color, shifted all around it.
             let edge = Style {
@@ -1257,14 +1227,14 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     );
                     text_cache
                         .draw(&mut self.canvas, text, edge, at, align)
-                        .map_err(|e| localized_error(&self.catalog, e))?;
+                        .map_err(|e| localized_error(&self.shell.catalog, e))?;
                 }
             }
             style.color = ring.ink.map_or(color, |ink| Rgba { a: color.a, ..ink });
         }
         text_cache
             .draw(&mut self.canvas, text, style, panel, align)
-            .map_err(|e| localized_error(&self.catalog, e))
+            .map_err(|e| localized_error(&self.shell.catalog, e))
     }
     fn packed_label(
         &mut self,
@@ -1285,9 +1255,9 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let tracking = self.tracking(size, px);
         self.text
             .as_mut()
-            .ok_or_else(|| self.catalog.text("error.font_init"))?
+            .ok_or_else(|| self.shell.catalog.text("error.font_init"))?
             .measure(text, face, (px, exact), tracking)
-            .map_err(|e| localized_error(&self.catalog, e))
+            .map_err(|e| localized_error(&self.shell.catalog, e))
     }
     /// The theme's `title_tracking` for text of `size` reference pixels
     /// drawn `px` tall, in 1/64 pixel: titles (`TITLE_SIZE` and up) only;
@@ -1371,7 +1341,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let text = self
             .text
             .as_mut()
-            .ok_or_else(|| self.catalog.text("error.font_init"))?;
+            .ok_or_else(|| self.shell.catalog.text("error.font_init"))?;
         text.draw_icon(&mut self.canvas, glyph, panel, ink, angle)
     }
     /// A module's icon: its own SVG, else a shipped glyph by Lucide name,
@@ -1387,7 +1357,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 let text = self
                     .text
                     .as_mut()
-                    .ok_or_else(|| self.catalog.text("error.font_init"))?;
+                    .ok_or_else(|| self.shell.catalog.text("error.font_init"))?;
                 text.draw_svg(&mut self.canvas, svg, panel, ink)
             }
             None => self.icon(Glyph::named(name).unwrap_or(Glyph::Puzzle), panel, ink),
@@ -1409,7 +1379,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let text = self
             .text
             .as_mut()
-            .ok_or_else(|| self.catalog.text("error.font_init"))?;
+            .ok_or_else(|| self.shell.catalog.text("error.font_init"))?;
         text.draw_svg(
             &mut self.canvas,
             svg,
@@ -1466,10 +1436,10 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         }
         // The idle screen is alone on the screen: no toast, card or banner
         // over it, nothing that moves.
-        if let Some(view) = self.idle.take() {
+        if let Some(view) = self.shell.idle.take() {
             self.finish(theme, true);
             let drawn = self.idle_screen(&view, &art);
-            self.idle = Some(view);
+            self.shell.idle = Some(view);
             drawn?;
             self.animating = false;
             self.capture()?;
@@ -1478,7 +1448,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             self.has_presented = true;
             return Ok(());
         }
-        let browsing = self.lobby.is_none() && self.moonlight.is_none() && settings.is_none();
+        let browsing =
+            self.shell.lobby.is_none() && self.shell.moonlight.is_none() && settings.is_none();
         // Any other screen between: the next control center keeps it anew.
         let kept_behind = std::mem::take(&mut self.hub_behind);
         self.focus_at = None;
@@ -1486,16 +1457,16 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         if let Some(art) = &mut self.art {
             art.set_apps(data.apps());
         }
-        if let Some(lobby) = self.lobby.take() {
+        if let Some(lobby) = self.shell.lobby.take() {
             let tall = self.frame.reference().1;
             let drawn = self.staged((640., tall), |ui| ui.lobby_page(&lobby, theme));
-            self.lobby = Some(lobby);
+            self.shell.lobby = Some(lobby);
             drawn?;
             self.animating = false;
-        } else if let Some(moonlight) = self.moonlight.take() {
+        } else if let Some(moonlight) = self.shell.moonlight.take() {
             let tall = self.frame.reference().1;
             let result = self.staged((640., tall), |ui| ui.moonlight_page(&moonlight, theme));
-            self.moonlight = Some(moonlight);
+            self.shell.moonlight = Some(moonlight);
             result?;
             self.animating = false;
         } else if let Some(settings) = settings {
@@ -1508,18 +1479,18 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     || settings.updates.working()
                     || settings.pending.is_some())
                     && self.motion != Motion::Off);
-        } else if let Some(session) = self.app.take() {
+        } else if let Some(session) = self.shell.app.take() {
             let drawn = self.app_page(&session, data, theme, art);
-            self.app = Some(session);
+            self.shell.app = Some(session);
             drawn?;
             self.animating = self.list.scroll.active(now)
                 || self.list.pill.active(now)
                 || self.cover_fade.active(now)
-                || (self.app.as_ref().is_some_and(|s| s.busy.is_some())
+                || (self.shell.app.as_ref().is_some_and(|s| s.busy.is_some())
                     && self.motion != Motion::Off)
                 // Waiting for its first screen: the dots, then the notice.
                 || self
-                    .app
+                    .shell.app
                     .as_ref()
                     .is_some_and(|s| s.waiting(now) == Some(false));
         } else if matches!(app.screen, Screen::Switcher | Screen::Resume) {
@@ -1762,19 +1733,24 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     && matches!(backdrop, Screen::Details { .. })
                     && self.motion != Motion::Off);
         }
-        if let Some(card) = self.dongle.clone().filter(|_| self.transition.is_none()) {
+        if let Some(card) = self
+            .shell
+            .dongle
+            .clone()
+            .filter(|_| self.shell.transition.is_none())
+        {
             self.dongle_card(&card, theme)?;
         }
-        if self.transition.is_none() {
+        if self.shell.transition.is_none() {
             self.toasts(theme)?;
             // The time bars shrink for as long as a card shows.
-            self.animating |= !self.toasts.shown().is_empty();
+            self.animating |= !self.shell.toasts.shown().is_empty();
         }
         // The launch overlay is the last frame before a handoff: never mid-fade.
-        if let Some(message) = self.transition.clone() {
+        if let Some(message) = self.shell.transition.clone() {
             self.scrim(theme, 1.0)?;
             self.notice_panel(&message, theme)?;
-        } else if let Some(banner) = self.banner.clone() {
+        } else if let Some(banner) = self.shell.banner.clone() {
             self.notice(&banner, theme)?;
         }
         self.settle_entrances();
@@ -1792,7 +1768,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 text.trace_startup(StartupTrace::default());
             }
         }
-        if let Some(status) = &mut self.status {
+        if let Some(status) = &mut self.shell.status {
             status.start();
         }
         Ok(())
@@ -1852,7 +1828,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     }
     /// Explicit debug readback; normal rendering does no disk I/O.
     fn capture(&mut self) -> Result<(), String> {
-        let Some(path) = self.screenshot.take() else {
+        let Some(path) = self.shell.screenshot.take() else {
             return Ok(());
         };
         let Frame { width, height, .. } = self.frame;
@@ -1878,6 +1854,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let h = self.frame.size(theme.header_height).round() as u32;
         let pad = self.px(24.);
         let status = self
+            .shell
             .status
             .as_ref()
             .map(|s| (s.clock.clone(), s.battery, s.wifi, s.bluetooth));
@@ -1970,7 +1947,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.icon(battery_glyph(b), icon, ink)?;
             }
             right = layout.pill.x() - self.px(20.);
-            if let Some(chip) = self.status.as_ref().and_then(Status::chip) {
+            if let Some(chip) = self.shell.status.as_ref().and_then(Status::chip) {
                 right = self.support_chip(chip, layout.pill, theme)? - self.px(20.);
             }
         }
@@ -1989,14 +1966,15 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             .chip_label
             .as_ref()
             .is_some_and(|(minutes, language, ..)| {
-                *minutes == chip.minutes && language == self.catalog.language()
+                *minutes == chip.minutes && language == self.shell.catalog.language()
             });
         if !fresh {
             let text = self
+                .shell
                 .catalog
                 .format("support.chip", &[("count", &chip.minutes.to_string())]);
             let width = self.measure(&text, Face::Mono, 13.)? as i32;
-            let language = self.catalog.language().to_owned();
+            let language = self.shell.catalog.language().to_owned();
             self.chip_label = Some((chip.minutes, language, text, width));
         }
         let (minutes, language, text, text_width) = self.chip_label.take().expect("chip label");
@@ -2061,7 +2039,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         };
         let h = self.frame.size(theme.header_height).round() as u32;
         if let Screen::Games { system, folder } = screen {
-            let mut title = system_title(system, data, &self.catalog);
+            let mut title = system_title(system, data, &self.shell.catalog);
             for name in folder.split('/').filter(|n| !n.is_empty()) {
                 title = format!("{title} / {name}");
             }
@@ -2072,7 +2050,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             };
             let n = if total == 0 { 0 } else { n };
             if layout.header == Header::Compact {
-                let text = self.catalog.format(
+                let text = self.shell.catalog.format(
                     "games.position",
                     &[
                         ("system", &title),
@@ -2104,6 +2082,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             )?;
         } else if !layout.brand {
             let title = self
+                .shell
                 .catalog
                 .text(if matches!(screen, Screen::StartHub { .. }) {
                     "start.title"
@@ -2118,7 +2097,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             )?;
         } else {
             let mut x = pad;
-            for glyph in self.catalog.text("systems.title").chars() {
+            for glyph in self.shell.catalog.text("systems.title").chars() {
                 let glyph = &glyph.to_string();
                 let w = self.measure(glyph, Face::Semibold, 12.)?;
                 self.label(
@@ -2461,7 +2440,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         x += self.px(26.);
                     }
                 }
-                system_title(name, data, &self.catalog)
+                system_title(name, data, &self.shell.catalog)
             };
             if selected && !lifted && !l.cursor.is_empty() {
                 let w = self.measure(&l.cursor, face, size)?;
@@ -2528,7 +2507,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         }
         if len == 0 {
             self.label(
-                &self.catalog.text(if self.loading {
+                &self.shell.catalog.text(if self.shell.loading {
                     "loading"
                 } else if is_games {
                     "empty.games"
@@ -2660,7 +2639,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 self.cover_visible = false;
                 let rect = self.area(art.rect);
                 self.label_aligned(
-                    &system_title(system, data, &self.catalog),
+                    &system_title(system, data, &self.shell.catalog),
                     (Face::Regular, 13., theme.dim_text),
                     Rect::new(
                         rect.x() + self.px(12.),
@@ -2697,11 +2676,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             parts.push(year.to_string());
         }
         if let Some(players) = &game.players {
-            parts.push(self.catalog.players(players));
+            parts.push(self.shell.catalog.players(players));
         }
         let played = game
             .last_played
-            .map(|timestamp| self.catalog.relative_time(timestamp, self.frame.unix))
+            .map(|timestamp| self.shell.catalog.relative_time(timestamp, self.frame.unix))
             .unwrap_or_default();
         // One line, shrinking down to the theme's smallest text; else the
         // facts on one line and "played" on the next. Nothing is cut.
@@ -2775,11 +2754,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         let left = self.placed_hints(hint_keys, theme, (width, y, h))?;
         // A ROMs partition that cannot be written stays in sight on both
         // lists until it is fixed (Storage tells more).
-        let alert = self.status.as_ref().and_then(|s| s.roms).filter(|_| {
+        let alert = self.shell.status.as_ref().and_then(|s| s.roms).filter(|_| {
             moving.is_none() && matches!(app.screen, Screen::Systems | Screen::Games { .. })
         });
         if let Some(key) = alert {
-            let text = self.catalog.text(key);
+            let text = self.shell.catalog.text(key);
             return self.footer_alert(&text, theme, (y, h), left);
         }
         let modules = matches!(&app.screen, Screen::Games { system, .. }
@@ -2787,7 +2766,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         if modules {
             let n = data.games(crate::modules::SYSTEM).len();
             let text =
-                self.catalog
+                self.shell
+                    .catalog
                     .plural("modules.listed", n as f64, &[("count", &n.to_string())]);
             self.label(
                 &text,
@@ -2799,8 +2779,8 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             let width = (left - self.px(40.)).max(1) as u32;
             let (text, size, ink) = match moving {
                 Some((name, n, total)) => {
-                    let title = system_title(name, data, &self.catalog);
-                    let (catalog, frame, fonts) = (&self.catalog, self.frame, &mut self.text);
+                    let title = system_title(name, data, &self.shell.catalog);
+                    let (catalog, frame, fonts) = (&self.shell.catalog, self.frame, &mut self.text);
                     let em = self.tracking;
                     let (text, size) = fit_status(
                         &title,
@@ -2821,7 +2801,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     )?;
                     (text, size, theme.text)
                 }
-                None => (library_summary(data, &self.catalog), 13., theme.muted),
+                None => (library_summary(data, &self.shell.catalog), 13., theme.muted),
             };
             self.label(
                 &text,
@@ -2955,7 +2935,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     ) -> Result<i32, String> {
         let labels: Vec<(HintButton, String)> = hints
             .iter()
-            .map(|&(button, key)| (button.into(), self.catalog.text(key)))
+            .map(|&(button, key)| (button.into(), self.shell.catalog.text(key)))
             .collect();
         self.hint_labels(&labels, theme, width, y, h)
     }
@@ -2969,7 +2949,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
     ) -> Result<i32, String> {
         let labels: Vec<(HintButton, String)> = hints
             .iter()
-            .map(|&(button, key)| (button.into(), self.catalog.text(key)))
+            .map(|&(button, key)| (button.into(), self.shell.catalog.text(key)))
             .collect();
         self.placed_labels(&labels, theme, at)
     }
@@ -3159,7 +3139,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 let size = self.px(11.).clamp(MIN_TEXT, 128) as u16;
                 self.text
                     .as_mut()
-                    .ok_or_else(|| self.catalog.text("error.font_init"))?
+                    .ok_or_else(|| self.shell.catalog.text("error.font_init"))?
                     .draw_badge(
                         &mut self.canvas,
                         if button == '↕' { ' ' } else { button },
@@ -3398,18 +3378,18 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 data.games(system)
                     .get(*game)
                     .map(|g| g.name.clone())
-                    .unwrap_or_else(|| self.catalog.text("menu.title")),
-                system_title(system, data, &self.catalog),
+                    .unwrap_or_else(|| self.shell.catalog.text("menu.title")),
+                system_title(system, data, &self.shell.catalog),
             )
         } else if let Some(system) = app.list_system() {
             (
-                self.catalog.text("menu.title"),
-                system_title(system, data, &self.catalog),
+                self.shell.catalog.text("menu.title"),
+                system_title(system, data, &self.shell.catalog),
             )
         } else {
             (
-                self.catalog.text("menu.title"),
-                self.catalog.text("systems.title"),
+                self.shell.catalog.text("menu.title"),
+                self.shell.catalog.text("systems.title"),
             )
         };
         let x = panel.x() + self.px(24.);
@@ -3475,7 +3455,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 }
                 _ => quick_key(item),
             };
-            let label = self.catalog.text(label);
+            let label = self.shell.catalog.text(label);
             let label = label.as_str();
             let face = selection(selected, Face::Regular, Face::Semibold);
             // Saves and Screenshots: how many (and when), then ›; the count
@@ -3555,7 +3535,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                     (face, 15., c),
                     Rect::new(x, y + self.px(5.), width, self.px(19.) as u32),
                 )?;
-                let detail = self.catalog.text(detail);
+                let detail = self.shell.catalog.text(detail);
                 let floor = self.frame.min_size();
                 let size = self.shrink(&detail, Face::Regular, 11.5, floor, content_w)?;
                 self.label(
@@ -3582,17 +3562,20 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 continue;
             };
             let value = match (item, value) {
-                (QuickItem::Core, _) => app.core_label(&self.catalog),
+                (QuickItem::Core, _) => app.core_label(&self.shell.catalog),
                 (QuickItem::Mangohud | QuickItem::Npu | QuickItem::OutputScale, "") => {
-                    self.catalog.text("menu.as_system")
+                    self.shell.catalog.text("menu.as_system")
                 }
-                (QuickItem::Npu, value) => self.catalog.text(crate::settings::npu_label(value)),
+                (QuickItem::Npu, value) => {
+                    self.shell.catalog.text(crate::settings::npu_label(value))
+                }
                 (QuickItem::OutputScale, value) => self
+                    .shell
                     .catalog
                     .text(crate::settings::output_scale_label(value)),
-                (QuickItem::Mangohud, "1") => self.catalog.text("settings.on"),
-                (QuickItem::Mangohud, _) => self.catalog.text("settings.off"),
-                (QuickItem::Compat, _) => self.catalog.text(compat_texts(app).0),
+                (QuickItem::Mangohud, "1") => self.shell.catalog.text("settings.on"),
+                (QuickItem::Mangohud, _) => self.shell.catalog.text("settings.off"),
+                (QuickItem::Compat, _) => self.shell.catalog.text(compat_texts(app).0),
                 (_, value) => value.to_owned(),
             };
             // MangoHud and NPU upscaling say whose choice this is: the
@@ -3608,12 +3591,14 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             };
             let detail = system
                 .map(|system| {
-                    let system = self.catalog.text(system);
-                    self.catalog
+                    let system = self.shell.catalog.text(system);
+                    self.shell
+                        .catalog
                         .format("menu.mangohud_detail", &[("system", &system)])
                 })
                 .or_else(|| {
-                    (*item == QuickItem::Compat).then(|| self.catalog.text(compat_texts(app).1))
+                    (*item == QuickItem::Compat)
+                        .then(|| self.shell.catalog.text(compat_texts(app).1))
                 });
             // ‹ value ›, as the left and right buttons step it; beside both
             // lines, or on the first when the detail needs the whole row.
@@ -4402,19 +4387,6 @@ mod tests {
         let alone = status_layout(616, 44, 1., 39, (true, Some(24)), (false, true));
         assert_eq!(alone.wifi, None);
         assert_eq!(alone.bluetooth.unwrap().x() - alone.pill.x(), 12);
-    }
-}
-
-/// With `ARCHR_FRAME_STATS` set, a piece of work that took 5 ms or more is
-/// logged by name (`theme view`, a frame's parts): what a slow frame spent.
-pub fn span(name: &str, began: Instant) {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("ARCHR_FRAME_STATS").is_some()) {
-        return;
-    }
-    let ms = began.elapsed().as_secs_f32() * 1000.;
-    if ms >= 5. {
-        log::warn!("span {name}: {ms:.1} ms");
     }
 }
 

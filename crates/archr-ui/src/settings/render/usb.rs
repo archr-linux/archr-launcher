@@ -64,7 +64,7 @@ impl View<'_, '_, '_> {
             )?;
             view.text(
                 (28., y + 23., text_w, 17.),
-                &adapter.line(&view.ui.catalog),
+                &adapter.line(&view.ui.shell.catalog),
                 (
                     12.,
                     selection(selected, view.theme.muted, view.theme.accent_text_secondary),
@@ -85,7 +85,7 @@ impl View<'_, '_, '_> {
         let (x, w) = (PANEL_X, PANEL_W);
         let mut y = 48.;
         if let Some(adapter) = state.usb_adapter() {
-            let catalog = &self.ui.catalog;
+            let catalog = &self.ui.shell.catalog;
             let facts = [
                 ("usb.driver", adapter.driver(catalog)),
                 ("usb.firmware", adapter.firmware(catalog)),
@@ -134,7 +134,7 @@ impl View<'_, '_, '_> {
                     self.rect((x, y + 4.5, 14., 14.)),
                     theme.success,
                 )?;
-                let bands = chip.bands(&self.ui.catalog);
+                let bands = chip.bands(&self.ui.shell.catalog);
                 let bands_w =
                     self.ui.measure(&bands, Face::Regular, 12.)? as f32 / self.ui.frame.scale;
                 self.text(

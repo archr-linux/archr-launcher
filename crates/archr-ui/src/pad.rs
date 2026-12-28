@@ -3,6 +3,7 @@
 //! R36S buttons in evdev order and gamecontrollerdb.txt maps r36s_Gamepad from
 //! that (a:b1 is BTN_EAST, b:b0 BTN_SOUTH, x:b2 BTN_NORTH, y:b3 BTN_WEST).
 use crate::state::Button;
+#[cfg(feature = "sdl")]
 use sdl2::{
     controller::{Axis, Button as Sdl},
     event::Event,
@@ -112,6 +113,7 @@ impl Pad {
     }
     /// The control behind a button-like event, pressed or released. Hats and
     /// sticks are directions only (`Remap::map`).
+    #[cfg(feature = "sdl")]
     pub(crate) fn of(event: &Event) -> Option<Self> {
         Some(match *event {
             Event::KeyDown {
@@ -179,6 +181,7 @@ impl Pad {
         })
     }
     /// A fresh press, for the "press a button" prompts.
+    #[cfg(feature = "sdl")]
     pub(crate) fn pressed(event: &Event) -> Option<Self> {
         match *event {
             Event::KeyDown { .. }
@@ -233,6 +236,7 @@ impl Remap {
         self.0[pad as usize]
     }
     /// The launcher button of an event: its control's action, or a direction.
+    #[cfg(feature = "sdl")]
     pub fn map(&self, event: &Event) -> Option<Button> {
         if let Some(pad) = Pad::of(event) {
             return self.button(pad);
@@ -266,6 +270,7 @@ impl Remap {
     }
 }
 
+#[cfg(feature = "sdl")]
 fn axis_button(value: i16, negative: Button, positive: Button) -> Option<Button> {
     match value {
         ..0 => Some(negative),
@@ -274,7 +279,7 @@ fn axis_button(value: i16, negative: Button, positive: Button) -> Option<Button>
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "sdl"))]
 mod tests {
     use super::*;
 

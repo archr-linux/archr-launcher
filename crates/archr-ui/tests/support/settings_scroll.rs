@@ -109,7 +109,7 @@ fn capture_long_page_scrolled_in_both_languages() {
     );
     ui.configure(&ttf, &creator, &theme, None).unwrap();
     for language in ["pt_BR", "ru", "de", "zh_CN"] {
-        ui.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
         let mut state = Settings::default();
         state.loading = false;
         state.open(Page::System);

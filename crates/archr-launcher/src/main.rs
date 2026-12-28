@@ -237,7 +237,7 @@ fn run(
         Ok::<_, String>((ui?, assets?))
     })?;
     creator = ui.canvas.texture_creator();
-    ui.catalog = catalog;
+    ui.shell.catalog = catalog;
     ui.theme_dir = theme_path;
     ui.default_theme_dir = Some(paths.at(archr_ui::DEFAULT_THEME_DIR));
     ui.text_scale = look.text_scale();
@@ -291,7 +291,7 @@ fn run(
     let first = library.banner.take();
     let mut banner_timer =
         notice::Timer::new(Severity::of(first.as_ref().map_or("", |m| m.key)), began);
-    ui.banner = first.map(|m| m.render(&ui.catalog));
+    ui.shell.banner = first.map(|m| m.render(&ui.shell.catalog));
     ui.draw(&app, &library, &theme, None)?;
     eprintln!(
         "archr-launcher: first frame {} ms ({} system rows)",
@@ -300,7 +300,10 @@ fn run(
     );
     library.start();
     // Modules start after the first frame; daemons two seconds later.
-    let mut modules = Modules::start(modules::Config::production(&paths, ui.catalog.language()));
+    let mut modules = Modules::start(modules::Config::production(
+        &paths,
+        ui.shell.catalog.language(),
+    ));
     let mut module_focus = None;
     let startup_config = SystemCfg::load(&paths.config).ok();
     let (sounds_on, sounds_volume) = audio::saved(startup_config.as_ref());
@@ -471,7 +474,7 @@ fn run(
     loop {
         // A successful power request owns the screen until the OS stops us.
         // Store is already flushed; no more input, scans, scripts or handoffs.
-        if ui.transition.is_some() {
+        if ui.shell.transition.is_some() {
             match idle_wait(&mut events, 1000, INPUT_TICK) {
                 Some(Event::Quit { .. }) => return Ok(()),
                 Some(Event::Window {
@@ -525,11 +528,11 @@ fn run(
             seen_errors = settings.state.error_seq;
             audio.play(Sound::Error);
             // A reply that came after Settings closed: no page can say it.
-            if let Some(text) = settings.state.error_text(&ui.catalog) {
+            if let Some(text) = settings.state.error_text(&ui.shell.catalog) {
                 if !settings.active {
-                    let title = ui.catalog.text("toast.failed");
+                    let title = ui.shell.catalog.text("toast.failed");
                     let toast = Toast::new(Kind::Error, Category::Errors, title).detail(text);
-                    ui.toasts.push(toast, Instant::now());
+                    ui.shell.toasts.push(toast, Instant::now());
                 }
             }
         }
@@ -542,7 +545,7 @@ fn run(
             Some(Err(error)) => {
                 log::warn!("GPU driver switch failed: {error}");
                 // As the settings page says a script's failure.
-                ui.banner = Some(ui.catalog.text("settings.failed"));
+                ui.shell.banner = Some(ui.shell.catalog.text("settings.failed"));
                 banner_timer.restart(Severity::Error, Instant::now());
                 dirty = true;
             }
@@ -633,16 +636,16 @@ fn run(
         dirty |= app.updates != updates;
         app.updates = updates;
         let now = Instant::now();
-        ui.toasts.prefs = Prefs::read(|id| settings.state.value(id));
+        ui.shell.toasts.prefs = Prefs::read(|id| settings.state.value(id));
         for toast in spool.poll(now) {
-            ui.toasts.push(toast, now);
+            ui.shell.toasts.push(toast, now);
         }
         if settings_news && settings.active && !settings.state.loading {
             settings_news = false;
             toasts::settings_reorganized_said(&paths);
-            let title = ui.catalog.text("settings.reorganized_title");
-            let detail = ui.catalog.text("settings.reorganized");
-            ui.toasts.push(
+            let title = ui.shell.catalog.text("settings.reorganized_title");
+            let detail = ui.shell.catalog.text("settings.reorganized");
+            ui.shell.toasts.push(
                 Toast::new(Kind::Info, Category::Updates, title).detail(detail),
                 now,
             );
@@ -658,16 +661,18 @@ fn run(
             if let Some(report) = found.filter(|_| !on_updates) {
                 let said = format!("{} {}", report.new_version, report.packages.len());
                 if toasts::first_this_boot(&paths, "updates", &said) {
-                    ui.toasts.push(toasts::found(&ui.catalog, report), now);
+                    ui.shell
+                        .toasts
+                        .push(toasts::found(&ui.shell.catalog, report), now);
                 }
             }
         }
         let ended = news
             .run
             .as_ref()
-            .and_then(|run| toasts::ended(&ui.catalog, run));
+            .and_then(|run| toasts::ended(&ui.shell.catalog, run));
         if let Some(toast) = ended.clone().filter(|_| !update_ended && !on_updates) {
-            ui.toasts.push(toast, now);
+            ui.shell.toasts.push(toast, now);
         }
         update_ended = ended.is_some();
         let outcome = settings.state.scrape.outcome;
@@ -677,9 +682,11 @@ fn run(
                 !matches!(*key, "settings.scrape_done" | "settings.scrape_cancelled")
             });
             if let Some(key) = failed.filter(|_| page != Some(Page::Scraper)) {
-                let title = ui.catalog.text("toast.scrape_failed");
+                let title = ui.shell.catalog.text("toast.scrape_failed");
                 let toast = Toast::new(Kind::Error, Category::Errors, title);
-                ui.toasts.push(toast.detail(ui.catalog.text(key)), now);
+                ui.shell
+                    .toasts
+                    .push(toast.detail(ui.shell.catalog.text(key)), now);
             }
         }
         // Joined on the Wi-Fi page: the page says it.
@@ -696,21 +703,21 @@ fn run(
                 Toast::new(
                     Kind::Done,
                     Category::Network,
-                    ui.catalog.text("toast.wifi_joined"),
+                    ui.shell.catalog.text("toast.wifi_joined"),
                 )
                 .detail(ssid)
             } else {
                 Toast::new(
                     Kind::Info,
                     Category::Network,
-                    ui.catalog.text("toast.wifi_lost"),
+                    ui.shell.catalog.text("toast.wifi_lost"),
                 )
             };
-            ui.toasts.push(toast, now);
+            ui.shell.toasts.push(toast, now);
         }
         // The cards change and their time bars move.
         // Not under the idle screen, which shows none.
-        dirty |= ui.idle.is_none() && !ui.toasts.shown().is_empty();
+        dirty |= ui.shell.idle.is_none() && !ui.shell.toasts.shown().is_empty();
         if let Some(shortcuts) = settings.state.take_shortcuts() {
             library.set_shortcuts(shortcuts.clone());
             app.shortcuts = shortcuts;
@@ -757,7 +764,7 @@ fn run(
                     settings.state.set_modules(view);
                 }
                 modules::Event::Screens(module, messages) => {
-                    if let Some(session) = ui.app.as_mut().filter(|s| s.module == module) {
+                    if let Some(session) = ui.shell.app.as_mut().filter(|s| s.module == module) {
                         // Only the batch's last toast shows, with one sound.
                         let mut toast = None;
                         for message in messages {
@@ -771,24 +778,25 @@ fn run(
                         if let Some((text, tone)) = toast {
                             let bad = tone == archr_ui::modules::Tone::Bad;
                             let severity = if bad { Severity::Error } else { Severity::Info };
-                            ui.banner = Some(text);
+                            ui.shell.banner = Some(text);
                             banner_timer.restart(severity, Instant::now());
                             audio.play(Sound::Notice);
                         }
                     }
                 }
                 modules::Event::Pictures(module, copies) => {
-                    if ui.app.as_ref().is_some_and(|s| s.module == module) {
+                    if ui.shell.app.as_ref().is_some_and(|s| s.module == module) {
                         app_copies.extend(copies);
                     }
                 }
                 modules::Event::AppClosed(module) => {
                     // Gone without the user leaving it.
-                    if let Some(session) = ui.app.take_if(|s| s.module == module) {
+                    if let Some(session) = ui.shell.app.take_if(|s| s.module == module) {
                         let text = ui
+                            .shell
                             .catalog
                             .format("apps.stopped", &[("name", &session.name)]);
-                        ui.banner = Some(text);
+                        ui.shell.banner = Some(text);
                         banner_timer.restart(Severity::Error, Instant::now());
                     }
                 }
@@ -806,7 +814,7 @@ fn run(
                         .emulated(&system, &game_key)
                         .or_else(|| owned.then(|| library.find(&system, &game_key)).flatten());
                     if let (Some(game), None, None, false) =
-                        (game, &deferred, &ui.lobby, moonlight.active)
+                        (game, &deferred, &ui.shell.lobby, moonlight.active)
                     {
                         settings.close();
                         deferred = Some(Outcome::Launch { system, game });
@@ -827,7 +835,7 @@ fn run(
                         Notice::TooMany(name) => ("modules.too_many", name),
                         Notice::System(name, key) => (key, name),
                         Notice::Updated(name, version) => {
-                            let text = ui.catalog.format(
+                            let text = ui.shell.catalog.format(
                                 "modules.auto_updated",
                                 &[("name", &name), ("version", &version)],
                             );
@@ -835,10 +843,10 @@ fn run(
                         }
                         Notice::Text(text) => ("", text),
                     };
-                    ui.banner = Some(if key.is_empty() {
+                    ui.shell.banner = Some(if key.is_empty() {
                         name
                     } else {
-                        ui.catalog.format(key, &[("name", &name)])
+                        ui.shell.catalog.format(key, &[("name", &name)])
                     });
                     banner_timer.restart(severity, Instant::now());
                     audio.play(Sound::Notice);
@@ -857,41 +865,41 @@ fn run(
         // And told once, as the system's are, unless that store is open.
         let theme_name = |folder: &str| {
             let names = settings.state.theme_names.get(folder);
-            let name = names.and_then(|n| n.get(ui.catalog.language()));
+            let name = names.and_then(|n| n.get(ui.shell.catalog.language()));
             name.unwrap_or(folder).to_owned()
         };
         let themes = settings.state.store.updates();
         let on_themes = matches!(page, Some(Page::Store | Page::StoreTheme));
         let on_modules = matches!(page, Some(Page::ModuleStore | Page::ModuleOffer));
         let found = [
-            theme_news.check(&paths, &ui.catalog, &themes, theme_name, on_themes),
+            theme_news.check(&paths, &ui.shell.catalog, &themes, theme_name, on_themes),
             module_news.check(
                 &paths,
-                &ui.catalog,
+                &ui.shell.catalog,
                 &app.modules.updates(),
                 str::to_owned,
                 on_modules,
             ),
         ];
         for toast in found.into_iter().flatten() {
-            ui.toasts.push(toast, now);
+            ui.shell.toasts.push(toast, now);
         }
         if let Some(language) = &language {
             modules.language(language);
         }
         if let Some(language) = language {
-            ui.catalog = I18n::load(
+            ui.shell.catalog = I18n::load(
                 &paths.at("/usr/share/archr-launcher/locales"),
                 Some(&language),
                 None,
             );
         }
-        if let Some(lobby) = &mut ui.lobby {
+        if let Some(lobby) = &mut ui.shell.lobby {
             dirty |= rooms.poll(lobby);
         }
         // No change notification exists: re-read `global.netplay` on returning
         // to the systems screen (e.g. from the settings pages).
-        let browsing = app.at_root() && !settings.active && ui.lobby.is_none();
+        let browsing = app.at_root() && !settings.active && ui.shell.lobby.is_none();
         if browsing && !was_browsing {
             rooms.recheck();
         }
@@ -915,7 +923,7 @@ fn run(
         modules.private(settings.active);
         // What the user rests on, for modules (debounced by the host).
         let focus = match &app.screen {
-            _ if settings.active || ui.app.is_some() => None,
+            _ if settings.active || ui.shell.app.is_some() => None,
             Screen::Systems => selected_system.clone().map(|s| (s, None)),
             Screen::Games { system, folder } => {
                 App::list_game(&library, system, folder, app.cursor)
@@ -935,7 +943,7 @@ fn run(
             module_focus = focus;
         }
         // An app has the screen (and may sound): the music waits.
-        audio.hold_music(ui.app.is_some());
+        audio.hold_music(ui.shell.app.is_some());
         audio.poll();
         if library.poll() {
             recent_due = true;
@@ -1060,7 +1068,7 @@ fn run(
             covers.clear();
             shots.clear();
             logos.clear();
-            ui.banner = Some(ui.catalog.text(key));
+            ui.shell.banner = Some(ui.shell.catalog.text(key));
             let severity = match key {
                 "details.updated" => Severity::Info,
                 _ => Severity::Error,
@@ -1114,7 +1122,7 @@ fn run(
             }
             if let Some(key) = done.notice {
                 let severity = Severity::of(key);
-                ui.banner = Some(ui.catalog.text(key));
+                ui.shell.banner = Some(ui.shell.catalog.text(key));
                 banner_timer.restart(severity, Instant::now());
             }
             if let (Some(entry), Some((system, game))) = (done.play, done.progress.game.clone()) {
@@ -1132,20 +1140,21 @@ fn run(
                 Severity::Error => Sound::Error,
                 Severity::Info => Sound::Notice,
             });
-            ui.banner = Some(banner.render(&ui.catalog));
+            ui.shell.banner = Some(banner.render(&ui.shell.catalog));
             banner_timer.restart(severity, Instant::now());
             dirty = true;
         }
-        if ui.banner.is_some() && banner_timer.expired(Instant::now()) {
-            ui.banner = None;
+        if ui.shell.banner.is_some() && banner_timer.expired(Instant::now()) {
+            ui.shell.banner = None;
             dirty = true;
         }
         if ui
+            .shell
             .dongle
             .as_ref()
             .is_some_and(|c| c.expired(Instant::now()))
         {
-            ui.dongle = None;
+            ui.shell.dongle = None;
             dirty = true;
         }
         if ui.usb_seq() != usb_seq {
@@ -1183,7 +1192,8 @@ fn run(
                 archr_launcher::convert::Event::Done(report) => {
                     settings.state.converting = false;
                     let count = |key, n: usize| {
-                        ui.catalog
+                        ui.shell
+                            .catalog
                             .plural(key, n as f64, &[("count", &n.to_string())])
                     };
                     let mut text = count("convert.done", report.done);
@@ -1195,7 +1205,7 @@ fn run(
                     } else {
                         Severity::Info
                     };
-                    ui.banner = Some(text);
+                    ui.shell.banner = Some(text);
                     banner_timer.restart(severity, Instant::now());
                 }
             }
@@ -1206,23 +1216,23 @@ fn run(
         }
         if let Screen::Games { system, folder } = &app.screen {
             library.ensure(system);
-            ui.loading = library.loading(system);
+            ui.shell.loading = library.loading(system);
             app.cursor = app
                 .cursor
                 .min(App::list_len(&library, system, folder).saturating_sub(1));
         } else {
-            ui.loading = false;
+            ui.shell.loading = false;
         }
         // The idle screen opens once due, while nothing must stay in view:
         // Settings at work, a prompt, an app, a countdown, a scripted run.
         let idle_prefs = archr_ui::idle::Prefs::read(|id| settings.state.value(id));
         let now = Instant::now();
         let unix_ms = unix_millis();
-        let idle_allowed = ui.transition.is_none()
+        let idle_allowed = ui.shell.transition.is_none()
             && resuming.is_none()
             && script.is_none()
-            && ui.app.is_none()
-            && ui.lobby.is_none()
+            && ui.shell.app.is_none()
+            && ui.shell.lobby.is_none()
             && !moonlight.active
             && library.ready
             && !repeat.holding()
@@ -1232,14 +1242,14 @@ fn run(
             && !settings.state.joypad_raw();
         if idle.timer.open(now, &idle_prefs, idle_allowed) {
             let level = settings.state.value(Id::Brightness).parse().unwrap_or(50);
-            ui.idle = Some(idle.open(idle_prefs, level, now, unix_ms / 1000));
+            ui.shell.idle = Some(idle.open(idle_prefs, level, now, unix_ms / 1000));
             if idle_prefs.last_game || idle_prefs.background == IdleBackground::Cover {
                 idle_records = Some((Records::read(&paths), None));
             }
             dirty = true;
         }
         let mut idle_pictures: Vec<PathBuf> = Vec::new();
-        if let Some(view) = ui.idle.as_mut() {
+        if let Some(view) = ui.shell.idle.as_mut() {
             dirty |= idle.poll(view, now, unix_ms / 1000);
             if let Some((reader, read)) = idle_records.as_mut() {
                 if read.is_none() {
@@ -1278,10 +1288,10 @@ fn run(
         if !idle_pictures.is_empty() {
             pictures.request(&idle_pictures);
         }
-        let (app_cover, app_near, app_shot) = app_art(ui.app.as_ref());
+        let (app_cover, app_near, app_shot) = app_art(ui.shell.app.as_ref());
         // Only what the screen shows now is copied, like the covers of a list.
         let wanted: Vec<PathBuf> = app_near.iter().chain(&app_shot).cloned().collect();
-        match &ui.app {
+        match &ui.shell.app {
             Some(session) if wanted != app_asked => {
                 modules.request(archr_ui::modules::Request::AppPictures {
                     module: session.module.clone(),
@@ -1295,7 +1305,7 @@ fn run(
             }
             _ => {}
         }
-        let visible = ui.app.as_ref().and_then(|s| {
+        let visible = ui.shell.app.as_ref().and_then(|s| {
             let (screen, from, to) = s.visible(app.app_nav.page)?;
             Some((s.module.clone(), screen, from, to))
         });
@@ -1332,8 +1342,8 @@ fn run(
         // Videos play on the screen in front, never under a menu, the
         // settings or an app, and only while the user keeps them on.
         let videos = !settings.active
-            && ui.app.is_none()
-            && ui.idle.is_none()
+            && ui.shell.app.is_none()
+            && ui.shell.idle.is_none()
             && settings.state.value(Id::PreviewVideo) == "1";
         // A free screen's clip is the one its last frame asked for.
         let free = match app.screen {
@@ -1361,8 +1371,8 @@ fn run(
         };
         dirty |= preview.poll(video, Instant::now());
         if dirty {
-            ui.moonlight = moonlight.active.then(|| moonlight.state.clone());
-            let open = ui.app.is_some();
+            ui.shell.moonlight = moonlight.active.then(|| moonlight.state.clone());
+            let open = ui.shell.app.is_some();
             let art = Art {
                 cover: if open {
                     app_cover.as_ref().and_then(|path| app_covers.get(path))
@@ -1391,7 +1401,7 @@ fn run(
                 settings.active.then_some(&settings.state),
             )?;
             app.details_overflow = ui.details_overflow;
-            if let Some(screen) = ui.app.as_mut().and_then(Session::top_mut) {
+            if let Some(screen) = ui.shell.app.as_mut().and_then(Session::top_mut) {
                 screen.overflow = ui.details_overflow;
             }
             app.sheet_page = ui.achievements_page;
@@ -1413,9 +1423,9 @@ fn run(
             now,
             if settings.active {
                 "Settings"
-            } else if ui.app.is_some() {
+            } else if ui.shell.app.is_some() {
                 "App"
-            } else if ui.lobby.is_some() {
+            } else if ui.shell.lobby.is_some() {
                 "Netplay"
             } else if moonlight.active {
                 "Moonlight"
@@ -1482,7 +1492,7 @@ fn run(
         if let Some(driver) = &mut script {
             if let Some(step) = driver.poll(
                 library.ready
-                    && !ui.loading
+                    && !ui.shell.loading
                     && library.pending_writes == 0
                     && !settings.busy()
                     && (!moonlight.active
@@ -1493,7 +1503,7 @@ fn run(
                     script::Step::Button(b) => button = Some(b),
                     script::Step::Quit => close_requested = true,
                     script::Step::Snapshot => {
-                        ui.screenshot = Some(
+                        ui.shell.screenshot = Some(
                             std::env::var_os("ARCHR_LAUNCHER_SCREENSHOT")
                                 .map(PathBuf::from)
                                 .ok_or("SNAPSHOT requires ARCHR_LAUNCHER_SCREENSHOT")?,
@@ -1530,7 +1540,7 @@ fn run(
         // stay exactly as before. Otherwise the idle wait below.
         let event = if repeat.holding() {
             events.wait_event_timeout(timeout)
-        } else if ui.idle.is_some() {
+        } else if ui.shell.idle.is_some() {
             idle_wait(&mut events, timeout, IDLE_TICK)
         } else {
             idle_wait(&mut events, timeout, INPUT_TICK)
@@ -1549,9 +1559,9 @@ fn run(
                 } if windowed => close_requested = true,
                 Event::JoyDeviceAdded { .. } | Event::JoyDeviceRemoved { .. } => {
                     for name in controllers.refresh() {
-                        let title = ui.catalog.text("toast.controller");
+                        let title = ui.shell.catalog.text("toast.controller");
                         let toast = Toast::new(Kind::Done, Category::Network, title).detail(name);
-                        ui.toasts.push(toast, Instant::now());
+                        ui.shell.toasts.push(toast, Instant::now());
                     }
                     repeat.clear();
                 }
@@ -1603,7 +1613,7 @@ fn run(
             if idle.timer.press(Instant::now()) {
                 button = None;
                 repeat.clear();
-                ui.idle = None;
+                ui.shell.idle = None;
                 idle_records = None;
                 idle.close(settings.state.value(Id::Brightness).parse().unwrap_or(50));
                 dirty = true;
@@ -1613,8 +1623,8 @@ fn run(
         }
         // The adapter card takes Y (its page) and B (close); any other press
         // closes it and still does its own work.
-        if let Some(pressed) = button.filter(|_| ui.dongle.is_some()) {
-            ui.dongle = None;
+        if let Some(pressed) = button.filter(|_| ui.shell.dongle.is_some()) {
+            ui.shell.dongle = None;
             dirty = true;
             match pressed {
                 archr_launcher::state::Button::Y => {
@@ -1667,7 +1677,7 @@ fn run(
                 repeat.poll(Instant::now())
             }
         }) {
-            notice::dismiss(&mut ui.banner);
+            notice::dismiss(&mut ui.shell.banner);
             ui.snap_animations();
             audio.wake();
             blackbox.recent.push(Instant::now(), Note::Press(button));
@@ -1677,17 +1687,17 @@ fn run(
             let mark = settings
                 .active
                 .then(|| audio::Mark::of(&settings.state, true));
-            let overlay = ui.lobby.is_some() || moonlight.active || ui.app.is_some();
-            let requested = if ui.lobby.is_some() {
-                lobby_input(&mut ui.lobby, &mut rooms, button)
+            let overlay = ui.shell.lobby.is_some() || moonlight.active || ui.shell.app.is_some();
+            let requested = if ui.shell.lobby.is_some() {
+                lobby_input(&mut ui.shell.lobby, &mut rooms, button)
             } else if moonlight.active {
                 moonlight.handle(button)
             } else if settings.active {
                 settings.state.held = repeat.repeats();
                 settings.handle(button)
-            } else if ui.app.is_some() {
+            } else if ui.shell.app.is_some() {
                 app_input(
-                    &mut ui.app,
+                    &mut ui.shell.app,
                     button,
                     app.app_nav.page,
                     &modules,
@@ -1838,13 +1848,14 @@ fn run(
                             let toast = Toast::new(
                                 Kind::Info,
                                 Category::Storage,
-                                ui.catalog.text("toast.restore_none"),
+                                ui.shell.catalog.text("toast.restore_none"),
                             )
                             .detail(
-                                ui.catalog
+                                ui.shell
+                                    .catalog
                                     .format("toast.restore_none_detail", &[("name", &name)]),
                             );
-                            ui.toasts.push(toast, Instant::now());
+                            ui.shell.toasts.push(toast, Instant::now());
                         }
                     }
                     Outcome::None
@@ -1855,16 +1866,16 @@ fn run(
                         Ok(()) => Toast::new(
                             Kind::Done,
                             Category::Storage,
-                            ui.catalog.format("toast.restored", &name),
+                            ui.shell.catalog.format("toast.restored", &name),
                         ),
                         Err(key) => Toast::new(
                             Kind::Error,
                             Category::Errors,
-                            ui.catalog.format("toast.restore_failed", &name),
+                            ui.shell.catalog.format("toast.restore_failed", &name),
                         )
-                        .detail(ui.catalog.text(key)),
+                        .detail(ui.shell.catalog.text(key)),
                     };
-                    ui.toasts.push(toast, Instant::now());
+                    ui.shell.toasts.push(toast, Instant::now());
                     Outcome::None
                 }
                 Outcome::Remove(removal) => {
@@ -1873,16 +1884,16 @@ fn run(
                         Ok(()) => Toast::new(
                             Kind::Done,
                             Category::Storage,
-                            ui.catalog.format("toast.removed", &name),
+                            ui.shell.catalog.format("toast.removed", &name),
                         ),
                         Err(key) => Toast::new(
                             Kind::Error,
                             Category::Errors,
-                            ui.catalog.format("toast.remove_failed", &name),
+                            ui.shell.catalog.format("toast.remove_failed", &name),
                         )
-                        .detail(ui.catalog.text(key)),
+                        .detail(ui.shell.catalog.text(key)),
                     };
-                    ui.toasts.push(toast, Instant::now());
+                    ui.shell.toasts.push(toast, Instant::now());
                     app.removed(&library);
                     recent_due = true;
                     Outcome::None
@@ -1890,7 +1901,7 @@ fn run(
                 requested => requested,
             };
             let requested = if requested == Outcome::OpenNetplay {
-                ui.lobby = Some(Lobby::default());
+                ui.shell.lobby = Some(Lobby::default());
                 rooms.refresh();
                 Outcome::None
             } else {
@@ -1976,7 +1987,7 @@ fn run(
                     Action::ReadLog => {
                         let mut lines = host::read_log(&paths);
                         if lines.is_empty() {
-                            lines.push(ui.catalog.text("launcher.log_empty"));
+                            lines.push(ui.shell.catalog.text("launcher.log_empty"));
                         }
                         settings.state.launcher_log(lines);
                         None
@@ -2002,7 +2013,7 @@ fn run(
                         let found = app.modules.modules.iter().find(|m| m.id == *module);
                         if let Some(m) = found {
                             let name = m.app.as_ref().map_or(&m.name, |a| &a.name);
-                            ui.app = Some(Session::new(module, name, !m.pages.is_empty()));
+                            ui.shell.app = Some(Session::new(module, name, !m.pages.is_empty()));
                             modules.request(request.clone());
                         }
                     }
@@ -2014,7 +2025,7 @@ fn run(
                     wifi::toggle(&paths, !ui.wifi_enabled(), ui.wifi_refresh_signal())
                 {
                     log::warn!("Cannot start Wi-Fi worker: {error}");
-                    ui.banner = Some(ui.catalog.text("error.operation"));
+                    ui.shell.banner = Some(ui.shell.catalog.text("error.operation"));
                     banner_timer.restart(Severity::Error, Instant::now());
                 }
                 outcome = Some(Outcome::None);
@@ -2050,7 +2061,7 @@ fn run(
             if let Some(outcome) = &outcome {
                 arm_terminal_snapshot(&mut ui, &mut script, outcome)?;
             }
-            let banner = ui.banner.clone();
+            let banner = ui.shell.banner.clone();
             // No module runs while a game has the screen.
             let game = match &outcome {
                 Some(Outcome::Launch { system, game }) => Some((system.clone(), *game)),
@@ -2065,7 +2076,7 @@ fn run(
             // No preview outlives the launcher's screen, nor an app.
             if close_requested || outcome.as_ref().is_some_and(transition::is_terminal) {
                 preview.stop();
-                if let Some(session) = ui.app.take() {
+                if let Some(session) = ui.shell.app.take() {
                     modules.request(archr_ui::modules::Request::CloseApp(session.module));
                 }
             }
@@ -2108,7 +2119,7 @@ fn run(
             dirty = true;
             // Back from a failed hand-off (or a suspend): the output returns.
             audio.wake();
-            if ui.banner != banner {
+            if ui.shell.banner != banner {
                 banner_timer.restart(Severity::Error, Instant::now());
                 audio.play(Sound::Error);
             }
@@ -2301,7 +2312,7 @@ fn arm_terminal_snapshot(
             .as_mut()
             .is_some_and(script::Script::take_terminal_snapshot)
     {
-        ui.screenshot = Some(
+        ui.shell.screenshot = Some(
             std::env::var_os("ARCHR_LAUNCHER_SCREENSHOT")
                 .map(PathBuf::from)
                 .ok_or("SNAPSHOT requires ARCHR_LAUNCHER_SCREENSHOT")?,

@@ -13,7 +13,7 @@ impl Ui<'_, '_> {
         let gap = self.px(12.);
         let badge = self.px(36.);
         let title_room = (inner as i32 - badge - gap).max(1) as u32;
-        let question = self.catalog.format(
+        let question = self.shell.catalog.format(
             if offer.rom.is_some() {
                 "convert.title_game"
             } else {
@@ -25,12 +25,13 @@ impl Ui<'_, '_> {
         let title_step = self.px(21.);
         let title_h = (title_step * titles.len() as i32).max(badge);
         let mut detail = self
+            .shell
             .catalog
             .format("convert.detail", &[("keep", &offer.keep)]);
         if offer.replace > 0 {
             let n = offer.replace.to_string();
             detail.push(' ');
-            detail.push_str(&self.catalog.plural(
+            detail.push_str(&self.shell.catalog.plural(
                 "convert.replace",
                 offer.replace as f64,
                 &[("count", &n)],
@@ -41,7 +42,7 @@ impl Ui<'_, '_> {
         let icon = self.px(14.);
         let warn_room = (inner as i32 - icon - self.px(8.)).max(1) as u32;
         let warning = self.wrap(
-            &self.catalog.text("convert.states"),
+            &self.shell.catalog.text("convert.states"),
             Face::Regular,
             12.,
             warn_room,
@@ -109,7 +110,7 @@ impl Ui<'_, '_> {
         let count = |ext: &str| {
             let n = offer.count.to_string();
             let n = if offer.up_to {
-                self.catalog.format("convert.up_to", &[("count", &n)])
+                self.shell.catalog.format("convert.up_to", &[("count", &n)])
             } else {
                 n
             };
@@ -192,7 +193,7 @@ impl Ui<'_, '_> {
             let danger = n == 0 && offer.replace > 0;
             let radius = self.px(10.) as f32;
             let (ink, face) = self.answer_button(theme, rect, radius, (focused, danger), plain)?;
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             let floor = self.frame.min_size();
             let room = rect.width().saturating_sub(self.px(40.) as u32).max(1);
             let size = self

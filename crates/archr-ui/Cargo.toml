@@ -4,13 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# The SDL painter (render, text, covers, controllers). Without it the crate is
+# the launchers' core: state machines, settings, i18n and the status readers.
+default = ["sdl"]
+sdl = ["dep:sdl2", "dep:image", "dep:ttf-parser"]
+
 [dependencies]
-ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"], optional = true }
 archr-io = { path = "../archr-io" }
 archr-index = { path = "../archr-index" }
 archr-config = { path = "../archr-config" }
-sdl2 = { version = "0.38", features = ["ttf", "image"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+sdl2 = { version = "0.38", features = ["ttf", "image"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
 quick-xml = "0.37"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }

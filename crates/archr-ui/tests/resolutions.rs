@@ -320,14 +320,15 @@ fn frames(theme: &Theme, size: (u32, u32)) -> Vec<(&'static str, Vec<u8>)> {
     shot(&mut ui, "details", &app, None);
     app.screen = games;
     // An app's screens, in the same layouts; first, while it opens.
-    ui.app = Some(archr_ui::apps::Session::new("demo", "Demo catalog", true));
+    ui.shell.app = Some(archr_ui::apps::Session::new("demo", "Demo catalog", true));
     shot(&mut ui, "app-opening", &app, None);
-    ui.app.as_mut().unwrap().opened = Some(std::time::Instant::now() - archr_ui::apps::SILENT);
+    ui.shell.app.as_mut().unwrap().opened =
+        Some(std::time::Instant::now() - archr_ui::apps::SILENT);
     shot(&mut ui, "app-silent", &app, None);
-    ui.app = Some(common::app_session(false));
+    ui.shell.app = Some(common::app_session(false));
     shot(&mut ui, "app-collection", &app, None);
     // Working: the wait never covers a row; with no items, no "0 of 0".
-    ui.app.as_mut().unwrap().busy = Some("Loading the catalog".into());
+    ui.shell.app.as_mut().unwrap().busy = Some("Loading the catalog".into());
     shot(&mut ui, "app-busy", &app, None);
     let mut empty = archr_ui::apps::Session::new("demo", "Demo catalog", true);
     empty.apply(archr_ui::apps::Message::Show(Box::new(
@@ -339,18 +340,18 @@ fn frames(theme: &Theme, size: (u32, u32)) -> Vec<(&'static str, Vec<u8>)> {
         },
     )));
     empty.busy = Some("Loading the catalog".into());
-    ui.app = Some(empty);
+    ui.shell.app = Some(empty);
     shot(&mut ui, "app-busy-empty", &app, None);
-    ui.app = Some(common::app_session(true));
+    ui.shell.app = Some(common::app_session(true));
     shot(&mut ui, "app-detail", &app, None);
-    ui.app.as_mut().unwrap().ask = Some(archr_ui::apps::Ask {
+    ui.shell.app.as_mut().unwrap().ask = Some(archr_ui::apps::Ask {
         id: "remove".into(),
         text: "Remove Blue Lines from your games?".into(),
         ..Default::default()
     });
     shot(&mut ui, "app-ask", &app, None);
-    ui.app.as_mut().unwrap().ask = None;
-    ui.app.as_mut().unwrap().qr = Some(archr_ui::apps::Qr {
+    ui.shell.app.as_mut().unwrap().ask = None;
+    ui.shell.app.as_mut().unwrap().qr = Some(archr_ui::apps::Qr {
         id: "page".into(),
         title: "Page on your phone".into(),
         value: "https://tangramgames.itch.io/tobutobugirl".into(),
@@ -358,7 +359,7 @@ fn frames(theme: &Theme, size: (u32, u32)) -> Vec<(&'static str, Vec<u8>)> {
         code: String::new(),
     });
     shot(&mut ui, "app-qr", &app, None);
-    ui.app.as_mut().unwrap().qr = Some(archr_ui::apps::Qr {
+    ui.shell.app.as_mut().unwrap().qr = Some(archr_ui::apps::Qr {
         id: "sign-in".into(),
         title: "Sign in to itch.io".into(),
         value: "https://itch.io/oauth/device?user_code=KX7T-4MPB".into(),
@@ -366,7 +367,7 @@ fn frames(theme: &Theme, size: (u32, u32)) -> Vec<(&'static str, Vec<u8>)> {
         code: "KX7T-4MPB".into(),
     });
     shot(&mut ui, "app-qr-code", &app, None);
-    ui.app = None;
+    ui.shell.app = None;
     let mut settings = Settings::default();
     settings.loading = false;
     shot(&mut ui, "settings", &app, Some(&settings));

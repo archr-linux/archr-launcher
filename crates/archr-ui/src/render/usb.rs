@@ -57,7 +57,7 @@ impl Ui<'_, '_> {
         let text_x = x + pad.1 + tile + self.px(14.);
         let text_w = (x + w - pad.1 - text_x).max(1) as u32;
         let body = self.wrap(
-            &adapter.advice(&card.chips, &self.catalog),
+            &adapter.advice(&card.chips, &self.shell.catalog),
             Face::Regular,
             13.,
             text_w,
@@ -81,10 +81,11 @@ impl Ui<'_, '_> {
         self.icon(Glyph::Usb, glyph, ink)?;
         // Title and its verdict.
         let tag = self
+            .shell
             .catalog
             .text(if works { "usb.works" } else { "usb.fails" });
         let tag_w = self.tag(&tag, (x + w - pad.1, top + self.px(10.)), (fill, edge, ink))?;
-        let title = self.catalog.text(adapter.title());
+        let title = self.shell.catalog.text(adapter.title());
         let title_w = (text_w as i32 - tag_w - self.px(10.)).max(1) as u32;
         let size = self
             .shrink(&title, Face::Semibold, 16., 13., title_w)?
@@ -115,7 +116,7 @@ impl Ui<'_, '_> {
         let hints = [('Y', "usb.see"), ('B', "hint.close")];
         let mut width = self.px(16.) * (hints.len() as i32 - 1);
         for (_, key) in hints {
-            let label = self.catalog.text(key);
+            let label = self.shell.catalog.text(key);
             width += self.measure(&label, Face::Regular, 13.)? as i32 + self.px(26.);
         }
         let right = text_x + width + self.px(24.);

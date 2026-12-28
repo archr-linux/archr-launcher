@@ -69,7 +69,7 @@ impl SystemVars {
             .keys()
             .filter(|system| !own.iter().any(|(s, _)| s == *system))
             .filter(|system| {
-                crate::render::shared_system(system.trim_start_matches('@'))
+                crate::metrics::shared_system(system.trim_start_matches('@'))
                     .is_some_and(|other| own.iter().any(|(s, _)| s == other))
             })
             .cloned()
@@ -165,7 +165,7 @@ impl Element {
         self.variants
             .get(system)
             .or_else(|| {
-                crate::render::shared_system(system).and_then(|other| self.variants.get(other))
+                crate::metrics::shared_system(system).and_then(|other| self.variants.get(other))
             })
             .unwrap_or(self)
     }

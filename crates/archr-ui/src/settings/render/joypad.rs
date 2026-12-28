@@ -135,6 +135,7 @@ impl View<'_, '_, '_> {
         let current = cal.step.number();
         let label = self
             .ui
+            .shell
             .catalog
             .format("pad.step", &[("n", &current.to_string())]);
         let label_w = self.span(&label, Face::Regular, 12.)?;
@@ -370,6 +371,7 @@ impl View<'_, '_, '_> {
         let name = pad.device.as_ref().map_or("", |d| d.0.as_str()).to_owned();
         let counts = self
             .ui
+            .shell
             .catalog
             .format("pad.counts", &[("buttons", &controls.len().to_string())]);
         self.round_box((x, y, w, 52.), 10., theme.surface, Some(theme.border))?;
@@ -411,7 +413,7 @@ impl View<'_, '_, '_> {
         y += 62.;
         heading(self, &mut y, "pad.tested")?;
         let done = controls.iter().filter(|p| pad.tested(**p)).count();
-        let count = self.ui.catalog.format(
+        let count = self.ui.shell.catalog.format(
             "pad.tested_count",
             &[
                 ("done", &done.to_string()),
@@ -427,6 +429,7 @@ impl View<'_, '_, '_> {
             self.tr("pad.all_tested")
         } else {
             self.ui
+                .shell
                 .catalog
                 .format("pad.missing", &[("list", &missing.join(", "))])
         };
@@ -535,6 +538,7 @@ impl View<'_, '_, '_> {
         )?;
         let seconds = self
             .ui
+            .shell
             .catalog
             .format("pad.seconds", &[("count", &left.to_string())]);
         self.text_face(
@@ -604,6 +608,7 @@ impl View<'_, '_, '_> {
             } else {
                 let done = (cal.travel.laps(stick).floor() as u32).min(2);
                 self.ui
+                    .shell
                     .catalog
                     .format("pad.laps", &[("done", &done.to_string())])
             };
@@ -717,7 +722,7 @@ impl View<'_, '_, '_> {
         // The setting on the right.
         let (x, w) = (262., 354.);
         let mut y = self.step_heading((x, w), "pad.deadzone", "pad.deadzone_text", BESIDE)? + 10.;
-        let suggested = self.ui.catalog.format(
+        let suggested = self.ui.shell.catalog.format(
             "pad.suggested",
             &[
                 ("value", &cal.suggested[stick].to_string()),
@@ -764,7 +769,7 @@ impl View<'_, '_, '_> {
         )?;
         y += h + 10.;
         let percent = |n: usize| signed((f32::from(pad.sticks[n]) * 100. / 32767.).round() as i32);
-        let output = self.ui.catalog.format(
+        let output = self.ui.shell.catalog.format(
             "pad.output",
             &[("x", &percent(2 * stick)), ("y", &percent(2 * stick + 1))],
         );
@@ -806,7 +811,7 @@ impl View<'_, '_, '_> {
             }
         };
         let zones = |values: [u8; 2]| {
-            self.ui.catalog.format(
+            self.ui.shell.catalog.format(
                 "pad.deadzones",
                 &[
                     ("left", &values[0].to_string()),

@@ -210,7 +210,7 @@ fn the_option_rows_draw_in_grafite_and_ellegance() {
             ui.set_motion(archr_ui::motion::Motion::Off);
             ui.configure(&ttf, &creator, &theme, None).unwrap();
             ui.set_status(archr_ui::status::Status::frozen("14:32"));
-            ui.catalog = catalog();
+            ui.shell.catalog = catalog();
             let mut state = appearance(&theme, Id::ThemeOption(1));
             let frame = |ui: &mut Ui, state: &Settings, label: &str| -> Vec<u8> {
                 for _ in 0..2 {
