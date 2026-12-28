@@ -3028,6 +3028,7 @@
 "player.news.card2" = "文件：第二张 microSD 显示在位置和存储中"
 "player.news.fastforward" = "CPU 调节模块可知快进时长"
 "player.news.turbo_boost" = "CPU 加速仅在内核支持时显示"
+"player.news.shoulders" = "L1/R1 松开时生效：L1 + A 截图不再翻页"
 "player.news.idle_screen" = "启动器待机屏幕：音乐和天气"
 "player.news.restore_game" = "可在游戏菜单 (Y) 中恢复游戏设置"
 "player.news.usb_list" = "USB 线功能改为从列表中选择"

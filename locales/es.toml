@@ -3021,6 +3021,7 @@
 "player.news.card2" = "Archivos: la 2.ª microSD en Lugares"
 "player.news.fastforward" = "El ajuste de CPU ve el tiempo en avance rápido"
 "player.news.turbo_boost" = "Turbo solo donde el kernel acelera la CPU"
+"player.news.shoulders" = "L1/R1 actúan al soltar: L1 + A captura la pantalla"
 "player.news.idle_screen" = "Pantalla de inactividad del launcher con música y clima"
 "player.news.restore_game" = "Restaurar los ajustes de un juego desde su menú (Y)"
 "player.news.usb_list" = "Función del cable USB elegida en una lista"

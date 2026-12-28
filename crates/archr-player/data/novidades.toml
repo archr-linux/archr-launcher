@@ -10,8 +10,9 @@
 
 [[version]]
 version = "0.21.5"
-date = "2026-12-27"
+date = "2026-12-28"
 items = [
+  ["gamepad-2", "player.news.shoulders"],
   ["folder", "player.news.card2"],
   ["gauge", "player.news.fastforward"],
   ["gauge", "player.news.turbo_boost"],

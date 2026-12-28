@@ -97,6 +97,8 @@ pub struct Repeat {
     /// FN (an unmapped raw button) held: L1 and R1 are input_sense's
     /// report shortcut then, never the launcher's.
     modifiers: Vec<(u32, u8)>,
+    /// L1 and R1 act on release or once held, never in a hotkey (#131).
+    shoulders: crate::chord::Shoulders,
 }
 impl Repeat {
     pub fn press(&mut self, button: Button, now: Instant) {
@@ -125,6 +127,7 @@ impl Repeat {
         self.held = None;
         self.sources.clear();
         self.modifiers.clear();
+        self.shoulders.clear();
     }
     /// FN went down or up on a pad. Down: that pad's L1 and R1 are dropped,
     /// so neither the page turn repeating nor a later release brings them
@@ -141,6 +144,10 @@ impl Repeat {
         let before = self.sources.len();
         self.sources
             .retain(|(s, b)| !(shoulder(b) && s.device() == Some(pad)));
+        if self.sources.len() != before {
+            // A shoulder waiting for its release is FN's now.
+            self.shoulders.clear();
+        }
         if self.sources.len() != before
             && self.held.is_some_and(|(b, _)| {
                 shoulder(&b) && !self.sources.iter().any(|(_, held)| *held == b)
@@ -207,10 +214,12 @@ impl Repeat {
         if previous.map(|i| self.sources[i].1) == button {
             return None;
         }
+        let mut tap = None;
         if let Some(index) = previous {
             let (_, old) = self.sources.remove(index);
             if !self.sources.iter().any(|(_, b)| *b == old) {
                 self.release(old);
+                tap = self.shoulders.up(old);
                 if self.held.is_none() {
                     if let Some((_, remaining)) = self.sources.iter().rev().find(|(_, b)| {
                         matches!(
@@ -223,19 +232,41 @@ impl Repeat {
                 }
             }
         }
-        let button = button?;
+        let Some(button) = button else {
+            return tap;
+        };
         if self.suppressed(source, button) {
-            return None;
+            return tap;
         }
         let duplicate = self.sources.iter().any(|(_, b)| *b == button);
         self.sources.push((source, button));
         if duplicate {
-            return None;
+            return tap;
+        }
+        match self.shoulders.down(button, now) {
+            crate::chord::Down::Act => {}
+            crate::chord::Down::Wait => return tap,
+            crate::chord::Down::Chord => {
+                // A shoulder repeating stops: the chord was a hotkey.
+                if self
+                    .held
+                    .is_some_and(|(b, _)| crate::chord::Shoulders::is_shoulder(b))
+                {
+                    self.held = None;
+                }
+                return tap;
+            }
         }
         self.press(button, now);
         Some(button)
     }
     pub fn poll(&mut self, now: Instant) -> Option<Button> {
+        // A shoulder held alone acts at the repeat's delay, then repeats.
+        if let Some(button) = self.shoulders.due(now) {
+            self.held = Some((button, now + Duration::from_millis(80)));
+            self.repeats = 1;
+            return Some(button);
+        }
         let (button, deadline) = self.held?;
         if now < deadline {
             return None;
@@ -250,14 +281,16 @@ impl Repeat {
         self.repeats
     }
     pub fn wait_ms(&self, now: Instant) -> u32 {
-        self.held
+        let held = self
+            .held
             .map(|(_, deadline)| {
                 deadline
                     .saturating_duration_since(now)
                     .as_millis()
                     .clamp(1, 100) as u32
             })
-            .unwrap_or(100)
+            .unwrap_or(100);
+        held.min(self.shoulders.wait_ms(now).unwrap_or(u32::MAX))
     }
 }
 
@@ -334,9 +367,9 @@ mod tests {
         };
         let now = Instant::now();
         let mut repeat = Repeat::default();
-        // L1 already repeating when FN comes: the repeat stops.
+        // L1 held, waiting for its release, when FN comes: it never acts.
         let l1 = shoulder(Pad::LeftShoulder, true);
-        assert_eq!(repeat.event(&l1, map_event(&l1), now), Some(Button::L));
+        assert_eq!(repeat.event(&l1, map_event(&l1), now), None);
         repeat.modifier((1, 10), true);
         assert_eq!(repeat.poll(now + Duration::from_secs(1)), None);
         // R1 pressed with FN held: nothing, now or repeating.
@@ -352,7 +385,9 @@ mod tests {
             repeat.event(&up, map_event(&up), now);
         }
         repeat.modifier((1, 10), false);
-        assert_eq!(repeat.event(&r1, map_event(&r1), now), Some(Button::R));
+        assert_eq!(repeat.event(&r1, map_event(&r1), now), None);
+        let up = shoulder(Pad::RightShoulder, false);
+        assert_eq!(repeat.event(&up, map_event(&up), now), Some(Button::R));
     }
 
     fn shoulder(which: u32, button: Pad, down: bool) -> Event {
@@ -394,9 +429,73 @@ mod tests {
         let mut repeat = Repeat::default();
         repeat.modifier((1, 10), true);
         let r1 = shoulder(2, Pad::RightShoulder, true);
-        assert_eq!(repeat.event(&r1, map_event(&r1), now), Some(Button::R));
+        assert_eq!(repeat.event(&r1, map_event(&r1), now), None);
         let l1 = shoulder(1, Pad::LeftShoulder, true);
         assert_eq!(repeat.event(&l1, map_event(&l1), now), None);
+        let up = shoulder(2, Pad::RightShoulder, false);
+        assert_eq!(repeat.event(&up, map_event(&up), now), Some(Button::R));
+    }
+
+    /// #131: L1 + A is the system's screenshot; L1 must not page first.
+    #[test]
+    fn a_tapped_l1_acts_on_its_release() {
+        let now = Instant::now();
+        let mut repeat = Repeat::default();
+        let down = shoulder(1, Pad::LeftShoulder, true);
+        assert_eq!(repeat.event(&down, map_event(&down), now), None);
+        assert_eq!(repeat.poll(now + Duration::from_millis(299)), None);
+        let up = shoulder(1, Pad::LeftShoulder, false);
+        let later = now + Duration::from_millis(120);
+        assert_eq!(repeat.event(&up, map_event(&up), later), Some(Button::L));
+        assert_eq!(repeat.poll(now + Duration::from_secs(1)), None);
+    }
+
+    #[test]
+    fn l1_with_a_is_a_hotkey_and_neither_acts() {
+        let now = Instant::now();
+        let mut repeat = Repeat::default();
+        for (pad, down) in [
+            (Pad::LeftShoulder, true),
+            (Pad::A, true),
+            (Pad::A, false),
+            (Pad::LeftShoulder, false),
+        ] {
+            let event = shoulder(1, pad, down);
+            assert_eq!(
+                repeat.event(&event, map_event(&event), now),
+                None,
+                "{pad:?} {down}"
+            );
+            assert_eq!(repeat.poll(now + Duration::from_millis(200)), None);
+        }
+        // Held as long as the hotkey wanted, still nothing.
+        assert_eq!(repeat.poll(now + Duration::from_secs(1)), None);
+        // Afterwards A acts again.
+        let a = shoulder(1, Pad::A, true);
+        assert_eq!(repeat.event(&a, map_event(&a), now), Some(Button::A));
+    }
+
+    #[test]
+    fn a_held_l1_repeats_from_the_repeat_delay_as_before() {
+        let now = Instant::now();
+        let mut repeat = Repeat::default();
+        let down = shoulder(1, Pad::LeftShoulder, true);
+        assert_eq!(repeat.event(&down, map_event(&down), now), None);
+        assert_eq!(repeat.wait_ms(now), 100);
+        assert_eq!(repeat.poll(now + Duration::from_millis(299)), None);
+        let at = now + Duration::from_millis(300);
+        assert_eq!(repeat.poll(at), Some(Button::L));
+        assert!(repeat.is_held(Button::L));
+        assert_eq!(repeat.poll(at + Duration::from_millis(79)), None);
+        assert_eq!(repeat.poll(at + Duration::from_millis(80)), Some(Button::L));
+        assert_eq!(
+            repeat.poll(at + Duration::from_millis(160)),
+            Some(Button::L)
+        );
+        // Let go after repeating: no extra step.
+        let up = shoulder(1, Pad::LeftShoulder, false);
+        assert_eq!(repeat.event(&up, map_event(&up), at), None);
+        assert_eq!(repeat.poll(at + Duration::from_secs(1)), None);
     }
 
     fn axis(axis: sdl2::controller::Axis, value: i16) -> Event {

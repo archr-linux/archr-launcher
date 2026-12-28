@@ -3021,6 +3021,7 @@
 "player.news.card2" = "Files: the 2nd microSD in Places and Storage"
 "player.news.fastforward" = "CPU tuning modules see the fast-forward time"
 "player.news.turbo_boost" = "Turbo only where the kernel can boost the CPU"
+"player.news.shoulders" = "L1/R1 act on release: L1 + A captures the right screen"
 "player.news.idle_screen" = "Launcher idle screen with music and weather"
 "player.news.restore_game" = "Restore a game's settings from its menu (Y)"
 "player.news.usb_list" = "USB cable function chosen from a list"
