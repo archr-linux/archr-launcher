@@ -23,6 +23,7 @@
 #   scroll    into the 2 000 games and down and up them, by script
 #   settings  every Settings page, by script (in and out, nothing changed)
 #   search    a game's menu, Search, a few letters
+# MEM_GAMES (2000) is the size of the sandbox's system, at setup.
 # MEM_ARGS goes before the binary's other arguments: "--headless 1024x768"
 # measures the Clássico at another screen size (no Wayland buffers; they
 # add 2 × width × height × 4 bytes).
@@ -32,7 +33,7 @@
 set -u
 
 STORE=/storage/classico/mem
-GAMES=2000
+GAMES=${MEM_GAMES:-2000}
 SYSTEM=gb
 
 die() { echo "mini-mem: $*" >&2; exit 1; }
