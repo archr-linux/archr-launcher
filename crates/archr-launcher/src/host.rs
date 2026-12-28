@@ -2007,6 +2007,152 @@ pub fn is_terminal(outcome: &Outcome) -> bool {
     )
 }
 
+/// The programs a power request runs: the system's, or a test's.
+pub struct PowerEnv {
+    pub systemctl: std::ffi::OsString,
+    /// The shell functions that read `system.suspendmode`.
+    pub functions: std::ffi::OsString,
+    /// What a suspend runs when no mode is set (the screen and LED only).
+    pub fake_suspend: std::ffi::OsString,
+}
+impl PowerEnv {
+    pub fn system(paths: &Paths) -> Self {
+        Self {
+            systemctl: paths.at("/usr/bin/systemctl").into_os_string(),
+            functions: paths.at("/etc/profile.d/001-functions").into_os_string(),
+            fake_suspend: paths.at("/usr/bin/archr-fake-suspend").into_os_string(),
+        }
+    }
+}
+
+/// The durable part of a terminal transition, after its notice is shown:
+/// Store flushed, then the hand-off published (a game, a tool) or the power
+/// request run. `None` is a window close (Store flush only). Ok(true) ends
+/// the launcher; Ok(false) keeps it (a suspend). Blocking work happens only
+/// here.
+pub fn hand_off(
+    library: &mut Library,
+    outcome: Option<Outcome>,
+    controllers: &str,
+    power: &PowerEnv,
+) -> Result<bool, String> {
+    use std::{
+        os::unix::process::CommandExt,
+        process::{Command, Stdio},
+    };
+    match outcome {
+        Some(Outcome::Action(action)) => library.finish().and_then(|()| {
+            let systemctl = power.systemctl.clone();
+            let (program, argument) = match action {
+                SessionAction::Suspend => {
+                    let functions = power.functions.clone();
+                    let mode = Command::new("/usr/bin/bash")
+                        .args([
+                            "-c",
+                            ". \"$1\"; get_setting system.suspendmode",
+                            "archr-suspend",
+                        ])
+                        .arg(functions)
+                        .output()
+                        .map_err(|e| e.to_string())?;
+                    if !mode.status.success() {
+                        return Err(format!("get_setting: {}", mode.status));
+                    }
+                    if matches!(
+                        String::from_utf8_lossy(&mode.stdout).trim_end_matches('\n'),
+                        "" | "off"
+                    ) {
+                        let fake_suspend = power.fake_suspend.clone();
+                        (fake_suspend, "power")
+                    } else {
+                        (systemctl, "suspend")
+                    }
+                }
+                SessionAction::Shutdown => (systemctl, "poweroff"),
+                SessionAction::Reboot => (systemctl, "reboot"),
+            };
+            let mut command = Command::new(program);
+            command.arg(argument);
+            if action == SessionAction::Suspend {
+                let mut child = command
+                    .process_group(0)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+                // Reap without blocking the UI, even while fake-suspend sleeps.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                Ok(false)
+            } else {
+                let status = command.status().map_err(|e| e.to_string())?;
+                if status.success() {
+                    Ok(false)
+                } else {
+                    Err(format!("systemctl {argument}: {status}"))
+                }
+            }
+        }),
+        Some(outcome) => library.handle(outcome, controllers),
+        None => library.finish().map(|()| true),
+    }
+}
+
+/// The notice a failed hand-off leaves: its own words when it has them
+/// (an `error.` key, or a system app's missing start script, which an
+/// update brings), else the generic one.
+pub fn failure_text(error: &str, catalog: &I18n) -> String {
+    let missing = error == modules::system_app::MISSING;
+    catalog.text(if error.starts_with("error.") || missing {
+        error
+    } else {
+        "error.operation"
+    })
+}
+
+/// The notice over the screen while `outcome` hands it off.
+pub fn message(outcome: Option<&Outcome>, data: &dyn DataSource, catalog: &I18n) -> Option<String> {
+    Some(match outcome {
+        None => catalog.text("notice.closing"),
+        Some(Outcome::ArcherPlayer) => {
+            catalog.format("notice.opening", &[("game", "Archer Player")])
+        }
+        Some(Outcome::SystemApp(start)) => {
+            let id = archr_ui::apps::system_app_of(start).unwrap_or_default();
+            let key = archr_ui::apps::row(id);
+            let name = data
+                .apps()
+                .iter()
+                .find(|row| row.key == key)
+                .map_or(id, |row| row.name.as_str());
+            catalog.format("notice.opening", &[("game", name)])
+        }
+        Some(Outcome::MoonlightStream(stream)) => {
+            catalog.format("notice.opening", &[("game", &stream.app)])
+        }
+        Some(Outcome::Launch { system, game }) => catalog.format(
+            "notice.opening",
+            &[(
+                "game",
+                &data
+                    .games(system)
+                    .get(*game)
+                    .map(|game| game.name.clone())
+                    .unwrap_or_else(|| catalog.text("notice.game")),
+            )],
+        ),
+        Some(Outcome::Netplay(join)) => catalog.format("notice.opening", &[("game", &join.game)]),
+        Some(Outcome::Action(action)) => catalog.text(match action {
+            SessionAction::Shutdown => "notice.shutdown",
+            SessionAction::Reboot => "notice.reboot",
+            SessionAction::Suspend => "notice.suspend",
+        }),
+        _ => return None,
+    })
+}
+
 /// Lobby input: closing and refreshing are local; a chosen room becomes a terminal outcome.
 pub fn lobby_input(
     lobby: &mut Option<Lobby>,
@@ -2271,6 +2417,63 @@ mod tests {
         assert_eq!(
             lobby_input(&mut lobby, &mut rooms, Button::A),
             Outcome::None
+        );
+    }
+
+    /// A library whose first scan is done, in an empty root.
+    fn ready_library(root: &Path) -> Library {
+        let mut library = Library::initial(Paths::new(Some(root.to_owned())));
+        library.start();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !library.ready {
+            library.poll();
+            assert!(Instant::now() < deadline, "the library scans");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        library
+    }
+
+    #[test]
+    fn power_requests_run_the_given_programs_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let log = root.path().join("commands");
+        let script = |name: &str, body: &str| {
+            let path = root.path().join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path.into_os_string()
+        };
+        let power = PowerEnv {
+            systemctl: script("systemctl", &format!("echo \"$1\" >> '{}'", log.display())),
+            functions: script("functions", "get_setting() { echo mem; }"),
+            fake_suspend: script("fake", "exit 0"),
+        };
+        let mut library = ready_library(root.path());
+        let shutdown = Some(Outcome::Action(SessionAction::Shutdown));
+        assert_eq!(hand_off(&mut library, shutdown, "", &power), Ok(false));
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "poweroff\n");
+        // A refusing power manager is an error, never an exit.
+        let refusing = PowerEnv {
+            systemctl: script("refuse", "exit 1"),
+            ..power
+        };
+        let reboot = Some(Outcome::Action(SessionAction::Reboot));
+        assert!(hand_off(&mut library, reboot, "", &refusing).is_err());
+        // A window close only flushes, and ends the launcher.
+        assert_eq!(hand_off(&mut library, None, "", &refusing), Ok(true));
+    }
+
+    #[test]
+    fn a_failed_hand_off_says_why_in_words_the_user_can_act_on() {
+        let catalog = I18n::default();
+        assert_eq!(
+            failure_text("error.core_save", &catalog),
+            catalog.text("error.core_save")
+        );
+        assert_eq!(
+            failure_text("No such file", &catalog),
+            catalog.text("error.operation")
         );
     }
 

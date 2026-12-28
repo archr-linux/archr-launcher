@@ -1,14 +1,15 @@
 //! Shared event-loop terminal transition, including delayed core-write handoffs.
 use archr_launcher::{
     audio::Audio,
+    host,
     library::Library,
-    state::{App, DataSource, Outcome, SessionAction},
+    state::{App, Outcome, SessionAction},
 };
-use archr_ui::{i18n::I18n, render::Ui, Theme};
-use std::{
-    os::unix::process::CommandExt,
-    process::{Command, Stdio},
-};
+#[cfg(test)]
+use archr_launcher::{host::message, state::DataSource as _};
+#[cfg(test)]
+use archr_ui::i18n::I18n;
+use archr_ui::{render::Ui, Theme};
 
 /// Blocking durability work is allowed only at a terminal transition: present
 /// immediate feedback first, then flush Store and publish the durable handoff.
@@ -29,7 +30,7 @@ pub fn apply(
     if outcome.as_ref().is_none_or(is_terminal) {
         audio.release();
     }
-    ui.shell.transition = message(outcome.as_ref(), library, &ui.shell.catalog);
+    ui.shell.transition = host::message(outcome.as_ref(), library, &ui.shell.catalog);
     if ui.shell.transition.is_some() {
         ui.draw(app, library, theme, cover)?; // draw includes present, before any flush
     }
@@ -39,81 +40,7 @@ pub fn apply(
             SessionAction::Shutdown | SessionAction::Reboot
         ))
     );
-    let result = match outcome {
-        Some(Outcome::Action(action)) => library.finish().and_then(|()| {
-            #[cfg(not(test))]
-            let systemctl = library.paths.at("/usr/bin/systemctl").into_os_string();
-            // Unit tests must never invoke the host's power manager.
-            #[cfg(test)]
-            let systemctl = std::env::var_os("ARCHR_TEST_SYSTEMCTL").unwrap_or_default();
-            let (program, argument) = match action {
-                SessionAction::Suspend => {
-                    #[cfg(not(test))]
-                    let functions = library
-                        .paths
-                        .at("/etc/profile.d/001-functions")
-                        .into_os_string();
-                    #[cfg(test)]
-                    let functions = std::env::var_os("ARCHR_TEST_FUNCTIONS").unwrap_or_default();
-                    let mode = Command::new("/usr/bin/bash")
-                        .args([
-                            "-c",
-                            ". \"$1\"; get_setting system.suspendmode",
-                            "archr-suspend",
-                        ])
-                        .arg(functions)
-                        .output()
-                        .map_err(|e| e.to_string())?;
-                    if !mode.status.success() {
-                        return Err(format!("get_setting: {}", mode.status));
-                    }
-                    if matches!(
-                        String::from_utf8_lossy(&mode.stdout).trim_end_matches('\n'),
-                        "" | "off"
-                    ) {
-                        #[cfg(not(test))]
-                        let fake_suspend = library
-                            .paths
-                            .at("/usr/bin/archr-fake-suspend")
-                            .into_os_string();
-                        #[cfg(test)]
-                        let fake_suspend =
-                            std::env::var_os("ARCHR_TEST_FAKE_SUSPEND").unwrap_or_default();
-                        (fake_suspend, "power")
-                    } else {
-                        (systemctl, "suspend")
-                    }
-                }
-                SessionAction::Shutdown => (systemctl, "poweroff"),
-                SessionAction::Reboot => (systemctl, "reboot"),
-            };
-            let mut command = Command::new(program);
-            command.arg(argument);
-            if action == SessionAction::Suspend {
-                let mut child = command
-                    .process_group(0)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-                // Reap without blocking the UI, even while fake-suspend sleeps.
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
-                Ok(false)
-            } else {
-                let status = command.status().map_err(|e| e.to_string())?;
-                if status.success() {
-                    Ok(false)
-                } else {
-                    Err(format!("systemctl {argument}: {status}"))
-                }
-            }
-        }),
-        Some(outcome) => library.handle(outcome, controllers),
-        None => library.finish().map(|()| true),
-    };
+    let result = host::hand_off(library, outcome, controllers, &power_env(&library.paths));
     if !power || result.is_err() {
         ui.shell.transition = None;
     }
@@ -123,60 +50,29 @@ pub fn apply(
             log::warn!("Operation failed: {error}");
             // The system lacks a system app's start script: it needs an
             // update, which the user can do.
-            let missing = error == archr_launcher::modules::system_app::MISSING;
-            ui.shell.banner = Some(ui.shell.catalog.text(
-                if error.starts_with("error.") || missing {
-                    &error
-                } else {
-                    "error.operation"
-                },
-            ));
+            ui.shell.banner = Some(host::failure_text(&error, &ui.shell.catalog));
             ui.draw(app, library, theme, cover)?;
             Ok(false)
         }
     }
 }
 pub use archr_launcher::host::is_terminal;
-fn message(outcome: Option<&Outcome>, data: &dyn DataSource, catalog: &I18n) -> Option<String> {
-    Some(match outcome {
-        None => catalog.text("notice.closing"),
-        Some(Outcome::ArcherPlayer) => {
-            catalog.format("notice.opening", &[("game", "Archer Player")])
+/// The power commands: the system's, or in this binary's tests the
+/// `ARCHR_TEST_*` fakes, so a test never reaches the host's power manager.
+fn power_env(paths: &archr_launcher::paths::Paths) -> host::PowerEnv {
+    #[cfg(not(test))]
+    return host::PowerEnv::system(paths);
+    #[cfg(test)]
+    {
+        let _ = paths;
+        let var = |name: &str| std::env::var_os(name).unwrap_or_default();
+        host::PowerEnv {
+            systemctl: var("ARCHR_TEST_SYSTEMCTL"),
+            functions: var("ARCHR_TEST_FUNCTIONS"),
+            fake_suspend: var("ARCHR_TEST_FAKE_SUSPEND"),
         }
-        Some(Outcome::SystemApp(start)) => {
-            let id = archr_ui::apps::system_app_of(start).unwrap_or_default();
-            let key = archr_ui::apps::row(id);
-            let name = data
-                .apps()
-                .iter()
-                .find(|row| row.key == key)
-                .map_or(id, |row| row.name.as_str());
-            catalog.format("notice.opening", &[("game", name)])
-        }
-        Some(Outcome::MoonlightStream(stream)) => {
-            catalog.format("notice.opening", &[("game", &stream.app)])
-        }
-        Some(Outcome::Launch { system, game }) => catalog.format(
-            "notice.opening",
-            &[(
-                "game",
-                &data
-                    .games(system)
-                    .get(*game)
-                    .map(|game| game.name.clone())
-                    .unwrap_or_else(|| catalog.text("notice.game")),
-            )],
-        ),
-        Some(Outcome::Netplay(join)) => catalog.format("notice.opening", &[("game", &join.game)]),
-        Some(Outcome::Action(action)) => catalog.text(match action {
-            SessionAction::Shutdown => "notice.shutdown",
-            SessionAction::Reboot => "notice.reboot",
-            SessionAction::Suspend => "notice.suspend",
-        }),
-        _ => return None,
-    })
+    }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
