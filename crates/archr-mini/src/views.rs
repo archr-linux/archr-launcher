@@ -108,7 +108,9 @@ pub fn details(g: &mut Grid, d: &Details<'_>) -> usize {
     y += 15;
     g.hl(6, y, g.w - 12, 1);
     y += 3;
-    if g.wide() {
+    if d.facts.is_empty() {
+        // No facts: the description right under the line.
+    } else if g.wide() {
         let half = d.facts.len().div_ceil(2);
         let cw = (g.w - 12) / 2;
         ui::facts(g, 6, y, cw - 6, &d.facts[..half]);
@@ -117,8 +119,10 @@ pub fn details(g: &mut Grid, d: &Details<'_>) -> usize {
     } else {
         y = ui::facts(g, 6, y, g.w - 12, &d.facts[..d.facts.len().min(3)]);
     }
-    g.hl(6, y + 1, g.w - 12, 1);
-    y += 4;
+    if !d.facts.is_empty() {
+        g.hl(6, y + 1, g.w - 12, 1);
+        y += 4;
+    }
     let bottom = g.h - 17 - 20;
     let lines = g.wrap(d.description, g.w - 20, Size::Text);
     let mut shown = 0;
@@ -183,29 +187,7 @@ pub fn search(
     };
     ui::list(g, results, at, words);
     g.hl(0, 56, g.w, 1);
-    let kw = (g.w - 12) / 10;
-    let kh = ((g.h - 60 - 19) / 5).clamp(13, 18);
-    let x0 = (g.w - kw * 10) / 2;
-    let y0 = 60;
-    for (r, row) in rows.iter().enumerate() {
-        let y = y0 + r as i32 * kh;
-        let total: f32 = row.iter().map(|k| k.weight).sum::<f32>().max(1.);
-        let mut cum = 0.;
-        for (c, key) in row.iter().enumerate() {
-            let x = x0 + (cum * 10. * kw as f32 / total).round() as i32;
-            cum += key.weight;
-            let w = x0 + (cum * 10. * kw as f32 / total).round() as i32 - x;
-            let lit = selected == Some((r, c));
-            if lit {
-                g.fill(x + 1, y + 1, w - 2, kh - 2, 3);
-            } else {
-                g.rect(x + 1, y + 1, w - 2, kh - 2, 2);
-            }
-            let cx = (x as f32 + w as f32 / 2.) as i32;
-            let cy = (y as f32 + kh as f32 / 2.) as i32;
-            g.cap(cx, cy, &key.label, Size::Text, if lit { 0 } else { 3 });
-        }
-    }
+    keys(g, 60, rows, selected);
     ui::footer(g, hints, None);
 }
 
@@ -263,5 +245,76 @@ pub fn shelf(
     }
     g.dots(0, bottom - 15, g.w, 2);
     g.text(4, bottom - 14, info, Text::tone(2).max(g.w - 8));
+    ui::footer(g, hints, None);
+}
+
+/// The on-screen keyboard from `y0`: rows spanning ten key widths, the
+/// selected key filled.
+pub fn keys(g: &mut Grid, y0: i32, rows: &[Vec<KeyCap>], selected: Option<(usize, usize)>) {
+    let kw = (g.w - 12) / 10;
+    let kh = ((g.h - y0 - 19) / 5).clamp(13, 18);
+    let x0 = (g.w - kw * 10) / 2;
+    for (r, row) in rows.iter().enumerate() {
+        let y = y0 + r as i32 * kh;
+        let total: f32 = row.iter().map(|k| k.weight).sum::<f32>().max(1.);
+        let mut cum = 0.;
+        for (c, key) in row.iter().enumerate() {
+            let x = x0 + (cum * 10. * kw as f32 / total).round() as i32;
+            cum += key.weight;
+            let w = x0 + (cum * 10. * kw as f32 / total).round() as i32 - x;
+            let lit = selected == Some((r, c));
+            if lit {
+                g.fill(x + 1, y + 1, w - 2, kh - 2, 3);
+            } else {
+                g.rect(x + 1, y + 1, w - 2, kh - 2, 2);
+            }
+            let cx = (x as f32 + w as f32 / 2.) as i32;
+            let cy = (y as f32 + kh as f32 / 2.) as i32;
+            g.cap(cx, cy, &key.label, Size::Text, if lit { 0 } else { 3 });
+        }
+    }
+}
+
+/// Typing a value (m07b): its name, the field with the text and the
+/// cursor, then the keyboard.
+#[allow(clippy::too_many_arguments)]
+pub fn entry(
+    g: &mut Grid,
+    title: &str,
+    status: &StatusLine,
+    label: &str,
+    text: &str,
+    rows: &[Vec<KeyCap>],
+    selected: Option<(usize, usize)>,
+    hints: &[(&str, &str)],
+) {
+    ui::status(g, title, status);
+    g.text(6, 19, label, Text::tone(2).max(g.w - 12));
+    g.rect(6, 33, g.w - 12, 16, 3);
+    let tw = g.text(10, 34, text, Text::default().max(g.w - 24));
+    g.fill(11 + tw, 36, 2, 11, 3);
+    keys(g, 54, rows, selected);
+    ui::footer(g, hints, None);
+}
+
+/// A plain list over the whole width (m07 Wi-Fi), under the status line.
+pub fn full_list(
+    g: &mut Grid,
+    title: &str,
+    status: &StatusLine,
+    rows: &Rows<'_>,
+    selected: usize,
+    hints: &[(&str, &str)],
+    words: &Words<'_>,
+) {
+    ui::status(g, title, status);
+    let at = ui::Place {
+        x0: 0,
+        x1: g.w,
+        top: 18,
+        bottom: g.h - 17,
+        selected,
+    };
+    ui::list(g, rows, at, words);
     ui::footer(g, hints, None);
 }

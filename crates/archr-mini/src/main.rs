@@ -169,8 +169,9 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         language.as_deref(),
         std::env::var("LANG").ok().as_deref(),
     );
-    let large = setting("launcher.mini.large_text").is_some_and(|v| v == "1");
-    let look = Look {
+    let mut large = setting("launcher.mini.large_text").is_some_and(|v| v == "1");
+    let forced_view = std::env::var("ARCHR_MINI_GAMES_VIEW").ok();
+    let mut look = Look {
         palette: Palette::named(&setting(palette::KEY).unwrap_or_default()),
         // ARCHR_MINI_GAMES_VIEW overrides the saved choice (scripted runs).
         shelf: std::env::var("ARCHR_MINI_GAMES_VIEW")
@@ -242,6 +243,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         status.start();
     }
     host.want_recent = true;
+    host.settings.state.minimal = true;
     shelf_grid(&mut host, &look, &grid);
     let mut fe = Mini {
         shell,
@@ -272,6 +274,27 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             continue;
         }
         host.poll(&mut fe)?;
+        // Sistema › Clássico, applied as soon as it is saved.
+        if !host.settings.state.loading {
+            let state = &host.settings.state;
+            let palette = Palette::named(state.value(Id::ClassicPalette));
+            let shelf = forced_view
+                .as_deref()
+                .unwrap_or(state.value(Id::ClassicGamesView))
+                == "shelf";
+            let big = state.value(Id::ClassicLargeText) == "1";
+            if palette != look.palette || shelf != look.shelf || big != large {
+                look.palette = palette;
+                look.shelf = shelf;
+                if big != large {
+                    large = big;
+                    let (w, h) = out.size();
+                    grid = Grid::new(w, h, large);
+                }
+                shelf_grid(&mut host, &look, &grid);
+                host.dirty = true;
+            }
+        }
         host.idle_screen(&mut fe, script.is_some());
         let _ = host.app_screen(&fe.shell, false);
         if out.take_configured() {

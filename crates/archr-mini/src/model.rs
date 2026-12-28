@@ -7,7 +7,14 @@ use crate::{
     views::{self, KeyCap, ListScreen},
 };
 use archr_launcher::state::{App, DataSource, QuickItem, Screen};
-use archr_ui::{i18n::I18n, keyboard::Key, settings::Settings, shell::Shell, status::Radio};
+use archr_ui::{
+    i18n::I18n,
+    keyboard::{Key, Keyboard},
+    settings::{Kind, Page, Settings},
+    shell::Shell,
+    status::Radio,
+    HintButton,
+};
 
 /// Sistema › Clássico › Listas de jogos: `list` (default) or `shelf`.
 pub const GAMES_VIEW: &str = "launcher.mini.games_view";
@@ -181,16 +188,16 @@ pub fn draw(
     };
     if let Some(text) = &shell.transition {
         views::pending(g, "ArcherOS", &cx.status, text, ("", ""));
-    } else if settings.is_some() {
-        let title = cx.catalog.text("settings.title");
-        let text = cx.catalog.text("mini.pending");
-        views::pending(
-            g,
-            &title,
-            &cx.status,
-            &text,
-            ("B", &cx.catalog.text("hint.back")),
-        );
+    } else if let Some(state) = settings {
+        cx.settings(g, state);
+        if let Some((question, detail, hints)) = state.dialog(cx.catalog) {
+            let buttons: Vec<String> = hints
+                .unwrap_or_default()
+                .iter()
+                .map(|(b, k)| format!("{} {}", hint_text(*b), cx.catalog.text(k)))
+                .collect();
+            crate::ui::dialog(g, Some(&question), detail.as_deref(), &buttons, None, None);
+        }
     } else {
         back = cx.screen(g, &app.screen, app.cursor);
     }
@@ -399,7 +406,12 @@ impl Cx<'_> {
         if self.look.shelf {
             let info = [position.as_str()]
                 .into_iter()
-                .chain(panel.get(1).map(String::as_str))
+                .chain(
+                    panel
+                        .get(1)
+                        .filter(|line| **line != position)
+                        .map(String::as_str),
+                )
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
                 .join(" · ");
@@ -611,6 +623,245 @@ impl Cx<'_> {
         )
     }
 
+    /// The keyboard's keys with their labels (letters in capitals when
+    /// `upper` or shifted) and widths.
+    fn keycaps(&self, keyboard: &Keyboard, upper: bool) -> Vec<Vec<KeyCap>> {
+        let label = |key: &Key| -> String {
+            match key {
+                Key::Char(t) if upper || keyboard.shifted => t.to_uppercase(),
+                Key::Char(t) => (*t).to_owned(),
+                Key::Shift => "⇧".into(),
+                Key::Back => self.text("hint.delete"),
+                Key::Space => self.text("mini.space"),
+                Key::Layer(_, name) => (*name).to_owned(),
+                Key::Clear => self.text("mini.clear"),
+                Key::Cancel => self.text("hint.back"),
+                Key::Reset => self.text("menu.default"),
+                Key::Submit => "OK".into(),
+            }
+        };
+        keyboard
+            .rows()
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|key| KeyCap {
+                        label: label(key),
+                        weight: keyboard.width(*key),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Settings, page by page, in text (m06, m07, m07b, m09).
+    fn settings(&self, g: &mut Grid, state: &Settings) {
+        let catalog = self.catalog;
+        let page = state.page();
+        let hints: Vec<(String, String)> = state
+            .hints()
+            .iter()
+            .map(|(button, key)| (hint_text(*button), catalog.text(key)))
+            .collect();
+        let hints: Vec<(&str, &str)> = hints
+            .iter()
+            .map(|(b, l)| (b.as_str(), l.as_str()))
+            .collect();
+        let here = catalog.text(page.title());
+        let title = match (page, state.parent_page()) {
+            (Page::Root, _) => catalog.text("settings.title"),
+            (_, Page::Root) => here,
+            (_, parent) => format!("{} / {here}", catalog.text(parent.title())),
+        };
+        if let Some(keyboard) = state.keyboard.as_ref().filter(|_| page == Page::Keyboard) {
+            let label = state
+                .keyboard_target
+                .and_then(|id| {
+                    let under = state.under_keyboard()?;
+                    let row = under.visible_rows().into_iter().find(|r| r.id == id)?;
+                    Some(under.label(&row))
+                })
+                .unwrap_or_default();
+            let rows = self.keycaps(keyboard, false);
+            views::entry(
+                g,
+                &title,
+                &self.status,
+                &catalog.text(&label),
+                &keyboard.display(),
+                &rows,
+                Some(keyboard.selected()),
+                &hints,
+            );
+            return;
+        }
+        if let Some(picker) = state.picker.as_ref() {
+            let mut rows = Vec::with_capacity(picker.choices.len() + picker.groups.len());
+            let mut selected = 0;
+            for (i, choice) in picker.choices.iter().enumerate() {
+                if let Some((heading, _)) = picker.groups.iter().find(|(_, first)| *first == i) {
+                    rows.push(Row::section(catalog.text(heading)));
+                }
+                if i == picker.cursor {
+                    selected = rows.len();
+                }
+                rows.push(Row::new(state.choice_text(picker.row.id, choice, catalog)));
+            }
+            let row = |i: usize| rows[i].clone();
+            let title = format!("{title} / {}", catalog.text(&state.label(&picker.row)));
+            views::full_list(
+                g,
+                &title,
+                &self.status,
+                &Rows::of(rows.len(), &row),
+                selected,
+                &hints,
+                &self.words(),
+            );
+            return;
+        }
+        match page {
+            Page::Root => {
+                let categories = state.categories();
+                let rows: Vec<Row> = categories
+                    .iter()
+                    .map(|(p, ..)| Row::new(catalog.text(p.title())))
+                    .collect();
+                let at = state.cursor.min(categories.len().saturating_sub(1));
+                let panel = categories.get(at).map_or_else(Vec::new, |(p, detail, _)| {
+                    vec![catalog.text(p.title()).to_uppercase(), catalog.text(detail)]
+                });
+                let row = |i: usize| rows[i].clone();
+                views::list_screen(
+                    g,
+                    &ListScreen {
+                        title: &title,
+                        status: &self.status,
+                        rows: Rows::of(rows.len(), &row),
+                        selected: at,
+                        panel: &panel,
+                        hints: &hints,
+                        words: self.words(),
+                        ratio: 0.5,
+                    },
+                );
+            }
+            Page::Wifi => self.wifi(g, state, &title, &hints),
+            _ => {
+                let visible = state.visible_rows();
+                if visible.is_empty() {
+                    let text = self.text("mini.pending");
+                    let back = self.text("hint.back");
+                    views::pending(g, &title, &self.status, &text, ("B", &back));
+                    return;
+                }
+                let mut rows = Vec::with_capacity(visible.len() + 4);
+                let mut selected = 0;
+                for (i, r) in visible.iter().enumerate() {
+                    if let Some(section) = r.section {
+                        rows.push(Row::section(catalog.text(section)));
+                    }
+                    if i == state.cursor {
+                        selected = rows.len();
+                    }
+                    let mut row = Row::new(catalog.text(&state.label(r)));
+                    row.dim = state.disabled(r.id);
+                    let value = state.value(r.id);
+                    match r.kind {
+                        Kind::Toggle => row.toggle = Some(value == "1"),
+                        Kind::Check => row.check = Some(value == "1"),
+                        Kind::Value | Kind::Slider { .. } => {
+                            row.value = Some(state.display_value(r.id, catalog))
+                        }
+                        Kind::Action => {
+                            let shown = state.display_value(r.id, catalog);
+                            let shown = shown.trim_end_matches('›').trim_end();
+                            if !shown.is_empty() {
+                                row.right = Some(shown.to_owned());
+                            }
+                        }
+                    }
+                    rows.push(row);
+                }
+                let mut panel = Vec::new();
+                if let Some(r) = visible.get(state.cursor) {
+                    panel.push(catalog.text(&state.label(r)).to_uppercase());
+                    if let Some(subtitle) = state.subtitle(r) {
+                        panel.push(catalog.text(&subtitle));
+                    }
+                }
+                let row = |i: usize| rows[i].clone();
+                views::list_screen(
+                    g,
+                    &ListScreen {
+                        title: &title,
+                        status: &self.status,
+                        rows: Rows::of(rows.len(), &row),
+                        selected,
+                        panel: &panel,
+                        hints: &hints,
+                        words: self.words(),
+                        ratio: 0.58,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Network › Wi-Fi (m07): the switch, the networks with their bars and
+    /// locks, by section (joined, nearby), and the hidden network.
+    fn wifi(&self, g: &mut Grid, state: &Settings, title: &str, hints: &[(&str, &str)]) {
+        let catalog = self.catalog;
+        let mut rows = vec![Row {
+            toggle: Some(state.value(archr_ui::settings::Id::WifiSwitch) == "1"),
+            ..Row::new(catalog.text("settings.wifi"))
+        }];
+        let mut selected = 0;
+        let mut last = None;
+        let ip = self
+            .shell
+            .status
+            .as_ref()
+            .and_then(|s| s.network.as_ref())
+            .map(|n| n.1.clone())
+            .unwrap_or_default();
+        for (i, network) in state.networks.iter().enumerate() {
+            if last != Some(network.connected) {
+                let key = if network.connected {
+                    "mini.wifi_joined"
+                } else {
+                    "mini.wifi_nearby"
+                };
+                rows.push(Row::section(catalog.text(key)));
+                last = Some(network.connected);
+            }
+            if state.cursor == i + 1 {
+                selected = rows.len();
+            }
+            let bars = (i32::from(network.signal) + 24) / 25;
+            rows.push(Row {
+                bars: Some(bars.clamp(1, 4)),
+                lock: !network.security.is_empty() && network.security != "open",
+                right: (network.connected && !ip.is_empty()).then(|| ip.clone()),
+                ..Row::new(network.ssid.clone())
+            });
+        }
+        if state.cursor == state.networks.len() + 1 {
+            selected = rows.len();
+        }
+        rows.push(Row::new(catalog.text("settings.hidden")));
+        let row = |i: usize| rows[i].clone();
+        views::full_list(
+            g,
+            title,
+            &self.status,
+            &Rows::of(rows.len(), &row),
+            selected,
+            hints,
+            &self.words(),
+        );
+    }
+
     fn search(&self, g: &mut Grid, system: &str) {
         let (app, data, catalog) = (self.app, self.data, self.catalog);
         let Some(search) = app.search.as_ref() else {
@@ -640,31 +891,7 @@ impl Cx<'_> {
                     ..Row::new(g.name.clone())
                 })
         };
-        let label = |key: &Key| -> String {
-            match key {
-                Key::Char(t) => t.to_uppercase(),
-                Key::Shift => "⇧".into(),
-                Key::Back => self.text("hint.delete"),
-                Key::Space => self.text("mini.space"),
-                Key::Layer(_, name) => (*name).to_owned(),
-                Key::Clear => self.text("mini.clear"),
-                Key::Cancel => self.text("hint.back"),
-                Key::Reset => self.text("menu.default"),
-                Key::Submit => "OK".into(),
-            }
-        };
-        let rows: Vec<Vec<KeyCap>> = keyboard
-            .rows()
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|key| KeyCap {
-                        label: label(key),
-                        weight: keyboard.width(*key),
-                    })
-                    .collect()
-            })
-            .collect();
+        let rows = self.keycaps(keyboard, true);
         let (kind, erase, list) = (
             self.text("mini.type"),
             self.text("hint.delete"),
@@ -683,5 +910,16 @@ impl Cx<'_> {
             &[("A", &kind), ("B", &erase), ("START", &list)],
             &self.words(),
         );
+    }
+}
+
+/// A footer button's name.
+fn hint_text(button: HintButton) -> String {
+    match button {
+        HintButton::Key(c) => c.to_string(),
+        HintButton::Pair(a, b) => format!("{a}/{b}"),
+        HintButton::Start => "START".into(),
+        HintButton::Select => "SELECT".into(),
+        HintButton::StartSelect => "START+SELECT".into(),
     }
 }

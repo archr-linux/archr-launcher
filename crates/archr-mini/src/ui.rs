@@ -347,3 +347,43 @@ pub fn buttons(
     }
     x - 4 <= g.w - 2
 }
+
+/// A question in the middle (the mock-ups' dialog): a double box with the
+/// title, the text, and the answers on the right, the focused one filled.
+pub fn dialog(
+    g: &mut Grid,
+    title: Option<&str>,
+    body: Option<&str>,
+    buttons: &[String],
+    focus: Option<usize>,
+    width: Option<i32>,
+) {
+    let w = (g.w - 16).min(width.unwrap_or(260));
+    let lines = body.map_or_else(Vec::new, |b| g.wrap(b, w - 20, Size::Text));
+    let h = 22 + lines.len() as i32 * 13 + if title.is_some() { 16 } else { 0 } + 22;
+    let (x, y) = ((g.w - w) / 2, (g.h - h) / 2);
+    g.double_box(x, y, w, h, None);
+    let mut ty = y + 8;
+    if let Some(title) = title {
+        g.text(x + 10, ty, title, Text::default().title().max(w - 20));
+        ty += 18;
+    }
+    for line in &lines {
+        g.text(x + 10, ty, line, Text::default());
+        ty += 13;
+    }
+    ty += 4;
+    let mut bx = x + w - 10;
+    for (i, label) in buttons.iter().enumerate().rev() {
+        let bw = g.measure(label, Size::Text) + 14;
+        bx -= bw;
+        if focus == Some(i) {
+            g.fill(bx, ty, bw, ROW, 3);
+            g.text(bx + 7, ty, label, Text::tone(0));
+        } else {
+            g.rect(bx, ty, bw, ROW, 3);
+            g.text(bx + 7, ty, label, Text::default());
+        }
+        bx -= 6;
+    }
+}

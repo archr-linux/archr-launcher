@@ -268,6 +268,162 @@ fn draw(id: &str, (w, h): (u32, u32)) -> Grid {
                 &words(),
             );
         }
+        "m06-configuracoes" => {
+            let rows: Vec<Row> = [
+                "Rede",
+                "Som e tela",
+                "Controles",
+                "Jogos",
+                "Biblioteca",
+                "Conquistas",
+                "Bateria e energia",
+                "Desempenho",
+                "Armazenamento",
+                "Região e idioma",
+                "Sistema",
+            ]
+            .map(Row::new)
+            .to_vec();
+            let panel = [
+                "REDE",
+                "Wi-Fi, Bluetooth, acesso pelo computador e cabo USB.",
+                "Wi-Fi: Casa-5G",
+                "Bluetooth: desligado",
+            ]
+            .map(String::from);
+            let row = |i: usize| rows[i].clone();
+            views::list_screen(
+                &mut g,
+                &ListScreen {
+                    title: "Configurações",
+                    status: &status,
+                    rows: Rows::of(rows.len(), &row),
+                    selected: 0,
+                    panel: &panel,
+                    hints: &[("A", "Abrir"), ("B", "Voltar")],
+                    words: words(),
+                    ratio: 0.5,
+                },
+            );
+        }
+        "m07-wifi" => {
+            let net = |t: &str, bars: i32, lock: bool| Row {
+                bars: Some(bars),
+                lock,
+                ..Row::new(t)
+            };
+            let rows = vec![
+                Row {
+                    toggle: Some(true),
+                    ..Row::new("Wi-Fi")
+                },
+                Row::section("Conectada"),
+                Row {
+                    right: Some("192.168.3.22".into()),
+                    ..net("Casa-5G", 4, true)
+                },
+                Row::section("Redes por perto"),
+                net("Vizinho_2G", 3, true),
+                net("Café da esquina", 2, false),
+                net("NET_VIRTUA_88", 2, true),
+                net("Escritório", 1, true),
+                Row::new("Rede oculta…"),
+                Row::new("Procurar de novo"),
+            ];
+            let row = |i: usize| rows[i].clone();
+            views::full_list(
+                &mut g,
+                "Rede / Wi-Fi",
+                &status,
+                &Rows::of(rows.len(), &row),
+                4,
+                &[("A", "Conectar"), ("B", "Voltar"), ("Y", "Esquecer")],
+                &words(),
+            );
+        }
+        "m07b-senha" => {
+            let key = |label: &str, weight: f32| views::KeyCap {
+                label: label.into(),
+                weight,
+            };
+            let mut rows: Vec<Vec<views::KeyCap>> =
+                ["1234567890", "qwertyuiop", "asdfghjkl@", "zxcvbnm.-_"]
+                    .iter()
+                    .map(|r| r.chars().map(|c| key(&c.to_string(), 1.)).collect())
+                    .collect();
+            rows.push(vec![
+                key("⇧", 2.),
+                key("Espaço", 4.),
+                key("Apagar", 2.),
+                key("OK", 2.),
+            ]);
+            views::entry(
+                &mut g,
+                "Wi-Fi / Vizinho_2G",
+                &status,
+                "Senha",
+                "••••••••",
+                &rows,
+                Some((2, 3)),
+                &[
+                    ("A", "Digitar"),
+                    ("B", "Apagar"),
+                    ("X", "Mostrar"),
+                    ("START", "OK"),
+                ],
+            );
+        }
+        "m09b-confirmar" => {
+            g = draw("m09-sistema", (w, h));
+            archr_mini::ui::dialog(
+                &mut g,
+                Some("Usar o launcher padrão?"),
+                Some("O launcher fecha e o padrão abre em seguida, com o seu tema e as suas artes. Jogos, saves e ajustes continuam os mesmos."),
+                &["Cancelar".to_owned(), "Trocar".to_owned()],
+                Some(0),
+                Some(280),
+            );
+        }
+        "m09-sistema" => {
+            let rows = vec![
+                Row::new("Sobre o console"),
+                Row::new("Atualizações").right("1 pacote"),
+                Row::new("Módulos").right("3"),
+                Row::new("Diagnóstico"),
+                Row::new("Relatórios de erro"),
+                Row::new("Suporte remoto"),
+                Row::section("Launcher"),
+                Row {
+                    value: Some("Mínimo".into()),
+                    ..Row::new("Tipo de launcher")
+                },
+                Row::new("Reiniciar o launcher"),
+                Row::new("Registro do launcher"),
+                Row::new("Versão do launcher").right("0.22.0"),
+                Row::new("Restaurar ajustes do launcher"),
+                Row::new("Restaurar padrões de fábrica"),
+            ];
+            let panel = [
+                "TIPO DE LAUNCHER",
+                "Mínimo: só texto e linhas, quase sem memória. Padrão: temas, artes e vídeos.",
+                "Os dois leem a mesma biblioteca e os mesmos ajustes.",
+            ]
+            .map(String::from);
+            let row = |i: usize| rows[i].clone();
+            views::list_screen(
+                &mut g,
+                &ListScreen {
+                    title: "Sistema",
+                    status: &status,
+                    rows: Rows::of(rows.len(), &row),
+                    selected: 7,
+                    panel: &panel,
+                    hints: &[("◀▶", "Escolher"), ("B", "Voltar")],
+                    words: words(),
+                    ratio: 0.58,
+                },
+            );
+        }
         _ => {
             let selected = if id == "m01b-continuar" { 0 } else { 6 };
             let all = systems();
@@ -332,6 +488,11 @@ fn the_first_screens_match_the_mockups_at_every_size() {
         "m03-menu-y",
         "m04-detalhes",
         "m05-busca",
+        "m06-configuracoes",
+        "m07-wifi",
+        "m07b-senha",
+        "m09-sistema",
+        "m09b-confirmar",
     ] {
         for size in SIZES {
             let g = draw(id, size);
