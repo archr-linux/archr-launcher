@@ -744,6 +744,7 @@ impl Library {
             Outcome::Action(_)
             | Outcome::ToggleWifi
             | Outcome::ToggleBluetooth
+            | Outcome::Eject(_)
             | Outcome::PlayFrom { .. }
             | Outcome::Continue { .. }
             | Outcome::Delete { .. }

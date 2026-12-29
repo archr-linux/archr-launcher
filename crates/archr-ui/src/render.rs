@@ -1630,7 +1630,12 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                         self.behind(theme)?;
                     }
                     self.staged_in(area, (wide, 480.), |ui| ui.hub(app, data, theme))?;
-                    self.hub_footer(theme)?;
+                    if app.eject_pick.is_some() {
+                        // "Eject which?" (m24g) over the menu, dimmed.
+                        self.scrim(theme, 1.)?;
+                        self.staged((640., 480.), |ui| ui.eject_pick(app, theme))?;
+                    }
+                    self.hub_footer(app, theme)?;
                 } else {
                     let lifted = app.moving().is_some();
                     self.faded(layout.list.opacity, |ui| match backdrop {

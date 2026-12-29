@@ -70,10 +70,7 @@ fn tiles_open_recent_games_and_tools() {
     let mut app = App::new(8);
     app.handle(Button::Start, &data(false));
     app.handle(Button::A, &data(false));
-    assert_eq!(
-        app.screen,
-        Screen::games("@recent")
-    );
+    assert_eq!(app.screen, Screen::games("@recent"));
     app.handle(Button::B, &data(false));
     assert_eq!(app.screen, Screen::Systems);
     app.handle(Button::Start, &data(false));
@@ -84,10 +81,7 @@ fn tiles_open_recent_games_and_tools() {
     app.handle(Button::R, &data(true));
     app.handle(Button::R, &data(true));
     app.handle(Button::A, &data(true));
-    assert_eq!(
-        app.screen,
-        Screen::games("tools")
-    );
+    assert_eq!(app.screen, Screen::games("tools"));
 }
 #[test]
 fn shortcuts_remember_columns_and_toggle_from_snapshot() {
@@ -452,4 +446,116 @@ fn a_radio_the_console_lacks_has_no_switch_and_the_row_closes_up() {
         app.handle(Button::A, &data),
         Outcome::Action(SessionAction::Shutdown)
     );
+}
+
+fn pendrive() -> archr_ui::settings::storage::Removable {
+    archr_ui::settings::storage::Removable {
+        usb: true,
+        mount: "/var/media/KINGSTON".into(),
+        label: "KINGSTON".into(),
+        fs: "vfat".into(),
+        gb: 16,
+    }
+}
+fn second_card() -> archr_ui::settings::storage::Removable {
+    archr_ui::settings::storage::Removable {
+        usb: false,
+        mount: "/storage/games-external".into(),
+        label: "ROMS".into(),
+        fs: "exfat".into(),
+        gb: 128,
+    }
+}
+#[test]
+fn eject_shows_before_suspend_only_with_something_removable() {
+    use archr_ui::shortcuts::{Builtin, Shortcut};
+    let data = data(false);
+    let mut app = App::new(8);
+    let eject = Shortcut::Builtin(Builtin::Eject);
+    assert!(!app.hub_shortcuts().contains(&eject));
+    app.removables = vec![pendrive()];
+    let row = app.hub_shortcuts();
+    let at = row.iter().position(|s| *s == eject).unwrap();
+    assert_eq!(row[at + 1], Shortcut::Builtin(Builtin::Suspend));
+    assert_eq!(
+        app.eject_caption(),
+        ("start.eject_usb".into(), "KINGSTON · @16 GB".into())
+    );
+    // One removable: A ejects it at once, no question.
+    app.handle(Button::Start, &data);
+    app.handle(Button::Down, &data);
+    for _ in 0..at {
+        app.handle(Button::R, &data);
+    }
+    assert_eq!(app.handle(Button::A, &data), Outcome::Eject(pendrive()));
+    assert!(app.eject_pick.is_none());
+    // While it ejects, another press does nothing.
+    app.ejecting = Some(pendrive().mount);
+    assert_eq!(app.handle(Button::A, &data), Outcome::None);
+    assert_eq!(app.eject_caption().0, "settings.ejecting_usb");
+    // Done: the icon leaves with it, the focus goes back to Games (m24h).
+    app.hub_ejected();
+    assert!(matches!(
+        app.screen,
+        Screen::StartHub {
+            row: 0,
+            tile: 1,
+            ..
+        }
+    ));
+    app.removables.clear();
+    assert!(!app.hub_shortcuts().contains(&eject));
+    // Never in the user's list of shortcuts, nor among those to add.
+    let items = archr_ui::shortcuts::list(&Default::default(), &app.modules);
+    assert!(!items.iter().any(|i| i.id == "eject"));
+    assert!(!archr_ui::shortcuts::addable(&items).contains(&Builtin::Eject));
+}
+#[test]
+fn with_two_removables_eject_asks_which() {
+    use archr_ui::shortcuts::{Builtin, Shortcut};
+    let data = data(false);
+    let mut app = App::new(8);
+    app.removables = vec![pendrive(), second_card()];
+    let at = app
+        .hub_shortcuts()
+        .iter()
+        .position(|s| *s == Shortcut::Builtin(Builtin::Eject))
+        .unwrap();
+    app.handle(Button::Start, &data);
+    app.handle(Button::Down, &data);
+    for _ in 0..at {
+        app.handle(Button::R, &data);
+    }
+    assert_eq!(app.handle(Button::A, &data), Outcome::None);
+    assert_eq!(app.eject_pick, Some(0));
+    // B closes the question, the menu stays.
+    app.handle(Button::B, &data);
+    assert!(app.eject_pick.is_none() && matches!(app.screen, Screen::StartHub { .. }));
+    app.handle(Button::A, &data);
+    app.handle(Button::Down, &data);
+    app.handle(Button::Down, &data);
+    assert_eq!(app.eject_pick, Some(1), "stops at the last line");
+    assert_eq!(app.handle(Button::A, &data), Outcome::Eject(second_card()));
+    assert!(app.eject_pick.is_none());
+}
+#[test]
+fn the_classic_lists_one_eject_line_each_before_suspend() {
+    use archr_ui::shortcuts::{Builtin, Shortcut};
+    use archr_ui::state::HubLine;
+    let data = data(false);
+    let mut app = App::new(8);
+    app.classic = true;
+    app.removables = vec![pendrive(), second_card()];
+    let lines = app.hub_lines(&data);
+    let at = lines.iter().position(|l| *l == HubLine::Eject(0)).unwrap();
+    assert_eq!(lines[at + 1], HubLine::Eject(1));
+    assert_eq!(
+        lines[at + 2],
+        HubLine::Shortcut(Shortcut::Builtin(Builtin::Suspend))
+    );
+    app.handle(Button::Start, &data);
+    for _ in 0..at + 1 {
+        app.handle(Button::Down, &data);
+    }
+    assert_eq!(app.handle(Button::A, &data), Outcome::Eject(second_card()));
 }

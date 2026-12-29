@@ -418,6 +418,15 @@ impl Ui<'_, '_> {
                         None => entry.label.clone(),
                     }
                 }
+                Shortcut::Builtin(Builtin::Eject) => {
+                    let (name, detail) = app.eject_caption();
+                    let value =
+                        |text: &str| crate::settings::information::value(&self.shell.catalog, text);
+                    match detail.as_str() {
+                        "" => value(&name),
+                        detail => format!("{} · {}", value(&name), value(detail)),
+                    }
+                }
                 Shortcut::Builtin(Builtin::Update) if count > 0 => self.shell.catalog.plural(
                     "start.update_ready",
                     count as f64,
@@ -463,20 +472,28 @@ impl Ui<'_, '_> {
     }
     /// The Start menu's footer, at the bottom of the screen wherever the
     /// composition sits.
-    pub(super) fn hub_footer(&mut self, theme: &Theme) -> Result<(), String> {
+    pub(super) fn hub_footer(&mut self, app: &App, theme: &Theme) -> Result<(), String> {
         let (width, height) = (self.frame.width, self.frame.height);
         let footer_y = height as i32 - self.px(48.);
         self.look.outlining = true;
         if !theme.screens.start.control {
             self.divider(0, footer_y, width, theme.border)?;
         }
-        let drawn = self.hints(
-            &[('A', "hint.open"), ('B', "hint.back")],
-            theme,
-            width,
-            footer_y,
-            self.px(48.) as u32,
-        );
+        // On Eject, A ejects (m24f); "Eject which?" answers with it too.
+        let on_eject = matches!(app.screen, Screen::StartHub { row: 1, shortcut, .. }
+            if app.hub_shortcuts().get(shortcut) == Some(&Shortcut::Builtin(Builtin::Eject)));
+        let hints: &[(char, &str)] = match (app.eject_pick.is_some(), on_eject) {
+            (true, _) => &[('A', "settings.eject"), ('B', "hint.cancel")],
+            (false, true) => &[('A', "settings.eject"), ('B', "hint.back")],
+            _ => &[('A', "hint.open"), ('B', "hint.back")],
+        };
+        let drawn = if app.eject_pick.is_some() && theme.screens.settings.themed() {
+            // Over the question, the hints in the theme's capsule, as on
+            // the Settings questions.
+            self.placed_hints(hints, theme, (width, footer_y, self.px(48.) as u32))
+        } else {
+            self.hints(hints, theme, width, footer_y, self.px(48.) as u32)
+        };
         self.look.outlining = false;
         drawn.map(drop)
     }

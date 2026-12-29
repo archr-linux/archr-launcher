@@ -375,6 +375,12 @@ impl Ui<'_, '_> {
                 );
                 (entry.label.clone(), value.unwrap_or_default().to_owned())
             }
+            Shortcut::Builtin(Builtin::Eject) => {
+                let (name, detail) = app.eject_caption();
+                let value =
+                    |text: &str| crate::settings::information::value(&self.shell.catalog, text);
+                (value(&name), value(&detail))
+            }
             Shortcut::Builtin(builtin) => {
                 let name = self.shell.catalog.text(builtin.label());
                 let count = pending(app, item);
@@ -407,5 +413,117 @@ impl Ui<'_, '_> {
                 (name, detail)
             }
         }
+    }
+}
+
+impl Ui<'_, '_> {
+    /// "Eject which?" (m24g): the theme's question panel with the eject
+    /// icon, and one line per card or pendrive, name over filesystem and
+    /// size, the chosen one outlined. On the 640×480 stage.
+    pub(super) fn eject_pick(&mut self, app: &App, theme: &Theme) -> Result<(), String> {
+        let Some(at) = app.eject_pick else {
+            return Ok(());
+        };
+        let scale = self.frame.scale;
+        let px = |n: f32| (n * scale).round() as i32;
+        let style = theme.screens.dialog;
+        let value =
+            |ui: &Self, text: &str| crate::settings::information::value(&ui.shell.catalog, text);
+        let lines = app.removables.len() as f32;
+        let (w, line) = (300., 40.);
+        let x = (640. - w) / 2.;
+        let icon = if style.icon { 56. } else { 0. };
+        let total = 20. + icon + 24. + 10. + line * lines + 22.;
+        // In the middle of the screen, over the menu (m24g).
+        let top = ((480. - total) / 2.).round();
+        let rect = Rect::new(px(x), px(top), px(w) as u32, px(total) as u32);
+        let radius = px(style.radius.map_or(10., |r| r * 480.)) as f32;
+        if style.glass {
+            self.cast_shadow(rect, radius)?;
+            self.rounded(
+                rect,
+                radius,
+                crate::theme::Rgba {
+                    a: 240,
+                    ..theme.surface
+                },
+                None,
+            )?;
+            self.glass(rect, radius, &theme.glass_or_default())?;
+        } else {
+            self.rounded(rect, radius, theme.surface, Some(theme.border))?;
+        }
+        if style.icon {
+            let disc = Rect::new(
+                px(320. - 22.),
+                px(top + 18.),
+                px(44.) as u32,
+                px(44.) as u32,
+            );
+            let ring = crate::appearance::mix(theme.surface, theme.highlight_bg, 0.22);
+            self.rounded(disc, disc.width() as f32 / 2., ring, None)?;
+            let glyph = Rect::new(
+                px(320. - 11.),
+                px(top + 29.),
+                px(22.) as u32,
+                px(22.) as u32,
+            );
+            self.icon(Glyph::StorageOut, glyph, theme.highlight_bg)?;
+        }
+        let title = self.shell.catalog.text("start.eject_which");
+        let y = top + 20. + icon;
+        self.fitted(
+            &title,
+            (Face::Semibold, 18., theme.text),
+            Rect::new(px(x + 24.), px(y), px(w - 48.) as u32, px(24.) as u32),
+            Align::Center,
+        )?;
+        let (left, across) = (x + 21., w - 42.);
+        let group_top = y + 24. + 10.;
+        let group = Rect::new(
+            px(left),
+            px(group_top),
+            px(across) as u32,
+            px(line * lines) as u32,
+        );
+        // The lines lighten the panel under them, the chosen one more and
+        // ringed, as Settings' lit focus.
+        let veil = |a: u8| crate::theme::Rgba { a, ..theme.text };
+        self.rounded(group, px(8.) as f32, veil(16), None)?;
+        for (n, drive) in app.removables.iter().enumerate() {
+            let row_top = group_top + n as f32 * line;
+            if n == at {
+                let row = Rect::new(px(left), px(row_top), px(across) as u32, px(line) as u32);
+                self.rounded(row, px(8.) as f32, veil(32), None)?;
+                self.focus_ring(row, px(8.) as f32, theme)?;
+            }
+            let name = value(self, &drive.name());
+            let detail = value(self, &drive.kind_size());
+            let text_w = px(across - 44.) as u32;
+            self.fitted(
+                &name,
+                (Face::Semibold, 15., theme.text),
+                Rect::new(px(left + 14.), px(row_top + 4.), text_w, px(19.) as u32),
+                Align::Left,
+            )?;
+            self.fitted(
+                &detail,
+                (Face::Regular, 12., theme.text_secondary),
+                Rect::new(px(left + 14.), px(row_top + 22.), text_w, px(15.) as u32),
+                Align::Left,
+            )?;
+            self.fitted(
+                "›",
+                (Face::Semibold, 16., theme.text),
+                Rect::new(
+                    px(left + across - 26.),
+                    px(row_top + 9.),
+                    px(14.) as u32,
+                    px(22.) as u32,
+                ),
+                Align::Center,
+            )?;
+        }
+        Ok(())
     }
 }

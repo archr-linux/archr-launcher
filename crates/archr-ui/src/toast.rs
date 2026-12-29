@@ -151,6 +151,17 @@ impl Toasts {
         if !self.prefs.allows(toast.category) {
             return;
         }
+        self.show(toast, now);
+    }
+    /// The answer to something the user just asked for (the START menu's
+    /// Eject): its category's switch is for news that come on their own,
+    /// so only Notifications off hides it.
+    pub fn answer(&mut self, toast: Toast, now: Instant) {
+        if self.prefs.on {
+            self.show(toast, now);
+        }
+    }
+    fn show(&mut self, toast: Toast, now: Instant) {
         if let Some(card) = self.shown.iter_mut().find(|s| s.toast.same(&toast)) {
             card.total = self.prefs.duration(toast.kind);
             card.until = now + card.total;
@@ -292,7 +303,13 @@ mod tests {
         toasts.push(info("update"), now);
         toasts.push(Toast::new(Kind::Done, Category::Storage, "card"), now);
         assert_eq!(titles(&toasts), ["card"]);
+        // An answer to the user shows with its category off; not with
+        // notifications off.
+        toasts.prefs = defaults;
+        toasts.answer(Toast::new(Kind::Done, Category::Storage, "ejected"), now);
+        assert_eq!(titles(&toasts), ["ejected", "card"]);
         toasts.prefs.on = false;
+        toasts.answer(Toast::new(Kind::Done, Category::Storage, "again"), now);
         toasts.push(Toast::new(Kind::Done, Category::Network, "wifi"), now);
         assert!(toasts.tick(now), "switched off: the cards go too");
         assert!(toasts.shown().is_empty());

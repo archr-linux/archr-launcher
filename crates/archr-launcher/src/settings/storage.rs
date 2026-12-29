@@ -2,7 +2,9 @@
 //! setrootpass, factoryreset and automount (which also ejects the card).
 use super::info::{bytes, filesystem_usage, percent};
 use super::*;
-use archr_ui::settings::storage::{root_password_valid, Action, Card, Storage};
+use archr_ui::settings::storage::{
+    root_password_valid, Action, Card, Drive, Holder, Removable, Storage,
+};
 use std::time::UNIX_EPOCH;
 
 /// backuptool zips settings and saves; factoryreset deletes all of /storage.
@@ -30,33 +32,11 @@ fn when(then: &libc::tm, today: &libc::tm, clock: String) -> String {
 impl Backend {
     /// (device, mount point, filesystem) of every mount, octal escapes decoded.
     fn mounts(&self) -> Vec<(String, String, String)> {
-        let unescape = |field: &str| field.replace("\\040", " ").replace("\\134", "\\");
-        self.read("/proc/mounts")
-            .lines()
-            .filter_map(|line| {
-                let mut fields = line.split_whitespace();
-                let device = unescape(fields.next()?);
-                let mount = unescape(fields.next()?);
-                Some((device, mount, fields.next()?.to_owned()))
-            })
-            .collect()
+        crate::removable::mounts(&self.paths)
     }
     /// The partition label udev published for a device, if any.
     fn label(&self, device: &str) -> Option<String> {
-        let name = std::path::Path::new(device).file_name()?.to_owned();
-        fs::read_dir(self.paths.at("/dev/disk/by-label"))
-            .ok()?
-            .filter_map(Result::ok)
-            .find(|entry| {
-                fs::read_link(entry.path()).is_ok_and(|target| target.file_name() == Some(&name))
-            })
-            .map(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .replace("\\x20", " ")
-                    .replace('|', "")
-            })
+        crate::removable::label(&self.paths, device)
     }
     /// The ROMs partition (exFAT) of the system card: on /storage/roms, or
     /// under unified storage the branch bound from it.
@@ -128,21 +108,31 @@ impl Backend {
         let clock = archr_ui::status::local_clock(unix(newest), clock_12);
         Some(when(&then, &today, clock))
     }
-    /// A card's printed size in whole GB (64, 128): the disk's sectors
-    /// rounded up to a power of two, as cards are sold.
+    /// A card's printed size in whole GB (64, 128).
     fn nominal_gb(&self, mounts: &[(String, String, String)], path: &str) -> Option<u64> {
         let (device, _, _) = mounts.iter().rev().find(|(_, mount, _)| mount == path)?;
-        let name = std::path::Path::new(device).file_name()?.to_str()?;
-        let disk = match name.rsplit_once('p') {
-            Some((disk, part)) if disk.starts_with("mmcblk") && part.parse::<u8>().is_ok() => disk,
-            _ => name,
-        };
-        let sectors: u64 = self
-            .read(&format!("/sys/class/block/{disk}/size"))
-            .parse()
-            .ok()?;
-        let gb = (sectors * 512).div_ceil(1_000_000_000);
-        (gb > 0).then(|| gb.next_power_of_two())
+        crate::removable::nominal_gb(&self.paths, device)
+    }
+    /// The pendrives' rows: name, filesystem and usage.
+    fn usb_drives(&self, mounts: &[(String, String, String)]) -> Vec<Drive> {
+        crate::removable::usb(&self.paths, mounts)
+            .into_iter()
+            .map(|drive| {
+                let (used, total) =
+                    filesystem_usage(&self.paths.at(&drive.mount)).unwrap_or_default();
+                let card = Card {
+                    name: drive.name(),
+                    detail: format!(
+                        "settings.card_detail|fs={}|used={}|total={}",
+                        drive.fs,
+                        bytes(used),
+                        bytes(total)
+                    ),
+                    percent: percent(used, total).unwrap_or(0),
+                };
+                Drive { drive, card }
+            })
+            .collect()
     }
     /// Both cards behind one /storage/roms: printed sizes and usage summed.
     fn unified(&self, mounts: &[(String, String, String)]) -> Option<Card> {
@@ -180,6 +170,8 @@ impl Backend {
         Storage {
             card: self.card(&mounts, "/storage"),
             second: self.card(&mounts, EXTERNAL),
+            second_drive: crate::removable::second(&self.paths, &mounts),
+            usb: self.usb_drives(&mounts),
             unified: self.unified(&mounts),
             backup: self.latest_backup(setting(Id::ClockFormat.key()).as_deref() == Some("12")),
             password: setting("root.password").unwrap_or_else(|| "archr".into()),
@@ -217,7 +209,8 @@ impl Backend {
                 })
         };
         match action {
-            Action::Eject => self.eject().map(|()| "settings.eject_done"),
+            // Answered apart, by `eject` (Work::Storage).
+            Action::Eject { .. } => Err("settings.failed".into()),
             Action::RomsStart { .. } | Action::RomsCancel | Action::RomsRetry => {
                 self.run_roms(action)
             }
@@ -280,18 +273,56 @@ impl Backend {
             ))
         }
     }
-    /// automount syncs and unmounts the second card (and unified storage's
-    /// overlay); a busy card stays mounted and listed.
-    fn eject(&self) -> Result<(), String> {
-        if !self.mounts().iter().any(|(_, mount, _)| mount == EXTERNAL) {
-            return Err("settings.eject_none".into());
+    /// archr-eject syncs and unmounts the card or pendrive (automount's
+    /// own path for the second card), and says who keeps it busy; nothing
+    /// is ever closed for it. One already gone counts as ejected. A system
+    /// without archr-eject (the launcher updated first) ejects the second
+    /// card as before and the pendrive with udevil.
+    pub(super) fn eject(&self, drive: &Removable) -> Result<(), Holder> {
+        if !self
+            .mounts()
+            .iter()
+            .any(|(_, mount, _)| *mount == drive.mount)
+        {
+            return Ok(());
         }
-        self.command_with_timeout("automount", &["eject"], LONG)
-            .map(drop)
+        let (name, args): (&str, Vec<&str>) = if self.paths.at("/usr/bin/archr-eject").exists() {
+            ("archr-eject", vec!["eject", &drive.mount])
+        } else if drive.usb {
+            ("udevil", vec!["umount", &drive.mount])
+        } else {
+            ("automount", vec!["eject"])
+        };
+        let mut command = self.tool(name);
+        command.args(&args);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let output = crate::process::capture_with_input(&mut command, None, LONG, &cancel, 4096)
             .map_err(|error| {
-                log::warn!("Eject: {error}");
-                "settings.eject_busy".to_owned()
-            })
+                log::warn!("Eject {}: {name}: {error}", drive.mount);
+                Holder::Other
+            })?;
+        match output.status.code() {
+            Some(0 | 2) if name == "archr-eject" => Ok(()),
+            Some(0) => Ok(()),
+            Some(1) if name == "archr-eject" => {
+                let holders = String::from_utf8_lossy(&output.stdout);
+                log::info!(
+                    "Eject {}: in use by {}",
+                    drive.mount,
+                    holders.trim().replace('\n', ", ")
+                );
+                Err(Holder::parse(&holders))
+            }
+            _ => {
+                log::warn!(
+                    "Eject {}: {name}: {}; {}",
+                    drive.mount,
+                    output.status,
+                    String::from_utf8_lossy(&output.stderr).trim()
+                );
+                Err(Holder::Other)
+            }
+        }
     }
 }
 
@@ -329,32 +360,70 @@ mod tests {
     }
     const CARD: &str = "/dev/mmcblk1p3 /storage ext4 rw 0 0\n\
         /dev/mmcblk0p1 /storage/games-external exfat rw 0 0\n";
+    fn card2() -> Removable {
+        Removable {
+            mount: EXTERNAL.into(),
+            fs: "exfat".into(),
+            ..Removable::default()
+        }
+    }
     #[test]
-    fn eject_asks_automount_and_a_busy_card_stays() {
-        let (root, paths) = fixture("", CARD);
-        script(&root, &paths, "automount", "");
+    fn eject_asks_archr_eject_and_says_who_keeps_it_busy() {
+        let usb = "/dev/sda1 /var/media/KINGSTON vfat rw 0 0\n";
+        let (root, paths) = fixture("", &format!("{CARD}{usb}"));
+        script(&root, &paths, "archr-eject", "");
         let backend = Backend::new(paths.clone());
+        let storage = backend.storage();
+        let drive = storage.usb[0].drive.clone();
+        assert_eq!(drive.mount, "/var/media/KINGSTON");
+        assert_eq!(storage.usb[0].card.name, "arquivos.storage_usb");
+        assert!(storage.usb[0]
+            .card
+            .detail
+            .starts_with("settings.card_detail|fs=vfat|used=@"));
+        assert_eq!(storage.second_drive, Some(card2()));
+        assert_eq!(backend.eject(&drive), Ok(()));
+        assert_eq!(backend.eject(&card2()), Ok(()));
         assert_eq!(
-            backend.run_storage(&Action::Eject),
-            Ok("settings.eject_done")
+            calls(&root),
+            "archr-eject eject /var/media/KINGSTON\narchr-eject eject /storage/games-external\n"
         );
-        assert_eq!(calls(&root), "automount eject\n");
+        // Busy: the first holder it names; nothing it does not know.
+        script(
+            &root,
+            &paths,
+            "archr-eject",
+            "printf 'player\\nshare\\n'; exit 1",
+        );
+        assert_eq!(backend.eject(&drive), Err(Holder::Player));
+        script(&root, &paths, "archr-eject", "echo smb; exit 1");
+        assert_eq!(backend.eject(&drive), Err(Holder::Other));
+        script(&root, &paths, "archr-eject", "exit 3");
+        assert_eq!(backend.eject(&drive), Err(Holder::Other));
+        // Gone already (2, or not in the mount table): out.
+        script(&root, &paths, "archr-eject", "exit 2");
+        assert_eq!(backend.eject(&drive), Ok(()));
+        fs::write(paths.at("/proc/mounts"), CARD).unwrap();
+        fs::remove_file(root.path().join("calls")).unwrap();
+        assert_eq!(backend.eject(&drive), Ok(()));
+        assert_eq!(calls(&root), "", "nothing to run for a pendrive pulled out");
+    }
+    #[test]
+    fn without_archr_eject_the_old_paths_eject() {
+        let usb = "/dev/sda1 /var/media/STICK vfat rw 0 0\n";
+        let (root, paths) = fixture("", &format!("{CARD}{usb}"));
+        script(&root, &paths, "automount", "");
+        script(&root, &paths, "udevil", "");
+        let backend = Backend::new(paths.clone());
+        let drive = backend.storage().usb[0].drive.clone();
+        assert_eq!(backend.eject(&card2()), Ok(()));
+        assert_eq!(backend.eject(&drive), Ok(()));
+        assert_eq!(
+            calls(&root),
+            "automount eject\nudevil umount /var/media/STICK\n"
+        );
         script(&root, &paths, "automount", "exit 1");
-        assert_eq!(
-            backend.run_storage(&Action::Eject),
-            Err("settings.eject_busy".into())
-        );
-        // Without a second card there is nothing to eject.
-        fs::write(
-            paths.at("/proc/mounts"),
-            "/dev/mmcblk1p3 /storage ext4 rw 0 0\n",
-        )
-        .unwrap();
-        assert_eq!(
-            backend.run_storage(&Action::Eject),
-            Err("settings.eject_none".into())
-        );
-        assert_eq!(backend.storage().second, None);
+        assert_eq!(backend.eject(&card2()), Err(Holder::Other));
     }
     #[test]
     fn the_system_card_shows_what_is_free_on_each_partition() {

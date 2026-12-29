@@ -329,7 +329,9 @@ centrada; quais e em que ordem é escolha do usuário (Configurações › Apar�
 › Itens do menu Start), não do tema. O atalho Atualização ganha um ponto
 `accent` quando há atualização do sistema; Loja de temas e Loja de módulos
 ganham um selo `warning` com quantos temas ou módulos instalados têm versão
-nova.
+nova. Com um pendrive ou o segundo cartão ligado, o sistema põe Ejetar
+(ícone `hard-drive-upload`) antes de Suspender; ele não entra na lista do
+usuário e sai da fileira quando não há nada para ejetar.
 
 Uma caixa com menos de 480 px de referência de altura aperta a composição.
 `start_widgets` (ver [Widgets de módulos no Menu
@@ -2905,7 +2907,7 @@ license = "CC BY 4.0"        # texto curto; o arquivo LICENSE também é instala
 min_launcher = "0.2.0"       # versão mínima do launcher; abaixo dela não instala
 ```
 
-`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.21.23`),
+`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.21.24`),
 não com a versão do sistema que as Configurações mostram (`v3.3.1 · …`) nem
 com o número da API de temas (3.1). Um valor acima da versão do launcher
 instalado faz a Loja recusar o tema ("Este tema pede uma versão mais nova do

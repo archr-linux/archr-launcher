@@ -129,6 +129,14 @@ impl Runtime {
         self.gpu_switch = true;
         self.send(Work::Set(Id::Gpu, driver.into()));
     }
+    /// The START menu's Eject: archr-eject on this worker, as the Storage
+    /// page runs it; its end comes back in `Storage::ejected`.
+    pub fn eject(&mut self, drive: archr_ui::settings::storage::Removable) {
+        self.send(Work::Storage(archr_ui::settings::storage::Action::Eject {
+            drive,
+            start: true,
+        }));
+    }
     /// The START menu's Bluetooth shortcut: the Bluetooth page's own switch
     /// (`archr-bluetooth`), a failure told by a toast. Ignored while
     /// another setting is still being applied.

@@ -24,6 +24,7 @@ pub mod paths;
 #[cfg(feature = "sdl")]
 pub mod preview;
 pub mod raimport;
+pub mod removable;
 pub mod remove;
 pub mod reports;
 pub mod rescrape;

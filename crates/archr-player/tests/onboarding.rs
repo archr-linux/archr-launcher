@@ -691,7 +691,7 @@ fn whatsnew_is_this_versions() {
         VERSION, workspace,
         "the player's version is the workspace's"
     );
-    assert_eq!(VERSION, "0.21.23");
+    assert_eq!(VERSION, "0.21.24");
     assert!(news_for("0.18.9").is_some());
     assert!(news_for("0.21.0").is_some());
     let news = news_for(VERSION).expect("novidades.toml has this version");

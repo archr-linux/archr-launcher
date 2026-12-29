@@ -24,10 +24,13 @@ pub enum Builtin {
     Suspend,
     Reboot,
     Shutdown,
+    /// Eject a card or pendrive: never in the user's list; the START menu
+    /// puts it before Suspend while something removable is plugged.
+    Eject,
 }
 /// Every built-in in default order: its saved id, label and icon, and
 /// whether the default row has it (the others are added by the user).
-const BUILTINS: [(Builtin, &str, &str, Glyph, bool); 10] = [
+const BUILTINS: [(Builtin, &str, &str, Glyph, bool); 11] = [
     (
         Builtin::Settings,
         "settings",
@@ -92,6 +95,13 @@ const BUILTINS: [(Builtin, &str, &str, Glyph, bool); 10] = [
         Glyph::Power,
         true,
     ),
+    (
+        Builtin::Eject,
+        "eject",
+        "start.eject",
+        Glyph::StorageOut,
+        false,
+    ),
 ];
 /// Module shortcuts take the default row's place after the radios.
 const MODULES_AFTER: Builtin = Builtin::Bluetooth;
@@ -109,8 +119,12 @@ impl Builtin {
     pub(crate) fn glyph(self) -> Glyph {
         self.entry().3
     }
+    /// The built-in a saved id names; Eject is never saved.
     fn of(id: &str) -> Option<Self> {
-        BUILTINS.iter().find(|b| b.1 == id).map(|b| b.0)
+        BUILTINS
+            .iter()
+            .find(|b| b.1 == id && b.0 != Self::Eject)
+            .map(|b| b.0)
     }
     /// What choosing it on the START menu does.
     pub fn outcome(self) -> Outcome {
@@ -125,6 +139,8 @@ impl Builtin {
             Self::Suspend => Outcome::Action(SessionAction::Suspend),
             Self::Reboot => Outcome::Action(SessionAction::Reboot),
             Self::Shutdown => Outcome::Action(SessionAction::Shutdown),
+            // The START menu knows what to eject (`App::hub_eject`).
+            Self::Eject => Outcome::None,
         }
     }
 }
@@ -229,7 +245,7 @@ pub fn addable(items: &[Item]) -> Vec<Builtin> {
     BUILTINS
         .iter()
         .map(|b| b.0)
-        .filter(|b| !items.iter().any(|i| i.id == b.id()))
+        .filter(|b| *b != Builtin::Eject && !items.iter().any(|i| i.id == b.id()))
         .collect()
 }
 

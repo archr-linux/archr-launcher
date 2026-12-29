@@ -230,7 +230,16 @@ pub fn draw(
                     None,
                 ),
             };
-            crate::ui::dialog(g, Some(&question), detail.as_deref(), &buttons, focus, None);
+            // The eject questions are a little wider (m24b, m24e).
+            let width = state.eject_buttons().map(|_| 280);
+            crate::ui::dialog(
+                g,
+                Some(&question),
+                detail.as_deref(),
+                &buttons,
+                focus,
+                width,
+            );
         }
     } else if let Some(session) = &shell.app {
         back.app_overflow = cx.app(g, session);
@@ -488,7 +497,8 @@ impl Cx<'_> {
                 HubLine::Tile(_) => "mini.start_go",
                 HubLine::Shortcut(Shortcut::Builtin(
                     Builtin::Suspend | Builtin::Reboot | Builtin::Shutdown,
-                )) => "menu.section_console",
+                ))
+                | HubLine::Eject(_) => "menu.section_console",
                 _ => "mini.start_shortcuts",
             };
             if section != last {
@@ -558,6 +568,20 @@ impl Cx<'_> {
                             Some(value) => row.right(value),
                             None => row,
                         }
+                    }
+                    None => Row::new(String::new()),
+                },
+                // "Ejetar pendrive  KINGSTON" (m24f); while it ejects, says so.
+                HubLine::Eject(n) => match app.removables.get(*n) {
+                    Some(drive) if app.ejecting.as_deref() == Some(drive.mount.as_str()) => {
+                        Row::new(self.text(if drive.usb {
+                            "settings.ejecting_usb"
+                        } else {
+                            "settings.ejecting"
+                        }))
+                    }
+                    Some(drive) => {
+                        Row::new(self.text(drive.eject_name())).right(drive.label.clone())
                     }
                     None => Row::new(String::new()),
                 },
@@ -1893,6 +1917,10 @@ impl Cx<'_> {
                     panel.push(info_text(catalog, &state.label(r)).to_uppercase());
                     if let Some(subtitle) = state.subtitle(r) {
                         panel.push(info_text(catalog, &subtitle));
+                    }
+                    // A card or pendrive: what A does with it (m24).
+                    if let Some(help) = state.eject_help(r.id) {
+                        panel.push(info_text(catalog, help));
                     }
                 }
                 let row = |i: usize| rows[i].clone();

@@ -435,6 +435,8 @@ pub enum Id {
     UnifiedCard,
     StorageCard,
     SecondCard,
+    /// A pendrive udevil mounted, by its place in `Storage::usb`.
+    UsbDrive(u8),
     Automount,
     MergedStorage,
     Backup,
@@ -850,6 +852,7 @@ impl Id {
             | Self::UnifiedCard
             | Self::StorageCard
             | Self::SecondCard
+            | Self::UsbDrive(_)
             | Self::Backup
             | Self::RestoreBackup
             | Self::RootPassword
@@ -1144,6 +1147,7 @@ impl Id {
             | Self::UnifiedCard
             | Self::StorageCard
             | Self::SecondCard
+            | Self::UsbDrive(_)
             | Self::Automount
             | Self::MergedStorage
             | Self::Backup
@@ -2447,7 +2451,7 @@ impl Settings {
             (Id::ToastsPosition, "left") => "settings.toasts_left",
             (Id::ToastsPosition, _) => "settings.toasts_right",
             (Id::ToastsDuration, v) => return catalog.format("resume.seconds", &[("count", v)]),
-            (Id::SecondCard, _) => "settings.eject_link",
+            (Id::SecondCard | Id::UsbDrive(_), _) => "settings.eject_link",
             (Id::ModuleEntry(_), _) => return String::new(),
             (Id::ModuleRow(_) | Id::ModuleItem(..), _) => {
                 return self.module_value(id, catalog).unwrap_or_default()
@@ -2584,6 +2588,7 @@ impl Settings {
             Id::UnifiedCard => self.storage.unified.as_ref()?.detail.clone(),
             Id::StorageCard => self.storage.card.as_ref()?.detail.clone(),
             Id::SecondCard => self.storage.second.as_ref()?.detail.clone(),
+            Id::UsbDrive(_) => self.usb_drive(row.id)?.card.detail.clone(),
             Id::UpdateInstall => self.updates.install_note()?.into(),
             Id::UpdateCard => self.card_subtitle()?.into(),
             Id::Mangohud if !self.mangohud_supported => "settings.mangohud_unsupported".into(),
@@ -2612,6 +2617,11 @@ impl Settings {
             Id::UnifiedCard => &self.storage.unified,
             Id::StorageCard => &self.storage.card,
             Id::SecondCard => &self.storage.second,
+            Id::UsbDrive(_) => {
+                return self
+                    .usb_drive(row.id)
+                    .map_or_else(|| row.label.into(), |d| d.card.name.clone())
+            }
             Id::ModuleEntry(_) | Id::ModuleRow(_) | Id::ModuleItem(..) => {
                 return self.module_label(row.id).unwrap_or_default()
             }
@@ -2693,6 +2703,7 @@ impl Settings {
                 Id::CustomServer => self.value(Id::Relay) == "custom",
                 Id::UsbCompat | Id::UsbAddress | Id::UsbState => self.usb_network(),
                 Id::SecondCard => self.storage.second.is_some(),
+                Id::UsbDrive(_) => self.usb_drive(row.id).is_some(),
                 Id::ArtWidth | Id::ArtRadius => self.value(Id::GameArt) == "1",
                 Id::UnifiedCard => self.storage.unified.is_some(),
                 Id::UpdateCard => self.updates.card.is_some(),
@@ -3030,6 +3041,10 @@ impl Settings {
                             ) =>
                     {
                         &[(Key('A'), "hint.open"), (Key('B'), "hint.back")]
+                    }
+                    // A card or pendrive: A ejects it (m24).
+                    Kind::Action if matches!(row.id, Id::SecondCard | Id::UsbDrive(_)) => {
+                        &[(Key('A'), "settings.eject"), (Key('B'), "hint.back")]
                     }
                     Kind::Action => &[(Key('A'), "hint.choose"), (Key('B'), "hint.back")],
                     Kind::Toggle if self.page() == Page::Achievements => &[

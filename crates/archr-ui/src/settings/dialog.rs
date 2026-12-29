@@ -6,7 +6,35 @@ use crate::{i18n::I18n, HintButton};
 /// A dialog's answers: a button and its catalog key each.
 pub type Hints = &'static [(HintButton, &'static str)];
 
+/// The icon a themed question shows on its disc, and in which tone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// The warning triangle, in the warning colour (every question so far).
+    Warning,
+    /// Ejecting: the drive with its arrow out, in the accent.
+    Eject,
+    /// Working: the turning circle, in the accent.
+    Working,
+}
+
 impl Settings {
+    /// An eject is running on this page.
+    fn ejecting(&self) -> bool {
+        matches!(
+            self.storage.working,
+            Some("settings.ejecting" | "settings.ejecting_usb")
+        )
+    }
+    /// The disc's icon for the dialog open now: an eject's question and
+    /// wait have their own; everything else keeps the warning.
+    pub fn dialog_mark(&self) -> Mark {
+        use super::storage::Confirm;
+        match &self.storage.confirm {
+            Some(Confirm::Eject(_)) => Mark::Eject,
+            None if self.ejecting() => Mark::Working,
+            _ => Mark::Warning,
+        }
+    }
     /// The dialog open now: the question, its explanation and its answers
     /// (None while the host works).
     pub fn dialog(&self, catalog: &I18n) -> Option<(String, Option<String>, Option<Hints>)> {
@@ -39,7 +67,8 @@ impl Settings {
             ))
         } else if let Some(confirm) = &self.storage.confirm {
             let (question, detail, hints) = confirm.dialog();
-            Some((tr(question), Some(tr(detail)), Some(hints)))
+            let detail = self.eject_explain().unwrap_or_else(|| detail.into());
+            Some((tr(question), Some(tr(&detail)), Some(hints)))
         } else if let Some(card) = self
             .updates
             .card
@@ -133,7 +162,13 @@ impl Settings {
                 None,
             ))
         } else if let Some(key) = self.storage.working {
-            Some((tr(key), Some(tr("settings.wait_storage")), None))
+            // An eject asks for the card or pendrive to stay in a moment.
+            let wait = if self.ejecting() {
+                "settings.ejecting_detail"
+            } else {
+                "settings.wait_storage"
+            };
+            Some((tr(key), Some(tr(wait)), None))
         } else if self.converting {
             Some((tr("convert.working"), Some(tr("convert.wait")), None))
         } else if let Some(adapter) = self.usb_adapter().filter(|_| self.usb_details) {

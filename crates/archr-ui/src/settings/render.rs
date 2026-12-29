@@ -4,6 +4,7 @@ use super::*;
 mod bluetooth;
 use crate::appearance::{mix, rgb};
 use crate::motion::SWITCH;
+use crate::settings::dialog::Mark;
 use crate::settings::hardware::{COLORS, COLOR_RGB};
 use crate::settings::{
     pages::{MEDIA, MEDIA_SECTION},
@@ -229,7 +230,10 @@ fn placements(page: Page, rows: &[Row]) -> Vec<Placement> {
                 } else {
                     ROW_GAP
                 };
-            if matches!(row.id, Id::UnifiedCard | Id::StorageCard | Id::SecondCard) {
+            if matches!(
+                row.id,
+                Id::UnifiedCard | Id::StorageCard | Id::SecondCard | Id::UsbDrive(_)
+            ) {
                 top += CARD_METER;
             }
             if row.id == Id::HotkeyModifier {
@@ -1268,11 +1272,12 @@ impl View<'_, '_, '_> {
         }
         if let Some((question, detail, hints)) = dialog {
             let theme = self.theme;
+            let mark = state.dialog_mark();
             self.ui
                 .pop_in(crate::render::Pop::Dialog, &question, (theme, 1.), |ui| {
                     // Designed on 640x480: centered on a taller screen.
                     ui.staged((640., 480.), |ui| {
-                        View { ui, theme }.dialog(&question, detail.as_deref(), hints)
+                        View { ui, theme }.dialog(&question, detail.as_deref(), hints, mark)
                     })
                 })?;
             return self.footer_hints(state).map(|_| ());
@@ -1349,6 +1354,7 @@ impl View<'_, '_, '_> {
                             Id::UnifiedCard => state.storage.unified.as_ref(),
                             Id::StorageCard => state.storage.card.as_ref(),
                             Id::SecondCard => state.storage.second.as_ref(),
+                            Id::UsbDrive(_) => state.usb_drive(rows[n].id).map(|d| &d.card),
                             _ => None,
                         };
                         match card {
@@ -1426,14 +1432,24 @@ impl View<'_, '_, '_> {
         question: &str,
         detail: Option<&str>,
         hints: Option<&[(crate::HintButton, &str)]>,
+        mark: Mark,
     ) -> Result<(), String> {
         if let (Some(detail), Some(hints)) = (detail, hints) {
-            return self.question(question, detail, hints);
+            return self.question(question, detail, hints, mark);
         }
-        // A question without an explanation, in the theme's [dialog] too.
+        // A question without an explanation, in the theme's [dialog] too;
+        // an eject's wait as well (m24c), with no answers.
         let style = self.theme.screens.dialog;
-        if let (Some(hints), true) = (hints, style != crate::screens::DialogStyle::default()) {
-            return self.styled_question(question, detail.unwrap_or(""), hints, style);
+        if style != crate::screens::DialogStyle::default() {
+            match (hints, mark) {
+                (Some(hints), _) => {
+                    return self.styled_question(question, detail.unwrap_or(""), hints, style, mark)
+                }
+                (None, Mark::Working) => {
+                    return self.styled_question(question, detail.unwrap_or(""), &[], style, mark)
+                }
+                (None, _) => {}
+            }
         }
         self.panel((80., 158., 480., 164.), false)?;
         self.label((104., 174., 432., 80.), question, 18.)?;
@@ -1458,10 +1474,11 @@ impl View<'_, '_, '_> {
         question: &str,
         detail: &str,
         hints: &[(crate::HintButton, &str)],
+        mark: Mark,
     ) -> Result<(), String> {
         let style = self.theme.screens.dialog;
         if style != crate::screens::DialogStyle::default() {
-            return self.styled_question(question, detail, hints, style);
+            return self.styled_question(question, detail, hints, style, mark);
         }
         let height = |view: &mut Self, text: &str, size: f32, most: f32| {
             view.fit((104., 0., 432., most), text, size, Face::Regular)
@@ -1493,6 +1510,7 @@ impl View<'_, '_, '_> {
         detail: &str,
         hints: &[(crate::HintButton, &str)],
         style: crate::screens::DialogStyle,
+        mark: Mark,
     ) -> Result<(), String> {
         let w = style.width.map_or(480., |w| (w * 480.).min(600.));
         let x = ((640. - w) / 2.).round();
@@ -1509,7 +1527,12 @@ impl View<'_, '_, '_> {
             (height(self, detail, 14., 136.)?, 8.)
         };
         let icon = if style.icon { 56. } else { 0. };
-        let buttons = if style.buttons_row { 38. } else { 34. };
+        // A wait has no answers: the text closes the panel.
+        let buttons = match (hints.is_empty(), style.buttons_row) {
+            (true, _) => -18.,
+            (false, true) => 38.,
+            (false, false) => 34.,
+        };
         let total = 20. + icon + title + gap + body + 18. + buttons + 16.;
         let top = ((432. - total) / 2.).round();
         let rect = self.rect((x, top, w, total));
@@ -1539,12 +1562,17 @@ impl View<'_, '_, '_> {
             Align::Left
         };
         if style.icon {
+            let (icon, tone) = match mark {
+                Mark::Warning => (Glyph::Alert, self.theme.warning),
+                Mark::Eject => (Glyph::StorageOut, self.theme.highlight_bg),
+                Mark::Working => (Glyph::Loader, self.theme.highlight_bg),
+            };
             let disc = self.rect((320. - 22., top + 18., 44., 44.));
-            let ring = mix(self.theme.surface, self.theme.warning, 0.22);
+            let ring = mix(self.theme.surface, tone, 0.22);
             self.ui
                 .rounded(disc, disc.width() as f32 / 2., ring, None)?;
             let glyph = self.rect((320. - 11., top + 29., 22., 22.));
-            self.ui.icon(Glyph::Alert, glyph, self.theme.warning)?;
+            self.ui.icon(icon, glyph, tone)?;
         }
         let y = top + 20. + icon;
         self.text(
@@ -1560,6 +1588,9 @@ impl View<'_, '_, '_> {
             )?;
         }
         let bottom = top + total - 16. - buttons;
+        if hints.is_empty() {
+            return Ok(());
+        }
         if !style.buttons_row {
             return self
                 .ui

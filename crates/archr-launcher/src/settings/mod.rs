@@ -570,6 +570,12 @@ type StorageReply = (
     Result<&'static str, String>,
     Box<archr_ui::settings::storage::Storage>,
 );
+type EjectReply = (
+    archr_ui::settings::storage::Removable,
+    bool,
+    Result<(), archr_ui::settings::storage::Holder>,
+    archr_ui::settings::storage::Storage,
+);
 type Loaded = (Settings, BTreeMap<Id, levels::Reading>);
 enum Reply {
     Loaded(Result<Box<Loaded>, String>),
@@ -606,6 +612,8 @@ enum Reply {
     Theme(Box<(archr_ui::Theme, Option<std::path::PathBuf>)>),
     Appearance(Result<(), String>),
     Storage(StorageReply),
+    /// An eject's end: what was asked, how it went, the page's facts after.
+    Eject(Box<EjectReply>),
     /// The Storage page's facts after unified storage was switched.
     Facts(Box<archr_ui::settings::storage::Storage>),
     Store(archr_ui::settings::store::Reply),
@@ -896,6 +904,13 @@ impl Worker {
                                 break;
                             }
                             Reply::Appearance(backend.save_appearance(&choices))
+                        }
+                        Work::Storage(archr_ui::settings::storage::Action::Eject {
+                            drive,
+                            start,
+                        }) => {
+                            let result = backend.eject(&drive);
+                            Reply::Eject(Box::new((drive, start, result, backend.storage())))
                         }
                         Work::Storage(action) => {
                             let result = backend.run_storage(&action);
@@ -1520,6 +1535,11 @@ impl Worker {
                 },
                 Reply::CheevosProfile(_) => {}
                 Reply::Facts(facts) => refresh_storage(state, *facts),
+                Reply::Eject(reply) => {
+                    let (drive, start, result, facts) = *reply;
+                    refresh_storage(state, facts);
+                    state.eject_done(drive, result, start);
+                }
                 Reply::Storage((result, facts)) => {
                     refresh_storage(state, *facts);
                     match result {
@@ -1598,6 +1618,7 @@ fn refresh_storage(state: &mut Settings, facts: archr_ui::settings::storage::Sto
     state.storage = archr_ui::settings::storage::Storage {
         confirm: ui.confirm,
         working: ui.working,
+        ejected: ui.ejected,
         ..facts
     };
 }

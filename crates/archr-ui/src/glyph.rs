@@ -36,7 +36,7 @@ glyphs! {
     Controls => "gamepad", Play => "play", Sound => "volume-2",
     Globe => "globe", Palette => "palette", Trophy => "trophy", Storage => "hard-drive",
     Grid => "layout-grid",
-    StorageIn => "hard-drive-download",
+    StorageIn => "hard-drive-download", StorageOut => "hard-drive-upload",
     ChevronLeft => "chevron-left", ChevronRight => "chevron-right",
     ArrowUpDown => "arrow-up-down", ChevronsUpDown => "chevrons-up-down",
     Shift => "arrow-big-up", Backspace => "delete", Eye => "eye", EyeOff => "eye-off",

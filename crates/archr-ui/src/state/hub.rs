@@ -15,6 +15,9 @@ pub enum HubLine<'a> {
     Shortcut(Shortcut<'a>),
     /// A module's widget, by its place in `View::widgets`.
     Widget(usize),
+    /// Eject this card or pendrive (m24f), by its place in `App::removables`,
+    /// before Suspend while it is plugged.
+    Eject(usize),
 }
 
 /// The built-ins of the Clássico's START menu, in order (spec §10.1); the
@@ -65,7 +68,96 @@ impl App {
             Shortcut::Builtin(Builtin::Bluetooth) => self.radios.bluetooth,
             _ => true,
         });
+        // Eject while something removable is plugged (m24f): before the
+        // first of Suspend, Reboot and Shutdown the row has, else last.
+        if !self.removables.is_empty() {
+            let power = [Builtin::Suspend, Builtin::Reboot, Builtin::Shutdown];
+            let at = power
+                .iter()
+                .find_map(|b| row.iter().position(|i| *i == Shortcut::Builtin(*b)))
+                .unwrap_or(row.len());
+            row.insert(at, Shortcut::Builtin(Builtin::Eject));
+        }
         row
+    }
+    /// The START menu's Eject: the one removable at once, or the question
+    /// of which with more (m24g). Ignored while an eject runs.
+    fn hub_eject(&mut self) -> Outcome {
+        if self.ejecting.is_some() {
+            return Outcome::None;
+        }
+        match self.removables.as_slice() {
+            [] => Outcome::None,
+            [one] => Outcome::Eject(one.clone()),
+            _ => {
+                self.eject_pick = Some(0);
+                Outcome::None
+            }
+        }
+    }
+    /// "Eject which?": ↑↓ choose, A ejects, B (or START) closes it.
+    fn handle_eject_pick(&mut self, button: Button, at: usize) -> Outcome {
+        let last = self.removables.len().saturating_sub(1);
+        match button {
+            Button::Up => self.eject_pick = Some(at.saturating_sub(1)),
+            Button::Down => self.eject_pick = Some((at + 1).min(last)),
+            Button::B | Button::Start => self.eject_pick = None,
+            Button::A => {
+                self.eject_pick = None;
+                if let Some(drive) = self.removables.get(at.min(last)) {
+                    return Outcome::Eject(drive.clone());
+                }
+            }
+            _ => {}
+        }
+        Outcome::None
+    }
+    /// An eject asked here ended (called before `removables` is read
+    /// again): with the icon leaving the row, the focus on it goes back to
+    /// Games (m24h).
+    pub fn hub_ejected(&mut self) {
+        self.ejecting = None;
+        if let Screen::StartHub {
+            row: 1, shortcut, ..
+        } = self.screen
+        {
+            let on_eject = self.hub_shortcuts().get(shortcut).copied()
+                == Some(Shortcut::Builtin(Builtin::Eject));
+            if on_eject {
+                self.screen = Screen::StartHub {
+                    row: 0,
+                    tile: 1,
+                    shortcut: 0,
+                };
+            }
+        }
+    }
+    /// The caption of the Eject shortcut: what it ejects, or that it is
+    /// ejecting (catalog references: name, detail).
+    pub fn eject_caption(&self) -> (String, String) {
+        if let Some(drive) = self
+            .ejecting
+            .as_ref()
+            .and_then(|m| self.removables.iter().find(|r| r.mount == *m))
+        {
+            let key = if drive.usb {
+                "settings.ejecting_usb"
+            } else {
+                "settings.ejecting"
+            };
+            return (key.into(), "settings.ejecting_detail".into());
+        }
+        match self.removables.as_slice() {
+            [one] => (one.eject_name().into(), one.summary()),
+            many => (
+                "start.eject".into(),
+                many.iter()
+                    .map(|r| r.label.as_str())
+                    .filter(|l| !l.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            ),
+        }
     }
     /// The Clássico's START menu (m11): where to go (Games, Recent, Tools,
     /// the modules' tiles), the shortcuts in a fixed order with the
@@ -95,6 +187,8 @@ impl App {
                 .map(|(n, e)| HubLine::Shortcut(Shortcut::Module(n, e))),
         );
         lines.extend((0..self.modules.widgets().len()).map(HubLine::Widget));
+        // One Eject line each (m24f), before Suspend.
+        lines.extend((0..self.removables.len()).map(HubLine::Eject));
         lines.extend(
             CLASSIC_CONSOLE
                 .iter()
@@ -104,6 +198,7 @@ impl App {
     }
     /// START, or B, closes the menu: back where it was opened.
     fn leave_hub(&mut self) {
+        self.eject_pick = None;
         match self.hub_from.take() {
             Some((screen, cursor)) => {
                 self.screen = screen;
@@ -153,6 +248,11 @@ impl App {
                         Some((module, entry)) => self.module_target(*module, &entry.target),
                         None => Outcome::None,
                     },
+                    Some(HubLine::Eject(_)) if self.ejecting.is_some() => Outcome::None,
+                    Some(HubLine::Eject(n)) => match self.removables.get(n) {
+                        Some(drive) => Outcome::Eject(drive.clone()),
+                        None => Outcome::None,
+                    },
                     None => Outcome::None,
                 };
             }
@@ -169,6 +269,13 @@ impl App {
     pub(super) fn handle_hub(&mut self, button: Button, data: &dyn DataSource) -> Outcome {
         if self.classic {
             return self.handle_hub_lines(button, data);
+        }
+        // Unplugged under the question: it closes.
+        if self.removables.len() < 2 {
+            self.eject_pick = None;
+        }
+        if let Some(at) = self.eject_pick {
+            return self.handle_eject_pick(button, at);
         }
         let Screen::StartHub {
             mut row,
@@ -264,6 +371,7 @@ impl App {
             }
             Button::A => {
                 return match self.hub_shortcuts().get(shortcut).copied() {
+                    Some(Shortcut::Builtin(Builtin::Eject)) => self.hub_eject(),
                     Some(Shortcut::Builtin(builtin)) => builtin.outcome(),
                     Some(Shortcut::Module(module, entry)) => {
                         self.module_target(module, &entry.target)

@@ -54,6 +54,42 @@ pub const CURRENT_GAME: &str = "/run/archr/current-game";
 pub const VISIBLE: Duration = Duration::from_millis(150);
 /// Recent games the Continue shelf shows at most.
 pub const HOME_RECENT: usize = 12;
+/// An eject's end. Asked from the START menu: a toast says it can come
+/// out, or who uses it (m24h), and the row loses its icon. From the
+/// Storage page the full launcher's banner said it; the Clássico, with
+/// no banner, gets the toast as well (m24d). A busy one asked there
+/// has its question on the page.
+fn told_ejected(
+    ejected: archr_ui::settings::storage::Ejected,
+    app: &mut App,
+    paths: &Paths,
+    fe: &mut impl Frontend,
+) {
+    use archr_ui::settings::{information_value as value, storage::busy_title};
+    if ejected.start {
+        app.hub_ejected();
+    }
+    app.removables = crate::removable::list(paths);
+    let shell = fe.shell();
+    let catalog = &shell.catalog;
+    let toast = match (&ejected.result, ejected.start || app.classic) {
+        (Ok(()), true) => {
+            let (title, label) = ejected.drive.ejected();
+            Toast::new(Kind::Done, Category::Storage, catalog.text(title)).detail(label)
+        }
+        (Err(holder), true) if ejected.start => Toast::new(
+            Kind::Error,
+            Category::Storage,
+            catalog.text(busy_title(ejected.drive.usb)),
+        )
+        .detail(value(catalog, holder.advice())),
+        _ => return,
+    };
+    shell.toasts.answer(toast, Instant::now());
+}
+
+/// How often an open START menu looks again for cards and pendrives.
+const REMOVABLES_EVERY: Duration = Duration::from_secs(2);
 
 /// What the loop asks of the launcher that draws it: its screen state, its
 /// painter, its sounds and its controls.
@@ -243,6 +279,10 @@ pub struct Host {
     resume_wait: Duration,
     update_check: Option<Instant>,
     was_browsing: bool,
+    /// The START menu was open on the last pass, and when it reads what
+    /// can be ejected again.
+    was_hub: bool,
+    next_removables: Instant,
     app_copies: HashMap<PathBuf, PathBuf>,
     app_asked: Vec<PathBuf>,
     visible_told: Option<(String, String, usize, usize)>,
@@ -539,6 +579,8 @@ impl Host {
             resume_wait,
             update_check,
             was_browsing: true,
+            was_hub: false,
+            next_removables: Instant::now(),
             // The host's copies of the pictures the app's screen asked for,
             // by the module's relative path, and what was asked last.
             app_copies: HashMap::new(),
@@ -621,6 +663,11 @@ impl Host {
                     shell.toasts.push(toast, Instant::now());
                 }
             }
+        }
+        if let Some(ejected) = settings.state.storage.ejected.take() {
+            told_ejected(ejected, app, paths, fe);
+            self.next_removables = Instant::now() + REMOVABLES_EVERY;
+            self.dirty = true;
         }
         if settings.take_launch_saved() {
             library.reload_config();
@@ -993,6 +1040,17 @@ impl Host {
         self.dirty |= fe.tick() || fe.animating();
         let shell = fe.shell();
         app.radios = shell.radios();
+        // What can be ejected, read while the START menu is open (on
+        // opening it, then every 2 s: a pendrive plugged or pulled).
+        let hub = matches!(app.screen, Screen::StartHub { .. });
+        let now = Instant::now();
+        if hub && (!self.was_hub || now >= self.next_removables) {
+            let removables = crate::removable::list(paths);
+            self.dirty |= removables != app.removables;
+            app.removables = removables;
+            self.next_removables = now + REMOVABLES_EVERY;
+        }
+        self.was_hub = hub;
         let selected_system = if app.screen == Screen::Systems {
             app.rows(library).get(app.cursor).cloned()
         } else {
@@ -1503,8 +1561,18 @@ impl Host {
         let told = self.visible_since.map_or(u32::MAX, |at| {
             VISIBLE.saturating_sub(at.elapsed()).as_millis() as u32 + 1
         });
+        // An open START menu looks for a pendrive plugged or pulled.
+        let removables = if matches!(self.app.screen, Screen::StartHub { .. }) {
+            self.next_removables
+                .saturating_duration_since(now)
+                .as_millis() as u32
+                + 1
+        } else {
+            u32::MAX
+        };
         countdown
             .min(told)
+            .min(removables)
             .min(self.settings.wait_ms())
             .min(self.idle.wait_ms(now, unix_millis(), &self.idle_prefs))
     }
@@ -1984,6 +2052,12 @@ impl Host {
             outcome = Some(Outcome::None);
         } else if requested == Outcome::ToggleBluetooth {
             settings.switch_bluetooth(!fe.shell().bluetooth_enabled());
+            outcome = Some(Outcome::None);
+        } else if let Outcome::Eject(drive) = &requested {
+            // The START menu's Eject: the Storage page's own path, on its
+            // worker; a toast tells the end (`told_ejected`).
+            app.ejecting = Some(drive.mount.clone());
+            settings.eject(drive.clone());
             outcome = Some(Outcome::None);
         } else {
             let terminal = is_terminal(&requested);

@@ -173,6 +173,9 @@ impl Settings {
     /// The dialog's buttons as the Clássico draws them (m09b): their
     /// catalog keys and the one in focus.
     pub fn dialog_buttons(&self) -> Option<(&'static [&'static str], Option<usize>)> {
+        if let Some(buttons) = self.eject_buttons() {
+            return Some(buttons);
+        }
         if self.page() != Page::Power {
             return None;
         }

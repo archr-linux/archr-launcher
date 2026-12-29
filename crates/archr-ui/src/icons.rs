@@ -209,7 +209,11 @@ mod tests {
                 | Glyph::Alert
                 | Glyph::CircleAlert
                 | Glyph::Info => 1,
-                Glyph::Controls | Glyph::Games | Glyph::Storage | Glyph::StorageIn => 2,
+                Glyph::Controls
+                | Glyph::Games
+                | Glyph::Storage
+                | Glyph::StorageIn
+                | Glyph::StorageOut => 2,
                 Glyph::List => 3,
                 _ => 0,
             };

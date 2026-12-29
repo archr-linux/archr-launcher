@@ -190,6 +190,8 @@ pub enum Outcome {
     Netplay(Box<crate::netplay::Join>),
     ToggleWifi,
     ToggleBluetooth,
+    /// The START menu's Eject: sync and unmount this card or pendrive.
+    Eject(crate::settings::storage::Removable),
     Moonlight,
     ArcherPlayer,
     /// A system app (module API 5): the start script the system ships,
@@ -748,6 +750,13 @@ pub struct App {
     pub shortcuts: crate::shortcuts::Saved,
     /// The radios the console has now: the row offers only their switches.
     pub radios: crate::status::Radios,
+    /// What can be ejected now (pendrives, then the second card), from the
+    /// host while the START menu is open: Eject shows only with something.
+    pub removables: Vec<crate::settings::storage::Removable>,
+    /// The START menu's "Eject which?" (m24g) is open, on this line.
+    pub eject_pick: Option<usize>,
+    /// The mount an eject asked from the START menu is working on.
+    pub ejecting: Option<String>,
     /// Installed modules and their live values, from the host.
     pub modules: std::sync::Arc<crate::modules::View>,
     /// The focused module widget of the Start menu (its row is 2).
@@ -913,6 +922,9 @@ impl App {
             module_updates: 0,
             shortcuts: Default::default(),
             radios: Default::default(),
+            removables: Vec::new(),
+            eject_pick: None,
+            ejecting: None,
             history: Vec::new(),
             moving: None,
             keep_row: None,

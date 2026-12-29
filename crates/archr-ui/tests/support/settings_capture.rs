@@ -5481,3 +5481,97 @@ fn idle_sample(game: Option<std::path::PathBuf>) -> crate::idle::View {
         ..Default::default()
     }
 }
+
+/// Ejecting a card or pendrive (m24) in the shipped theme (Ellegance): the
+/// page with the pendrive, the question, the wait, the banner once out and
+/// the "in use" question. `ARCHR_EJECT_CAPTURE_DIR`, at `ARCHR_CAPTURE_SIZE`.
+#[test]
+#[ignore = "manual capture, ARCHR_EJECT_CAPTURE_DIR required"]
+fn capture_eject() {
+    use crate::settings::storage::{Card, Confirm, Drive, Holder, Removable};
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let output = std::path::PathBuf::from(
+        std::env::var_os("ARCHR_EJECT_CAPTURE_DIR").expect("capture directory"),
+    );
+    let (width, height) = capture_size();
+    let ttf;
+    let creator;
+    let mut ui = Ui::new(width, height, true).unwrap();
+    ttf = sdl2::ttf::init().unwrap();
+    creator = ui.canvas.texture_creator();
+    let theme = Theme::load(
+        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes/ellegance"),
+    )
+    .fitted(width, height);
+    ui.configure(&ttf, &creator, &theme, None).unwrap();
+    ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+    let kingston = Removable {
+        usb: true,
+        mount: "/var/media/KINGSTON".into(),
+        label: "KINGSTON".into(),
+        fs: "vfat".into(),
+        gb: 16,
+    };
+    let mut page = ready();
+    page.open(Page::Storage);
+    page.values.insert(Id::Automount, "1".into());
+    page.storage.card = Some(Card {
+        name: "settings.card_internal".into(),
+        detail: "settings.card_detail|fs=ext4|used=@3.4 GB|total=@15.6 GB".into(),
+        percent: 21,
+    });
+    page.storage.second = Some(Card {
+        name: "settings.card_external|label=ROMS".into(),
+        detail: "settings.card_detail|fs=exfat|used=@41.2 GB|total=@119 GB".into(),
+        percent: 35,
+    });
+    page.storage.usb = vec![Drive {
+        drive: kingston.clone(),
+        card: Card {
+            name: kingston.name(),
+            detail: "settings.card_detail|fs=vfat|used=@3.2 GB|total=@14.9 GB".into(),
+            percent: 21,
+        },
+    }];
+    page.cursor = 2;
+    let mut question = page.clone();
+    question.storage.confirm = Some(Confirm::Eject(kingston.clone()));
+    let mut working = page.clone();
+    working.storage.working = Some("settings.ejecting_usb");
+    let mut busy = page.clone();
+    busy.storage.confirm = Some(Confirm::Busy {
+        usb: true,
+        holder: Holder::Player,
+    });
+    let mut done = page.clone();
+    done.storage.usb.clear();
+    done.storage.working = Some("settings.ejecting_usb");
+    done.eject_done(kingston, Ok(()), false);
+    for (name, state) in [
+        ("m24-storage", page),
+        ("m24b-question", question),
+        ("m24c-working", working),
+        ("m24d-done", done),
+        ("m24e-busy", busy),
+    ] {
+        ui.frame.now = ui.born + Duration::from_millis(480);
+        for _ in 0..2 {
+            ui.canvas.set_draw_color(color(theme.background));
+            ui.canvas.clear();
+            ui.settings_page(&state, &theme).unwrap();
+            ui.snap_animations();
+        }
+        let pixels = ui
+            .canvas
+            .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+            .unwrap();
+        image::save_buffer(
+            output.join(format!("{name}-{width}x{height}.png")),
+            &pixels,
+            width,
+            height,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+}
