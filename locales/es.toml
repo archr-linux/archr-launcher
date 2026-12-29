@@ -992,6 +992,7 @@
 "updates.mb" = "{value} MB"
 "updates.gb" = "{value} GB"
 "updates.card" = "ArcherOS {version} · canal {channel}"
+"updates.card_short" = "ArcherOS {version}"
 "updates.checking" = "Buscando actualizaciones"
 "updates.checking_detail" = "Consultando el repositorio del canal"
 "updates.check_failed" = "No se pudo buscar"

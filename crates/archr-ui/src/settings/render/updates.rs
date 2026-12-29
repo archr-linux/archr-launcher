@@ -6,6 +6,8 @@ use crate::settings::updates::{words, Package, Progress, Reboot, Run, LOG};
 
 /// The left column ends here; the packages panel takes the rest.
 pub(super) const ROWS_RIGHT: f32 = 368.;
+/// The status card's top line: "ARCHEROS v… · … CHANNEL", 11 px.
+pub(super) const CARD_TOP: Bounds = (29., VIEW_TOP + 9., ROWS_RIGHT - 44., 15.);
 const PANEL: (f32, f32) = (384., 236.);
 const CARD: f32 = 78.;
 /// Rows start under the state card.
@@ -54,23 +56,10 @@ impl View<'_, '_, '_> {
             theme.surface,
             Some(theme.border),
         )?;
-        let version = state.update_version();
-        let channel = state.display_value(Id::UpdateChannel, &self.ui.shell.catalog);
-        let title = self
-            .ui
-            .shell
-            .catalog
-            .format(
-                "updates.card",
-                &[("version", version), ("channel", &channel)],
-            )
-            .to_uppercase();
         let width = ROWS_RIGHT - 44.;
-        self.text(
-            (29., VIEW_TOP + 9., width, 15.),
-            &title,
-            (11., theme.muted, Align::Left),
-        )?;
+        let top = CARD_TOP;
+        let title = self.update_card_title(state, top)?;
+        self.text(top, &title, (11., theme.muted, Align::Left))?;
         let (headline, detail) = words::state(updates, &self.ui.shell.catalog, self.ui.frame.now);
         self.text_face(
             (29., VIEW_TOP + 25., width, 26.),
@@ -79,6 +68,35 @@ impl View<'_, '_, '_> {
             Face::Semibold,
         )?;
         self.note((29., VIEW_TOP + 52., width, 17.), &detail, 12.)
+    }
+    /// The card's top line, always something true: "ArcherOS v3.3.1 ·
+    /// 20261228.39 · Stable channel" where it fits, else without the
+    /// channel, else the version cut with an ellipsis; never the generic
+    /// "Unavailable" (read as "updates are broken").
+    pub(super) fn update_card_title(
+        &mut self,
+        state: &Settings,
+        top: Bounds,
+    ) -> Result<String, String> {
+        let version = state.update_version();
+        let channel = state.display_value(Id::UpdateChannel, &self.ui.shell.catalog);
+        let catalog = &self.ui.shell.catalog;
+        let full = catalog
+            .format(
+                "updates.card",
+                &[("version", version), ("channel", &channel)],
+            )
+            .to_uppercase();
+        let short = catalog
+            .format("updates.card_short", &[("version", version)])
+            .to_uppercase();
+        for title in [full, short.clone()] {
+            if self.fits(top, &title, 11., Face::Regular)? {
+                return Ok(title);
+            }
+        }
+        let width = self.rect(top).width();
+        self.ellipsized(&short, 11., Face::Regular, width)
     }
     /// What a package line says beside the name: "update" or "new" (no
     /// version installed) and the download size. Versions are left out:

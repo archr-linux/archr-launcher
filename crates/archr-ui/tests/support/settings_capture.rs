@@ -2194,6 +2194,71 @@ fn capture_updates() {
     }
 }
 
+/// The status card's top line (0.21.25): with the update id in the
+/// version ("v3.3.1 · 20261228.39") the title no longer fit at 640x480 in
+/// English and the generic fitter wrote "UNAVAILABLE" above "The system is
+/// up to date". It now always says something true: the whole title where
+/// it fits, else without the channel, else the version cut with "…"; in
+/// every language, at 640x480, 720x720 and 480x320.
+#[test]
+fn the_update_card_title_never_reads_unavailable() {
+    let _sdl = crate::SDL_TEST_LOCK.lock().unwrap();
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let ttf = sdl2::ttf::init().unwrap();
+    let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let default = Theme::load(&themes.join("default"));
+    let pages: std::collections::HashMap<_, _> = updates_pages().into_iter().collect();
+    let real = "v3.3.1 · 20261228.39";
+    let long = "v3.3.1 · 20261228.39-rc4+0123456789abcdef0123456789abcdef";
+    for (folder, (w, h)) in ["default", "ellegance", "praia"]
+        .into_iter()
+        .flat_map(|t| [(640, 480), (720, 720), (480, 320)].map(|size| (t, size)))
+    {
+        let base = Theme::load_over(&themes.join(folder), &default);
+        let creator;
+        let mut ui = Ui::new(w, h, true).unwrap();
+        creator = ui.canvas.texture_creator();
+        let theme = base.fitted(w, h);
+        ui.configure(&ttf, &creator, &theme, None).unwrap();
+        for language in ["pt_BR", "en", "es", "de", "ru", "zh_CN"] {
+            ui.shell.catalog =
+                I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+            let unavailable = ui.shell.catalog.text("settings.unavailable").to_uppercase();
+            for version in [real, long] {
+                let mut state = pages["atualizacoes"].clone();
+                state.info.version = version.into();
+                if let Some(report) = &mut state.updates.report {
+                    report.version = version.into();
+                }
+                let mut view = View {
+                    ui: &mut ui,
+                    theme: &theme,
+                };
+                let title = view.update_card_title(&state, updates::CARD_TOP).unwrap();
+                let at = format!("{folder} {language} {w}x{h} {version}: {title}");
+                assert!(title.starts_with("ARCHEROS "), "{at}");
+                assert!(!title.contains(&unavailable), "{at}");
+                assert!(
+                    view.fits(updates::CARD_TOP, &title, 11., Face::Regular)
+                        .unwrap(),
+                    "{at}"
+                );
+                // What the line draws is that title, not the fallback.
+                let (lines, _, _) = view
+                    .fit(updates::CARD_TOP, &title, 11., Face::Regular)
+                    .unwrap();
+                assert_eq!(lines, [title.clone()], "{at}");
+                if version == real && (w, h) != (480, 320) {
+                    assert!(title.contains("V3.3.1 · 20261228.39"), "{at}");
+                }
+                if version == long {
+                    assert!(title.ends_with('…'), "{at}");
+                }
+            }
+        }
+    }
+}
+
 /// Long versions (a 64-character hash among them) stay on their own line:
 /// nothing reaches the gap between the rows and the packages panel, nor the
 /// screen's right margin; each line shows the name, update or new and the

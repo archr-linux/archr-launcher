@@ -707,6 +707,14 @@ impl View<'_, '_, '_> {
         }
         Ok(())
     }
+    /// Whether `text` fits the bounds at `size` as it is: no shrinking,
+    /// no word split, no more lines than the bounds hold.
+    fn fits(&mut self, bounds: Bounds, text: &str, size: f32, face: Face) -> Result<bool, String> {
+        let width = self.rect(bounds).width();
+        let (lines, split) = self.lines_split(text, size, width, face)?;
+        let limit = (bounds.3 / self.pitch(size, size + 3.)).floor().max(1.) as usize;
+        Ok(!split && lines.len() <= limit)
+    }
     /// Lines, size and face that fit the bounds, or the localized
     /// "unavailable". Words are never split: the text shrinks down to the
     /// theme's smallest size, then tries the launcher's own font.

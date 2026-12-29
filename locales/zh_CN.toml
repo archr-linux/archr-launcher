@@ -992,6 +992,7 @@
 "updates.mb" = "{value} MB"
 "updates.gb" = "{value} GB"
 "updates.card" = "ArcherOS {version} · {channel}通道"
+"updates.card_short" = "ArcherOS {version}"
 "updates.checking" = "正在检查更新"
 "updates.checking_detail" = "正在查询此通道的软件仓库"
 "updates.check_failed" = "无法检查更新"
