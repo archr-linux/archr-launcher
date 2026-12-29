@@ -3058,6 +3058,8 @@
 "player.news.adult_source" = "Travar a seção +18 devolve a fonte do IPTV para Canais"
 "player.news.adult_gate" = "Avisos da seção +18 sobre o IPTV e o tempo do PIN na tela"
 "player.news.card2" = "Arquivos: o 2º microSD em Locais e Armazenamento"
+"player.news.usb_eject" = "Pendrives aparecem na hora; Ejetar só libera quando é seguro"
+"player.news.update_card" = "Atualizações: o cartão de estado sempre mostra a versão"
 "player.news.fastforward" = "Ajuste de CPU vê o tempo em avanço rápido"
 "player.news.turbo_boost" = "Turbo só onde o kernel acelera a CPU"
 "player.news.shoulders" = "L1/R1 agem ao soltar: L1 + A captura a tela certa"

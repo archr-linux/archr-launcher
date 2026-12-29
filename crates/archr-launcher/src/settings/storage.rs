@@ -278,14 +278,22 @@ impl Backend {
     /// is ever closed for it. One already gone counts as ejected. A system
     /// without archr-eject (the launcher updated first) ejects the second
     /// card as before and the pendrive with udevil.
+    ///
+    /// "You can remove it" is said only once the mount table has neither
+    /// the mount point nor the device anywhere: a FAT still mounted (twice
+    /// at that folder, or also at another) keeps its dirty flag, and pulled
+    /// then it comes back "not properly unmounted". Still there after the
+    /// script's success, it counts as in use by something else.
     pub(super) fn eject(&self, drive: &Removable) -> Result<(), Holder> {
-        if !self
+        let Some(device) = self
             .mounts()
-            .iter()
-            .any(|(_, mount, _)| *mount == drive.mount)
-        {
+            .into_iter()
+            .rev()
+            .find(|(_, mount, _)| *mount == drive.mount)
+            .map(|(device, _, _)| device)
+        else {
             return Ok(());
-        }
+        };
         let (name, args): (&str, Vec<&str>) = if self.paths.at("/usr/bin/archr-eject").exists() {
             ("archr-eject", vec!["eject", &drive.mount])
         } else if drive.usb {
@@ -302,8 +310,8 @@ impl Backend {
                 Holder::Other
             })?;
         match output.status.code() {
-            Some(0 | 2) if name == "archr-eject" => Ok(()),
-            Some(0) => Ok(()),
+            Some(0 | 2) if name == "archr-eject" => self.unmounted(drive, &device),
+            Some(0) => self.unmounted(drive, &device),
             Some(1) if name == "archr-eject" => {
                 let holders = String::from_utf8_lossy(&output.stdout);
                 log::info!(
@@ -323,6 +331,24 @@ impl Backend {
                 Err(Holder::Other)
             }
         }
+    }
+    /// Out for good: neither the folder nor the device left in the table.
+    fn unmounted(&self, drive: &Removable, device: &str) -> Result<(), Holder> {
+        let left: Vec<String> = self
+            .mounts()
+            .into_iter()
+            .filter(|(dev, mount, _)| *mount == drive.mount || dev == device)
+            .map(|(_, mount, _)| mount)
+            .collect();
+        if left.is_empty() {
+            return Ok(());
+        }
+        log::warn!(
+            "Eject {}: {device} is still mounted at {}",
+            drive.mount,
+            left.join(", ")
+        );
+        Err(Holder::Other)
     }
 }
 
@@ -367,11 +393,17 @@ mod tests {
             ..Removable::default()
         }
     }
+    /// A fake tool's body that takes `mount` (a shell word) out of the
+    /// fixture's mount table, as a real unmount does.
+    fn unmounts(paths: &Paths, mount: &str) -> String {
+        let table = paths.at("/proc/mounts").display().to_string();
+        format!("m={mount}; /usr/bin/awk -v m=\"$m\" '$2 != m' {table} > {table}.new && /usr/bin/mv {table}.new {table}")
+    }
     #[test]
     fn eject_asks_archr_eject_and_says_who_keeps_it_busy() {
         let usb = "/dev/sda1 /var/media/KINGSTON vfat rw 0 0\n";
         let (root, paths) = fixture("", &format!("{CARD}{usb}"));
-        script(&root, &paths, "archr-eject", "");
+        script(&root, &paths, "archr-eject", &unmounts(&paths, "\"$2\""));
         let backend = Backend::new(paths.clone());
         let storage = backend.storage();
         let drive = storage.usb[0].drive.clone();
@@ -388,7 +420,12 @@ mod tests {
             calls(&root),
             "archr-eject eject /var/media/KINGSTON\narchr-eject eject /storage/games-external\n"
         );
+        assert_eq!(
+            fs::read_to_string(paths.at("/proc/mounts")).unwrap(),
+            "/dev/mmcblk1p3 /storage ext4 rw 0 0\n"
+        );
         // Busy: the first holder it names; nothing it does not know.
+        fs::write(paths.at("/proc/mounts"), format!("{CARD}{usb}")).unwrap();
         script(
             &root,
             &paths,
@@ -401,19 +438,58 @@ mod tests {
         script(&root, &paths, "archr-eject", "exit 3");
         assert_eq!(backend.eject(&drive), Err(Holder::Other));
         // Gone already (2, or not in the mount table): out.
-        script(&root, &paths, "archr-eject", "exit 2");
+        let gone = format!("{}; exit 2", unmounts(&paths, "\"$2\""));
+        script(&root, &paths, "archr-eject", &gone);
         assert_eq!(backend.eject(&drive), Ok(()));
         fs::write(paths.at("/proc/mounts"), CARD).unwrap();
         fs::remove_file(root.path().join("calls")).unwrap();
         assert_eq!(backend.eject(&drive), Ok(()));
         assert_eq!(calls(&root), "", "nothing to run for a pendrive pulled out");
     }
+    /// Bug 3 (0.21.25): "You can remove it" while the FAT was still
+    /// mounted. Pulled then, it came back "not properly unmounted".
+    #[test]
+    fn can_remove_only_once_the_mount_and_the_device_are_gone() {
+        let usb = "/dev/sda1 /var/media/16GIB vfat rw 0 0\n";
+        // Mounted twice at the folder: one unmount leaves the other.
+        let (root, paths) = fixture("", &format!("{CARD}{usb}{usb}"));
+        let table = paths.at("/proc/mounts").display().to_string();
+        let one = format!("/usr/bin/sed -i '0,/16GIB/{{/16GIB/d}}' {table}");
+        script(&root, &paths, "archr-eject", &one);
+        let backend = Backend::new(paths.clone());
+        let drive = backend.storage().usb[0].drive.clone();
+        assert_eq!(backend.storage().usb.len(), 1, "one row for one folder");
+        assert_eq!(backend.eject(&drive), Err(Holder::Other));
+        assert!(fs::read_to_string(&table).unwrap().contains("16GIB"));
+        // Exit 0 with nothing unmounted at all is no success either.
+        script(&root, &paths, "archr-eject", "");
+        assert_eq!(backend.eject(&drive), Err(Holder::Other));
+        // The same device also mounted elsewhere: still in use.
+        fs::write(
+            &table,
+            format!("{CARD}{usb}/dev/sda1 /var/media/16GIB-1 vfat rw 0 0\n"),
+        )
+        .unwrap();
+        script(&root, &paths, "archr-eject", &unmounts(&paths, "\"$2\""));
+        assert_eq!(backend.eject(&drive), Err(Holder::Other));
+        // Each mount taken down: out, and only now.
+        let other = Removable {
+            mount: "/var/media/16GIB-1".into(),
+            ..drive.clone()
+        };
+        assert_eq!(backend.eject(&other), Ok(()));
+        assert_eq!(fs::read_to_string(&table).unwrap(), CARD);
+        // The second card too: a success with the card still in the table
+        // is not "you can remove it".
+        script(&root, &paths, "archr-eject", "exit 2");
+        assert_eq!(backend.eject(&card2()), Err(Holder::Other));
+    }
     #[test]
     fn without_archr_eject_the_old_paths_eject() {
         let usb = "/dev/sda1 /var/media/STICK vfat rw 0 0\n";
         let (root, paths) = fixture("", &format!("{CARD}{usb}"));
-        script(&root, &paths, "automount", "");
-        script(&root, &paths, "udevil", "");
+        script(&root, &paths, "automount", &unmounts(&paths, EXTERNAL));
+        script(&root, &paths, "udevil", &unmounts(&paths, "\"$2\""));
         let backend = Backend::new(paths.clone());
         let drive = backend.storage().usb[0].drive.clone();
         assert_eq!(backend.eject(&card2()), Ok(()));
@@ -422,6 +498,7 @@ mod tests {
             calls(&root),
             "automount eject\nudevil umount /var/media/STICK\n"
         );
+        fs::write(paths.at("/proc/mounts"), CARD).unwrap();
         script(&root, &paths, "automount", "exit 1");
         assert_eq!(backend.eject(&card2()), Err(Holder::Other));
     }

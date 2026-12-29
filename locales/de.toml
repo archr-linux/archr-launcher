@@ -3058,6 +3058,8 @@
 "player.news.adult_source" = "Sperren des 18+-Bereichs setzt die IPTV-Quelle auf Sender zurück"
 "player.news.adult_gate" = "18+-Hinweise über IPTV und die PIN-Wartezeit auf dem Bildschirm"
 "player.news.card2" = "Dateien: die 2. microSD unter Orte und Speicher"
+"player.news.usb_eject" = "USB-Sticks erscheinen sofort; Auswerfen meldet erst, wenn es sicher ist"
+"player.news.update_card" = "Updates: die Statuskarte zeigt immer die Version"
 "player.news.fastforward" = "CPU-Module sehen die Schnellvorlauf-Zeit"
 "player.news.turbo_boost" = "Turbo nur, wo der Kernel die CPU hochtaktet"
 "player.news.shoulders" = "L1/R1 wirken beim Loslassen: L1 + A trifft den Bildschirm"

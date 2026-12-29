@@ -503,6 +503,8 @@ impl Backend {
 
 pub(super) enum Work {
     Load,
+    /// The Storage page's facts again: the mount table changed under it.
+    StorageFacts,
     Set(Id, String),
     Level(Id, archr_ui::settings::Level),
     /// A Games page row of the named system.
@@ -616,6 +618,8 @@ enum Reply {
     Eject(Box<EjectReply>),
     /// The Storage page's facts after unified storage was switched.
     Facts(Box<archr_ui::settings::storage::Storage>),
+    /// The Storage page's facts, asked again (`Work::StorageFacts`).
+    Mounts(Box<archr_ui::settings::storage::Storage>),
     Store(archr_ui::settings::store::Reply),
     RaScan(archr_ui::settings::raimport::Found),
     RaImport(Result<String, String>),
@@ -822,6 +826,7 @@ impl Worker {
                 while let Ok(work) = requests.recv() {
                     let reply = match work {
                         Work::Load => Reply::Loaded(backend.load_with_levels().map(Box::new)),
+                        Work::StorageFacts => Reply::Mounts(Box::new(backend.storage())),
                         Work::Set(id @ (Id::Volume | Id::Brightness), value) => {
                             Reply::SetLevel(id, backend.set_level(id, &value))
                         }
@@ -1535,6 +1540,22 @@ impl Worker {
                 },
                 Reply::CheevosProfile(_) => {}
                 Reply::Facts(facts) => refresh_storage(state, *facts),
+                // A row came or went under the open page: the focus stays
+                // on its row, or the one now in its place.
+                Reply::Mounts(facts) => {
+                    let storage = state.page() == archr_ui::settings::Page::Storage;
+                    let focused = storage
+                        .then(|| state.visible_rows().get(state.cursor).map(|r| r.id))
+                        .flatten();
+                    refresh_storage(state, *facts);
+                    if storage {
+                        let rows = state.visible_rows();
+                        state.cursor = focused
+                            .and_then(|id| rows.iter().position(|r| r.id == id))
+                            .unwrap_or(state.cursor)
+                            .min(rows.len().saturating_sub(1));
+                    }
+                }
                 Reply::Eject(reply) => {
                     let (drive, start, result, facts) = *reply;
                     refresh_storage(state, facts);

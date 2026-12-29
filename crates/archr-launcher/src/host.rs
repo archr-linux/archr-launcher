@@ -283,6 +283,9 @@ pub struct Host {
     /// can be ejected again.
     was_hub: bool,
     next_removables: Instant,
+    /// The mount table the START menu's removables were read from: they
+    /// are read again only when it changes (or the menu opens again).
+    removable_mounts: crate::removable::MountWatch,
     app_copies: HashMap<PathBuf, PathBuf>,
     app_asked: Vec<PathBuf>,
     visible_told: Option<(String, String, usize, usize)>,
@@ -581,6 +584,7 @@ impl Host {
             was_browsing: true,
             was_hub: false,
             next_removables: Instant::now(),
+            removable_mounts: crate::removable::MountWatch::default(),
             // The host's copies of the pictures the app's screen asked for,
             // by the module's relative path, and what was asked last.
             app_copies: HashMap::new(),
@@ -1041,13 +1045,16 @@ impl Host {
         let shell = fe.shell();
         app.radios = shell.radios();
         // What can be ejected, read while the START menu is open (on
-        // opening it, then every 2 s: a pendrive plugged or pulled).
+        // opening it, then whenever the mount table changes, looked at
+        // every 2 s: a pendrive udevil mounts after the menu opened, one
+        // pulled, one plugged again under the same label).
         let hub = matches!(app.screen, Screen::StartHub { .. });
         let now = Instant::now();
         if hub && (!self.was_hub || now >= self.next_removables) {
-            let removables = crate::removable::list(paths);
-            self.dirty |= removables != app.removables;
-            app.removables = removables;
+            if !self.was_hub {
+                self.removable_mounts.forget();
+            }
+            self.dirty |= self.removable_mounts.follow(paths, &mut app.removables);
             self.next_removables = now + REMOVABLES_EVERY;
         }
         self.was_hub = hub;

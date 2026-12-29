@@ -5,17 +5,19 @@
 //! this on the draw thread while it is open. archr-eject does the ejecting.
 use crate::paths::Paths;
 use archr_ui::settings::storage::{Removable, EXTERNAL};
-use std::{fs, path::Path};
+use std::{fs, io::Read, path::Path};
 
 /// Where udevil mounts a pendrive, one folder each.
 pub const MEDIA: &str = "/var/media";
+/// The mount table is read up to this much.
+const MOUNTS_LIMIT: u64 = 256 * 1024;
 
 /// (device, mount point, filesystem) of every mount, octal escapes decoded.
 pub fn mounts(paths: &Paths) -> Vec<(String, String, String)> {
     let unescape = |field: &str| field.replace("\\040", " ").replace("\\134", "\\");
     archr_io::read_utf8(
         &paths.at("/proc/mounts"),
-        256 * 1024,
+        MOUNTS_LIMIT,
         archr_io::Symlinks::Follow,
     )
     .unwrap_or_default()
@@ -27,6 +29,57 @@ pub fn mounts(paths: &Paths) -> Vec<(String, String, String)> {
         Some((device, mount, fields.next()?.to_owned()))
     })
     .collect()
+}
+
+/// Tells when the mount table changed: a pendrive plugged (udevil mounts
+/// it seconds after the plug), pulled, ejected or plugged again under the
+/// same label. Its readers (the open START menu, the open Storage page)
+/// ask at their own cadence; each ask is one read into a buffer kept
+/// between asks, and nothing is parsed unless the table changed.
+#[derive(Default)]
+pub struct MountWatch {
+    seen: Vec<u8>,
+    read: Vec<u8>,
+    primed: bool,
+}
+
+impl MountWatch {
+    /// Whether /proc/mounts differs from what the last ask read; true on
+    /// the first ask and on the first after `forget`. An unreadable table
+    /// reads as empty.
+    pub fn changed(&mut self, paths: &Paths) -> bool {
+        self.read.clear();
+        let read = archr_io::open_regular(&paths.at("/proc/mounts"), archr_io::Symlinks::Follow)
+            .and_then(|file| {
+                file.take(MOUNTS_LIMIT + 1)
+                    .read_to_end(&mut self.read)
+                    .map(drop)
+            });
+        if read.is_err() || self.read.len() as u64 > MOUNTS_LIMIT {
+            self.read.clear();
+        }
+        let changed = !self.primed || self.read != self.seen;
+        if changed {
+            std::mem::swap(&mut self.read, &mut self.seen);
+        }
+        self.primed = true;
+        changed
+    }
+    /// The next ask answers true: a reader that opens again looks afresh.
+    pub fn forget(&mut self) {
+        self.primed = false;
+    }
+    /// The START menu's removables, listed again when the table changed:
+    /// true when the list did.
+    pub fn follow(&mut self, paths: &Paths, removables: &mut Vec<Removable>) -> bool {
+        if !self.changed(paths) {
+            return false;
+        }
+        let now = list(paths);
+        let changed = now != *removables;
+        *removables = now;
+        changed
+    }
 }
 
 /// The partition label udev published for a device, if any. '|' is taken
@@ -184,6 +237,93 @@ mod tests {
         // No label, no size: the plain names.
         assert_eq!(all[1].name(), "arquivos.storage_usb");
         assert_eq!(all[1].summary(), "");
+    }
+
+    /// No systems, no games: enough for the START menu.
+    struct Nothing;
+    impl archr_ui::state::DataSource for Nothing {
+        fn systems(&self) -> &[archr_index::cache::SystemEntry] {
+            &[]
+        }
+        fn games(&self, _: &str) -> &[archr_index::Game] {
+            &[]
+        }
+        fn origin(&self, _: &str, _: usize) -> Option<(String, usize)> {
+            None
+        }
+        fn cores(&self, _: &str) -> Vec<(String, String)> {
+            vec![]
+        }
+        fn current_core(&self, _: &str, _: usize) -> Option<(String, String)> {
+            None
+        }
+    }
+
+    const CARD: &str = "/dev/mmcblk1p3 /storage ext4 rw 0 0\n\
+        /dev/mmcblk0p1 /storage/games-external exfat rw 0 0\n";
+    const STICK: &str = "/dev/sda1 /var/media/16GIB vfat rw,nosuid,nodev,noexec 0 0\n";
+
+    /// Bugs 1 and 2 (0.21.25): a pendrive udevil mounts after the menu
+    /// (or the page) opened, and one plugged again under the same label
+    /// after an eject, are listed; with the card, Eject asks which (m24g),
+    /// the pendrive first.
+    #[test]
+    fn the_open_menu_follows_the_mount_table_and_asks_which() {
+        use archr_ui::shortcuts::{Builtin, Shortcut};
+        use archr_ui::state::{App, Button, Outcome};
+        let (_root, paths) = root(CARD);
+        let mut watch = MountWatch::default();
+        let mut removables = Vec::new();
+        assert!(watch.follow(&paths, &mut removables));
+        assert_eq!(removables.len(), 1);
+        assert!(!removables[0].usb);
+        // Nothing changed: not listed again.
+        assert!(!watch.follow(&paths, &mut removables));
+        // udevil mounts the pendrive seconds after the plug.
+        fs::write(paths.at("/proc/mounts"), format!("{CARD}{STICK}")).unwrap();
+        assert!(watch.follow(&paths, &mut removables));
+        assert_eq!(
+            removables
+                .iter()
+                .map(|r| r.mount.as_str())
+                .collect::<Vec<_>>(),
+            ["/var/media/16GIB", EXTERNAL]
+        );
+        let mut app = App::new(8);
+        app.removables = removables.clone();
+        let eject = app
+            .hub_shortcuts()
+            .iter()
+            .position(|s| *s == Shortcut::Builtin(Builtin::Eject))
+            .unwrap();
+        app.handle(Button::Start, &Nothing);
+        app.handle(Button::Down, &Nothing);
+        for _ in 0..eject {
+            app.handle(Button::R, &Nothing);
+        }
+        assert_eq!(app.eject_caption().0, "start.eject");
+        assert_eq!(app.handle(Button::A, &Nothing), Outcome::None);
+        assert_eq!(app.eject_pick, Some(0), "two: \"Eject which?\"");
+        assert_eq!(
+            app.handle(Button::A, &Nothing),
+            Outcome::Eject(removables[0].clone())
+        );
+        // Ejected (out of the table), pulled, then another pendrive with
+        // the same label at the same folder.
+        fs::write(paths.at("/proc/mounts"), CARD).unwrap();
+        assert!(watch.follow(&paths, &mut removables));
+        assert_eq!(removables.len(), 1);
+        let again = STICK.replace("sda1", "sdb1");
+        fs::write(paths.at("/proc/mounts"), format!("{CARD}{again}")).unwrap();
+        assert!(watch.follow(&paths, &mut removables));
+        assert_eq!(removables[0].mount, "/var/media/16GIB");
+        assert!(removables[0].usb && removables.len() == 2);
+        // A menu opened again looks afresh, changed or not.
+        watch.forget();
+        assert!(!watch.follow(&paths, &mut removables), "same list");
+        assert!(!watch.changed(&paths));
+        watch.forget();
+        assert!(watch.changed(&paths));
     }
 
     #[test]

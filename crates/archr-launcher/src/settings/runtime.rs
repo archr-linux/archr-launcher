@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 const SCAN_INTERVAL: Duration = Duration::from_secs(60);
 /// A Bluetooth scan itself listens ~10 s; this is the whole period.
 const BT_INTERVAL: Duration = Duration::from_secs(30);
+/// How often an open Storage page looks at the mount table (the START
+/// menu's own cadence): a pendrive plugged, pulled or ejected elsewhere.
+const MOUNTS_EVERY: Duration = Duration::from_secs(2);
 pub struct Runtime {
     pub state: Settings,
     pub active: bool,
@@ -23,6 +26,14 @@ pub struct Runtime {
     next_internal_wifi: Instant,
     next_offline: Instant,
     next_bt_scan: Instant,
+    /// The mount table the Storage page's facts were last asked for.
+    mounts: crate::removable::MountWatch,
+    next_mounts: Instant,
+    /// The Storage page was open on the last poll.
+    on_storage: bool,
+    /// The mount table changed and the page's facts are still to be asked
+    /// (the worker was busy).
+    storage_stale: bool,
     /// Seconds shown in the Wi-Fi footer, redrawn as they change.
     scan_age: u64,
     job: Option<(archr_scraper::Job, Vec<String>)>,
@@ -65,6 +76,10 @@ impl Runtime {
             next_internal_wifi: Instant::now(),
             next_offline: Instant::now(),
             next_bt_scan: Instant::now(),
+            mounts: crate::removable::MountWatch::default(),
+            next_mounts: Instant::now(),
+            on_storage: false,
+            storage_stale: false,
             scan_age: 0,
             job: None,
             scraped: None,
@@ -321,9 +336,43 @@ impl Runtime {
     pub fn wait_ms(&self) -> u32 {
         if self.active && self.state.joypad_raw() {
             archr_ui::settings::joypad::SAMPLE_EVERY.as_millis() as u32
+        } else if self.on_storage {
+            // The Storage page's next look at the mount table.
+            self.next_mounts
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u32
+                + 1
         } else {
             u32::MAX
         }
+    }
+    /// An open Storage page follows the mount table: on opening it, then
+    /// every 2 s, the page's facts are asked again when the table changed
+    /// (a pendrive udevil mounted after Settings opened, one pulled, one
+    /// plugged again under the same label). Settings opened while the
+    /// worker was busy skipped its load: the first look covers that too.
+    fn poll_mounts(&mut self, now: Instant) -> bool {
+        let on_storage = self.active && !self.closing && self.state.page() == Page::Storage;
+        if on_storage && !self.on_storage {
+            self.mounts.forget();
+            self.next_mounts = now;
+        }
+        self.on_storage = on_storage;
+        if !on_storage {
+            self.storage_stale = false;
+            return false;
+        }
+        if now >= self.next_mounts {
+            self.next_mounts = now + MOUNTS_EVERY;
+            self.storage_stale |= self.mounts.changed(&self.paths);
+        }
+        // An eject (or another storage action) brings the facts itself.
+        if self.storage_stale && !self.busy() && self.state.storage.working.is_none() {
+            self.storage_stale = false;
+            self.send(Work::StorageFacts);
+            return true;
+        }
+        false
     }
     /// The press an open "press a button" prompt waited for.
     pub fn capture(&mut self, pad: archr_ui::pad::Pad) {
@@ -629,6 +678,7 @@ impl Runtime {
             dirty = true;
         }
         let now = Instant::now();
+        dirty |= self.poll_mounts(now);
         if self.active
             && !self.closing
             && self.state.page() == Page::Achievements
@@ -1285,6 +1335,107 @@ mod tests {
         assert_eq!(message(&runtime), None);
         let effect = runtime.state.handle(archr_ui::state::Button::B);
         runtime.apply(effect);
+    }
+    /// Bug 1 (0.21.25): the Storage page read the mount table once, when
+    /// Settings opened (and not even then with the worker busy): a pendrive
+    /// udevil mounted later, or plugged again under the same label after an
+    /// eject, never got its row until the launcher restarted.
+    #[test]
+    fn the_open_storage_page_follows_the_mount_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(dir.path().into()));
+        for folder in [
+            "/proc",
+            "/usr/bin",
+            "/storage/games-external",
+            "/var/media/16GIB",
+        ] {
+            fs::create_dir_all(paths.at(folder)).unwrap();
+        }
+        let table = paths.at("/proc/mounts");
+        let card = "/dev/mmcblk1p3 /storage ext4 rw 0 0\n\
+            /dev/mmcblk0p1 /storage/games-external exfat rw 0 0\n";
+        let stick = "/dev/sda1 /var/media/16GIB vfat rw,nosuid 0 0\n";
+        fs::write(&table, card).unwrap();
+        // archr-eject: unmounts what it is given.
+        let tool = paths.at("/usr/bin/archr-eject");
+        fs::write(
+            &tool,
+            format!(
+                "#!/bin/sh\n/usr/bin/awk -v m=\"$2\" '$2 != m' {0} > {0}.new && /usr/bin/mv {0}.new {0}\n",
+                table.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        let mut runtime = Runtime::new(paths);
+        runtime.active = true;
+        runtime.state.loading = false;
+        runtime.state.open(Page::Storage);
+        let settle = |runtime: &mut Runtime, done: &dyn Fn(&Runtime) -> bool, what: &str| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !done(runtime) || runtime.busy() {
+                // The 2 s look, at once.
+                runtime.next_mounts = Instant::now();
+                runtime.poll();
+                assert!(Instant::now() < deadline, "{what}");
+                thread_yield();
+            }
+        };
+        // Opened with nothing loaded: the page reads the table itself.
+        settle(
+            &mut runtime,
+            &|r| r.state.storage.second.is_some(),
+            "the card's row",
+        );
+        assert!(runtime.state.storage.usb.is_empty());
+        assert!(
+            runtime.wait_ms() <= 2001,
+            "the loop wakes for the next look"
+        );
+        // udevil mounts the pendrive with the page open.
+        fs::write(&table, format!("{card}{stick}")).unwrap();
+        settle(
+            &mut runtime,
+            &|r| r.state.storage.usb.len() == 1,
+            "the pendrive's row",
+        );
+        let rows = runtime.state.visible_rows();
+        assert!(rows.iter().any(|r| r.id == Id::UsbDrive(0)));
+        assert!(rows.iter().any(|r| r.id == Id::SecondCard));
+        // Ejected (here from the START menu), then pulled.
+        let drive = runtime.state.storage.usb[0].drive.clone();
+        runtime.eject(drive);
+        settle(
+            &mut runtime,
+            &|r| r.state.storage.ejected.is_some(),
+            "the eject's end",
+        );
+        let ejected = runtime.state.storage.ejected.take().unwrap();
+        assert_eq!(ejected.result, Ok(()));
+        assert!(runtime.state.storage.usb.is_empty());
+        // Another pendrive, the same label, the same folder.
+        fs::write(&table, format!("{card}{}", stick.replace("sda1", "sdb1"))).unwrap();
+        settle(
+            &mut runtime,
+            &|r| r.state.storage.usb.len() == 1,
+            "the same label again",
+        );
+        assert_eq!(runtime.state.storage.usb[0].drive.mount, "/var/media/16GIB");
+        // Left the page: the table is no longer read.
+        runtime.state.open(Page::Sound);
+        runtime.poll();
+        fs::write(&table, card).unwrap();
+        runtime.next_mounts = Instant::now();
+        runtime.poll();
+        std::thread::sleep(Duration::from_millis(50));
+        runtime.poll();
+        assert_eq!(
+            runtime.state.storage.usb.len(),
+            1,
+            "only an open page follows"
+        );
+        assert_eq!(runtime.wait_ms(), u32::MAX);
     }
     fn thread_yield() {
         std::thread::sleep(Duration::from_millis(5));
