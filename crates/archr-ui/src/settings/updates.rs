@@ -304,8 +304,9 @@ impl Settings {
         if self.page() == Page::UpdatePackages {
             let last = self.updates.count();
             match button {
-                Button::Up => self.cursor = self.cursor.saturating_sub(1),
-                Button::Down => self.cursor = (self.cursor + 1).min(last),
+                Button::Up | Button::Down => {
+                    self.cursor = super::step(self.cursor, last + 1, button, self.held)
+                }
                 Button::B => return None,
                 _ => {}
             }
@@ -484,10 +485,16 @@ mod tests {
         assert_eq!(state.hints()[1], (HintButton::Key('Y'), "updates.packages"));
         state.handle(Button::Y);
         assert_eq!(state.page(), Page::UpdatePackages);
+        state.held = 1;
         for _ in 0..5 {
             state.handle(Button::Down);
         }
         assert_eq!(state.cursor, 3, "three packages and the notes");
+        state.held = 0;
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0, "a fresh press goes round");
+        state.handle(Button::Up);
+        assert_eq!(state.cursor, 3);
         state.handle(Button::B);
         assert_eq!(state.page(), Page::Updates);
     }

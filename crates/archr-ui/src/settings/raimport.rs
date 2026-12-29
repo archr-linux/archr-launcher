@@ -121,8 +121,9 @@ impl Settings {
         if self.page() == Page::RaImportList {
             let last = self.raimport.lines().saturating_sub(1);
             match button {
-                Button::Up => self.cursor = self.cursor.saturating_sub(1),
-                Button::Down => self.cursor = (self.cursor + 1).min(last),
+                Button::Up | Button::Down => {
+                    self.cursor = super::step(self.cursor, last + 1, button, self.held)
+                }
                 Button::B => return None,
                 _ => {}
             }

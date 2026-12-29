@@ -297,8 +297,9 @@ impl Settings {
     pub(super) fn roms_list_input(&mut self, button: Button) -> Option<Effect> {
         let last = self.roms_names().saturating_sub(1);
         match button {
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(last),
+            Button::Up | Button::Down => {
+                self.cursor = super::step(self.cursor, last + 1, button, self.held)
+            }
             Button::B => return None,
             _ => {}
         }
@@ -406,10 +407,14 @@ mod tests {
         state.cursor = 1;
         state.handle(Button::A);
         assert_eq!(state.page(), Page::RomsList);
+        state.held = 1;
         for _ in 0..4 {
             state.handle(Button::Down);
         }
         assert_eq!(state.cursor, 1);
+        state.held = 0;
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0, "a fresh press goes round");
         state.handle(Button::B);
         assert_eq!(state.page(), Page::Roms);
         // Move: a question first, then the host arms it.

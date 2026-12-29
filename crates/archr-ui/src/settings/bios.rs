@@ -137,8 +137,9 @@ impl Settings {
             .map_or(0, Vec::len)
             .saturating_sub(1);
         match button {
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(last),
+            Button::Up | Button::Down => {
+                self.cursor = super::step(self.cursor, last + 1, button, self.held)
+            }
             Button::A if self.bios_system().is_some_and(System::installable) => {
                 self.bios.confirm = true;
                 self.bios.choice = 0;
@@ -292,9 +293,16 @@ mod tests {
         assert_eq!(state.bios_hints().len(), 2);
         assert_eq!(state.handle(Button::A), Effect::None);
         assert!(!state.bios.confirm);
+        // Held, ↓ stops on the last system; a fresh press goes round.
+        state.held = 1;
         for _ in 0..5 {
             state.handle(Button::Down);
         }
+        assert_eq!(state.cursor, 2);
+        state.held = 0;
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0);
+        state.handle(Button::Up);
         assert_eq!(state.cursor, 2);
         state.handle(Button::Y);
         assert!(state.bios_wants_scan());

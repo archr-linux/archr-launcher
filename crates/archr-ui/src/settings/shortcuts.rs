@@ -111,9 +111,8 @@ impl Settings {
         if let Some(at) = self.shortcuts.adding {
             let addable = shortcuts::addable(&items);
             match button {
-                Button::Up => self.shortcuts.adding = Some(at.saturating_sub(1)),
-                Button::Down => {
-                    self.shortcuts.adding = Some((at + 1).min(addable.len().saturating_sub(1)))
+                Button::Up | Button::Down => {
+                    self.shortcuts.adding = Some(super::step(at, addable.len(), button, self.held))
                 }
                 Button::A => {
                     self.shortcuts.adding = None;

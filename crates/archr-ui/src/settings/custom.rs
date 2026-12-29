@@ -127,8 +127,7 @@ impl Settings {
                 self.custom = self.custom_kept;
                 return self.back();
             }
-            Button::Up => self.cursor = row.saturating_sub(1),
-            Button::Down => self.cursor = (row + 1).min(ROWS - 1),
+            Button::Up | Button::Down => self.cursor = super::step(row, ROWS, button, self.held),
             Button::L | Button::R | Button::X | Button::Y if sliding => {
                 let delta = match button {
                     Button::L => -SMALL[row],

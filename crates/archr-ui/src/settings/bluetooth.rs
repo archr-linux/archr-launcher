@@ -138,8 +138,9 @@ impl Settings {
     }
     pub(super) fn bt_input(&mut self, button: Button) -> Option<Effect> {
         match button {
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(self.bt_rows() - 1),
+            Button::Up | Button::Down => {
+                self.cursor = super::step(self.cursor, self.bt_rows(), button, self.held)
+            }
             Button::X => {
                 let device = self.bt_device().filter(|d| d.paired)?;
                 self.confirm_forget = Some(device.addr.clone());

@@ -442,8 +442,9 @@ impl Settings {
         let last = self.wifi_rows() - 1;
         let hidden = last;
         match button {
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(last),
+            Button::Up | Button::Down => {
+                self.cursor = super::step(self.cursor, last + 1, button, self.held)
+            }
             // X forgets a saved network (Config-wifi); Y refreshes anywhere.
             Button::X => {
                 let network = self.wifi_network()?;

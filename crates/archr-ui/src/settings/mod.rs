@@ -1546,6 +1546,21 @@ impl Row {
         Self { kind, ..self }
     }
 }
+/// ↑ ↓ through a settings list of `len` rows. A fresh press past an edge
+/// goes round to the other end (↓ on the last row to the first); the
+/// repeats of a held button (`held` > 0) stop at the edge instead, so
+/// holding ↓ lands on the last row.
+pub(super) fn step(cursor: usize, len: usize, button: Button, held: u32) -> usize {
+    let last = len.saturating_sub(1);
+    let fresh = held == 0;
+    match button {
+        Button::Down if cursor < last => cursor + 1,
+        Button::Down if fresh => 0,
+        Button::Up if cursor > 0 => (cursor - 1).min(last),
+        Button::Up if fresh => last,
+        _ => cursor.min(last),
+    }
+}
 /// The output scale choices, in the order L/R steps them.
 pub const OUTPUT_SCALE: [&str; 2] = ["full", "half"];
 /// The catalog key naming an output scale value.
@@ -3261,8 +3276,7 @@ impl Settings {
         match button {
             Button::B if page == Page::Appearance => return self.leave_appearance(),
             Button::B => return self.back(),
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(len.saturating_sub(1)),
+            Button::Up | Button::Down => self.cursor = step(self.cursor, len, button, self.held),
             Button::Y if page == Page::Root => self.open(Page::Info),
             // Config-inatividade: "Y Ver agora".
             Button::Y if page == Page::IdleScreen => return Effect::IdlePreview,
@@ -3591,6 +3605,69 @@ mod tests {
         state.held = 20;
         state.handle(Button::R);
         assert_eq!(state.value(Id::SoundsVolume), "60");
+    }
+    #[test]
+    fn a_press_past_an_edge_goes_round_and_a_hold_stops_there() {
+        assert_eq!(step(4, 5, Button::Down, 0), 0);
+        assert_eq!(step(0, 5, Button::Up, 0), 4);
+        assert_eq!(step(2, 5, Button::Down, 0), 3);
+        assert_eq!(step(2, 5, Button::Up, 7), 1);
+        // Holding ↓ (or ↑) lands on the edge and stays.
+        assert_eq!(step(4, 5, Button::Down, 3), 4);
+        assert_eq!(step(0, 5, Button::Up, 3), 0);
+        // One row, or none: nowhere to go.
+        assert_eq!(step(0, 1, Button::Down, 0), 0);
+        assert_eq!(step(0, 0, Button::Up, 0), 0);
+        // A cursor past a list that shrank comes back inside it.
+        assert_eq!(step(9, 5, Button::Up, 0), 4);
+        assert_eq!(step(9, 5, Button::Down, 2), 4);
+    }
+    #[test]
+    fn settings_lists_wrap_from_the_last_row_to_the_first() {
+        let mut state = Settings {
+            loading: false,
+            ..Default::default()
+        };
+        // The root: System (the last) ↓ is Network (the first), and back.
+        let last = state.categories().len() - 1;
+        state.cursor = last;
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0);
+        assert_eq!(state.categories()[0].0, Page::Network);
+        state.handle(Button::Up);
+        assert_eq!(state.cursor, last);
+        // A held ↓ stops on the last row.
+        state.held = 4;
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, last);
+        state.held = 0;
+        // A page, and its rows' ← → are as they were.
+        state.open(Page::Sound);
+        let rows = state.visible_rows().len();
+        state.handle(Button::Up);
+        assert_eq!(state.cursor, rows - 1);
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0);
+        assert_eq!(state.page(), Page::Sound);
+    }
+    #[test]
+    fn the_wifi_and_bluetooth_lists_wrap_too() {
+        let mut state = Settings {
+            loading: false,
+            ..Default::default()
+        };
+        state.open(Page::Wifi);
+        let rows = state.wifi_rows();
+        state.handle(Button::Up);
+        assert_eq!(state.cursor, rows - 1, "up from the switch: hidden network");
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0);
+        state.open(Page::Bluetooth);
+        let rows = state.bt_rows();
+        state.handle(Button::Up);
+        assert_eq!(state.cursor, rows - 1);
+        state.handle(Button::Down);
+        assert_eq!(state.cursor, 0);
     }
 }
 #[cfg(test)]
@@ -4081,6 +4158,21 @@ mod classic_tests {
         full.open(Page::System);
         assert!(full.visible_rows().iter().all(|r| r.id != Id::ClassicLink));
         assert!(Id::Theme.personalization() && !Id::WifiSwitch.personalization());
+    }
+
+    #[test]
+    fn the_classic_settings_wrap_around_as_well() {
+        let mut s = minimal();
+        let last = s.categories().len() - 1;
+        s.handle(Button::Up);
+        assert_eq!(s.cursor, last);
+        s.handle(Button::Down);
+        assert_eq!(s.cursor, 0);
+        s.open(Page::Classic);
+        let rows = s.visible_rows().len();
+        s.cursor = rows - 1;
+        s.handle(Button::Down);
+        assert_eq!(s.cursor, 0);
     }
 }
 

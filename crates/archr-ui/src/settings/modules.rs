@@ -810,8 +810,9 @@ impl Settings {
         let count = self.modules.cards().len();
         let tab = self.modules.tab as usize;
         match button {
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(count.saturating_sub(1)),
+            Button::Up | Button::Down => {
+                self.cursor = super::step(self.cursor, count, button, self.held)
+            }
             Button::L | Button::R => {
                 let step = if button == Button::L { 2 } else { 1 };
                 self.cursor = 0;

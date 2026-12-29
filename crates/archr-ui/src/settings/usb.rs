@@ -33,8 +33,9 @@ impl Settings {
         }
         let len = self.adapters.as_ref().map_or(0, |usb| usb.len());
         match button {
-            Button::Up => self.cursor = self.cursor.saturating_sub(1),
-            Button::Down => self.cursor = (self.cursor + 1).min(len.saturating_sub(1)),
+            Button::Up | Button::Down => {
+                self.cursor = super::step(self.cursor, len, button, self.held)
+            }
             Button::A => self.usb_details = self.usb_adapter().is_some(),
             // Forgotten while plugged, it stays listed until unplugged.
             Button::X if self.usb_adapter().is_some() => {
