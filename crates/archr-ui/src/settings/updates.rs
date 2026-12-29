@@ -241,7 +241,257 @@ impl Updates {
     }
 }
 
+/// What the Updates page and its run screens say, the same words in both
+/// launchers (the full one draws them in its card and steps, the Clássico
+/// in its panel, bar and questions).
+pub mod words {
+    use super::{package_name, Progress, Reboot, Stage, Updates};
+    use crate::{i18n::I18n, settings::information::value};
+    use std::time::Instant;
+
+    /// The page's state in two lines: checking, the check's failure, up to
+    /// date, the updates found or not checked yet. `now` dates the check.
+    pub fn state(updates: &Updates, catalog: &I18n, now: Instant) -> (String, String) {
+        let ago = || {
+            updates.checked.map_or_else(String::new, |at| {
+                catalog.relative_time(0, now.saturating_duration_since(at).as_secs())
+            })
+        };
+        if updates.checking {
+            (
+                value(catalog, "updates.checking"),
+                value(catalog, "updates.checking_detail"),
+            )
+        } else if let Some(reason) = &updates.failed {
+            (
+                value(catalog, "updates.check_failed"),
+                value(catalog, &format!("updates.failed_{reason}")),
+            )
+        } else if let Some(report) = &updates.report {
+            let count = report.packages.len();
+            if count == 0 {
+                (
+                    value(catalog, "updates.current"),
+                    catalog.format("updates.checked", &[("ago", &ago())]),
+                )
+            } else {
+                (
+                    value(catalog, &format!("updates.available|count={count}")),
+                    catalog.format(
+                        "updates.to_download",
+                        &[("size", &catalog.size(report.download)), ("ago", &ago())],
+                    ),
+                )
+            }
+        } else {
+            (
+                value(catalog, "updates.not_checked"),
+                value(catalog, "updates.not_checked_detail"),
+            )
+        }
+    }
+    /// The package at hand: the line over the bar, its percent and the
+    /// install step's detail. A package file shows only its package's name.
+    pub fn progress(
+        updates: &Updates,
+        progress: &Progress,
+        catalog: &I18n,
+    ) -> (String, u8, String) {
+        // The network's list says nothing of the card's file.
+        let listed = if updates.from_card.is_some() {
+            0
+        } else {
+            updates.count()
+        };
+        let count = progress.count.max(listed).max(progress.current);
+        let name = package_name(&progress.package);
+        let (now, percent) = match progress.stage {
+            Stage::Sync => (value(catalog, "updates.now_sync"), 0),
+            Stage::Download if progress.cancelling => {
+                (value(catalog, "updates.cancelling"), progress.percent)
+            }
+            Stage::Download => (
+                catalog.format("updates.now_download", &[("name", name)]),
+                progress.percent,
+            ),
+            Stage::Extract => (value(catalog, "updates.now_extract"), progress.percent),
+            Stage::Install => (
+                catalog.format("updates.now_install", &[("name", name)]),
+                progress.percent,
+            ),
+            Stage::Hooks => (value(catalog, "updates.now_hooks"), 100),
+        };
+        let now = if progress.package.is_empty()
+            && matches!(progress.stage, Stage::Download | Stage::Install)
+            && !progress.cancelling
+        {
+            value(
+                catalog,
+                if progress.stage == Stage::Download {
+                    "updates.step_download"
+                } else {
+                    "updates.step_install"
+                },
+            )
+        } else {
+            now
+        };
+        let install = if progress.stage == Stage::Install && !progress.package.is_empty() {
+            catalog.format(
+                "updates.install_now",
+                &[
+                    ("done", &progress.current.to_string()),
+                    ("count", &count.to_string()),
+                    ("name", name),
+                ],
+            )
+        } else if count == 0 {
+            // A card's run knows its packages only once it installs.
+            String::new()
+        } else {
+            value(catalog, &format!("updates.package_count|count={count}"))
+        };
+        (now, percent, install)
+    }
+    /// The download step's detail: "1 MB of 3 MB · 512 KB/s" while it
+    /// downloads, else the whole size.
+    pub fn download(updates: &Updates, progress: &Progress, catalog: &I18n) -> String {
+        if progress.stage == Stage::Download && progress.total > 0 {
+            let text = catalog.format(
+                "updates.of",
+                &[
+                    ("done", &catalog.size(progress.bytes)),
+                    ("total", &catalog.size(progress.total)),
+                ],
+            );
+            if progress.speed == 0 {
+                return text;
+            }
+            let speed = catalog.format(
+                "updates.per_second",
+                &[("size", &catalog.size(progress.speed))],
+            );
+            format!("{text} · {speed}")
+        } else {
+            let total = updates.report.as_ref().map_or(0, |r| r.download);
+            if progress.total > 0 || total > 0 {
+                catalog.size(progress.total.max(total))
+            } else {
+                String::new()
+            }
+        }
+    }
+    /// The run's steps: its stage, title key and detail. From the card the
+    /// file is prepared where the network syncs and downloads. `install` is
+    /// the install step's detail, as `progress` gives it.
+    pub fn steps(
+        updates: &Updates,
+        progress: &Progress,
+        install: String,
+        catalog: &I18n,
+    ) -> Vec<(Stage, &'static str, String)> {
+        let hooks = (
+            Stage::Hooks,
+            "updates.step_hooks",
+            value(catalog, "updates.step_hooks_detail"),
+        );
+        match &updates.from_card {
+            Some(file) => vec![
+                (
+                    Stage::Extract,
+                    "updates.step_extract",
+                    file.rsplit('/').next().unwrap_or(file).to_owned(),
+                ),
+                (Stage::Install, "updates.step_install", install),
+                hooks,
+            ],
+            None => vec![
+                (Stage::Sync, "updates.step_sync", "pacman -Sy".to_owned()),
+                (
+                    Stage::Download,
+                    "updates.step_download",
+                    download(updates, progress, catalog),
+                ),
+                (Stage::Install, "updates.step_install", install),
+                hooks,
+            ],
+        }
+    }
+    /// A finished run: the title, two lines and the answers' keys (the
+    /// second empty when there is one).
+    pub fn done(
+        reboot: Option<Reboot>,
+        (from, to, count): (&str, &str, usize),
+        catalog: &I18n,
+    ) -> (String, String, [&'static str; 2]) {
+        let packages = value(catalog, &format!("updates.updated|count={count}"));
+        let first = if !from.is_empty() && !to.is_empty() && from != to {
+            catalog.format(
+                "updates.version_change",
+                &[("from", from), ("to", to), ("packages", &packages)],
+            )
+        } else {
+            packages
+        };
+        let (second, buttons) = match reboot {
+            Some(Reboot::Kernel) => (
+                "updates.restart_kernel",
+                ["updates.restart_now", "settings.later"],
+            ),
+            Some(Reboot::Launcher) => (
+                "updates.restart_launcher",
+                ["updates.restart_now", "settings.later"],
+            ),
+            None => ("updates.ready", ["updates.close", ""]),
+        };
+        (
+            value(catalog, "updates.done"),
+            format!("{first}\n{}", value(catalog, second)),
+            buttons,
+        )
+    }
+    /// A failed run: the title, why and what was left, and the answers'
+    /// keys. `version` is the system's, as the page shows it.
+    pub fn failed(
+        updates: &Updates,
+        (reason, changed): (&str, bool),
+        version: &str,
+        catalog: &I18n,
+    ) -> (String, String, [&'static str; 2]) {
+        let reason = super::failure(reason);
+        let after = if changed {
+            value(catalog, "updates.partly_installed")
+        } else {
+            catalog.format("updates.nothing_installed", &[("version", version)])
+        };
+        // A refused delta names its base and this console's update.
+        let why = updates
+            .card
+            .as_ref()
+            .and_then(|card| card.base_reason(reason))
+            .unwrap_or_else(|| format!("updates.why_{reason}"));
+        let buttons = if updates.card_refused() {
+            ["hint.back", ""]
+        } else {
+            ["updates.retry", "hint.back"]
+        };
+        (
+            value(catalog, &format!("updates.failed_{reason}")),
+            format!("{}\n{after}", value(catalog, &why)),
+            buttons,
+        )
+    }
+}
+
 impl Settings {
+    /// The system's version as the Updates page says it: the check's, else
+    /// the installed one's.
+    pub fn update_version(&self) -> &str {
+        self.updates
+            .report
+            .as_ref()
+            .map_or(self.info.version.as_str(), |r| r.version.as_str())
+    }
     /// Opens the page from anywhere (the START menu), over System.
     pub fn open_updates(&mut self) {
         self.home();
@@ -684,6 +934,103 @@ mod tests {
             .unwrap();
         assert_eq!(state.handle(Button::A), Effect::CheckUpdates);
         assert!(state.updates.wants_card_scan());
+    }
+    #[test]
+    fn both_launchers_say_the_check_and_the_run_in_the_same_words() {
+        let catalog =
+            crate::i18n::I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+        let now = Instant::now();
+        let mut state = page(2);
+        state.updates.report.as_mut().unwrap().download = 3 * 1_048_576;
+        state.updates.checked = Some(now);
+        assert_eq!(
+            words::state(&state.updates, &catalog, now),
+            (
+                "2 atualizações disponíveis".to_owned(),
+                "3,0 MB para baixar · verificado agora".to_owned()
+            )
+        );
+        state.updates.checking = true;
+        assert_eq!(
+            words::state(&state.updates, &catalog, now).0,
+            "Verificando atualizações"
+        );
+        state.updates.checking = false;
+        state.updates.report = Some(Report::default());
+        assert_eq!(
+            words::state(&state.updates, &catalog, now).0,
+            "O sistema está em dia"
+        );
+        state.updates.failed = Some("network".into());
+        assert_eq!(
+            words::state(&state.updates, &catalog, now),
+            (
+                "Não foi possível verificar".to_owned(),
+                "Sem conexão".to_owned()
+            )
+        );
+        // The download: the package file's name, its MB and speed.
+        let state = page(2);
+        let mut progress = Progress {
+            stage: Stage::Download,
+            package: "linux-39-1-aarch64.pkg.tar.zst.part".into(),
+            bytes: 1_048_576,
+            total: 3 * 1_048_576,
+            speed: 524_288,
+            percent: 33,
+            ..Default::default()
+        };
+        let (now_text, percent, install) = words::progress(&state.updates, &progress, &catalog);
+        assert_eq!(
+            (now_text.as_str(), percent, install.as_str()),
+            ("Baixando linux", 33, "2 pacotes")
+        );
+        assert_eq!(
+            words::download(&state.updates, &progress, &catalog),
+            "1,0 MB de 3,0 MB · 512,0 KB/s"
+        );
+        // Installing package i of n, then the hooks at 100%.
+        progress.stage = Stage::Install;
+        progress.package = "libnew".into();
+        progress.current = 2;
+        progress.count = 2;
+        progress.percent = 100;
+        let (now_text, _, install) = words::progress(&state.updates, &progress, &catalog);
+        assert_eq!(
+            (now_text.as_str(), install.as_str()),
+            ("Instalando libnew", "2 de 2 · libnew")
+        );
+        let steps = words::steps(&state.updates, &progress, install, &catalog);
+        let stages: Vec<_> = steps.iter().map(|s| s.0).collect();
+        assert_eq!(
+            stages,
+            [Stage::Sync, Stage::Download, Stage::Install, Stage::Hooks]
+        );
+        assert_eq!(steps[1].2, "3,0 MB");
+        progress.stage = Stage::Hooks;
+        assert_eq!(
+            words::progress(&state.updates, &progress, &catalog).1,
+            100,
+            "the hooks show a full bar"
+        );
+        // The end: restart or close, and a failure's reason and answers.
+        let (title, body, buttons) =
+            words::done(Some(Reboot::Kernel), ("2.1.1", "2.1.2", 2), &catalog);
+        assert_eq!(title, "Atualização concluída");
+        assert!(body.starts_with("ArcherOS 2.1.1 → 2.1.2 · 2 pacotes atualizados.\n"));
+        assert_eq!(buttons, ["updates.restart_now", "settings.later"]);
+        assert_eq!(
+            words::done(None, ("", "", 1), &catalog).2,
+            ["updates.close", ""]
+        );
+        let (title, body, buttons) =
+            words::failed(&state.updates, ("install", true), "2.1.1", &catalog);
+        assert_eq!(title, "A instalação falhou");
+        assert!(
+            body.ends_with("tente de novo antes de reiniciar."),
+            "{body}"
+        );
+        assert_eq!(buttons, ["updates.retry", "hint.back"]);
     }
     #[test]
     fn failure_reasons_have_their_own_words_in_every_language() {

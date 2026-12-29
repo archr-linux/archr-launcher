@@ -3906,6 +3906,7 @@
 "mini.bt_connected" = "已连接"
 "mini.bt_paired_one" = "已配对"
 "mini.bt_searching" = "正在搜索…"
+"mini.update_checking" = "正在检查…"
 "mini.leave" = "退出"
 "mini.tabs" = "标签"
 "mini.battery_title" = "电量 {percent}%"

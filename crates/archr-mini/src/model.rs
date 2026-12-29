@@ -10,7 +10,10 @@ use archr_launcher::state::{App, DataSource, HubLine, QuickItem, Screen};
 use archr_ui::{
     i18n::I18n,
     keyboard::{Key, Keyboard},
-    settings::{Kind, Page, Settings},
+    settings::{
+        updates::{words, Progress, Run, LOG},
+        Id, Kind, Page, Settings,
+    },
     shell::Shell,
     status::Radio,
     HintButton,
@@ -213,7 +216,12 @@ pub fn draw(
         views::pending(g, "ArcherOS", &cx.status, text, ("", ""));
     } else if let Some(state) = settings {
         cx.settings(g, state);
-        if let Some((question, detail, hints)) = state.dialog(cx.catalog) {
+        let dialog = state.dialog(cx.catalog);
+        // A run's end over the Updates page; its questions come first.
+        if dialog.is_none() && state.page() == Page::Updates {
+            cx.update_result(g, state);
+        }
+        if let Some((question, detail, hints)) = dialog {
             // A question with a focus of its own (m09b): its buttons; else
             // the answers by button.
             let (buttons, focus): (Vec<String>, Option<usize>) = match state.dialog_buttons() {
@@ -1910,11 +1918,23 @@ impl Cx<'_> {
                             }
                         }
                     }
+                    // Verificar agora says it is checking from the press on.
+                    if r.id == Id::UpdateCheck && state.updates.checking {
+                        row.right = Some(self.text("mini.update_checking"));
+                    }
                     rows.push(row);
                 }
                 let mut panel = Vec::new();
                 if let Some(r) = visible.get(state.cursor) {
                     panel.push(info_text(catalog, &state.label(r)).to_uppercase());
+                    // Updates: the check's state first, on every row (the
+                    // full launcher's card); a narrow screen's line shows it.
+                    if page == Page::Updates {
+                        let (headline, detail) =
+                            words::state(&state.updates, catalog, std::time::Instant::now());
+                        panel.push(headline);
+                        panel.push(detail);
+                    }
                     if let Some(subtitle) = state.subtitle(r) {
                         panel.push(info_text(catalog, &subtitle));
                     }
@@ -2189,6 +2209,11 @@ impl Cx<'_> {
                 }
                 crate::ui::footer(g, hints, None);
             }
+            Page::Updates => match &state.updates.run {
+                Some(Run::Working(progress)) => self.update_run(g, state, progress, hints),
+                // Done and failed: the page, and the result over it.
+                _ => return false,
+            },
             Page::UpdatePackages => {
                 crate::ui::status(g, title, &self.status);
                 let Some(report) = state.updates.report.as_ref() else {
@@ -2377,6 +2402,140 @@ impl Cx<'_> {
             _ => return false,
         }
         true
+    }
+
+    /// Updates while archr-update runs (m17b's pattern: a step line, the
+    /// bar, the facts): what it does now and its percent, then the steps
+    /// with a box ticked when done and the cursor on the running one.
+    fn update_run(
+        &self,
+        g: &mut Grid,
+        state: &Settings,
+        progress: &Progress,
+        hints: &[(&str, &str)],
+    ) {
+        let catalog = self.catalog;
+        let updates = &state.updates;
+        let title = format!(
+            "{} / {}",
+            info_text(catalog, Page::Updates.title()),
+            info_text(catalog, "updates.installing")
+        );
+        crate::ui::status(g, &title, &self.status);
+        let w = g.w;
+        g.text(
+            6,
+            19,
+            &info_text(catalog, "updates.updating"),
+            Text::default().title().max(w - 12),
+        );
+        let (now, percent, install) = words::progress(updates, progress, catalog);
+        let shown = format!("{percent}%");
+        let room = g.measure(&shown, crate::font::Size::Text) + 6;
+        g.text(6, 36, &now, Text::tone(2).max(w - 12 - room));
+        g.text(w - 6, 36, &shown, Text::default().right());
+        crate::grid::icon::bar(g, 6, 52, w - 12, i32::from(percent.min(100)));
+        let steps = words::steps(updates, progress, install, catalog);
+        let labels: Vec<String> = steps
+            .iter()
+            .map(|(_, key, _)| info_text(catalog, key))
+            .collect();
+        let lw = labels
+            .iter()
+            .map(|l| g.measure(l, crate::font::Size::Text))
+            .max()
+            .unwrap_or(0)
+            + 8;
+        let mut y = 64;
+        for ((stage, _, detail), label) in steps.iter().zip(&labels) {
+            use std::cmp::Ordering::{Equal, Greater};
+            let order = progress.stage.cmp(stage);
+            match order {
+                Greater => crate::grid::icon::check(g, 6, y + 3, true, 3),
+                Equal => crate::grid::icon::cursor(g, 7, y + 3, 3),
+                _ => crate::grid::icon::check(g, 6, y + 3, false, 2),
+            }
+            let tone = if order == std::cmp::Ordering::Less {
+                2
+            } else {
+                3
+            };
+            g.text(18, y, label, Text::tone(tone).max(w - 24));
+            if !detail.is_empty() && 18 + lw < w - 12 {
+                g.text(18 + lw, y, detail, Text::tone(2).max(w - 24 - lw));
+            }
+            y += crate::grid::ROW;
+        }
+        // What may stop and what may not, over the footer (m18's line).
+        let rule = if updates.from_card.is_some() {
+            "updates.card_rule"
+        } else {
+            "updates.cancel_rule"
+        };
+        let (gw, gh) = (g.w, g.h);
+        if y <= gh - 17 - 15 {
+            g.dots(0, gh - 17 - 15, gw, 2);
+            g.text(
+                4,
+                gh - 17 - 14,
+                &info_text(catalog, rule),
+                Text::tone(2).max(gw - 8),
+            );
+        }
+        crate::ui::footer(g, hints, None);
+    }
+
+    /// A finished or failed run over the Updates page (m22b's question):
+    /// what happened and the answers by button, the full launcher's words.
+    fn update_result(&self, g: &mut Grid, state: &Settings) {
+        let catalog = self.catalog;
+        let ((title, body, keys), width) = match &state.updates.run {
+            Some(Run::Done {
+                reboot,
+                from,
+                to,
+                count,
+            }) => (words::done(*reboot, (from, to, *count), catalog), 260),
+            Some(Run::Failed {
+                reason,
+                line,
+                changed,
+            }) => {
+                let mut said = words::failed(
+                    &state.updates,
+                    (reason, *changed),
+                    state.update_version(),
+                    catalog,
+                );
+                // pacman's own line, then where the whole log is.
+                if !line.is_empty() {
+                    said.1 = format!("{}\n{line}", said.1);
+                }
+                if g.h >= 200 {
+                    said.1 = format!(
+                        "{}\n{}",
+                        said.1,
+                        catalog.format("updates.log", &[("path", LOG)])
+                    );
+                }
+                (said, 280)
+            }
+            _ => return,
+        };
+        // A answers the first, B the second (the page's hints).
+        let buttons: Vec<String> = keys
+            .iter()
+            .zip(["A", "B"])
+            .filter(|(key, _)| !key.is_empty())
+            .map(|(key, button)| format!("{button} {}", info_text(catalog, key)))
+            .collect();
+        // B alone answers a refused card's file.
+        let buttons = if keys == ["hint.back", ""] {
+            vec![format!("B {}", info_text(catalog, "hint.back"))]
+        } else {
+            buttons
+        };
+        crate::ui::dialog(g, Some(&title), Some(&body), &buttons, None, Some(width));
     }
 
     /// The open app (API 4) in text: its collection or detail, and what it

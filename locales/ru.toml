@@ -3899,6 +3899,7 @@
 "mini.bt_connected" = "подключено"
 "mini.bt_paired_one" = "сопряжено"
 "mini.bt_searching" = "Поиск…"
+"mini.update_checking" = "Проверка…"
 "mini.leave" = "Выйти"
 "mini.tabs" = "Вкладки"
 "mini.battery_title" = "Заряд {percent}%"

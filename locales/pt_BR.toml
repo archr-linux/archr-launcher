@@ -3899,6 +3899,7 @@
 "mini.bt_connected" = "conectado"
 "mini.bt_paired_one" = "pareado"
 "mini.bt_searching" = "Procurando…"
+"mini.update_checking" = "Verificando…"
 "mini.leave" = "Sair"
 "mini.tabs" = "Abas"
 "mini.battery_title" = "Bateria em {percent}%"

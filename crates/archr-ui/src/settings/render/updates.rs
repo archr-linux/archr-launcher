@@ -2,7 +2,7 @@
 //! run's progress, success and failure screens. Fixed layout, like every
 //! settings page; the theme only gives colours, fonts and icons.
 use super::*;
-use crate::settings::updates::{package_name, Package, Progress, Reboot, Run, Stage, LOG};
+use crate::settings::updates::{words, Package, Progress, Reboot, Run, LOG};
 
 /// The left column ends here; the packages panel takes the rest.
 pub(super) const ROWS_RIGHT: f32 = 368.;
@@ -16,11 +16,6 @@ const NOTES_ROOM: f32 = 96.;
 const LEFT: f32 = 40.;
 const WIDE: f32 = 560.;
 const STEP: f32 = 45.;
-
-/// The step's detail: the file's name, without roms/update/.
-fn card_name(file: &str) -> String {
-    file.rsplit('/').next().unwrap_or(file).to_owned()
-}
 
 impl View<'_, '_, '_> {
     fn size(&self, bytes: u64) -> String {
@@ -59,10 +54,7 @@ impl View<'_, '_, '_> {
             theme.surface,
             Some(theme.border),
         )?;
-        let version = updates
-            .report
-            .as_ref()
-            .map_or(state.info.version.as_str(), |r| r.version.as_str());
+        let version = state.update_version();
         let channel = state.display_value(Id::UpdateChannel, &self.ui.shell.catalog);
         let title = self
             .ui
@@ -79,46 +71,7 @@ impl View<'_, '_, '_> {
             &title,
             (11., theme.muted, Align::Left),
         )?;
-        let ago = updates.checked.map(|at| {
-            let age = self.ui.frame.now.saturating_duration_since(at).as_secs();
-            self.ui.shell.catalog.relative_time(0, age)
-        });
-        let ago = ago.unwrap_or_default();
-        let (headline, detail) = if updates.checking {
-            (
-                self.tr("updates.checking"),
-                self.tr("updates.checking_detail"),
-            )
-        } else if let Some(reason) = &updates.failed {
-            (
-                self.tr("updates.check_failed"),
-                self.tr(&format!("updates.failed_{reason}")),
-            )
-        } else if let Some(report) = &updates.report {
-            let count = report.packages.len();
-            if count == 0 {
-                (
-                    self.tr("updates.current"),
-                    self.ui
-                        .shell
-                        .catalog
-                        .format("updates.checked", &[("ago", &ago)]),
-                )
-            } else {
-                (
-                    self.tr(&format!("updates.available|count={count}")),
-                    self.ui.shell.catalog.format(
-                        "updates.to_download",
-                        &[("size", &self.size(report.download)), ("ago", &ago)],
-                    ),
-                )
-            }
-        } else {
-            (
-                self.tr("updates.not_checked"),
-                self.tr("updates.not_checked_detail"),
-            )
-        };
+        let (headline, detail) = words::state(updates, &self.ui.shell.catalog, self.ui.frame.now);
         self.text_face(
             (29., VIEW_TOP + 25., width, 26.),
             &headline,
@@ -326,64 +279,7 @@ impl View<'_, '_, '_> {
         state: &Settings,
         progress: &Progress,
     ) -> (String, u8, String) {
-        // The network's list says nothing of the card's file.
-        let listed = if state.updates.from_card.is_some() {
-            0
-        } else {
-            state.updates.count()
-        };
-        let count = progress.count.max(listed).max(progress.current);
-        let name = package_name(&progress.package);
-        let (now, percent) = match progress.stage {
-            Stage::Sync => (self.tr("updates.now_sync"), 0),
-            Stage::Download if progress.cancelling => {
-                (self.tr("updates.cancelling"), progress.percent)
-            }
-            Stage::Download => (
-                self.ui
-                    .shell
-                    .catalog
-                    .format("updates.now_download", &[("name", name)]),
-                progress.percent,
-            ),
-            Stage::Extract => (self.tr("updates.now_extract"), progress.percent),
-            Stage::Install => (
-                self.ui
-                    .shell
-                    .catalog
-                    .format("updates.now_install", &[("name", name)]),
-                progress.percent,
-            ),
-            Stage::Hooks => (self.tr("updates.now_hooks"), 100),
-        };
-        let now = if progress.package.is_empty()
-            && matches!(progress.stage, Stage::Download | Stage::Install)
-            && !progress.cancelling
-        {
-            self.tr(if progress.stage == Stage::Download {
-                "updates.step_download"
-            } else {
-                "updates.step_install"
-            })
-        } else {
-            now
-        };
-        let install = if progress.stage == Stage::Install && !progress.package.is_empty() {
-            self.ui.shell.catalog.format(
-                "updates.install_now",
-                &[
-                    ("done", &progress.current.to_string()),
-                    ("count", &count.to_string()),
-                    ("name", name),
-                ],
-            )
-        } else if count == 0 {
-            // A card's run knows its packages only once it installs.
-            String::new()
-        } else {
-            self.tr(&format!("updates.package_count|count={count}"))
-        };
-        (now, percent, install)
+        words::progress(&state.updates, progress, &self.ui.shell.catalog)
     }
     fn update_progress(&mut self, state: &Settings, progress: &Progress) -> Result<(), String> {
         let theme = self.theme;
@@ -410,50 +306,7 @@ impl View<'_, '_, '_> {
             self.ui
                 .rounded(bar, self.ui.px(4.) as f32, theme.highlight_bg, None)?;
         }
-        let download = if progress.stage == Stage::Download && progress.total > 0 {
-            let mut text = self.ui.shell.catalog.format(
-                "updates.of",
-                &[
-                    ("done", &self.size(progress.bytes)),
-                    ("total", &self.size(progress.total)),
-                ],
-            );
-            if progress.speed > 0 {
-                let speed = self.ui.shell.catalog.format(
-                    "updates.per_second",
-                    &[("size", &self.size(progress.speed))],
-                );
-                text = format!("{text} · {speed}");
-            }
-            text
-        } else {
-            let total = state.updates.report.as_ref().map_or(0, |r| r.download);
-            if progress.total > 0 || total > 0 {
-                self.size(progress.total.max(total))
-            } else {
-                String::new()
-            }
-        };
-        let hooks = (
-            Stage::Hooks,
-            "updates.step_hooks",
-            self.tr("updates.step_hooks_detail"),
-        );
-        // From the card: the file is prepared where the network syncs and
-        // downloads.
-        let steps = match &state.updates.from_card {
-            Some(file) => vec![
-                (Stage::Extract, "updates.step_extract", card_name(file)),
-                (Stage::Install, "updates.step_install", install),
-                hooks,
-            ],
-            None => vec![
-                (Stage::Sync, "updates.step_sync", "pacman -Sy".to_owned()),
-                (Stage::Download, "updates.step_download", download),
-                (Stage::Install, "updates.step_install", install),
-                hooks,
-            ],
-        };
+        let steps = words::steps(&state.updates, progress, install, &self.ui.shell.catalog);
         for (n, (stage, title, detail)) in steps.iter().enumerate() {
             let y = 138. + n as f32 * STEP;
             self.step((LEFT, y), progress.stage.cmp(stage), title, detail)?;
@@ -634,30 +487,10 @@ impl View<'_, '_, '_> {
         to: &str,
         count: usize,
     ) -> Result<(), String> {
-        let packages = self.tr(&format!("updates.updated|count={count}"));
-        let first = if !from.is_empty() && !to.is_empty() && from != to {
-            self.ui.shell.catalog.format(
-                "updates.version_change",
-                &[("from", from), ("to", to), ("packages", &packages)],
-            )
-        } else {
-            packages
-        };
-        let (second, buttons) = match reboot {
-            Some(Reboot::Kernel) => (
-                "updates.restart_kernel",
-                ["updates.restart_now", "settings.later"],
-            ),
-            Some(Reboot::Launcher) => (
-                "updates.restart_launcher",
-                ["updates.restart_now", "settings.later"],
-            ),
-            None => ("updates.ready", ["updates.close", ""]),
-        };
-        let body = format!("{first}\n{}", self.tr(second));
+        let (title, body, buttons) = words::done(reboot, (from, to, count), &self.ui.shell.catalog);
         self.update_result(
             (Glyph::Check, self.theme.success),
-            &self.tr("updates.done"),
+            &title,
             &body,
             "",
             buttons,
@@ -670,38 +503,18 @@ impl View<'_, '_, '_> {
         line: &str,
         changed: bool,
     ) -> Result<(), String> {
-        let version = state
-            .updates
-            .report
-            .as_ref()
-            .map_or(state.info.version.as_str(), |r| r.version.as_str());
-        let reason = crate::settings::updates::failure(reason);
-        let after = if changed {
-            self.tr("updates.partly_installed")
-        } else {
-            self.ui
-                .shell
-                .catalog
-                .format("updates.nothing_installed", &[("version", version)])
-        };
-        // A refused delta names its base and this console's update.
-        let why = state
-            .updates
-            .card
-            .as_ref()
-            .and_then(|card| card.base_reason(reason))
-            .unwrap_or_else(|| format!("updates.why_{reason}"));
-        let body = format!("{}\n{after}", self.tr(&why));
+        let (title, body, buttons) = words::failed(
+            &state.updates,
+            (reason, changed),
+            state.update_version(),
+            &self.ui.shell.catalog,
+        );
         self.update_result(
             (Glyph::Close, self.theme.danger),
-            &self.tr(&format!("updates.failed_{reason}")),
+            &title,
             &body,
             line,
-            if state.updates.card_refused() {
-                ["hint.back", ""]
-            } else {
-                ["updates.retry", "hint.back"]
-            },
+            buttons,
         )
     }
     /// Footer note of the page: the source, the cancel rule or the log.
