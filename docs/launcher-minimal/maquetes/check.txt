@@ -1,4 +1,4 @@
-screens 41, renders 164, issues 0
+screens 47, renders 188, issues 0
 m00-inicio 640x480: ok
 m00-inicio 720x720: ok
 m00-inicio 1024x768: ok
@@ -147,6 +147,30 @@ m23c-classico-vistas 640x480: ok
 m23c-classico-vistas 720x720: ok
 m23c-classico-vistas 1024x768: ok
 m23c-classico-vistas 480x320: ok
+m24-ejetar-armazenamento 640x480: ok
+m24-ejetar-armazenamento 720x720: ok
+m24-ejetar-armazenamento 1024x768: ok
+m24-ejetar-armazenamento 480x320: ok
+m24b-ejetar-pergunta 640x480: ok
+m24b-ejetar-pergunta 720x720: ok
+m24b-ejetar-pergunta 1024x768: ok
+m24b-ejetar-pergunta 480x320: ok
+m24c-ejetar-andamento 640x480: ok
+m24c-ejetar-andamento 720x720: ok
+m24c-ejetar-andamento 1024x768: ok
+m24c-ejetar-andamento 480x320: ok
+m24d-ejetar-pronto 640x480: ok
+m24d-ejetar-pronto 720x720: ok
+m24d-ejetar-pronto 1024x768: ok
+m24d-ejetar-pronto 480x320: ok
+m24e-ejetar-em-uso 640x480: ok
+m24e-ejetar-em-uso 720x720: ok
+m24e-ejetar-em-uso 1024x768: ok
+m24e-ejetar-em-uso 480x320: ok
+m24f-ejetar-start 640x480: ok
+m24f-ejetar-start 720x720: ok
+m24f-ejetar-start 1024x768: ok
+m24f-ejetar-start 480x320: ok
 p1-verde 640x480: ok
 p1-verde 720x720: ok
 p1-verde 1024x768: ok

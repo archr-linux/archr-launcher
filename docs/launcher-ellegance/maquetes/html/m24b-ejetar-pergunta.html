@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>m24b-ejetar-pergunta</title>
+<link rel="stylesheet" href="../style.css"></head>
+<body><div id="screen"><div class="capsule back">‹ Configurações</div><div class="capsule clock">08:16</div><h1>Armazenamento</h1>
+<div class="list" style="bottom:52px;overflow:hidden"><div class="sec">Cartões e pendrives</div><div class="group"><div class="row"><div><div class="t">Cartão do sistema</div><div class="s">ext4 · 3,4 GB de 15,6 GB</div></div></div></div>
+<div class="meter"><div class="bar"><b style="width:21%"></b></div><div class="p">21% em uso</div></div><div class="group"><div class="row"><div><div class="t">Segundo cartão (ROMS)</div><div class="s">exfat · 41,2 GB de 119 GB</div></div><div class="v">Ejetar ›</div></div></div>
+<div class="meter"><div class="bar"><b style="width:35%"></b></div><div class="p">35% em uso</div></div><div class="group"><div class="row focus"><div><div class="t">Pendrive (KINGSTON)</div><div class="s">vfat · 3,2 GB de 14,9 GB</div></div><div class="v">Ejetar ›</div></div></div>
+<div class="meter"><div class="bar"><b style="width:21%"></b></div><div class="p">21% em uso</div></div><div class="sec">Opções</div><div class="group"><div class="row"><div><div class="t">Montar automaticamente</div><div class="s">Segundo cartão ao inserir</div></div><div class="toggle on"></div></div><div class="row"><div><div class="t">Armazenamento unificado</div><div class="s">Mostra os dois cartões como uma só biblioteca; cada jogo fica no seu cartão</div></div><div class="toggle"></div></div></div><div class="sec">Saves e backup</div><div class="group"><div class="row"><div><div class="t">Sincronizar saves</div><div class="s">Com o PC ou a nuvem</div></div><div class="v">Indisponível</div></div><div class="row"><div><div class="t">Fazer backup</div><div class="s">Configurações, saves e temas</div></div><div class="v">›</div></div><div class="row dim"><div><div class="t">Restaurar backup</div><div class="s">Nenhum backup encontrado</div></div><div class="v">›</div></div></div></div>
+<div class="hints"><span><span class="key lit">A</span>Ejetar</span><span><span class="key">B</span>Cancelar</span></div><div class="scrim"></div><div class="dialog"><div class="ic info"><svg class="i" viewBox="0 0 24 24"><path d="m16 6-4-4-4 4"/><path d="M12 2v8"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/></svg></div><div class="tt">Ejetar o pendrive?</div><div class="bd">KINGSTON · 16 GB. Os arquivos dele saem de Arquivos e do acesso pelo computador até você ligá-lo de novo.</div><div class="bts"><div class="bt">Cancelar</div><div class="bt primary">Ejetar</div></div></div></div>
+<script>
+// A referência 640x480 escalada como o launcher faz (render.rs): a escala
+// que cabe, e a altura que sobra vira mais linhas.
+const z = Math.min(innerWidth / 640, innerHeight / 480), el = document.getElementById('screen');
+el.style.height = innerHeight / z + 'px';
+el.style.transform = 'scale(' + z + ')';
+</script></body></html>

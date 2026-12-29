@@ -89,6 +89,27 @@
     withPanel(g, UI, rows, 4, ['ZERAR MEDIDOR DE BATERIA', 'Lê a bateria do zero, como se fosse nova'], { ratio: 0.58 });
     UI.footer(g, [['A', 'Escolher'], ['B', 'Voltar']]);
   }
+  // Armazenamento com o que dá para ejetar (m24, proposta): o segundo cartão
+  // (automount, /storage/games-external) e um pendrive (udevil,
+  // /var/media/<rótulo>). usb: false desenha a página depois de ejetar.
+  function storagePage(g, UI, sel, o = {}) {
+    UI.status(g, 'Armazenamento');
+    const rows = [
+      { sec: 'Cartões e pendrives' },
+      { t: 'Cartão do sistema' },
+      { t: 'Segundo cartão (ROMS)', r: 'Ejetar' },
+      ...(o.usb === false ? [] : [{ t: 'Pendrive (KINGSTON)', r: 'Ejetar' }]),
+      { sec: 'Opções' },
+      { t: 'Montar automaticamente', toggle: true }, { t: 'Armazenamento unificado', toggle: false },
+      { sec: 'Saves e backup' },
+      { t: 'Sincronizar saves', r: 'Indisponível' }, { t: 'Fazer backup' }, { t: 'Restaurar backup', dim: true },
+    ];
+    const panel = o.panel || (rows[sel].t === 'Pendrive (KINGSTON)'
+      ? ['PENDRIVE (KINGSTON)', 'vfat · 3,2 GB de 14,9 GB', 'A grava o que falta e solta o pendrive: depois é só tirar.']
+      : ['CARTÃO DO SISTEMA', 'ext4 · 3,3 GB de 15,6 GB']);
+    withPanel(g, UI, rows, sel, panel, { ratio: 0.58 });
+    UI.footer(g, o.hints || [['A', 'Ejetar'], ['B', 'Voltar']]);
+  }
   function withPanel(g, UI, rows, sel, panel, o = {}) {
     const top = 18, bottom = g.h - 17;
     if (g.wide) {
@@ -731,6 +752,60 @@
         ];
         withPanel(g, UI, rows, 5, ['TELA DE SISTEMAS', 'Lista ou Carrossel: um sistema por vez, ◀ ▶ para mudar.', 'Listas de jogos têm a sua: Lista, Prateleira ou Carrossel.'], { ratio: 0.58 });
         UI.footer(g, [['◀▶', 'Escolher'], ['B', 'Voltar']]);
+      },
+    },
+    {
+      id: 'm24-ejetar-armazenamento', group: 'Ejetar (proposta)', name: 'Armazenamento: segundo cartão e pendrive, cada um com Ejetar',
+      draw: (g, UI) => storagePage(g, UI, 3),
+    },
+    {
+      id: 'm24b-ejetar-pergunta', group: 'Ejetar (proposta)', name: 'Ejetar o pendrive? (A ejeta, B cancela)',
+      draw(g, UI) {
+        storagePage(g, UI, 3);
+        UI.dialog(g, {
+          title: 'Ejetar o pendrive?',
+          body: 'KINGSTON · 16 GB. Os arquivos dele saem de Arquivos e do acesso pelo computador até você ligá-lo de novo.',
+          buttons: ['Cancelar', 'Ejetar'], focus: 1, w: 280,
+        });
+      },
+    },
+    {
+      id: 'm24c-ejetar-andamento', group: 'Ejetar (proposta)', name: 'Ejetando (grava o que falta e desmonta)',
+      draw(g, UI) {
+        storagePage(g, UI, 3, { hints: [] });
+        UI.dialog(g, { title: 'Ejetando o pendrive…', body: 'Terminando de gravar. Não tire ainda.', buttons: [], w: 260 });
+      },
+    },
+    {
+      id: 'm24d-ejetar-pronto', group: 'Ejetar (proposta)', name: 'Pronto: a linha some e o aviso diz que pode tirar',
+      draw(g, UI) {
+        storagePage(g, UI, 2, { usb: false, panel: ['SEGUNDO CARTÃO (ROMS)', 'exfat · 41,2 GB de 119 GB', 'A grava o que falta e solta o cartão: depois é só tirar.'] });
+        UI.toast(g, 'Pode remover o pendrive', 'KINGSTON');
+      },
+    },
+    {
+      id: 'm24e-ejetar-em-uso', group: 'Ejetar (proposta)', name: 'Em uso: diz o que está usando, nada é desmontado',
+      draw(g, UI) {
+        storagePage(g, UI, 3);
+        UI.dialog(g, {
+          title: 'O pendrive está em uso',
+          body: 'O Archer Player está tocando uma música dele. Pare a música e tente de novo.',
+          buttons: ['OK'], focus: 0, w: 280,
+        });
+      },
+    },
+    {
+      id: 'm24f-ejetar-start', group: 'Ejetar (proposta)', name: 'Menu Start: Ejetar aparece só com algo removível ligado',
+      draw(g, UI) {
+        UI.status(g, 'Menu Start');
+        const rows = [
+          { sec: 'Ir para' }, { t: 'Jogos' },
+          { sec: 'Atalhos' }, { t: 'Configurações' }, { t: 'Atualização' }, { t: 'Brilho e volume' }, { t: 'Loja de módulos' },
+          { sec: 'Console' }, { t: 'Ejetar pendrive', r: 'KINGSTON' }, { t: 'Ejetar segundo cartão', r: 'ROMS' },
+          { t: 'Suspender' }, { t: 'Reiniciar' }, { t: 'Desligar' },
+        ];
+        UI.list(g, rows, { top: 18, bottom: g.h - 17, sel: 8 });
+        UI.footer(g, [['A', 'Abrir'], ['B', 'Fechar']]);
       },
     },
     { id: 'p1-verde', group: 'Paletas (pergunta aberta)', name: 'Paleta Verde (padrão proposto)', pal: 'verde', draw: (g, UI) => systems(g, UI) },
