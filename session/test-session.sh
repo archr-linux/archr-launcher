@@ -581,6 +581,22 @@ END'
 [ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = minimal ]
 [ "$(cat "$ARCHR_SESSION_RUN_DIR/fallback")" = full ]
 printf '%s\n' 'PASS the full launcher failing 3 times opens the Clássico'
+
+# The Clássico failing 3 times while the full one cannot load (a broken
+# library): the session stays on the Clássico instead of swapping to it.
+printf '#!/bin/sh\ncase "$1" in *archr-launcher) exit 127 ;; esac\nexit 0\n' >"$root/bin/loads-probe"
+chmod +x "$root/bin/loads-probe"
+export ARCHR_SESSION_LOADS="$root/bin/loads-probe"
+CASE_UI=minimal run_case classic-stays 'CRASH
+CRASH
+CRASH
+END'
+unset ARCHR_SESSION_LOADS
+[ "$(tail -n 1 "$CASE_DIR/launchers")" = archr-launcher-mini ]
+[ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = minimal ]
+[ ! -e "$ARCHR_SESSION_RUN_DIR/fallback" ]
+grep -q 'the full one cannot load (a library is missing or broken), staying on the minimal one' "$ARCHR_SESSION_LOG"
+printf '%s\n' 'PASS the Clássico stays when the full launcher cannot load'
 # A new install, never chosen: the session asks the launcher to ask (m21),
 # and asks again after a restart before the answer, cache or not.
 run_case ask 'END'

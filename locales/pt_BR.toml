@@ -3063,6 +3063,7 @@
 "player.news.ram_speed" = "Módulos: velocidade da RAM e undervolt testado passo a passo (RK3326)"
 "player.news.usb_eject" = "Pendrives aparecem na hora; Ejetar só libera quando é seguro"
 "player.news.update_card" = "Atualizações: o cartão de estado sempre mostra a versão"
+"player.news.launcher_fallback" = "Launcher: fica no Clássico quando o completo não consegue abrir"
 "player.news.fastforward" = "Ajuste de CPU vê o tempo em avanço rápido"
 "player.news.turbo_boost" = "Turbo só onde o kernel acelera a CPU"
 "player.news.shoulders" = "L1/R1 agem ao soltar: L1 + A captura a tela certa"

@@ -3063,6 +3063,7 @@
 "player.news.ram_speed" = "Module: RAM-Geschwindigkeit und schrittweise getestetes Undervolting (RK3326)"
 "player.news.usb_eject" = "USB-Sticks erscheinen sofort; Auswerfen meldet erst, wenn es sicher ist"
 "player.news.update_card" = "Updates: die Statuskarte zeigt immer die Version"
+"player.news.launcher_fallback" = "Startprogramm: bleibt beim Klassik, wenn das volle nicht starten kann"
 "player.news.fastforward" = "CPU-Module sehen die Schnellvorlauf-Zeit"
 "player.news.turbo_boost" = "Turbo nur, wo der Kernel die CPU hochtaktet"
 "player.news.shoulders" = "L1/R1 wirken beim Loslassen: L1 + A trifft den Bildschirm"

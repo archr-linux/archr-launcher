@@ -82,6 +82,9 @@ stop_sleep=sleep
 user_controller_db=/storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt
 packaged_controller_db=/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 error_report=/usr/bin/archr-error-report
+# Whether a launcher binary loads at all (every library it links found and
+# valid): the dynamic loader lists them and exits without running it.
+loads_probe=
 # Overrides are only for hermetic host tests, never read in normal operation.
 if [ "${ARCHR_SESSION_TEST:-0}" = 1 ]; then
     run_dir=${ARCHR_SESSION_RUN_DIR:?}
@@ -96,6 +99,7 @@ if [ "${ARCHR_SESSION_TEST:-0}" = 1 ]; then
     save_exit=${ARCHR_SESSION_SAVE_EXIT:?}
     sway_attempts=${ARCHR_SESSION_SWAY_ATTEMPTS:-100}
     sleep_bin=${ARCHR_SESSION_SLEEP:?}
+    loads_probe=${ARCHR_SESSION_LOADS:-}
     stop_sleep=${ARCHR_SESSION_STOP_SLEEP:?}
     user_controller_db=${ARCHR_SESSION_USER_CONTROLLER_DB:?}
     packaged_controller_db=${ARCHR_SESSION_PACKAGED_CONTROLLER_DB:?}
@@ -357,6 +361,17 @@ installed() {
         *) command -v "$1" >/dev/null 2>&1 ;;
     esac
 }
+# A launcher whose library is missing or broken on the card (a user's clone,
+# 2026-12-30: libSDL2_image "invalid ELF header", no network for
+# archr-lib-repair) exits 127 at once. Falling back to it from the other
+# launcher only swaps a working launcher for one that cannot start.
+loads() {
+    if [ -n "$loads_probe" ]; then
+        "$loads_probe" "$1"
+        return
+    fi
+    LD_TRACE_LOADED_OBJECTS=1 "$1" >/dev/null 2>&1
+}
 
 while :; do
     cap_log
@@ -394,7 +409,10 @@ while :; do
         if [ "$kind_failures" -ge 3 ]; then
             if [ "$kind" = minimal ]; then other=full other_bin=$launcher_full
             else other=minimal other_bin=$launcher_mini; fi
-            if installed "$other_bin" && set_launcher_ui "$other"; then
+            if installed "$other_bin" && ! loads "$other_bin"; then
+                session_log "The $kind launcher failed 3 times in a row; the $other one cannot load (a library is missing or broken), staying on the $kind one"
+                kind_failures=0
+            elif installed "$other_bin" && set_launcher_ui "$other"; then
                 printf '%s\n' "$kind" >"$run_dir/fallback" || :
                 session_log "The $kind launcher failed 3 times in a row; opening the $other one"
                 kind_failures=0
