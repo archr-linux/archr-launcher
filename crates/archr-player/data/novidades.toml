@@ -9,9 +9,10 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.21.26"
+version = "0.22.0"
 date = "2026-12-29"
 items = [
+  ["gauge", "player.news.ram_speed"],
   ["folder", "player.news.usb_eject"],
   ["newspaper", "player.news.update_card"],
   ["gamepad-2", "player.news.shoulders"],

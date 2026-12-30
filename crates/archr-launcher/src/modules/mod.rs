@@ -31,8 +31,14 @@ pub const DAEMONS: usize = 3;
 const INITIALIZE: Duration = Duration::from_secs(10);
 /// The CPU voltage offset, in µV, a `boot-tuning` module may ask for on
 /// every step at once: archr-boot-tuning's own range, in the regulators'
-/// 12.5 mV steps (-50 mV already hangs the top steps of some R36S chips).
-const BOOT_TUNING_OFFSET_UV: std::ops::RangeInclusive<i64> = -50_000..=25_000;
+/// 12.5 mV steps. Under `BOOT_TUNING_FREE_UV` (-50 mV already hangs the top
+/// steps of some R36S chips) the script takes a step only once its test
+/// passed, one step at a time, with runtime CPU voltages (RK3326, linux 48).
+const BOOT_TUNING_OFFSET_UV: std::ops::RangeInclusive<i64> = -150_000..=25_000;
+const BOOT_TUNING_FREE_UV: i64 = -50_000;
+/// The RAM speeds a `ddr-speed` module may pick, in MHz (0: the default);
+/// archr-ddr-speed checks each against what this board offers.
+const DDR_MHZ: [u64; 5] = [0, 450, 528, 666, 786];
 /// One step's voltage, in µV: the widest any rail of these SoCs takes.
 const BOOT_TUNING_UV: std::ops::RangeInclusive<u64> = 850_000..=1_450_000;
 const BOOT_TUNING_STEP_UV: i64 = 12_500;
@@ -1772,8 +1778,12 @@ impl Host {
         if permissions.iter().any(|p| p == "system:boot-tuning") {
             params["boot_tuning"] = json!({
                 "cpu_offset_uv": [BOOT_TUNING_OFFSET_UV.start(), BOOT_TUNING_OFFSET_UV.end()],
+                "free_uv": BOOT_TUNING_FREE_UV,
                 "step_uv": BOOT_TUNING_STEP_UV,
             });
+        }
+        if permissions.iter().any(|p| p == "system:ddr-speed") {
+            params["ddr_speed"] = json!({"mhz": DDR_MHZ});
         }
         self.send(
             key,
@@ -2920,12 +2930,19 @@ impl Host {
             Some("tuning_set") => "tuning_set",
             Some("tuning_reset") => "tuning_reset",
             Some("tuning_status") => "tuning_status",
+            Some("uv_test") => "uv_test",
+            Some("ddr_status") => "ddr_status",
+            Some("ddr_set") => "ddr_set",
+            Some("ddr_test") => "ddr_test",
             _ => return Err((-32602, "name")),
         };
         // The clock ceilings and the GPU benchmark are one permission.
         let permission = match name {
             "cpu_max" | "gpu_max" | "gpu_bench" => "perf-limits",
-            "cpu_offset" | "tuning_set" | "tuning_reset" | "tuning_status" => "boot-tuning",
+            "cpu_offset" | "tuning_set" | "tuning_reset" | "tuning_status" | "uv_test" => {
+                "boot-tuning"
+            }
+            "ddr_status" | "ddr_set" | "ddr_test" => "ddr-speed",
             other => other,
         };
         if !manifest.permissions.system.iter().any(|s| s == permission) {
@@ -3031,8 +3048,48 @@ impl Host {
                 (1, 1, Work::Output(command, 200))
             }
             "tuning_reset" => (5, 5, Work::Output(s(&["archr-boot-tuning", "reset"]), 200)),
-            // Every step with its stock voltage and range: a longer line.
-            "tuning_status" => (1, 1, Work::Output(s(&["archr-boot-tuning", "brief"]), 600)),
+            // Every step with its stock voltage and range, and the ladder of
+            // the deeper offsets: a longer line.
+            "tuning_status" => (1, 1, Work::Output(s(&["archr-boot-tuning", "brief"]), 1200)),
+            // The ~10 min test of one CPU offset under 0, started in the
+            // background; tuning_status follows it. The script takes a step
+            // only once the one above it passed.
+            "uv_test" => {
+                let v = params["value"]
+                    .as_i64()
+                    .filter(|v| {
+                        (*BOOT_TUNING_OFFSET_UV.start()..0).contains(v)
+                            && v % BOOT_TUNING_STEP_UV == 0
+                    })
+                    .ok_or((-32602, "value"))?;
+                let command = s(&["archr-boot-tuning", "test", "cpu", &v.to_string()]);
+                (30, 30, Work::Output(command, 200))
+            }
+            // The RAM speed: offered, in force, the test's state.
+            "ddr_status" => (1, 1, Work::Output(s(&["archr-ddr-speed", "status"]), 600)),
+            // One of the speeds, or 0 for the default; applied at once.
+            "ddr_set" => {
+                let v = params["value"]
+                    .as_u64()
+                    .filter(|v| DDR_MHZ.contains(v))
+                    .ok_or((-32602, "value"))?;
+                let value = if v == 0 {
+                    "auto".to_owned()
+                } else {
+                    v.to_string()
+                };
+                (
+                    5,
+                    5,
+                    Work::Output(s(&["archr-ddr-speed", "set", &value]), 200),
+                )
+            }
+            // The memory test of the experimental speed, in the background.
+            "ddr_test" => (
+                30,
+                30,
+                Work::Output(s(&["archr-ddr-speed", "test", "786"]), 200),
+            ),
             _ => {
                 if self.private {
                     return Err((-32001, "not while Settings are open"));
@@ -3104,8 +3161,8 @@ impl Host {
                 });
             }
             // The script's last line goes back to the module: plain text
-            // from the system's own script, at most 200 bytes (600 for the
-            // whole tuning table).
+            // from the system's own script, at most 200 bytes (1200 for the
+            // whole tuning table, 600 for the RAM's status).
             Work::Output(command, limit) => {
                 let bin = self.config.bin.clone();
                 thread::spawn(move || {

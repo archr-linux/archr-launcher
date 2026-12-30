@@ -434,6 +434,13 @@ pub fn permissions(manifest: &Manifest, names: &BTreeMap<String, String>) -> Vec
             "modules.perm_boot_tuning_detail",
             true,
         ),
+        // A speed the RAM cannot take hangs the console until it drops.
+        (
+            "ddr-speed",
+            "modules.perm_ddr_speed",
+            "modules.perm_ddr_speed_detail",
+            true,
+        ),
         (
             "brightness",
             "modules.perm_brightness",

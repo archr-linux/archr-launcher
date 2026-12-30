@@ -1703,9 +1703,10 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
     // longer than the 200 bytes of the other calls.
     let table = format!(
         "{{\"cpu\": [{}]}}",
-        vec!["[1416, 1350, 1350, 1300, 1375]"; 12].join(", ")
+        vec!["[1416, 1350, 1350, 1300, 1375]"; 30].join(", ")
     );
-    assert!(table.len() > 200 && table.len() < 600);
+    // With the ladder the table outgrew the first 600 bytes.
+    assert!(table.len() > 600 && table.len() < 1200);
     let script = format!(
         "#!/bin/sh\necho \"archr-boot-tuning $*\" >> \"{log}\"\n\
          [ \"$1\" = brief ] && echo '{table}'\n\
@@ -1731,7 +1732,7 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
     let lines = [
         call("o1", r#"{"name":"cpu_offset","value":-25000}"#),
         // Past the range, off the 12.5 mV step, a string.
-        call("o2", r#"{"name":"cpu_offset","value":-62500}"#),
+        call("o2", r#"{"name":"cpu_offset","value":-162500}"#),
         call("o3", r#"{"name":"cpu_offset","value":-5000}"#),
         call("o4", r#"{"name":"cpu_offset","value":"-25000; reboot"}"#),
         call(
@@ -1752,8 +1753,15 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
             r#"{"name":"tuning_set","value":{"table":"gpu","mhz":650,"uv":1500000}}"#,
         ),
         call("s1", r#"{"name":"tuning_status"}"#),
+        // The test of a step under 0; never 0, over, off the step, past the end.
+        call("u1", r#"{"name":"uv_test","value":-100000}"#),
+        call("u2", r#"{"name":"uv_test","value":0}"#),
+        call("u3", r#"{"name":"uv_test","value":12500}"#),
+        call("u4", r#"{"name":"uv_test","value":-101000}"#),
+        call("u5", r#"{"name":"uv_test","value":-162500}"#),
         // Not this module's.
         call("p1", r#"{"name":"cpu_max","value":0}"#),
+        call("p2", r#"{"name":"ddr_set","value":528}"#),
     ];
     fs::write(dir.join("go.jsonl"), lines.concat()).unwrap();
     let probe = Probe::new(base);
@@ -1761,19 +1769,26 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
     let log = base.join("module-data/desempenho/seen.log");
     let init = fs::read_to_string(&log).unwrap();
     assert!(
-        init.contains(r#""boot_tuning":{"cpu_offset_uv":[-50000,25000],"step_uv":12500}"#),
+        init.contains(
+            r#""boot_tuning":{"cpu_offset_uv":[-150000,25000],"free_uv":-50000,"step_uv":12500}"#
+        ),
         "{init}"
     );
+    assert!(!init.contains("ddr_speed"), "{init}");
     probe.invoke("desempenho", "go");
     let seen = until_all(
         &log,
-        &["o1", "o2", "o3", "o4", "t1", "t2", "t3", "t4", "s1", "p1"],
+        &[
+            "o1", "o2", "o3", "o4", "t1", "t2", "t3", "t4", "s1", "u1", "u2", "u3", "u4", "u5",
+            "p1", "p2",
+        ],
     );
     let refused = |id: &str, code: &str| answer(&seen, id).contains(code);
     let applied = r#""output":"{\"ok\": true, \"reboot\": true}""#;
     assert!(answer(&seen, "o1").contains(applied), "{seen}");
     assert!(answer(&seen, "t1").contains(applied), "{seen}");
-    for id in ["o2", "o3", "o4", "t2", "t3", "t4"] {
+    assert!(answer(&seen, "u1").contains(applied), "{seen}");
+    for id in ["o2", "o3", "o4", "t2", "t3", "t4", "u2", "u3", "u4", "u5"] {
         assert!(refused(id, "-32602"), "{id}: {seen}");
     }
     let whole = format!("\"output\":{}", serde_json::to_string(&table).unwrap());
@@ -1782,6 +1797,7 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
         "the whole table: {seen}"
     );
     assert!(refused("p1", "-32001"), "{seen}");
+    assert!(refused("p2", "-32001"), "{seen}");
     // Each call runs on its own thread: in any order.
     let ran = fs::read_to_string(base.join("system.log")).unwrap();
     let mut ran: Vec<_> = ran.lines().collect();
@@ -1792,6 +1808,7 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
             "archr-boot-tuning brief",
             "archr-boot-tuning offset cpu -25000",
             "archr-boot-tuning set cpu 1296 1312500",
+            "archr-boot-tuning test cpu -100000",
         ],
         "nothing else ran"
     );
@@ -1807,6 +1824,95 @@ fn boot_tuning_asks_only_for_voltages_in_the_regulators_steps() {
     assert!(answer(&seen, "r1").contains("\"result\""), "{seen}");
     let ran = fs::read_to_string(base.join("system.log")).unwrap();
     assert!(ran.lines().any(|l| l == "archr-boot-tuning reset"), "{ran}");
+}
+
+#[test]
+fn ddr_speed_picks_only_the_speeds_of_the_table() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    system_bin(base);
+    // archr-ddr-speed logs its arguments; status answers with its line.
+    let status = r#"{"supported":true,"mhz":666,"target":666,"setting":"auto","levels":[450,528,666,786],"default":666,"ddr_type":"lpddr3","tested":false,"pending":false,"busy":null,"test":null}"#;
+    let script = format!(
+        "#!/bin/sh\necho \"archr-ddr-speed $*\" >> \"{log}\"\n\
+         [ \"$1\" = status ] && echo '{status}'\n\
+         [ \"$1\" != status ] && echo '{{\"ok\":true}}'\nexit 0\n",
+        log = base.join("system.log").display()
+    );
+    let path = base.join("bin/archr-ddr-speed");
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = api_2(
+        base,
+        "desempenho",
+        "system = [\"ddr-speed\"]",
+        &["system:ddr-speed"],
+    );
+    let toml = fs::read_to_string(dir.join("module.toml")).unwrap();
+    fs::write(
+        dir.join("module.toml"),
+        toml.replace("api_version = 2", "api_version = 3"),
+    )
+    .unwrap();
+    let call = |id: &str, params: &str| rpc(id, "system.call", params);
+    let lines = [
+        call("d1", r#"{"name":"ddr_status"}"#),
+        call("d2", r#"{"name":"ddr_set","value":450}"#),
+        // Not a speed of the table, a string, a negative one.
+        call("d3", r#"{"name":"ddr_set","value":924}"#),
+        call("d4", r#"{"name":"ddr_set","value":"528; reboot"}"#),
+        call("d5", r#"{"name":"ddr_set","value":-1}"#),
+        call("d6", r#"{"name":"ddr_test"}"#),
+        // Not this module's.
+        call("d7", r#"{"name":"tuning_status"}"#),
+    ];
+    fs::write(dir.join("go.jsonl"), lines.concat()).unwrap();
+    let probe = Probe::new(base);
+    ready(base, &["desempenho"]);
+    let log = base.join("module-data/desempenho/seen.log");
+    let init = fs::read_to_string(&log).unwrap();
+    assert!(
+        init.contains(r#""ddr_speed":{"mhz":[0,450,528,666,786]}"#),
+        "{init}"
+    );
+    probe.invoke("desempenho", "go");
+    let seen = until_all(&log, &["d1", "d2", "d3", "d4", "d5", "d6", "d7"]);
+    let refused = |id: &str, code: &str| answer(&seen, id).contains(code);
+    let whole = format!("\"output\":{}", serde_json::to_string(status).unwrap());
+    assert!(answer(&seen, "d1").contains(&whole), "{seen}");
+    assert!(answer(&seen, "d2").contains(r#"{\"ok\":true}"#), "{seen}");
+    assert!(answer(&seen, "d6").contains(r#"{\"ok\":true}"#), "{seen}");
+    for id in ["d3", "d4", "d5"] {
+        assert!(refused(id, "-32602"), "{id}: {seen}");
+    }
+    assert!(refused("d7", "-32001"), "{seen}");
+    let ran = fs::read_to_string(base.join("system.log")).unwrap();
+    let mut ran: Vec<_> = ran.lines().collect();
+    ran.sort_unstable();
+    assert_eq!(
+        ran,
+        [
+            "archr-ddr-speed set 450",
+            "archr-ddr-speed status",
+            "archr-ddr-speed test 786",
+        ],
+        "nothing else ran"
+    );
+    // The default is "auto", after the 5 s between two changes.
+    std::thread::sleep(Duration::from_millis(5_100));
+    fs::write(
+        dir.join("auto.jsonl"),
+        call("a1", r#"{"name":"ddr_set","value":0}"#),
+    )
+    .unwrap();
+    probe.invoke("desempenho", "auto");
+    let seen = until(&log, "\"id\":\"a1\"");
+    assert!(answer(&seen, "a1").contains("\"result\""), "{seen}");
+    let ran = fs::read_to_string(base.join("system.log")).unwrap();
+    assert!(
+        ran.lines().any(|l| l == "archr-ddr-speed set auto"),
+        "{ran}"
+    );
 }
 
 #[test]

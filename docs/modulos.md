@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 6
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.21.26), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.22.0), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -202,7 +202,8 @@ usuário do próprio módulo. O valor também chega no `initialize` e no
 | `system = ["cpu-profile"]` | em `launch.before`, pode escolher o governador daquela abertura (API 2) | "Escolhe o perfil de CPU de um jogo" |
 | `system = ["cpu-tune"]` | em `launch.before`, pode escolher o teto de CPU daquela abertura; recebe a medida do jogo no `game.ended` (API 3) | "Ajusta a CPU de cada jogo" |
 | `system = ["perf-limits"]` | `system.call` define o teto de CPU e de GPU de todos os jogos, mantido ao reiniciar, e roda o benchmark de GPU (API 3; seção 9.3) | "Limita os clocks da CPU e da GPU" (âmbar) |
-| `system = ["boot-tuning"]` | `system.call` muda as tensões da CPU e da GPU a partir do próximo boot, com volta automática às de fábrica (API 3; seção 9.4) | "Muda as tensões da CPU e da GPU" (âmbar) |
+| `system = ["boot-tuning"]` | `system.call` muda as tensões da CPU e da GPU (no RK3326 a da CPU na hora, a partir do launcher 0.22.0), com volta automática às de fábrica, e testa um undervolt mais fundo passo a passo (API 3; seção 9.4) | "Muda as tensões da CPU e da GPU" (âmbar) |
+| `system = ["ddr-speed"]` | `system.call` lê e muda a velocidade da RAM, na hora, e testa a velocidade experimental (API 3; seção 9.5; launcher 0.22.0) | "Muda a velocidade da RAM" (âmbar) |
 | `system = ["brightness"]` | `system.call` muda o brilho, 10–100 % (API 2) | "Muda o brilho da tela" |
 | `system = ["volume"]` | `system.call` muda o volume, 0–100 % (API 2) | "Muda o volume" |
 | `system = ["wifi"]` | `system.call` liga ou desliga o Wi-Fi (API 2) | "Liga e desliga o Wi-Fi" (âmbar) |
@@ -923,38 +924,105 @@ Exemplo: o módulo `desempenho` (`archr-linux/archr-module-desempenho`).
 
 ### 9.4 `system = ["boot-tuning"]`
 
-As **tensões da CPU e da GPU** e dois passos novos de CPU (1200 e 1296 MHz),
-a partir do próximo boot. `archr-boot-tuning` grava
-`/flash/overlays/tuning.dtbo` (nunca o DTB do sistema, que os updates trocam)
-e o põe no `FDTOVERLAYS` do `extlinux.conf`. Tudo em µV, nos passos de
-12,5 mV do regulador (RK817). O launcher confere a forma do valor e o script
-confere cada passo contra a tabela de fábrica.
+As **tensões da CPU e da GPU** e dois passos novos de CPU (1200 e 1296 MHz).
+`archr-boot-tuning` grava `/flash/overlays/tuning.dtbo` (nunca o DTB do
+sistema, que os updates trocam) e o põe no `FDTOVERLAYS` do `extlinux.conf`.
+Tudo em µV, nos passos de 12,5 mV do regulador (RK817). O launcher confere a
+forma do valor e o script confere cada passo contra a tabela de fábrica.
 
-- `initialize` traz `boot_tuning: {cpu_offset_uv: [-50000, 25000], step_uv: 12500}`.
-- `tuning_status` devolve a tabela numa linha JSON (até 600 bytes):
+**CPU na hora (RK3326, kernel com `px30_cpu_volt`, linux 48).** Os passos de
+CPU saem do overlay: todo boot começa nas tensões de fábrica e o script as
+move depois que o sistema sobe, e cada mudança vale na hora (`reboot: false`).
+Um travamento sob carga cai no watchdog e o boot seguinte já começa nas de
+fábrica. A GPU continua no overlay, a partir do próximo boot. Um overlay
+antigo com passos de CPU perde esses passos no primeiro boot depois do update.
+No RK3562 nada disso existe: lá o undervolt da CPU deixa o clock real mais
+baixo (PVTPLL) e `tuning_status` continua `supported: false`.
+
+- `initialize` traz `boot_tuning: {cpu_offset_uv: [-150000, 25000],
+  free_uv: -50000, step_uv: 12500}`.
+- `tuning_status` devolve a tabela numa linha JSON (até 1200 bytes):
   `{"cpu": [[MHz, escolhido, fábrica, mín, máx], ...], "gpu": [...],
   "pending", "reverted", "supported"}`, tensões em mV (podem ter ,5).
   `escolhido` 0 é a tensão de fábrica, ou passo desligado; `fábrica` 0 é um
-  passo novo. `supported: false` quando o aparelho não tem tabela.
+  passo novo; `mín` já segue a escada (abaixo). `supported: false` quando o
+  aparelho não tem tabela. Com a CPU na hora vêm também `runtime: true`,
+  `offset` (o deslocamento comum de todos os passos, ou `null`), `free`
+  (-50), `passed` (o degrau mais fundo aprovado, 0 sem nenhum), `next` (o
+  próximo degrau que pode ser testado, ou `null`), `trial` (`{offset, boots,
+  min}`: boots e minutos que faltam, ou `null`), `test` (`{state: "running"
+  | "passed" | "failed" | "stopped", offset, left, reason}` do último teste,
+  ou `null`) e `busy` (`"cpu"` com um teste ou período de teste da CPU,
+  `"ddr"` com a RAM em teste, ou `null`).
 - `tuning_set` com `{table: "cpu" | "gpu", mhz, uv}` grava um passo; `uv` 0
   volta à tensão de fábrica, ou desliga um passo novo.
 - `cpu_offset` (µV) põe todos os passos de CPU à mesma distância da tensão de
   fábrica; um passo novo ligado parte da tensão de fábrica do passo acima.
-- `tuning_reset` volta tudo ao de fábrica.
-- As escritas respondem a linha do script: `{"ok": true, "reboot": true}`
-  ou `{"ok": false, "error": "out_of_range" | "no_step" | "no_stock"}`. O
-  módulo diz ao usuário que vale no próximo boot; o launcher não reinicia.
-- Faixas do script: CPU de 50 mV abaixo a 25 mV acima da tensão de fábrica
-  (-50 mV já trava os passos altos de alguns R36S); passos novos entre as
-  tensões de fábrica dos passos vizinhos; GPU só entre 1,1 V, o piso do
-  vdd_logic que também alimenta a RAM (abaixo disso a memória se corrompe),
-  e a tensão de fábrica, que é o teto do regulador.
-- **A volta é automática.** Com um ajuste ativo, o initramfs arma o watchdog
-  (30 s) e conta os boots em `/flash/tuning.trial`; o desligamento normal
-  zera a conta. Dois boots seguidos sem desligar direito (um travamento, o
-  watchdog reiniciando) e o terceiro põe de volta o overlay neutro e avisa o
-  jogador. Testado no R36S a -50 mV: dois travamentos e as tensões de fábrica
-  de volta em menos de 2 minutos, sem tocar no console.
+- `uv_test` (µV, de -12500 a -150000) começa o teste de um degrau, cerca de
+  10 min, em segundo plano, e responde logo `{"ok": true, "started": true,
+  "offset", "seconds"}`; o módulo acompanha por `tuning_status`.
+- `tuning_reset` volta tudo ao de fábrica (o que a escada aprendeu fica).
+- As escritas respondem a linha do script: `{"ok": true, "reboot": true |
+  false}` ou `{"ok": false, "error": ...}`, com `out_of_range`, `no_step`,
+  `no_stock`, e com a CPU na hora `locked` (degrau ainda não aprovado),
+  `trial` (mais fundo que o período de teste em curso), `testing`,
+  `ddr_busy` (a RAM está em teste), `no_runtime`, `kernel`. O launcher não
+  reinicia.
+- **A escada (CPU na hora).** De 0 a -50 mV, livre. De -62,5 a -100 mV
+  ("avançado") e de -112,5 a -150 mV ("extremo"), um degrau por vez: -62,5
+  pode ser testado logo; cada degrau abaixo só depois que o de cima passou no
+  teste. O teste: os 4 núcleos no passo mais alto com contas conferidas
+  (SHA-256, zlib, inteiros grandes: o mesmo resultado em toda volta) por 70%
+  do tempo, depois os outros passos, um memtester de 64 MB junto, e para
+  (sem reprovar) acima de 90 °C. Passou: o valor salvo é o degrau + 12,5 mV,
+  em período de teste por 5 boots limpos ou 3 h; um boot sujo nesse período
+  volta na hora ao de antes, com aviso. Fora do período de teste, dois boots
+  sujos seguidos voltam às de fábrica. Uma mudança por vez: nada na CPU
+  enquanto a RAM está em teste, e o contrário.
+- Faixas do script: CPU de 50 mV abaixo (até 150 pela escada) a 25 mV acima
+  da tensão de fábrica, nunca abaixo de 850 mV; passos novos entre as tensões
+  de fábrica dos passos vizinhos; GPU só entre 1,1 V, o piso do vdd_logic
+  que também alimenta a RAM (abaixo disso a memória se corrompe), e a tensão
+  de fábrica, que é o teto do regulador.
+- **A volta é automática.** Com um ajuste no overlay, o initramfs arma o
+  watchdog (30 s) e conta os boots em `/flash/tuning.trial`; o desligamento
+  normal zera a conta. Dois boots seguidos sem desligar direito (um
+  travamento, o watchdog reiniciando) e o terceiro põe de volta o overlay
+  neutro e avisa o jogador. Testado no R36S a -50 mV: dois travamentos e as
+  tensões de fábrica de volta em menos de 2 minutos, sem tocar no console.
+  Com a CPU na hora a conta é do próprio script (`/storage/.config/archr-tuning`).
+
+### 9.5 `system = ["ddr-speed"]`
+
+A **velocidade da RAM**, na hora, sem reiniciar (launcher 0.22.0). No RK3326
+o `px30_dmc` sobe com a RAM a 528 MHz e `archr-ddr-speed` leva ao valor do
+usuário (`system.ddr.mhz`) assim que o sistema sobe. No RK3562 quem treina a
+RAM é o loader no eMMC: só a leitura existe e toda mudança é recusada.
+
+- `initialize` traz `ddr_speed: {mhz: [0, 450, 528, 666, 786]}` (0 é o
+  padrão).
+- `ddr_status` devolve uma linha JSON (até 600 bytes): `{"supported", "mhz"
+  (a velocidade agora), "target", "setting" ("auto" ou MHz), "levels" (as da
+  placa), "default" (666), "ddr_type", "tested" (786 aprovado), "pending"
+  (velocidade nova ainda não confirmada), "busy" ("cpu" | "ddr" | null),
+  "test" ({state: "running" | "passed" | "failed", mhz, mb, reason} ou
+  null)}`. No RK3562: `{"supported": false, "mhz": 920}`.
+- `ddr_set` com 0, 450, 528, 666 ou 786 grava e aplica na hora:
+  `{"ok": true, "mhz"}` ou `{"ok": false, "error": "not_offered" |
+  "needs_test" | "testing" | "cpu_busy" | "switch" | "unsupported"}`.
+- `ddr_test` começa o teste de 786 MHz em segundo plano (memtester de até
+  300 MB com a RAM trocando 666↔786 a cada meio segundo, depois 64 MB a 786)
+  e responde `{"ok": true, "started": true, "mhz": 786, "mb"}`; aprovado,
+  786 fica salvo e em uso.
+- As velocidades: 450 "Economia", 528 "Seguro", 666 "Padrão" e 786
+  "Experimental". O 786 só existe nas placas cuja árvore de fábrica o usa (R36S
+  original e Soy Sauce, não os clones), com RAM LPDDR3/LPDDR4 (o DDR3-1333
+  não aguenta, e o loader só diz o tipo), e só depois do teste. Nenhuma pede
+  tensão nova: o vdd_logic já fica em 1,1 V pela GPU.
+- **A volta é automática.** Uma troca que o kernel não faz, ou dois boots
+  seguidos que acabam antes dos 180 s de confirmação (um travamento logo
+  depois de uma mudança conta como o segundo), descem um nível (786 → 666 →
+  528) e avisam o jogador.
 
 ## 10. API 4 — apps
 
