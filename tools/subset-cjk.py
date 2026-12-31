@@ -21,7 +21,9 @@ def main():
     if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA256:
         raise SystemExit("Expected the unmodified Noto Sans CJK SC Regular Sans2.004 font")
     catalog = tomllib.loads((ROOT / "locales/zh_CN.toml").read_text())
-    strings = [s for value in catalog.values()
+    # The panel's page (webpanel.*) is drawn by the browser, with its fonts.
+    strings = [s for key, value in catalog.items()
+               if not key.startswith("webpanel.")
                for s in (value.values() if isinstance(value, dict) else [value])]
     # Include uppercase headings and the autonym visible in every locale.
     text = "".join(strings) + "".join(strings).upper() + "简体中文"

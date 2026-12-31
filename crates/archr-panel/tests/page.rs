@@ -14,7 +14,7 @@ const LANGUAGES: [&str; 6] = ["en", "pt_BR", "es", "de", "ru", "zh_CN"];
 type Texts = BTreeMap<String, BTreeMap<String, String>>;
 
 fn texts(language: &str) -> Texts {
-    I18n::load(Path::new("/nonexistent"), Some(language), None).section("panel.")
+    I18n::load(Path::new("/nonexistent"), Some(language), None).section("webpanel.")
 }
 
 /// What stands between `open` and `close`, everywhere in `s`.
@@ -74,7 +74,7 @@ fn every_text_of_the_page_is_in_every_language() {
         .unwrap();
         let t = texts(l);
         for (k, forms) in &english {
-            assert!(source.contains(&format!("\"panel.{k}\" = ")), "{l}: {k}");
+            assert!(source.contains(&format!("\"webpanel.{k}\" = ")), "{l}: {k}");
             let marks = |f: &BTreeMap<String, String>| -> BTreeSet<String> {
                 let all = f.values().flat_map(|s| between(s, "{", '}'));
                 all.map(str::to_owned).collect()

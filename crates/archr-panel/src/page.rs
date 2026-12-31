@@ -48,7 +48,7 @@ pub fn texts(app: &App) -> Response {
     let system = std::env::var("LANG").ok();
     let catalog = I18n::load(&app.at(LOCALES), language.as_deref(), system.as_deref());
     let texts: Map<String, Value> = catalog
-        .section("panel.")
+        .section("webpanel.")
         .into_iter()
         .map(|(key, mut forms)| {
             let value = match forms.len() {

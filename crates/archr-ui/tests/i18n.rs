@@ -369,6 +369,8 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 
 /// Config entries and file names that look like catalog keys.
 const CONFIG_KEYS: &[&str] = &[
+    // The game list a folder keeps (worker.rs tests).
+    "gamelist.xml",
     // The Clássico's own settings (System › Clássico).
     "launcher.mini.palette",
     "launcher.mini.large_text",

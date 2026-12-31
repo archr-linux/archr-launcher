@@ -1414,6 +1414,10 @@ mod tests {
         let catalog: toml::Table =
             toml::from_str(include_str!("../../../locales/zh_CN.toml")).unwrap();
         for (key, value) in catalog {
+            // The page's texts are drawn by the browser, with its own fonts.
+            if key.starts_with("webpanel.") {
+                continue;
+            }
             let strings: Vec<&str> = if let Some(s) = value.as_str() {
                 vec![s]
             } else {
