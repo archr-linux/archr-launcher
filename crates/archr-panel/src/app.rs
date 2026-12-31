@@ -2,8 +2,9 @@
 //! which answer.
 use crate::actions;
 use crate::files;
-use crate::http::{Content, Request, Response};
+use crate::http::{Request, Response};
 use crate::jobs::{self, Jobs};
+use crate::page;
 use crate::playtime::{self, Lists};
 use crate::screen::{self, Screen};
 use crate::session::{self, Sessions};
@@ -332,11 +333,8 @@ impl App {
 
     fn page(&self, r: &Request) -> Response {
         match (r.method.as_str(), r.path.as_str()) {
-            ("GET", "/") => Response::new(
-                200,
-                "text/html; charset=utf-8",
-                Content::Fixed(include_bytes!("../assets/index.html")),
-            ),
+            ("GET", "/texts.json") => page::texts(self),
+            ("GET", path) => page::asset(path),
             _ => Response::error(404, "not_found"),
         }
     }

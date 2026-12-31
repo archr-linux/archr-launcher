@@ -42,6 +42,9 @@ pub fn status(app: &App) -> Response {
         "temperature": temperature(app),
         "cpu_mhz": cpu(app),
         "gpu_mhz": gpu(app),
+        // gpudriver writes the setting before the first game.
+        "gpu_driver": app.setting("gpu.driver"),
+        "wifi": wifi(app),
         "memory": memory(app),
         "storage": storage(app),
         "uptime": uptime.map(|u| u as u64),
@@ -89,6 +92,21 @@ fn battery(app: &App) -> Option<Value> {
         (charge > 0 && drain >= 50_000).then(|| charge as u64 * 60 / drain)
     });
     Some(json!({ "percent": percent, "state": state, "minutes": minutes.flatten() }))
+}
+
+/// How well the network is heard: the driver's signal level, in dBm.
+fn wifi(app: &App) -> Option<&'static str> {
+    let table = text(&app.at("/proc/net/wireless"))?;
+    let level = table.lines().find_map(|l| {
+        let (_, fields) = l.split_once(':')?;
+        let level = fields.split_whitespace().nth(2)?.trim_end_matches('.');
+        level.parse::<i32>().ok().filter(|l| *l < 0)
+    })?;
+    Some(match level {
+        -60.. => "strong",
+        -72.. => "fair",
+        _ => "weak",
+    })
 }
 
 /// The processor's, in whole degrees.

@@ -1,1 +1,54 @@
-<!doctype html><title>ArcherOS</title>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>ArcherOS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/panel.css">
+<script src="/panel.js" defer></script>
+</head><body>
+<svg width="0" height="0" hidden id="icons" aria-hidden="true"><symbol id="folder" viewBox="0 0 22 22"><path fill="#00A6FF" d="M2 5a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></symbol><symbol id="file" viewBox="0 0 22 22"><path fill="none" stroke="#535a78" stroke-width="1.6" d="M5 2.5h8l4 4v13H5zM13 2.5v4h4"/></symbol></svg>
+<div class="app" id="app" hidden>
+<aside><div class="brand"><img src="/icon.svg" alt="">ArcherOS</div>
+<nav id="nav" data-ta="nav.label">
+<a href="#home" data-t="nav.home"></a><a href="#files" data-t="nav.files"></a><a href="#playing" data-t="nav.playing"></a><a href="#time" data-t="nav.time"></a><a href="#system" data-t="nav.system"></a><a href="#screen" data-t="nav.screen"></a>
+</nav>
+<div class="foot"><b id="name"></b><span id="foot"></span><button id="lockb" data-t="lock.lock"></button></div></aside>
+<main>
+<p class="warn" id="offline" role="status" data-t="offline" hidden></p>
+<p class="warn" id="factory" data-t="lock.factory" hidden></p>
+
+<section id="s-home" hidden><h1 data-t="home.title"></h1>
+<div class="playing"><div class="con"><img class="body" src="/r36s.svg" alt=""><img class="scr" alt="" data-tl="screen.alt" hidden><span class="off" hidden></span></div>
+<div><p class="lead" id="h-state"></p><h2 id="h-game"></h2><p id="h-more"></p>
+<div class="row"><a class="btn go" href="#screen" data-t="home.see"></a><a class="btn" href="#playing" id="h-detail" data-t="home.details"></a></div></div></div>
+<div class="nums"><div><b id="n-bat"></b><span id="n-bat-t"></span></div><div><b id="n-temp"></b><span data-t="home.cpu"></span></div><div><b id="n-free"></b><span data-t="home.free"></span></div><div><b id="n-week"></b><span data-t="home.week"></span></div></div>
+<div class="two"><div><h2 data-t="home.recent"></h2><ul class="list" id="recent"></ul></div>
+<div><h2 data-t="home.send"></h2><p data-t="home.send_text"></p><div class="row"><a class="btn go" href="#files" data-t="home.open_files"></a></div></div></div></section>
+
+<section id="s-files" hidden><h1 data-t="nav.files"></h1><p class="warn" id="paused" data-t="files.paused" hidden></p>
+<div class="files"><div><div class="places" id="places"></div><div class="space" id="space" hidden><div class="bar"><i></i></div><span></span></div>
+<label class="adv"><input type="checkbox" id="adv"><span data-t="files.advanced"></span></label></div>
+<div><div class="crumb" id="crumb"></div>
+<div class="tools"><div class="row"><label class="file go"><span data-t="files.send"></span><input type="file" id="fup" multiple></label><label class="file"><span data-t="files.send_folder"></span><input type="file" id="dup" webkitdirectory></label><button id="mk" data-t="files.new_folder"></button></div><input type="search" id="q" data-tp="files.search" data-ta="files.search"><select id="sort" data-ta="files.sort"><option value="n" data-t="files.by_name"></option><option value="s" data-t="files.by_size"></option><option value="d" data-t="files.by_date"></option></select></div>
+<div class="row sel" id="sel" hidden><span id="seln"></span><div class="row"><button data-act="download" data-t="files.download"></button><button data-act="move" data-t="files.move"></button><button data-act="copy" data-t="files.copy"></button><button data-act="rename" id="ren" data-t="files.rename"></button><button data-act="delete" class="bad" data-t="files.delete"></button></div></div>
+<table><thead><tr><th><input type="checkbox" id="all" data-ta="files.all"></th><th data-t="files.name"></th><th class="r" data-t="files.size"></th><th class="r dt" data-t="files.changed"></th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note" id="cut" data-t="files.truncated" hidden></p>
+<div class="drop" id="drop" data-t="files.drop"></div><div class="up" id="up"></div></div></div></section>
+
+<section id="s-playing" hidden><h1 id="p-title"></h1><div class="remote"><div class="con"><img class="body" src="/r36s.svg" alt=""><img class="scr" alt="" data-tl="screen.alt" hidden><span class="off" hidden></span></div>
+<div><h2 class="big" id="p-game"></h2><dl id="p-list"></dl>
+<div class="row gap"><button class="go" data-shot data-t="screen.capture"></button><button id="save" data-t="playing.save"></button></div><p class="note gap" id="p-note"></p></div></div></section>
+
+<section id="s-time" hidden><h1 id="t-title"></h1><div class="weeks" id="weeks"></div><div class="two"><div class="top10"><h2 id="t-top"></h2><div id="top"></div></div><div id="t-sys"><h2 data-t="time.by_system"></h2><ul class="list" id="bysys"></ul></div></div><p class="note gap" id="t-since"></p></section>
+
+<section id="s-system" hidden><h1 data-t="nav.system"></h1><div class="two"><div><h2 data-t="system.console"></h2><dl id="y-list"></dl></div>
+<div><h2 data-t="system.space"></h2><div class="top10" id="y-space"></div>
+<h2 class="later" data-t="system.actions"></h2><div class="row"><button id="report" data-t="system.report"></button><button id="reboot" data-t="system.reboot"></button><button class="bad" id="poweroff" data-t="system.poweroff"></button></div></div></div></section>
+
+<section id="s-screen" hidden><h1 data-t="nav.screen"></h1><div class="remote"><div class="con"><img class="body" src="/r36s.svg" alt=""><img class="scr" alt="" data-tl="screen.alt" hidden><span class="off" hidden></span></div>
+<div><h2 data-t="screen.live"></h2><p data-t="screen.text"></p><dl><dt data-t="screen.rate"></dt><dd id="rate"></dd></dl><div class="row gap"><button class="go" data-shot data-t="screen.capture"></button></div><p class="note gap" data-t="screen.slow"></p></div></div></section>
+</main></div>
+<div class="lock" id="lock" hidden><form id="lf"><img src="/icon.svg" alt=""><h1 id="lname"></h1><label for="pw" data-t="lock.password"></label><input type="password" id="pw" autocomplete="current-password"><button class="go" id="enter" data-t="lock.enter"></button><p id="lerr" class="err" role="alert"></p><p data-t="lock.help"></p><p class="small" data-t="lock.plain"></p></form></div>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><p id="dp"></p><div id="df"></div><div class="row"><button id="dn" data-t="cancel"></button><button class="go" id="dy"></button></div></dialog>
+<div id="toast" role="status"></div>
+</body></html>

@@ -99,6 +99,20 @@ impl I18n {
     pub fn has(&self, key: &str) -> bool {
         key.contains('.') && (self.catalog.contains_key(key) || self.english.contains_key(key))
     }
+    /// Every key under `prefix`, without it, and its forms by plural
+    /// category ("other" alone when it has one form); a key the language
+    /// lacks comes in English.
+    pub fn section(&self, prefix: &str) -> BTreeMap<String, BTreeMap<String, String>> {
+        let forms = |e: &Entry| match e {
+            Entry::Text(s) => BTreeMap::from([("other".to_owned(), s.clone())]),
+            Entry::Plural(forms) => forms.clone(),
+        };
+        self.english
+            .iter()
+            .chain(&self.catalog)
+            .filter_map(|(k, e)| Some((k.strip_prefix(prefix)?.to_owned(), forms(e))))
+            .collect()
+    }
     pub fn text(&self, key: &str) -> String {
         self.lookup(key, None).to_owned()
     }

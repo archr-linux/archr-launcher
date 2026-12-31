@@ -223,3 +223,30 @@ fn a_mark_left_by_a_run_that_died_is_no_game() {
     );
     assert_eq!(a.code, 200, "files stayed locked");
 }
+
+#[test]
+fn the_wifi_is_said_in_three_steps() {
+    let c = Console::new();
+    assert_eq!(c.get("/api/status").json()["wifi"], Value::Null);
+    let head = "Inter-| sta-|   Quality |\n face | tus | link level noise |\n";
+    for (level, said) in [
+        ("-22.", "strong"),
+        ("-60.", "strong"),
+        ("-61.", "fair"),
+        ("-72.", "fair"),
+        ("-73.", "weak"),
+    ] {
+        c.put(
+            "/proc/net/wireless",
+            format!("{head} wlan0: 0000   70.  {level}  -256        0\n"),
+        );
+        assert_eq!(c.get("/api/status").json()["wifi"], said, "{level}");
+    }
+    c.put(
+        "/proc/net/wireless",
+        format!("{head} wlan0: 0000   0.  0.  0  0\n"),
+    );
+    assert_eq!(c.get("/api/status").json()["wifi"], Value::Null);
+    c.setting("gpu.driver", "panfrost");
+    assert_eq!(c.get("/api/status").json()["gpu_driver"], "panfrost");
+}

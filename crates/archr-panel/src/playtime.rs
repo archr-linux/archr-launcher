@@ -166,10 +166,18 @@ pub fn playtime(app: &App) -> Response {
         .filter(|p| p.start > 0)
         .map(|p| (p.start, p.seconds))
         .collect();
+    let playing = app.pause().mark().map(|mark| {
+        let rom = app.rom(&mark[0]);
+        json!({
+            "seconds": games.get(&rom).map_or(0, |g| g.seconds),
+            "count": listed.get(rom.as_path()).map_or(0, |l| l.playcount),
+        })
+    });
     let days = week(&dated, now, &console_offset);
     let list = |v: Vec<Value>| Value::Array(v);
     Response::json(&json!({
         "since": dated.iter().map(|d| d.0).min(),
+        "playing": playing,
         "week": list(days.iter().map(|(d, s)| json!({ "day": d, "seconds": s })).collect()),
         "top": list(top.iter().take(TOP).map(|(rom, g)| json!({
             "name": name(rom), "system": system(&g.system), "seconds": g.seconds,

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320" role="img" aria-label="ArcherOS">
+<rect x="-160" y="-160" width="320" height="320" fill="#050C32"/>
+<g id="symbol" fill="#050C32">
+<path fill="#00F4F4" d="M0 -123 -140 123 -22 65V56H-39L0 2Z"/>
+<path fill="#00A6FF" d="M0 -123 140 123 22 65V56H39L0 2Z"/>
+<path d="M-62 7H-48V21H-34V35H-48V49H-62V35H-76V21H-62Z"/>
+<circle cx="56" cy="12" r="8.5"/>
+<circle cx="72" cy="28" r="8.5"/>
+<circle cx="56" cy="44" r="8.5"/>
+<circle cx="40" cy="28" r="8.5"/>
+</g>
+</svg>

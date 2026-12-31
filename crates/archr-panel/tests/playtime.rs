@@ -182,6 +182,15 @@ fn the_page_gets_the_week_the_games_and_the_systems() {
         json!({ "name": "Azure", "system": "Game Boy Advance", "start": t - 120, "seconds": 60 })
     );
     assert_eq!(v["recent"].as_array().unwrap().len(), 2, "one line a game");
+    assert_eq!(v["playing"], Value::Null);
+    c.put(
+        "/run/archr/current-game",
+        "/roms/gba/a.gba\n1\ngba\nretroarch\nmgba\n",
+    );
+    assert_eq!(
+        c.get("/api/playtime").json()["playing"],
+        json!({ "seconds": 660, "count": 14 })
+    );
     let days = v["week"].as_array().unwrap();
     assert_eq!(
         days.iter()
