@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Maquete: painel do ArcherOS no navegador</title>
+<meta name="claude:search" content="Maquete navegável do painel do ArcherOS aberto no navegador do computador ou do celular. Mostra início, arquivos, jogo em andamento, tempo de jogo, sistema, tela remota e entrada com senha. Menu lateral azul-marinho e botões ciano; dá para selecionar, renomear, mover e apagar arquivos de exemplo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{--navy:#050C32;--cyan:#00F4F4;--blue:#00A6FF;--link:#0a5b9c;--ink:#0b1233;--soft:#535a78;--line:#d8dcea;--pick:#d5fbfb;--bg:#FCFCFF;--red:#b3262b;color-scheme:light;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Onest,system-ui,sans-serif;overflow-x:clip}
+*{box-sizing:border-box;min-width:0}
+h1{font-size:34px;line-height:1.1;margin:0 0 20px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:20px;line-height:1.25;margin:0 0 12px;font-weight:600}
+p{margin:0 0 12px;max-width:66ch}
+button,.file{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+button:hover,.file:hover{border-color:var(--ink)}
+button.go,.file.go{background:var(--cyan);border-color:var(--cyan);color:var(--navy)}
+button.go:hover,.file.go:hover{background:#4ff8f8}
+button.bad{color:var(--red)}button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+:focus-visible,.file:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+input[type=text],input[type=search],input[type=password],select{font:inherit;min-height:44px;width:100%;padding:0 12px;border:1.5px solid #a9b0c9;border-radius:8px;background:#fff;color:var(--ink)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--navy);margin:0}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+aside{background:var(--navy);color:#fff;padding:20px 12px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;padding:0 8px}
+.brand img{width:38px;height:38px}
+nav{display:flex;flex-direction:column;gap:2px}
+nav a{color:#c9d1ee;text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:500;min-height:44px;display:flex;align-items:center;white-space:nowrap}
+nav a:hover{color:#fff;background:#121b4d}nav a[aria-current]{background:var(--cyan);color:var(--navy);font-weight:600}
+.foot{margin-top:auto;padding:0 8px;font-size:14px;color:#c9d1ee}.foot b{display:block;color:#fff;font-size:15px}
+.foot button{margin-top:12px;width:100%;justify-content:center;background:none;color:#fff;border-color:#3a467e}.foot button:hover{border-color:#fff}
+main{padding:32px 40px 56px;max-width:1180px;width:100%}
+.note{font-size:14px;color:var(--soft)}
+[hidden]{display:none!important}
+.playing{background:var(--navy);color:#fff;border-radius:16px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:28px 32px 0;overflow:hidden;margin-bottom:32px}
+.playing .con{align-self:end;height:236px;overflow:hidden}.playing h2{font-size:30px;margin:4px 0 8px}.playing p{color:#c9d1ee}
+.playing .row{margin:18px 0 28px}
+.con{position:relative}.con>img:first-child{width:100%;display:block}.con .scr{position:absolute;left:6.4%;top:4.8%;width:83.9%;height:42.1%;object-fit:cover;background:#000}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1.5px solid var(--line);margin-bottom:32px}
+.nums div{padding:16px 16px 16px 0}.nums b{display:block;font-size:28px;line-height:1.15;font-weight:700}.nums span{color:var(--soft);font-size:14px}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px}
+.list{list-style:none;margin:0;padding:0}.list li{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}.list li span:last-child{color:var(--soft);white-space:nowrap}
+.bar{height:10px;border-radius:5px;background:#e4e8f4;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
+.files{display:grid;grid-template-columns:176px minmax(0,1fr);gap:28px}
+.places{display:flex;flex-direction:column;gap:2px}.places button{border:0;background:none;justify-content:flex-start;font-weight:500;padding:0 10px}.places button:hover{background:#eef1fa}.places button[aria-current]{background:var(--pick);font-weight:600}
+.space{margin-top:16px;padding:0 10px;font-size:14px;color:var(--soft)}.space .bar{margin-bottom:6px}
+.crumb{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 0 14px;font-size:20px;font-weight:600}.crumb button{border:0;background:none;padding:0 6px;color:var(--link);min-height:36px}.crumb span{padding:0 6px}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:10px;margin-bottom:12px}.tools .row{grid-column:1/-1}
+.sel{background:var(--navy);color:#fff;border-radius:8px;padding:8px 8px 8px 14px;margin-bottom:12px;justify-content:space-between}.sel button{min-height:40px;padding:0 12px}
+table{width:100%;border-collapse:collapse}th{font-size:14px;font-weight:500;color:var(--soft);text-align:left;padding:8px 6px;border-bottom:1.5px solid var(--line)}
+td{padding:0 6px;height:48px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{width:36px}.r{text-align:right!important;white-space:nowrap;color:var(--soft)}
+tr.on td{background:var(--pick)}.nm{border:0;background:none;padding:0;font-weight:500;white-space:normal;text-align:left;overflow-wrap:anywhere}.nm svg{flex:none}
+.drop{border:2px dashed #a9b0c9;border-radius:12px;padding:18px;margin-top:16px;text-align:center;color:var(--soft)}.drop.over{border-color:var(--blue);background:var(--pick)}
+.up{margin-top:16px}.up div.l{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin:10px 0 6px}
+.weeks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:end;height:210px;margin-bottom:36px}.weeks div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:14px;gap:6px}.weeks i{display:block;background:var(--blue);border-radius:6px 6px 0 0}.weeks .top i{background:var(--navy)}
+.top10 div.g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;margin-bottom:14px}.top10 .bar{grid-column:1/-1}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;margin:0}dt,dd{padding:10px 0;border-bottom:1px solid var(--line);margin:0}dt{color:var(--soft);padding-right:20px}dd{text-align:right;font-weight:500}
+.remote{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:48px;align-items:start}
+.hot{position:absolute;padding:0;min-height:0;border-radius:50%;background:transparent;border:0}.hot:hover{background:#00f4f455}.hot:active,.hot.hit{background:#00f4f4aa}
+.lock{position:fixed;inset:0;background:var(--navy);color:#fff;display:grid;place-items:center;padding:24px;z-index:5}.lock form{width:min(360px,100%)}.lock img{width:84px;margin:0 0 12px -10px}.lock label{display:block;margin-bottom:6px;font-weight:500}.lock p{color:#c9d1ee;margin-top:14px;font-size:15px}.lock button{width:100%;justify-content:center;margin-top:12px}
+dialog{border:0;border-radius:14px;padding:24px;width:min(440px,calc(100vw - 32px));color:var(--ink)}dialog::backdrop{background:#050c32b3}dialog .row{justify-content:flex-end;margin-top:20px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:8px;z-index:9;max-width:calc(100vw - 32px)}#toast:empty{display:none}
+.ask li{margin-bottom:14px;max-width:66ch}
+@media(max-width:860px){.app{display:block}aside{position:sticky;height:auto;z-index:3;padding:10px 0 0;gap:8px}.brand{padding:0 16px}nav{flex-direction:row;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}nav a{flex:none}.foot{position:absolute;right:16px;top:8px;margin:0;padding:0}.foot b,.foot span{display:none}.foot button{margin:0;min-height:40px}
+main{padding:24px 16px 72px}h1{font-size:28px}.playing{grid-template-columns:112px minmax(0,1fr);gap:16px;padding:20px 16px 0}.playing .con{height:150px;align-self:end}.playing h2{font-size:22px}.nums{grid-template-columns:1fr 1fr}.two,.remote,.files{grid-template-columns:minmax(0,1fr);gap:24px}
+.places{flex-direction:row;overflow-x:auto;scrollbar-width:none}.places button{flex:none}.space{margin:0;padding:0}.tools{grid-template-columns:minmax(0,1fr) 140px}.dt{display:none}.sel .row{gap:6px}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .25s linear}}
+</style></head><body>
+<div class="app">
+<aside><div class="brand"><img src="archeros-icon.svg" alt="">ArcherOS</div>
+<nav id="nav" aria-label="Painel"></nav>
+<div class="foot"><b>R36S da sala</b><span>Bateria 72%, Wi-Fi forte</span><button id="lockb">Bloquear</button></div></aside>
+<main>
+<section id="s-inicio"><h1>Seu console</h1>
+<div class="playing"><div class="con"><img src="r36s.svg" alt=""><img class="scr" src="game-details.webp" alt="Tela do console"></div>
+<div><p style="margin:0">Jogando há 38 minutos</p><h2>Azure Peak</h2><p>Game Boy Advance, com mGBA. Total neste jogo: 11 h 20 min.</p>
+<div class="row"><button class="go" data-go="tela">Ver a tela</button><button data-go="jogando">Detalhes do jogo</button></div></div></div>
+<div class="nums"><div><b>72%</b><span>bateria, cerca de 3 h 10 min</span></div><div><b>61 °C</b><span>processador</span></div><div><b>84 GB</b><span>livres no cartão de jogos</span></div><div><b>6 h 25 min</b><span>jogadas nesta semana</span></div></div>
+<div class="two"><div><h2>Jogados há pouco</h2><ul class="list" id="recent"></ul></div>
+<div><h2>Enviar para o console</h2><p>Escolha os arquivos e a pasta de destino. O console reconhece os jogos novos quando o envio termina.</p><div class="row"><button class="go" data-go="arquivos">Abrir arquivos</button></div></div></div></section>
+
+<section id="s-arquivos" hidden><h1>Arquivos</h1><div class="files"><div><div class="places" id="places"></div><div class="space"><div class="bar"><i style="width:20%"></i></div>84 GB livres de 105 GB</div></div>
+<div><div class="crumb" id="crumb"></div>
+<div class="tools"><div class="row"><label class="file go">Enviar arquivos<input type="file" id="fup" multiple></label><label class="file">Enviar pasta<input type="file" id="dup" webkitdirectory></label><button id="mk">Nova pasta</button></div><input type="search" id="q" placeholder="Buscar nesta pasta" aria-label="Buscar nesta pasta"><select id="sort" aria-label="Ordenar"><option value="n">Por nome</option><option value="s">Por tamanho</option><option value="d">Mais recentes</option></select></div>
+<div class="row sel" id="sel" hidden><span id="seln"></span><div class="row"><button data-act="baixar">Baixar</button><button data-act="mover">Mover</button><button data-act="copiar">Copiar</button><button data-act="renomear" id="ren">Renomear</button><button data-act="apagar" class="bad">Apagar</button></div></div>
+<table><thead><tr><th><input type="checkbox" id="all" aria-label="Selecionar tudo"></th><th>Nome</th><th class="r">Tamanho</th><th class="r dt">Alterado</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="drop" id="drop">Arraste arquivos ou pastas para cá e eles vão para esta pasta</div><div class="up" id="up"></div></div></div></section>
+
+<section id="s-jogando" hidden><h1>Jogando agora</h1><div class="remote"><div class="con"><img src="r36s.svg" alt=""><img class="scr" src="game-details.webp" alt="Tela do console"></div>
+<div><h2 style="font-size:26px">Azure Peak</h2><dl><dt>Sistema</dt><dd>Game Boy Advance</dd><dt>Emulador</dt><dd>RetroArch, mGBA</dd><dt>Nesta partida</dt><dd>38 min</dd><dt>Total</dt><dd>11 h 20 min</dd><dt>Vezes jogado</dt><dd>14</dd><dt>Conquistas</dt><dd>9 de 24</dd></dl>
+<div class="row" style="margin-top:20px"><button class="go" data-say="Captura salva em Capturas">Capturar a tela</button><button data-say="Jogo salvo. O console voltou ao menu.">Salvar e fechar o jogo</button></div><p class="note" style="margin-top:14px">Sem jogo aberto, esta página mostra o último jogado e o botão Continuar no console.</p></div></div></section>
+
+<section id="s-tempo" hidden><h1>6 h 25 min nesta semana, com o sábado na frente</h1><div class="weeks" id="weeks"></div><div class="two"><div class="top10"><h2>Jogos com mais tempo</h2><div id="top"></div></div><div><h2>Por sistema</h2><ul class="list" id="bysys"></ul></div></div></section>
+
+<section id="s-sistema" hidden><h1>Sistema</h1><div class="two"><div><h2>Console</h2><dl><dt>Aparelho</dt><dd>R36S</dd><dt>Versão</dt><dd>3.3.1, update 20261228.73</dd><dt>Ligado há</dt><dd>2 h 14 min</dd><dt>Processador</dt><dd>1416 MHz, 61 °C</dd><dt>Placa de vídeo</dt><dd>520 MHz, LibMali</dd><dt>Endereço</dt><dd>archr.local</dd></dl></div>
+<div><h2>Espaço e memória</h2><div class="top10"><div class="g"><span>Cartão de jogos</span><span>21 de 105 GB</span><div class="bar"><i style="width:20%"></i></div></div><div class="g"><span>Sistema</span><span>2,3 de 8 GB</span><div class="bar"><i style="width:29%"></i></div></div><div class="g"><span>Memória</span><span>412 de 983 MB</span><div class="bar"><i style="width:42%"></i></div></div></div>
+<h2 style="margin-top:28px">Ações</h2><div class="row"><button data-say="Relatório criado e baixado">Baixar relatório</button><button data-ask="Reiniciar o console?|O jogo aberto é salvo antes, quando o emulador permite.|Reiniciar">Reiniciar</button><button class="bad" data-ask="Desligar o console?|Para ligar de novo, use o botão do aparelho.|Desligar">Desligar</button></div></div></div></section>
+
+<section id="s-tela" hidden><h1>Tela do console</h1><div class="remote"><div class="con" id="pad"><img src="r36s.svg" alt=""><img class="scr" id="live" src="systems-home.webp" alt="Tela do console ao vivo"></div>
+<div><h2>Controle daqui</h2><p>Clique nos botões do desenho ou use o teclado: setas para o direcional, X para A, Z para B, Enter para Start e Shift para Select.</p><dl><dt>Último botão</dt><dd id="last">nenhum</dd><dt>Atualização</dt><dd>1 imagem por segundo</dd></dl><div class="row" style="margin-top:20px"><button class="go" data-say="Captura salva em Capturas">Capturar a tela</button><button id="next">Trocar a imagem de exemplo</button></div><p class="note" style="margin-top:14px">Durante um jogo a atualização fica mais lenta, para não tirar velocidade dele.</p></div></div></section>
+
+<section id="s-notas" hidden><h1>O que decidir nesta maquete</h1><ol class="ask"><li><b>Botões pela tela remota.</b> O desenho permite controlar o console pelo navegador. Se preferir, a primeira versão só mostra a imagem.</li><li><b>Durante um jogo.</b> Hoje o servidor para quando um jogo abre. O painel precisa continuar ligado para mostrar o jogo atual. A proposta é pausar os envios e deixar só o estado e a tela, em ritmo lento, medindo se o jogo perde velocidade.</li><li><b>Até onde os arquivos vão.</b> A proposta é mostrar jogos, BIOS, saves, capturas, temas, músicas e o segundo cartão. As pastas internas do sistema ficam atrás de uma opção avançada.</li><li><b>Senha.</b> É a mesma do sistema. Quem ainda usa a senha de fábrica vê um aviso para trocar.</li><li><b>Tempo de jogo.</b> O console hoje guarda só quantas vezes cada jogo foi aberto e a última data. O tempo, por jogo e por dia, começa a contar a partir do update que trouxer o painel.</li></ol><p class="note">Todos os nomes, números e arquivos desta maquete são exemplos.</p></section>
+</main></div>
+<div class="lock" id="lock" hidden><form id="lf"><img src="archeros-icon.svg" alt=""><h1>R36S da sala</h1><label for="pw">Senha do console</label><input type="password" id="pw" autocomplete="off"><button class="go">Entrar</button><p>É a senha do sistema. Se você nunca trocou, é archr.</p><p class="note" style="color:#c9d1ee">Na maquete, qualquer senha entra.</p></form></div>
+<dialog id="dlg"><h2 id="dt"></h2><p id="dp"></p><div id="df"></div><div class="row"><button id="dn">Cancelar</button><button class="go" id="dy"></button></div></dialog>
+<div id="toast" role="status"></div>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const V=[['inicio','Início'],['arquivos','Arquivos'],['jogando','Jogando agora'],['tempo','Tempo de jogo'],['sistema','Sistema'],['tela','Tela do console'],['notas','O que decidir']];
+let tt;const say=t=>{$('toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',2600)};
+const show=()=>{let h=location.hash.slice(1);$('lock').hidden=h!=='entrar';if(h==='entrar'){$('pw').focus();return}if(!V.some(v=>v[0]===h))h='inicio';for(const [k] of V)$('s-'+k).hidden=k!==h;$('nav').innerHTML=V.map(([k,n])=>`<a href="#${k}"${k===h?' aria-current="page"':''}>${n}</a>`).join('');scrollTo(0,0)};
+addEventListener('hashchange',show);$('lockb').onclick=()=>location.hash='entrar';$('lf').onsubmit=e=>{e.preventDefault();$('pw').value='';location.hash='inicio'};
+let yes;const ask=(t,p,b,f,field)=>{$('dt').textContent=t;$('dp').textContent=p;$('dy').textContent=b;$('df').innerHTML=field||'';yes=f;$('dlg').showModal();$('df').querySelector('input,select')?.focus()};
+$('dn').onclick=()=>$('dlg').close();$('dy').onclick=()=>{const e=$('df').querySelector('input,select'),v=e?.value.trim();if(e&&!v)return e.focus();$('dlg').close();yes?.(v)};$('df').onkeydown=e=>{if(e.key==='Enter')$('dy').click()};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)location.hash=b.dataset.go;if(b.dataset.say)say(b.dataset.say);if(b.dataset.ask){const [t,p,y]=b.dataset.ask.split('|');ask(t,p,y,()=>say(y+': comando enviado ao console'))}});
+const li=a=>a.map(([x,y])=>`<li><span>${x}</span><span>${y}</span></li>`).join('');
+$('recent').innerHTML=li([['Azure Peak','agora'],['Chrono Trigger','ontem, 1 h 05 min'],['Metal Slug X','terça, 25 min'],['Castlevania: Aria of Sorrow','domingo, 48 min']]);
+const W=[['Sex',20],['Sáb',135],['Dom',74],['Seg',0],['Ter',25],['Qua',93],['Qui',38]],hm=m=>m>59?`${m/60|0} h ${m%60?String(m%60).padStart(2,'0'):''}`:m+' min';
+$('weeks').innerHTML=W.map(([d,m])=>`<div class="${m===135?'top':''}"><span>${m?hm(m):'0'}</span><i style="height:${m/135*140}px"></i><b>${d}</b></div>`).join('');
+$('top').innerHTML=[['Chrono Trigger',1510],['Azure Peak',680],['Castlevania: Aria of Sorrow',555],['God of War: Chains of Olympus',410],['Metal Slug X',190]].map(([n,m])=>`<div class="g"><span>${n}</span><span>${hm(m)}</span><div class="bar"><i style="width:${m/15.1}%"></i></div></div>`).join('');
+$('bysys').innerHTML=li([['Super Nintendo','25 h 10'],['Game Boy Advance','20 h 35'],['PSP','6 h 50'],['PlayStation','3 h 10']]);
+const D=(n,...c)=>({n,c,d:20}),F=(n,s,d)=>({n,s,d});
+const T={Jogos:D('Jogos',D('snes',F('Chrono Trigger (USA).sfc',4,28),F('Super Metroid (USA).sfc',3,27),F('Donkey Kong Country (USA).sfc',4,12),F('gamelist.xml',.1,31)),D('gba',F('Azure Peak.gba',6,29),F('Castlevania - Aria of Sorrow.gba',8,20)),D('psp',F('God of War - Chains of Olympus.iso',1600,5)),D('psx',F('Metal Slug X.chd',310,9)),D('ports'),D('n64'),D('nds')),BIOS:D('BIOS',F('gba_bios.bin',.1,2)),Saves:D('Saves',F('Super Metroid (USA).srm',.1,31),F('Chrono Trigger (USA).srm',.1,30)),Capturas:D('Capturas',F('captura-2026-12-30.png',.4,30)),Temas:D('Temas',D('albedo'),D('atelier')),'Músicas':D('Músicas'),'Cartão 2':D('Cartão 2',D('roms'))};
+let path=[T.Jogos,T.Jogos.c[0]],sel=new Set([T.Jogos.c[0].c[2]]);
+const sz=f=>f.c?(f.c.length===1?'1 item':f.c.length+' itens'):f.s<1?Math.max(1,Math.round(f.s*1000))+' KB':f.s>=1000?(f.s/1000).toFixed(1).replace('.',',')+' GB':(f.s>=10?Math.round(f.s):String(+f.s.toFixed(1)).replace('.',','))+' MB';
+const ic=f=>`<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${f.c?'<path fill="#00A6FF" d="M2 5a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>':'<path fill="none" stroke="#535a78" stroke-width="1.6" d="M5 2.5h8l4 4v13H5zM13 2.5v4h4"/>'}</svg>`;
+let view=[];const cur=()=>path[path.length-1];
+const draw=()=>{const q=$('q').value.toLowerCase(),s=$('sort').value;$('places').innerHTML=Object.keys(T).map(k=>`<button data-p="${k}"${path[0]===T[k]?' aria-current="true"':''}>${k}</button>`).join('');
+$('crumb').innerHTML=path.map((p,i)=>i<path.length-1?`<button data-c="${i}">${esc(p.n)}</button>/`:`<span>${esc(p.n)}</span>`).join('');
+view=cur().c.filter(f=>f.n.toLowerCase().includes(q)).sort((a,b)=>!!b.c-!!a.c||(s==='s'?(b.s||0)-(a.s||0):s==='d'?b.d-a.d:a.n.localeCompare(b.n)));
+$('rows').innerHTML=view.map((f,i)=>`<tr class="${sel.has(f)?'on':''}"><td><input type="checkbox" data-i="${i}" ${sel.has(f)?'checked':''} aria-label="Selecionar ${esc(f.n)}"></td><td><button class="nm" data-o="${i}">${ic(f)}${esc(f.n)}</button></td><td class="r">${sz(f)}</td><td class="r dt">${f.d}/12/2026</td></tr>`).join('')||`<tr><td></td><td colspan="3">${q?'Nada com esse nome nesta pasta.':'Pasta vazia. Envie arquivos ou arraste para cá.'}</td></tr>`;
+$('sel').hidden=!sel.size;$('seln').textContent=sel.size===1?'1 selecionado':sel.size+' selecionados';$('ren').disabled=sel.size!==1;$('all').checked=view.length>0&&view.every(f=>sel.has(f))};
+const go=p=>{path=p;sel.clear();$('q').value='';draw()};
+$('places').onclick=e=>{const k=e.target.dataset.p;if(k)go([T[k]])};$('crumb').onclick=e=>{const i=e.target.dataset.c;if(i)go(path.slice(0,+i+1))};
+$('rows').onclick=e=>{const o=e.target.closest('[data-o]'),c=e.target.dataset.i;if(o){const f=view[o.dataset.o];if(f.c)return go([...path,f]);sel.has(f)?sel.delete(f):sel.add(f);draw()}else if(c){const f=view[c];sel.has(f)?sel.delete(f):sel.add(f);draw()}};
+$('all').onclick=e=>{view.forEach(f=>e.target.checked?sel.add(f):sel.delete(f));draw()};$('q').oninput=draw;$('sort').onchange=draw;
+$('mk').onclick=()=>ask('Nova pasta','A pasta é criada em '+cur().n+'.','Criar pasta',v=>{cur().c.push({n:v,c:[],d:31});draw();say('Pasta criada')},'<input type="text" id="fld" aria-label="Nome da pasta" placeholder="Nome da pasta">');
+const drop=()=>{cur().c=cur().c.filter(f=>!sel.has(f));sel.clear()};
+$('sel').onclick=e=>{const a=e.target.dataset.act;if(!a)return;const L=[...sel],w=L.length===1?L[0].n:L.length+' itens';
+if(a==='baixar')say('Baixando '+w);
+if(a==='apagar')ask('Apagar '+w+'?','Os arquivos saem do cartão e não dá para desfazer.','Apagar',()=>{drop();draw();say('Apagado')});
+if(a==='renomear')ask('Renomear',L[0].n,'Renomear',v=>{L[0].n=v;draw();say('Renomeado')},`<input type="text" id="fld" aria-label="Novo nome" value="${esc(L[0].n)}">`);
+if(a==='mover'||a==='copiar'){const t=[...T.Jogos.c.filter(f=>f.c),...Object.values(T)].filter(x=>x!==cur()&&!sel.has(x));ask((a==='mover'?'Mover ':'Copiar ')+w,'Escolha a pasta de destino.',a==='mover'?'Mover para cá':'Copiar para cá',v=>{const k=t[+v];if(a==='mover')drop();else sel.clear();k.c.push(...L.map(f=>a==='mover'?f:{...f}));draw();say((a==='mover'?'Movido':'Copiado')+' para '+k.n)},`<select id="fld" aria-label="Destino">${t.map((x,i)=>`<option value="${i}">${esc(x.n)}</option>`).join('')}</select>`)}};
+const send=L=>{const dest=cur();for(const f of L){const el=document.createElement('div');el.innerHTML='<div class="l"><span></span><b>0%</b></div><div class="bar"><i style="width:0"></i></div>';el.querySelector('span').textContent=f.name;$('up').append(el);let p=0;const t=setInterval(()=>{p=Math.min(100,p+9);el.querySelector('b').textContent=p+'%';el.querySelector('i').style.width=p+'%';if(p===100){clearInterval(t);dest.c.push({n:f.name,s:f.size/1e6,d:31});draw();setTimeout(()=>el.remove(),900)}},180)}};
+for(const i of['fup','dup'])$(i).onchange=e=>{send([...e.target.files].slice(0,20));e.target.value=''};
+const dz=$('drop');for(const n of['dragover','dragleave','drop'])dz.addEventListener(n,e=>{e.preventDefault();dz.classList.toggle('over',n==='dragover');if(n==='drop')send([...e.dataTransfer.files].slice(0,20))});
+const press=n=>{$('last').textContent=n};
+const place=(n,x,y,w)=>{const b=document.createElement('button');b.className='hot';b.title=n;b.setAttribute('aria-label',n);b.style.cssText=`left:${x}%;top:${y}%;width:${w}%;aspect-ratio:1`;b.onclick=()=>press(n);$('pad').append(b)};
+place('Direcional para cima',15.28,55.00,7.22);place('Direcional para baixo',15.28,66.11,7.22);place('Direcional para a esquerda',6.94,60.56,7.22);place('Direcional para a direita',23.61,60.56,7.22);place('X',71.67,53.89,10.00);place('A',81.11,60.19,10.00);place('B',71.67,66.48,10.00);place('Y',62.22,60.19,10.00);place('FN',43.61,68.52,8.33);place('Select',36.39,75.74,8.33);place('Start',50.83,75.74,8.33);
+const K={ArrowUp:'Direcional para cima',ArrowDown:'Direcional para baixo',ArrowLeft:'Direcional para a esquerda',ArrowRight:'Direcional para a direita',x:'A',z:'B',Enter:'Start',Shift:'Select'};
+addEventListener('keydown',e=>{if(location.hash!=='#tela'||e.target.closest('button,input,a'))return;const k=K[e.key]||K[e.key.toLowerCase()];if(k){e.preventDefault();press(k)}});
+const I=['systems-home.webp','games-list.webp','game-details.webp'];let ii=0;$('next').onclick=()=>{$('live').src=I[ii=(ii+1)%3]};
+draw();show();
+}</script></body></html>
