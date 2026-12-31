@@ -1,9 +1,11 @@
 //! The console behind the page: where its files are and which request gets
 //! which answer.
+use crate::actions;
 use crate::files;
 use crate::http::{Content, Request, Response};
 use crate::jobs::{self, Jobs};
 use crate::playtime::{self, Lists};
+use crate::screen::{self, Screen};
 use crate::session::{self, Sessions};
 use crate::status;
 use crate::upload::{self, Uploads};
@@ -85,6 +87,7 @@ pub struct App {
     /// The last game asked about, its name and its system's.
     named: Mutex<Option<(String, String, String)>>,
     lists: Mutex<Lists>,
+    screen: Screen,
     sessions: Mutex<Sessions>,
     throttle: Mutex<Throttle>,
 }
@@ -108,6 +111,7 @@ impl App {
             version: Mutex::default(),
             named: Mutex::default(),
             lists: Mutex::default(),
+            screen: Screen::default(),
             root: root.to_path_buf(),
             pause: Pause::new(root),
             sessions: Mutex::default(),
@@ -133,6 +137,14 @@ impl App {
 
     pub(crate) fn version(&self) -> &Mutex<Option<(status::Stamp, Option<String>)>> {
         &self.version
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn screen(&self) -> &Screen {
+        &self.screen
     }
 
     pub(crate) fn lists(&self) -> &Mutex<Lists> {
@@ -260,6 +272,7 @@ impl App {
             }
             ("GET", "/api/status") => status::status(self),
             ("GET", "/api/playtime") => playtime::playtime(self),
+            ("GET", "/api/screen") => screen::screen(self),
             ("GET", "/api/places") => files::list_places(self, r),
             ("GET", "/api/list") => files::list(self, r),
             ("GET", "/api/get") => files::get(self, r),
@@ -268,8 +281,28 @@ impl App {
             ("PUT", "/api/put") => upload::put(self, r),
             ("GET", "/api/jobs") => jobs::state(self),
             ("POST", "/api/jobs/cancel") => jobs::cancel(self),
+            (
+                "POST",
+                "/api/screenshot" | "/api/save-exit" | "/api/report" | "/api/reboot"
+                | "/api/poweroff",
+            ) => self.act(r),
             ("POST", _) => self.change(r),
             _ => Response::error(404, "not_found"),
+        }
+    }
+
+    /// The page's buttons.
+    fn act(&self, r: &mut Request) -> Response {
+        let body = match body_json(r, MAX_LOGIN) {
+            Ok(b) => b,
+            Err(refused) => return refused,
+        };
+        match r.path.as_str() {
+            "/api/screenshot" => actions::screenshot(self),
+            "/api/save-exit" => actions::save_exit(self),
+            "/api/report" => actions::report(self),
+            "/api/reboot" => actions::power(self, "reboot", &body),
+            _ => actions::power(self, "poweroff", &body),
         }
     }
 

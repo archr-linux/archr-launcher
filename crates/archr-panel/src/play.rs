@@ -14,7 +14,7 @@ const NOT_GAMES: [&str; 2] = ["tools", "modules"];
 
 /// Whether somebody can see the game: with the light suspend the game goes
 /// on behind a dark screen. On a TV the console's own screen says nothing.
-fn seen(root: &Path) -> bool {
+pub(crate) fn seen(root: &Path) -> bool {
     let read = |dir: &str, file: &str| -> Vec<(String, String)> {
         let all = std::fs::read_dir(root.join(dir))
             .into_iter()
