@@ -2181,7 +2181,9 @@ impl<'t> Ui<'_, 't> {
         });
         let drawn = match backdrop {
             Screen::Games { system, folder } if layout.list.mark == Mark::Grid => {
-                self.games_grid((system, folder), cursor, (data, None), theme, art, layout)
+                let strip = app.strip(data, system);
+                let data = (data, None, strip.as_slice());
+                self.games_grid((system, folder), cursor, data, theme, art, layout)
             }
             _ => self.list(backdrop, (rows, lifted), cursor, data, theme, layout),
         };

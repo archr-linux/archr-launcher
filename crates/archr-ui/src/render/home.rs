@@ -975,7 +975,7 @@ impl<'t> Ui<'_, 't> {
         &mut self,
         (system, folder): (&str, &str),
         cursor: usize,
-        (data, home): (&dyn DataSource, Option<&Home>),
+        (data, home, systems): (&dyn DataSource, Option<&Home>, &[String]),
         theme: &Theme,
         art: Art<'_, '_>,
         layout: &Layout,
@@ -993,7 +993,7 @@ impl<'t> Ui<'_, 't> {
             self.large_title(&title, &note, home.heading, home.heading_size, theme)?;
         }
         if let Some(strip) = layout.strip {
-            self.strip(self.area(strip), system, data, theme)?;
+            self.strip(self.area(strip), (system, systems), data, theme)?;
         }
         let list = &layout.list;
         let area = self.area(list.rect);
@@ -1141,14 +1141,10 @@ impl<'t> Ui<'_, 't> {
     fn strip(
         &mut self,
         area: Rect,
-        current: &str,
+        (current, systems): (&str, &[String]),
         data: &dyn DataSource,
         theme: &Theme,
     ) -> Result<(), String> {
-        let systems: Vec<String> = App::system_rows(data)
-            .into_iter()
-            .filter(|row| crate::modules::among_systems(row))
-            .collect();
         let h = area.height().min(self.px(26.) as u32);
         let y = area.y() + (area.height() as i32 - h as i32) / 2;
         let pad = self.px(12.);

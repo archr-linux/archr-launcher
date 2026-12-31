@@ -1644,7 +1644,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                             ui.games_grid(
                                 (system, folder),
                                 cursor,
-                                (data, heading),
+                                (data, heading, &app.strip(data, system)),
                                 theme,
                                 art,
                                 layout,

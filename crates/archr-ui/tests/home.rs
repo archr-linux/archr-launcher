@@ -207,6 +207,40 @@ fn a_games_grid_steps_a_game_a_row_and_a_system() {
     );
 }
 
+/// A collection opened from the Start Menu is not among the systems: it
+/// leads the strip, so L1/R1 go from it to the systems and back.
+#[test]
+fn a_collection_leads_the_grid_strip_and_l1_comes_back_to_it() {
+    let data = library();
+    let theme = theme(
+        "[view.lista]\nhome = true\n\
+         [view.lista.games]\nlist = { mark = 'grid', columns = 4 }\n\
+         strip = { x = 0.05, y = 0.22, w = 0.9, h = 0.06 }",
+    );
+    let mut app = App::new(5);
+    app.set_view(&theme.view("lista"));
+    app.screen = Screen::games("@favorites");
+    let with = ["@favorites", "snes", "gba", "n64"];
+    assert_eq!(app.strip(&data, "@favorites"), with);
+    app.handle(Button::L, &data);
+    assert_eq!(app.screen, Screen::games("@favorites"), "the first stays");
+    app.handle(Button::R, &data);
+    assert_eq!(app.screen, Screen::games("snes"));
+    assert_eq!(app.strip(&data, "snes"), with, "it keeps its place");
+    app.handle(Button::R, &data);
+    app.handle(Button::L, &data);
+    app.handle(Button::L, &data);
+    assert_eq!(app.screen, Screen::games("@favorites"));
+
+    // A system opened from the shelves: the systems alone.
+    app.handle(Button::R, &data);
+    app.handle(Button::B, &data);
+    app.handle(Button::Down, &data);
+    app.handle(Button::A, &data);
+    assert_eq!(app.screen, Screen::games("snes"));
+    assert_eq!(app.strip(&data, "snes"), ["snes", "gba", "n64"]);
+}
+
 #[test]
 fn the_recent_menu_offers_to_forget_and_the_paths_follow_the_shelves() {
     let mut data = library();

@@ -811,6 +811,9 @@ pub struct App {
     pub home_hero: Option<usize>,
     /// Columns of the games screen when it is a grid.
     games_grid: Option<usize>,
+    /// The collection L1/R1 left on the grid's strip: it keeps its place
+    /// before the systems until a list is opened again.
+    strip_lead: Option<String>,
     /// The games screen is a free screen (docs/temas.md, Telas livres): its
     /// pictures are its own, only its list's covers come from outside.
     games_free: bool,
@@ -962,6 +965,7 @@ impl App {
             recent_menu: false,
             home_hero: None,
             games_grid: None,
+            strip_lead: None,
             games_free: false,
             details_free: false,
             menu_quick: false,
@@ -2243,6 +2247,24 @@ impl App {
         })
     }
 
+    /// The names on a games grid's strip on `current`'s list: the systems,
+    /// and before them a collection (Recent, Favorites) opened by itself.
+    pub fn strip(&self, data: &dyn DataSource, current: &str) -> Vec<String> {
+        let mut rows: Vec<String> = Self::system_rows(data)
+            .into_iter()
+            .filter(|row| crate::modules::among_systems(row))
+            .collect();
+        let lead = if rows.iter().any(|row| row == current) {
+            self.strip_lead.as_deref()
+        } else {
+            Some(current)
+        };
+        if let Some(lead) = lead.filter(|lead| rows.iter().all(|row| row != lead)) {
+            rows.insert(0, lead.to_owned());
+        }
+        rows
+    }
+
     /// A games grid: ←/→ step a game, ↑/↓ a row, L1/R1 change system along
     /// the strip; None leaves the press to the list (A, X, Y, B).
     fn handle_grid(
@@ -2267,10 +2289,7 @@ impl App {
                 }
             }
             Button::L | Button::R => {
-                let systems: Vec<String> = Self::system_rows(data)
-                    .into_iter()
-                    .filter(|row| crate::modules::among_systems(row))
-                    .collect();
+                let systems = self.strip(data, &system);
                 let at = systems.iter().position(|s| *s == system)?;
                 let next = if raw == Button::L {
                     at.checked_sub(1)
@@ -2278,6 +2297,9 @@ impl App {
                     Some(at + 1)
                 };
                 if let Some(next) = next.and_then(|n| systems.get(n)) {
+                    if !crate::modules::among_systems(&system) {
+                        self.strip_lead = Some(system);
+                    }
                     self.screen = Screen::games(next.clone());
                     self.cursor = 0;
                 }
@@ -2288,6 +2310,9 @@ impl App {
     }
 
     fn enter(&mut self, screen: Screen) {
+        if matches!(&screen, Screen::Games { folder, .. } if folder.is_empty()) {
+            self.strip_lead = None;
+        }
         let previous = std::mem::replace(&mut self.screen, screen);
         self.history.push((previous, self.cursor));
         self.cursor = 0;
