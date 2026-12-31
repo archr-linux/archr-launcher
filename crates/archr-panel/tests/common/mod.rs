@@ -79,6 +79,8 @@ impl Console {
             thread: Some(thread),
         };
         fs::create_dir_all(c.at("/storage/roms")).unwrap();
+        // The process the tests' game marks name.
+        fs::create_dir_all(c.at("/proc/1")).unwrap();
         c.setting("root.password", password);
         c
     }

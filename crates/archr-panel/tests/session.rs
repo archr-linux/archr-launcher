@@ -2,6 +2,7 @@
 mod common;
 use archr_panel::session::{Sessions, LIFE};
 use common::Console;
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -145,4 +146,45 @@ fn sessions_are_bounded_and_the_least_used_leaves() {
     }
     assert!(s.valid(&first, "p", now + Duration::from_secs(60)));
     assert!(!s.valid(&second, "p", now + Duration::from_secs(60)));
+}
+
+#[test]
+fn guesses_sent_at_once_count_as_one() {
+    let c = Console::locked("senha-boa");
+    // Every head is in before any body: all of them pass the door together.
+    let body = b"{\"password\":\"errada\"}";
+    let head = c.head("POST", "/api/login", "", body.len() as u64);
+    let mut all: Vec<_> = (0..10).map(|_| c.connect()).collect();
+    for s in &mut all {
+        s.write_all(head.as_bytes()).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    for s in &mut all {
+        s.write_all(body).unwrap();
+    }
+    let codes: Vec<u16> = all.into_iter().map(|s| Console::receive(s).code).collect();
+    assert_eq!(codes.iter().filter(|c| **c == 401).count(), 1, "{codes:?}");
+    assert_eq!(codes.iter().filter(|c| **c == 429).count(), 9, "{codes:?}");
+}
+
+#[test]
+fn a_login_sent_by_drops_does_not_hold_its_connection() {
+    let c = Console::locked("senha-boa");
+    let mut s = c.connect();
+    s.write_all(c.head("POST", "/api/login", "", 4000).as_bytes())
+        .unwrap();
+    let start = Instant::now();
+    let mut drops = s.try_clone().unwrap();
+    let drip = std::thread::spawn(move || {
+        while start.elapsed() < Duration::from_secs(12) && drops.write_all(b" ").is_ok() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
+    assert_eq!(Console::receive(s).code, 400);
+    assert!(
+        start.elapsed() < Duration::from_secs(8),
+        "{:?}",
+        start.elapsed()
+    );
+    drip.join().unwrap();
 }

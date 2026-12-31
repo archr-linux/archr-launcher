@@ -203,6 +203,7 @@ version = "0.22.3"
 dependencies = [
  "archr-config",
  "archr-files",
+ "archr-index",
  "archr-ui",
  "crc32fast",
  "libc",

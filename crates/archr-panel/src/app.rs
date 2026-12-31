@@ -4,6 +4,7 @@ use crate::files;
 use crate::http::{Content, Request, Response};
 use crate::jobs::{self, Jobs};
 use crate::session::{self, Sessions};
+use crate::status;
 use crate::upload::{self, Uploads};
 use archr_config::SystemCfg;
 use archr_files::files::ops::Env;
@@ -22,18 +23,33 @@ const SHIPPED: &str = "archr";
 const MAX_LOGIN: u64 = 4096;
 /// Any other's: a few thousand chosen files.
 const MAX_JSON: u64 = 1024 * 1024;
+/// For either to arrive whole.
+const JSON_TIME: Duration = Duration::from_secs(5);
 
 /// While a game is open nothing reads or writes the card for a browser.
 #[derive(Clone)]
 pub struct Pause {
     game: PathBuf,
+    proc: PathBuf,
     stop: Arc<AtomicBool>,
 }
 
 impl Pause {
-    /// runemu.sh's mark of the game that runs.
     pub fn playing(&self) -> bool {
-        self.game.exists()
+        self.mark().is_some()
+    }
+    /// The lines of runemu.sh's mark of the game that runs: ROM, PID,
+    /// system, emulator, core. A mark whose process is gone was left by a
+    /// run that died; one with no PID yet is being written.
+    pub fn mark(&self) -> Option<Vec<String>> {
+        let bytes = std::fs::read(&self.game).ok()?;
+        let mark: Vec<String> = String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let pid = mark.get(1).and_then(|l| l.trim().parse::<u32>().ok());
+        pid.is_none_or(|p| self.proc.join(p.to_string()).exists())
+            .then_some(mark)
     }
     /// Returns once no game is open; an error when the panel is closing.
     pub fn wait(&self) -> io::Result<()> {
@@ -56,6 +72,9 @@ pub struct App {
     env: Env,
     uploads: Uploads,
     jobs: Jobs,
+    version: Mutex<Option<(status::Stamp, Option<String>)>>,
+    /// The last game asked about, and its name.
+    named: Mutex<Option<(String, String)>>,
     sessions: Mutex<Sessions>,
     throttle: Mutex<Throttle>,
 }
@@ -76,9 +95,12 @@ impl App {
             env,
             uploads: Uploads::default(),
             jobs: Jobs::default(),
+            version: Mutex::default(),
+            named: Mutex::default(),
             root: root.to_path_buf(),
             pause: Pause {
                 game: root.join("run/archr/current-game"),
+                proc: root.join("proc"),
                 stop: Arc::default(),
             },
             sessions: Mutex::default(),
@@ -100,6 +122,49 @@ impl App {
 
     pub(crate) fn jobs(&self) -> &Jobs {
         &self.jobs
+    }
+
+    pub(crate) fn version(&self) -> &Mutex<Option<(status::Stamp, Option<String>)>> {
+        &self.version
+    }
+
+    /// The name the launcher shows for `rom`: its game list's, else the
+    /// file's own.
+    pub(crate) fn game_name(&self, rom: &str) -> String {
+        let mut named = lock(&self.named);
+        if let Some((of, name)) = &*named {
+            if of == rom {
+                return name.clone();
+            }
+        }
+        let path = self.rom(rom);
+        let listed = path.parent().and_then(|dir| {
+            // A game in a folder of its own is in its system's list.
+            let mut dirs = dir.ancestors().take_while(|d| d.starts_with(&self.root));
+            let list = dirs.find(|d| d.join("gamelist.xml").is_file())?;
+            archr_index::listed(list, &|p| self.rom(&p.to_string_lossy()))
+                .into_iter()
+                .find(|g| g.rom == path)
+        });
+        let stem = || {
+            path.file_stem()
+                .map_or_else(|| rom.to_owned(), |s| s.to_string_lossy().into_owned())
+        };
+        let name = listed
+            .map(|g| g.name)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(stem);
+        *named = Some((rom.to_owned(), name.clone()));
+        name
+    }
+
+    /// `/roms` and `/storage/roms` are one folder.
+    pub(crate) fn rom(&self, rom: &str) -> PathBuf {
+        match rom.strip_prefix("/roms/") {
+            Some(rest) => self.at("/storage/roms").join(rest),
+            None if Path::new(rom).starts_with(&self.root) => rom.into(),
+            None => self.at(rom),
+        }
     }
 
     /// Ends everything under way, cleanly.
@@ -142,7 +207,6 @@ impl App {
             .unwrap_or_else(|| SHIPPED.into())
     }
 
-    #[allow(dead_code)] // The status page (next) says it.
     pub(crate) fn default_password(&self) -> bool {
         self.password() == SHIPPED
     }
@@ -168,6 +232,7 @@ impl App {
                 lock(&self.sessions).close(&token);
                 Response::json(&json!({}))
             }
+            ("GET", "/api/status") => status::status(self),
             ("GET", "/api/places") => files::list_places(self, r),
             ("GET", "/api/list") => files::list(self, r),
             ("GET", "/api/get") => files::get(self, r),
@@ -217,11 +282,6 @@ impl App {
     }
 
     fn login(&self, r: &mut Request) -> Response {
-        // Inside its window a peer's password is not even looked at.
-        if let Some(left) = lock(&self.throttle).check(r.peer, Instant::now()) {
-            let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
-            return Response::error(429, "wait").with("Retry-After", seconds.to_string());
-        }
         let body = match body_json(r, MAX_LOGIN) {
             Ok(b) => b,
             Err(refused) => return refused,
@@ -230,12 +290,23 @@ impl App {
             return Response::error(400, "request");
         };
         let password = self.password();
-        if !same(sent.as_bytes(), password.as_bytes()) {
-            log::info!("panel: a wrong password");
-            lock(&self.throttle).wrong(r.peer, Instant::now());
-            return Response::error(401, "password");
+        {
+            // Looked at, compared and counted in one go: guesses sent at
+            // the same time go through one by one, and the first wrong one
+            // shuts the door on the others.
+            let mut throttle = lock(&self.throttle);
+            // Inside its window a peer's password is not even looked at.
+            if let Some(left) = throttle.check(r.peer, Instant::now()) {
+                let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
+                return Response::error(429, "wait").with("Retry-After", seconds.to_string());
+            }
+            if !same(sent.as_bytes(), password.as_bytes()) {
+                log::info!("panel: a wrong password");
+                throttle.wrong(r.peer, Instant::now());
+                return Response::error(401, "password");
+            }
+            throttle.right(r.peer);
         }
-        lock(&self.throttle).right(r.peer);
         match lock(&self.sessions).open(&password, Instant::now()) {
             Ok(token) => Response::json(&json!({ "default_password": password == SHIPPED }))
                 .with("Set-Cookie", session::cookie(&token)),
@@ -252,6 +323,8 @@ pub(crate) fn body_json(r: &mut Request, most: u64) -> Result<Value, Response> {
     if r.body.declared() > most {
         return Err(Response::error(413, "request"));
     }
+    // The whole of it, however it is cut: drops must not hold the place.
+    r.body.within(JSON_TIME);
     let mut bytes = Vec::new();
     r.body
         .read_to_end(&mut bytes)

@@ -101,6 +101,8 @@ pub struct Body<'a> {
     left: u64,
     len: u64,
     stall: Duration,
+    /// The whole body must be in by then, when set.
+    until: Option<Instant>,
     /// The client waits for a "100 Continue" before it sends.
     expects: bool,
 }
@@ -108,6 +110,11 @@ pub struct Body<'a> {
 impl Body<'_> {
     pub fn declared(&self) -> u64 {
         self.len
+    }
+    /// All that is left must come in `time`: for what is small. An upload
+    /// only has to keep coming.
+    pub fn within(&mut self, time: Duration) {
+        self.until = Some(Instant::now() + time);
     }
 }
 
@@ -124,9 +131,9 @@ impl Read for Body<'_> {
         let want = usize::try_from(self.left)
             .unwrap_or(usize::MAX)
             .min(out.len());
-        let n = self
-            .wire
-            .read(&mut out[..want], Instant::now() + self.stall)?;
+        let stalled = Instant::now() + self.stall;
+        let until = self.until.map_or(stalled, |u| u.min(stalled));
+        let n = self.wire.read(&mut out[..want], until)?;
         if n == 0 {
             return Err(ErrorKind::UnexpectedEof.into());
         }
@@ -443,6 +450,7 @@ fn answer(
             left: len,
             len,
             stall: state.site.limits.body,
+            until: None,
             expects,
         },
     };
@@ -451,7 +459,7 @@ fn answer(
     // surely coming; otherwise the connection ends with this answer.
     let mut body = request.body;
     if body.left > 0 && !body.expects && body.left <= DRAIN {
-        body.stall = Duration::from_secs(1);
+        body.within(Duration::from_secs(1));
         let _ = io::copy(&mut body, &mut io::sink());
     }
     (response, body.left == 0)

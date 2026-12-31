@@ -5,5 +5,6 @@ pub mod http;
 pub mod jobs;
 pub mod places;
 pub mod session;
+pub mod status;
 pub mod upload;
 pub mod zip;

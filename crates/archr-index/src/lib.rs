@@ -7,6 +7,7 @@ mod gamelist_edit;
 pub mod games;
 pub mod systems;
 
+pub use gamelist::{listed, Listed};
 pub use gamelist_edit::{media_key, remove_games, update_gamelist, GameUpdate, MediaOwners};
 pub use games::{clean_name, scan_system, scan_system_with_mapper, Details, Game};
 

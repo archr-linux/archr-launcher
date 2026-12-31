@@ -241,6 +241,34 @@ fn load_list(
     }
 }
 
+/// What a folder's gamelist says of one game, for who shows names and
+/// plays without scanning the folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub rom: PathBuf,
+    pub name: String,
+    pub playcount: u32,
+    /// Seconds.
+    pub playtime: u64,
+    pub last_played: Option<u64>,
+}
+
+/// The games in `system_dir`'s gamelist, in no order; none when there is no
+/// list or it does not parse. `mapper` turns a path of the list into the
+/// real one.
+pub fn listed(system_dir: &Path, mapper: &dyn Fn(&Path) -> PathBuf) -> Vec<Listed> {
+    let list = load_gamelist(system_dir, mapper).unwrap_or_default();
+    list.into_iter()
+        .map(|(rom, m)| Listed {
+            rom,
+            name: m.name,
+            playcount: m.details.playcount,
+            playtime: m.details.playtime,
+            last_played: m.last_played,
+        })
+        .collect()
+}
+
 pub(crate) fn resolve_path(system_dir: &Path, text: &str) -> Option<PathBuf> {
     if text.is_empty() {
         None

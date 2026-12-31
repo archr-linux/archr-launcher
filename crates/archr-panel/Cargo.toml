@@ -8,6 +8,7 @@ description = "The console's page in a browser: files, what is being played, pla
 [dependencies]
 archr-config = { path = "../archr-config" }
 archr-files = { path = "../archr-files" }
+archr-index = { path = "../archr-index" }
 archr-ui = { path = "../archr-ui", default-features = false }
 crc32fast = "1"
 libc = "0.2"
