@@ -4,6 +4,7 @@
 use crate::app::{lock, App};
 use crate::files::{advanced, refused};
 use crate::http::{Request, Response};
+use crate::news::Changed;
 use crate::places::{resolve, Refused};
 use archr_files::upload::{place, safe_name};
 use serde_json::{json, Value};
@@ -267,6 +268,7 @@ fn finish(app: &App, t: &Target, u: &Arc<Upload>, turn: u64, file: &File) -> Res
     forget(app, &t.part, u, turn);
     match done {
         Ok(p) => {
+            drop(Changed::new(app, [p.as_path()]));
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
             Response::json(&json!({ "name": name, "received": u.size }))
         }

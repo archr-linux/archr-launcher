@@ -1073,3 +1073,19 @@ fn the_play_count_goes_on_after_the_launcher_comes_back() {
         assert!(text.contains("<playtime>3600</playtime>"), "{text}");
     }
 }
+
+#[test]
+fn a_folder_changed_by_the_panel_is_read_again() {
+    let (_dir, paths) = fixture();
+    let mut library = ready(&paths, Some("nes"));
+    assert_eq!(library.games("nes").len(), 1);
+    let roms = paths.at("/storage/roms/nes");
+    fs::write(roms.join("B.nes"), []).unwrap();
+    // A folder no system has (bios, music) asks for nothing.
+    library.folders_changed(&["bios".into()]);
+    assert!(!library.loading("nes"));
+    library.folders_changed(&["nes".into()]);
+    wait(&mut library, |l| {
+        l.games("nes").len() == 2 && l.game_total() == 2
+    });
+}

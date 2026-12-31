@@ -478,3 +478,58 @@ fn a_part_nobody_touched_for_a_day_is_swept() {
     c.get("/api/list?place=games&path=snes");
     assert!(!old.exists() && new.exists() && mine.exists());
 }
+
+#[test]
+fn the_launcher_is_told_which_game_folders_changed() {
+    let c = Console::new();
+    let told = |what: &str, folders: &[&str]| {
+        let dir = c.at("/run/archr/lists");
+        let read = || {
+            let mut l: Vec<String> = fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.file_name().into_string().unwrap())
+                .collect();
+            l.sort();
+            l
+        };
+        until(what, || read() == folders);
+        fs::remove_dir_all(&dir).unwrap();
+    };
+    for dir in ["snes/hacks", "gba", "bios"] {
+        fs::create_dir_all(c.at("/storage/roms").join(dir)).unwrap();
+    }
+    assert_eq!(
+        put(
+            &c,
+            "path=snes/hacks&name=a.sfc&size=1&stamp=1&offset=0",
+            b"x"
+        )
+        .code,
+        200
+    );
+    told("an upload", &["snes"]);
+    c.post(
+        "/api/rename",
+        &json!({ "place": "games", "path": "snes/hacks/a.sfc", "name": "b.sfc" }),
+    );
+    told("a rename", &["snes"]);
+    c.post("/api/move", &json!({ "place": "games", "paths": ["snes/hacks/b.sfc"], "to_place": "games", "to": "gba" }));
+    told("a move, both ends", &["gba", "snes"]);
+    c.post(
+        "/api/copy",
+        &json!({ "place": "games", "paths": ["gba/b.sfc"], "to_place": "games", "to": "snes" }),
+    );
+    told("a copy, only where it goes", &["snes"]);
+    c.post(
+        "/api/copy",
+        &json!({ "place": "games", "paths": ["gba"], "to_place": "games", "to": "snes" }),
+    );
+    told("a folder copied into another", &["snes"]);
+    c.post(
+        "/api/delete",
+        &json!({ "place": "games", "paths": ["gba/b.sfc"] }),
+    );
+    told("a delete", &["gba"]);
+}

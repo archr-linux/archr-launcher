@@ -4,6 +4,7 @@
 use crate::app::{lock, App};
 use crate::files::{advanced, refused};
 use crate::http::{Request, Response};
+use crate::news::Changed;
 use crate::places::{entry, resolve};
 use archr_files::files::ops::{self, Choice, Control, Job, Op, OpError, Outcome, Policy};
 use archr_files::upload::safe_name;
@@ -100,6 +101,7 @@ pub fn rename(app: &App, r: &Request, body: &Value) -> Result<Response, Response
         entry(app, text(body, "place")?, text(body, "path")?, advanced(r)).map_err(refused)?;
     let name = name(body)?;
     let to = from.with_file_name(name);
+    let _changed = Changed::new(app, [from.as_path(), to.as_path()]);
     let id = |p: &Path| fs::symlink_metadata(p).map(|m| (m.dev(), m.ino())).ok();
     if let Some(there) = id(&to) {
         // On a card "mario" and "Mario" are one file: only its case changes.
@@ -144,7 +146,8 @@ fn chosen(app: &App, r: &Request, body: &Value) -> Result<Vec<PathBuf>, Response
 
 pub fn delete(app: &App, r: &Request, body: &Value) -> Result<Response, Response> {
     let paths = chosen(app, r, body)?;
-    start(app, "delete", Op::Delete(paths))
+    let changed = Changed::new(app, paths.iter().map(PathBuf::as_path));
+    start(app, "delete", Op::Delete(paths), changed)
 }
 
 pub fn paste(app: &App, r: &Request, body: &Value, cut: bool) -> Result<Response, Response> {
@@ -157,6 +160,12 @@ pub fn paste(app: &App, r: &Request, body: &Value, cut: bool) -> Result<Response
     if cut && from.iter().any(|f| f.parent() == Some(&to)) {
         return Err(Response::error(400, "same"));
     }
+    let there: Vec<PathBuf> = from
+        .iter()
+        .filter_map(|f| Some(to.join(f.file_name()?)))
+        .collect();
+    let left = if cut { &from[..] } else { &[] };
+    let changed = Changed::new(app, left.iter().chain(&there).map(PathBuf::as_path));
     let policy = Policy::Always(Choice::KeepBoth);
     start(
         app,
@@ -167,10 +176,11 @@ pub fn paste(app: &App, r: &Request, body: &Value, cut: bool) -> Result<Response
             cut,
             policy,
         },
+        changed,
     )
 }
 
-fn start(app: &App, kind: &'static str, op: Op) -> Result<Response, Response> {
+fn start(app: &App, kind: &'static str, op: Op, changed: Changed) -> Result<Response, Response> {
     let mut current = lock(&app.jobs().0);
     if current.as_ref().is_some_and(|r| r.job.outcome().is_none()) {
         return Err(Response::error(409, "busy"));
@@ -179,6 +189,8 @@ fn start(app: &App, kind: &'static str, op: Op) -> Result<Response, Response> {
     let mut env = app.env().clone();
     let (first, pause, stop) = (env.on_block.take(), app.pause().clone(), cancel.clone());
     env.on_block = Some(Arc::new(move || {
+        // The job's thread owns this closure: it goes, and tells, at its end.
+        let _ = &changed;
         if let Some(f) = &first {
             f();
         }

@@ -23,6 +23,7 @@ use crate::{
     wifi,
 };
 use archr_config::SystemCfg;
+use archr_index::library_news;
 use archr_ui::{
     appearance::Appearance,
     apps::{Effect as AppEffect, Session},
@@ -242,6 +243,8 @@ pub struct Host {
     pub progress: saves::Worker,
     pub converter: convert::Runner,
     pub spool: Spool,
+    /// When to look again for lists changed by the panel's page.
+    lists_next: Instant,
     pub idle: crate::idle::Idle,
     pub banner_timer: notice::Timer,
     /// The screen must be drawn again.
@@ -555,6 +558,7 @@ impl Host {
             progress,
             converter,
             spool,
+            lists_next: Instant::now(),
             idle,
             banner_timer,
             dirty: false,
@@ -758,6 +762,14 @@ impl Host {
         shell.toasts.prefs = Prefs::read(|id| settings.state.value(id));
         for toast in self.spool.poll(now) {
             shell.toasts.push(toast, now);
+        }
+        if now >= self.lists_next {
+            self.lists_next = now + Duration::from_secs(1);
+            let folders = library_news::take(&paths.at(library_news::DIR));
+            if !folders.is_empty() {
+                library.folders_changed(&folders);
+                self.dirty = true;
+            }
         }
         if self.settings_news && settings.active && !settings.state.loading {
             self.settings_news = false;

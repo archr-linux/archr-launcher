@@ -5,6 +5,7 @@ pub mod features;
 mod gamelist;
 mod gamelist_edit;
 pub mod games;
+pub mod library_news;
 pub mod playlog;
 pub mod systems;
 

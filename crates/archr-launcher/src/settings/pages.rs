@@ -667,7 +667,9 @@ impl Backend {
                 "smb.conf",
                 &["nmbd.service", "smbd.service", "wsdd2.service"],
             ),
-            Id::Http => ("simplehttp.conf", &["simple-http-server.service"]),
+            // The marker keeps the name of the server the panel replaced: a
+            // console that had it on goes on with the panel.
+            Id::Http => ("simplehttp.conf", &["archr-panel.service"]),
             _ => unreachable!(),
         };
         let marker = self.paths.at(&format!("/var/lib/archr/services/{marker}"));

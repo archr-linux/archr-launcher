@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[Unit]
+Description=The console's page in a browser (archr-panel)
+Documentation=https://arch-r.io/docs/
+RequiresMountsFor=/storage
+# Settings › Network › Browser panel; 099-networkservices starts it at boot.
+ConditionPathExists=/var/lib/archr/services/simplehttp.conf
+# The server it takes the place of, still running right after an update.
+Conflicts=simple-http-server.service
+After=simple-http-server.service
+
+[Service]
+ExecStart=/usr/bin/archr-panel
+# Whoever plays comes first: the panel gets what is left.
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=48M
+Restart=on-failure
+RestartSec=5
+# It drops the file it was receiving before it goes.
+TimeoutStopSec=10

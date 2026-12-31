@@ -5,6 +5,7 @@ pub mod command;
 pub mod files;
 pub mod http;
 pub mod jobs;
+mod news;
 pub mod page;
 pub mod places;
 pub mod play;

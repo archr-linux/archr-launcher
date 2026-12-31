@@ -238,6 +238,25 @@ impl Library {
             }
         }
     }
+    /// Folders another program changed (the panel's page): their lists are
+    /// read again if they were read before, and the counts follow.
+    pub fn folders_changed(&mut self, folders: &[String]) {
+        let named = |d: &&SystemDef| {
+            let folder = d.path.file_name().and_then(|f| f.to_str());
+            folder.is_some_and(|f| folders.iter().any(|c| c == f))
+        };
+        let systems: Vec<String> = self
+            .definitions
+            .iter()
+            .filter(named)
+            .map(|d| d.name.clone())
+            .collect();
+        if systems.is_empty() {
+            return;
+        }
+        self.reload(&systems);
+        let _ = self.send(Work::Count);
+    }
     /// Settings › Launcher › Resync: the cached lists and counts are
     /// dropped, then every list already read and the counts are read again
     /// from the folders, off-thread. The old lists stay on screen meanwhile.

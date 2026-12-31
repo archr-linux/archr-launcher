@@ -11,9 +11,12 @@ const MENU: Duration = Duration::from_millis(500);
 const GAME: Duration = Duration::from_secs(2);
 const LIMIT: Duration = Duration::from_secs(3);
 
-/// The last capture, None when it failed, and when it ended.
+/// When a capture ended, and its picture; None when it failed.
+type Capture = (Instant, Option<Arc<[u8]>>);
+
+/// The last one.
 #[derive(Default)]
-pub struct Screen(Mutex<Option<(Instant, Option<Arc<[u8]>>)>>);
+pub struct Screen(Mutex<Option<Capture>>);
 
 pub fn screen(app: &App) -> Response {
     // A light suspend: a capture would only wake the processor.
