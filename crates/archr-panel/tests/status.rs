@@ -21,6 +21,8 @@ fn rk3326(c: &Console) {
     }
     c.put("/sys/class/power_supply/rk817-charger/type", "USB\n");
     c.put("/sys/class/power_supply/rk817-charger/online", "0\n");
+    // In the same folder, and without a temperature.
+    c.put("/sys/class/thermal/cooling_device0/type", "cpufreq-cpu0\n");
     c.put("/sys/class/thermal/thermal_zone0/type", "gpu-thermal\n");
     c.put("/sys/class/thermal/thermal_zone0/temp", "40000\n");
     c.put("/sys/class/thermal/thermal_zone1/type", "soc-thermal\n");

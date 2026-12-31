@@ -10,8 +10,7 @@ use archr_files::files::ops::{self, Choice, Control, Job, Op, OpError, Outcome, 
 use archr_files::upload::safe_name;
 use serde_json::{json, Value};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -102,18 +101,7 @@ pub fn rename(app: &App, r: &Request, body: &Value) -> Result<Response, Response
     let name = name(body)?;
     let to = from.with_file_name(name);
     let _changed = Changed::new(app, [from.as_path(), to.as_path()]);
-    let id = |p: &Path| fs::symlink_metadata(p).map(|m| (m.dev(), m.ino())).ok();
-    if let Some(there) = id(&to) {
-        // On a card "mario" and "Mario" are one file: only its case changes.
-        let case = from.file_name().is_some_and(|f| {
-            f != name && f.to_string_lossy().to_lowercase() == name.to_lowercase()
-        });
-        if case && id(&from) == Some(there) {
-            return Ok(match fs::rename(&from, &to) {
-                Ok(()) => Response::json(&json!({})),
-                Err(e) => failed(&OpError::Io(e.to_string())),
-            });
-        }
+    if !ops::only_case_changes(&from, &to) && fs::symlink_metadata(&to).is_ok() {
         return Err(Response::error(409, "exists"));
     }
     Ok(now(

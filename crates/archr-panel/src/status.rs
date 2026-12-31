@@ -111,7 +111,9 @@ fn wifi(app: &App) -> Option<&'static str> {
 
 /// The processor's, in whole degrees.
 fn temperature(app: &App) -> Option<i64> {
-    let zones = inside(&app.at("/sys/class/thermal"));
+    let mut zones = inside(&app.at("/sys/class/thermal"));
+    // The cooling devices are there too: "cpufreq-cpu0" has no temperature.
+    zones.retain(|z| z.join("temp").exists());
     let kind = |z: &PathBuf| text(&z.join("type")).unwrap_or_default();
     let cpu = zones
         .iter()

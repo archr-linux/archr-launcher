@@ -3,7 +3,9 @@
 //! temporary directory; nothing touches a real path.
 
 use archr_player::files::archive::{self, MAX_ARCHIVE_ENTRIES};
-use archr_player::files::ops::{run, Control, Env, Job, Meter, Op, OpError, Outcome};
+use archr_player::files::ops::{
+    only_case_changes, run, Control, Env, Job, Meter, Op, OpError, Outcome,
+};
 use archr_player::files::{
     free_name, kind_of, list, protected, valid_name, valid_name_in, writable, Kind, MAX_ENTRIES,
 };
@@ -840,6 +842,35 @@ fn mkdir_and_rename_work() {
         Outcome::Done { items: 1 }
     );
     assert!(td.path().join("c.txt").exists() && !td.path().join("a.txt").exists());
+}
+
+/// On a FAT or exFAT card "mario" and "Mario" are one file, and rename(2)
+/// between them does nothing (checked on a console): the change goes through
+/// a third name. Two links to one file look the same and are two names.
+#[test]
+fn a_rename_never_takes_a_second_link_for_the_same_name() {
+    let td = tempfile::tempdir().unwrap();
+    let (a, b) = (td.path().join("mario.nes"), td.path().join("Mario.nes"));
+    write(&a, b"x");
+    fs::hard_link(&a, &b).unwrap();
+    assert!(only_case_changes(&a, &b));
+    assert_eq!(
+        run_sync(Op::Rename {
+            from: a.clone(),
+            name: "Mario.nes".into()
+        }),
+        Outcome::Failed(OpError::NameInvalid)
+    );
+    let mut left: Vec<_> = fs::read_dir(td.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["Mario.nes", "mario.nes"]);
+    // Two files, or one unchanged name, are no case change.
+    fs::remove_file(&b).unwrap();
+    write(&b, b"y");
+    assert!(!only_case_changes(&a, &b) && !only_case_changes(&a, &a));
 }
 
 #[test]

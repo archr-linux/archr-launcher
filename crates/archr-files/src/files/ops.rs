@@ -2144,6 +2144,13 @@ fn new_file(cx: &mut Cx, dir: &Path, name: &OsStr, template: Template) -> R<()> 
     Ok(())
 }
 
+/// "mario" and "Mario", both there and the same file.
+pub fn only_case_changes(from: &Path, to: &Path) -> bool {
+    let id = |p: &Path| fs::symlink_metadata(p).map(|m| (m.dev(), m.ino())).ok();
+    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+    from != to && lower(from) == lower(to) && id(from).is_some_and(|i| id(to) == Some(i))
+}
+
 fn rename(cx: &mut Cx, from: &Path, name: &str) -> R<()> {
     let real = resolve(cx, from, true)?;
     let parent = real.parent().ok_or(OpError::NameInvalid)?;
@@ -2151,6 +2158,21 @@ fn rename(cx: &mut Cx, from: &Path, name: &str) -> R<()> {
         return Err(OpError::NameInvalid.into());
     }
     let to = parent.join(name);
+    if only_case_changes(&real, &to) {
+        // One file on a FAT or exFAT card: rename(2) between its two
+        // spellings succeeds and changes nothing.
+        let tmp = parent.join(arq_park());
+        ok(fs::rename(&real, &tmp), &tmp)?;
+        let moved = if exists(&to) {
+            // Two names after all, of one linked file.
+            Err(OpError::NameInvalid.into())
+        } else {
+            ok(fs::rename(&tmp, &to), &to)
+        };
+        moved.map_err(|e| put_back(&tmp, &real, e))?;
+        cx.rep.item();
+        return Ok(());
+    }
     if exists(&to) {
         return Err(OpError::NameInvalid.into());
     }
