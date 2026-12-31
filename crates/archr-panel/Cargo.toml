@@ -1,0 +1,20 @@
+[package]
+name = "archr-panel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The console's page in a browser: files, what is being played, play time, system, screen"
+
+[dependencies]
+archr-config = { path = "../archr-config" }
+archr-files = { path = "../archr-files" }
+archr-ui = { path = "../archr-ui", default-features = false }
+crc32fast = "1"
+libc = "0.2"
+log = "0.4"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+# Reads back what zip.rs writes.
+zip = { version = "2", default-features = false }

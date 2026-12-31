@@ -34,7 +34,7 @@ pub fn listen(ip: IpAddr, ports: RangeInclusive<u16>) -> io::Result<TcpListener>
 /// Six random digits (getrandom, no modulo bias).
 pub fn draw_pin() -> io::Result<String> {
     loop {
-        let salt = crate::prefs::new_salt()?;
+        let salt = crate::random::bytes16()?;
         let n = u32::from_le_bytes([salt[0], salt[1], salt[2], salt[3]]);
         // 4_294_000_000 is a multiple of a million.
         if n < 4_294_000_000 {

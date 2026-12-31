@@ -13,7 +13,7 @@ pub mod syntax;
 pub mod text;
 pub mod trash;
 
-use crate::library::scan;
+use crate::media;
 use std::cmp::Ordering;
 use std::fs;
 use std::io::{self, Read};
@@ -115,15 +115,15 @@ fn kind_by_ext(ext: &str) -> Option<Kind> {
         Kind::Script
     } else if ext == "pdf" {
         Kind::Pdf
-    } else if is(&scan::PLAYLIST) {
+    } else if is(&media::PLAYLIST) {
         Kind::Playlist
     } else if is(&STATION) {
         Kind::Station
     } else if is(&TEXT) {
         Kind::Text
-    } else if is(&scan::AUDIO) {
+    } else if is(&media::AUDIO) {
         Kind::Audio
-    } else if is(&scan::VIDEO) {
+    } else if is(&media::VIDEO) {
         Kind::Video
     } else if is(&IMAGE) {
         Kind::Image

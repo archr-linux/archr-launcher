@@ -51,7 +51,7 @@ pessoa, acesso pela internet, HTTPS.
 
 **Programa.** `archr-panel`, um binário com a página embutida (HTML, CSS, JS,
 ícones, o desenho do R36S). HTTP/1.1 próprio sobre `std::net`, como no Wi-Fi
-Transfer, sem runtime assíncrono. Até 8 conexões ao mesmo tempo.
+Transfer, sem runtime assíncrono. Até 16 conexões ao mesmo tempo; cheio, as ociosas cedem lugar.
 
 **Ligar e desligar.** A mesma chave de hoje, `simplehttp.enabled`, e o mesmo
 marcador `simplehttp.conf`: quem já usa não precisa mexer em nada. O nome nas
@@ -78,7 +78,7 @@ rebinding). Toda ação que muda algo é `POST` com `Origin` do próprio painel.
 **Arquivos.** Cada lugar é uma raiz conhecida; todo caminho é resolvido e tem
 de continuar dentro da raiz, com links seguidos antes da checagem. Envio: vai
 para `.<nome>.part` e recebe o nome final só completo; nome repetido vira
-"nome (2)". Sem limite de tamanho além do espaço livre, com 64 MB de reserva
+"nome (1)", como no Archer Player. Sem limite de tamanho além do espaço livre, com 64 MB de reserva
 (FAT32: 4 GB por arquivo, avisado antes de enviar). Baixar aceita pedaços
 (`Range`), e uma seleção vira um `.zip` sem compressão, gerado enquanto baixa.
 Apagar pede confirmação e não segue links. Copiar e mover entre cartões

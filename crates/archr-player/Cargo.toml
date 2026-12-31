@@ -8,6 +8,7 @@ description = "Arch Player: the app (library, music and video screens) over arch
 [dependencies]
 archr-ui = { path = "../archr-ui" }
 archr-config = { path = "../archr-config" }
+archr-files = { path = "../archr-files" }
 archr-player-proto = { path = "../archr-player-proto" }
 # The equalizer's curves (eq::PRESETS) and the resume file (resume.rs);
 # no features: no libmpv.

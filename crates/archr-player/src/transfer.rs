@@ -21,17 +21,18 @@
 //! - the name is cleaned to a base name ([`clean_name`]), its extension
 //!   must be one of [`EXTENSIONS`], the size is checked against
 //!   [`MAX_FILE`] and the free space before one body byte is read.
-use crate::files::{free_name, writable};
+use crate::files::writable;
 pub use crate::lan::lan_ip;
+pub use archr_files::throttle::{pin_delay, Throttle, MAX_PIN_DELAY, THROTTLE_PEERS};
+pub use archr_files::upload::lan_peer;
+use archr_files::upload::{place, safe_name};
 use crate::lan::{addressed_to, draw_pin, form_value, listen, same, spaced};
 pub use crate::spotify::pair::Bind;
 use archr_ui::i18n::I18n;
-use std::ffi::CString;
 use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
-use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -55,8 +56,8 @@ pub const RECEIVED_SHOWN: usize = 5;
 pub const PORTS: std::ops::RangeInclusive<u16> = 8080..=8089;
 /// Wrong PINs before a new PIN is drawn.
 pub const MAX_WRONG_PINS: u8 = 5;
-/// The longest wait a wrong PIN costs.
-pub const MAX_PIN_DELAY: Duration = Duration::from_secs(30);
+/// Wrong PINs in all, from anyone, before PINs stop being checked.
+pub const MAX_TOTAL_WRONG: u32 = 20;
 /// The request line and headers, at most.
 const MAX_HEAD: usize = 4096;
 /// How often the thread looks at the stop flag while it waits.
@@ -189,12 +190,6 @@ fn shown(raw: &str) -> String {
     base.chars().filter(|c| !c.is_control()).take(80).collect()
 }
 
-/// Characters that read the other way round or hide (bidirectional
-/// controls, zero-width marks, the BOM).
-fn invisible(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
-}
-
 /// The name an upload is stored under: the base name only (everything up
 /// to the last `/` or `\` is dropped), controls and invisible marks
 /// removed, characters exFAT refuses made `_`, trailing dots and blanks
@@ -205,19 +200,7 @@ pub fn clean_name(raw: &str) -> Option<String> {
 }
 
 fn clean(raw: &str) -> Result<String, TransferError> {
-    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
-    let mut name: String = base
-        .chars()
-        .filter(|c| !c.is_control() && !invisible(*c))
-        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
-        .collect();
-    let end = name.trim_end_matches(['.', ' ']).len();
-    name.truncate(end);
-    let start = name.len() - name.trim_start().len();
-    name.drain(..start);
-    if name.is_empty() || name.starts_with('.') {
-        return Err(TransferError::Name);
-    }
+    let name = safe_name(raw).ok_or(TransferError::Name)?;
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return Err(TransferError::Extension);
     };
@@ -242,17 +225,6 @@ fn clean(raw: &str) -> Result<String, TransferError> {
     Ok(format!("{stem}.{real_ext}"))
 }
 
-/// Whether a peer may talk to the server: the LAN, never a public address.
-pub fn lan_peer(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
-        IpAddr::V6(v6) => {
-            let s = v6.segments();
-            v6.is_loopback() || (s[0] & 0xFE00) == 0xFC00 || (s[0] & 0xFFC0) == 0xFE80
-        }
-    }
-}
-
 /// The knobs a test turns (the console uses [`Limits::default`]).
 #[derive(Clone, Copy)]
 pub struct Limits {
@@ -275,126 +247,6 @@ impl Default for Limits {
             slow_read: SLOW_READ,
             free: system_free,
         }
-    }
-}
-
-/// The window after `rotations` earlier wrong tries: `base`, doubled for
-/// each, at most 30 s.
-pub fn pin_delay(base: Duration, rotations: u32) -> Duration {
-    let factor = 1u32.checked_shl(rotations).unwrap_or(u32::MAX);
-    base.saturating_mul(factor).min(MAX_PIN_DELAY)
-}
-
-/// How many peers the wrong-PIN windows remember.
-/// Wrong PINs in all, from anyone, before PINs stop being checked.
-pub const MAX_TOTAL_WRONG: u32 = 20;
-pub const THROTTLE_PEERS: usize = 16;
-
-/// The wrong-PIN cost per remote address: the time before which a peer's
-/// next PIN is not even looked at. Nobody sleeps; a peer inside its window
-/// is answered 429 at once and other peers are never touched.
-pub struct Throttle {
-    base: Duration,
-    peers: Vec<Peer>,
-}
-
-struct Peer {
-    ip: IpAddr,
-    /// Wrong tries since its last right PIN.
-    wrong: u32,
-    /// Its next PIN is not looked at before this.
-    until: Instant,
-    touched: Instant,
-}
-
-/// What a peer is known by: an IPv4 address whole, an IPv6 address by its
-/// /64 (a device owns a whole /64 and can use any address in it).
-fn peer_key(ip: IpAddr) -> IpAddr {
-    match ip {
-        IpAddr::V6(v6) => {
-            let mut o = v6.octets();
-            o[8..].fill(0);
-            IpAddr::V6(o.into())
-        }
-        v4 => v4,
-    }
-}
-
-impl Throttle {
-    pub fn new(base: Duration) -> Self {
-        Throttle {
-            base,
-            peers: Vec::new(),
-        }
-    }
-
-    /// How long `ip` still has to wait, if it is inside its window. A peer
-    /// not yet known meets a full table of open windows as a wait for the
-    /// first of them to close: a flood of addresses never gets a free try.
-    pub fn check(&self, ip: IpAddr, now: Instant) -> Option<Duration> {
-        let key = peer_key(ip);
-        let left = |p: &Peer| p.until.checked_duration_since(now).filter(|d| !d.is_zero());
-        match self.peers.iter().find(|p| p.ip == key) {
-            Some(p) => left(p),
-            None if self.peers.len() >= THROTTLE_PEERS => {
-                self.peers.iter().map(left).min().flatten().or_else(|| {
-                    // Some window is closed: it makes room.
-                    None
-                })
-            }
-            None => None,
-        }
-    }
-
-    /// `ip` sent a wrong PIN at `now`: its window opens, twice the last
-    /// (`base`, 2 x base, ... at most 30 s). A new peer takes the place of
-    /// a peer whose window is closed (the one touched longest ago); a peer
-    /// whose window is open is never evicted, and with none to evict the
-    /// new peer is not remembered (`check` refused it before).
-    pub fn wrong(&mut self, ip: IpAddr, now: Instant) {
-        let key = peer_key(ip);
-        let at = match self.peers.iter().position(|p| p.ip == key) {
-            Some(i) => i,
-            None => {
-                if self.peers.len() >= THROTTLE_PEERS {
-                    let closed = (0..self.peers.len())
-                        .filter(|&i| self.peers[i].until <= now)
-                        .min_by_key(|&i| self.peers[i].touched);
-                    match closed {
-                        Some(old) => {
-                            self.peers.swap_remove(old);
-                        }
-                        None => return,
-                    }
-                }
-                self.peers.push(Peer {
-                    ip: key,
-                    wrong: 0,
-                    until: now,
-                    touched: now,
-                });
-                self.peers.len() - 1
-            }
-        };
-        let p = &mut self.peers[at];
-        p.until = now + pin_delay(self.base, p.wrong);
-        p.wrong = p.wrong.saturating_add(1);
-        p.touched = now;
-    }
-
-    /// `ip` sent the right PIN: its window is forgotten.
-    pub fn right(&mut self, ip: IpAddr) {
-        let key = peer_key(ip);
-        self.peers.retain(|p| p.ip != key);
-    }
-
-    /// How many peers are remembered.
-    pub fn len(&self) -> usize {
-        self.peers.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.peers.is_empty()
     }
 }
 
@@ -1128,57 +980,6 @@ impl Server {
             Ok(()) => Body::Done,
             Err(e) => disk(e),
         }
-    }
-}
-
-/// `part` renamed to a free name in `dir`, never over a file: where the
-/// file system has `RENAME_NOREPLACE` the kernel refuses an existing
-/// name; elsewhere (exFAT) the free name just chosen is renamed to.
-fn place(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
-    for _ in 0..1000 {
-        let target = free_name(dir, name);
-        match rename_noreplace(part, &target) {
-            Ok(()) => return Ok(target),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e)
-                if matches!(
-                    e.raw_os_error(),
-                    Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
-                ) =>
-            {
-                if fs::symlink_metadata(&target).is_ok() {
-                    continue;
-                }
-                fs::rename(part, &target)?;
-                return Ok(target);
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    Err(ErrorKind::AlreadyExists.into())
-}
-
-fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
-    const RENAME_NOREPLACE: libc::c_uint = 1;
-    let from = CString::new(from.as_os_str().as_bytes())
-        .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
-    let to = CString::new(to.as_os_str().as_bytes())
-        .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
-    // SAFETY: both are valid NUL-terminated paths for the call's duration.
-    let r = unsafe {
-        libc::syscall(
-            libc::SYS_renameat2,
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            RENAME_NOREPLACE,
-        )
-    };
-    if r == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
     }
 }
 

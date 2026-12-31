@@ -106,6 +106,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "archr-files"
+version = "0.22.3"
+dependencies = [
+ "archr-scraper",
+ "libc",
+ "log",
+ "serde",
+ "sha2",
+ "tempfile",
+ "toml",
+ "zip",
+]
+
+[[package]]
 name = "archr-index"
 version = "0.22.3"
 dependencies = [
@@ -184,10 +198,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "archr-panel"
+version = "0.22.3"
+dependencies = [
+ "archr-config",
+ "archr-files",
+ "archr-ui",
+ "crc32fast",
+ "libc",
+ "log",
+ "serde_json",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "archr-player"
 version = "0.22.3"
 dependencies = [
  "archr-config",
+ "archr-files",
  "archr-index",
  "archr-io",
  "archr-player-proto",

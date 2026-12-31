@@ -1,0 +1,21 @@
+[package]
+name = "archr-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "File operations and LAN helpers shared by Archer Player and the browser panel"
+
+[dependencies]
+# keyed::Secret: an archive's password.
+archr-scraper = { path = "../archr-scraper" }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+# The saved places (files/places.rs).
+toml = "0.8"
+# Zip writing (files/ops.rs): deflate only.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+log = "0.4"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -464,6 +464,11 @@ impl<'a> Rep<'a> {
         self.p.current = name.to_string_lossy().into_owned();
         self.p.file_bytes = 0;
         self.p.file_total = size;
+        // A file that takes a while is told at once: the next tick may be
+        // far off (a slow card, a job held back).
+        if size >= SYNC_EVERY {
+            self.tick(true);
+        }
     }
     fn add_file(&mut self, n: u64) {
         self.p.file_bytes += n;

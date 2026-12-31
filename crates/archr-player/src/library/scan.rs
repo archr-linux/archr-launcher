@@ -29,11 +29,7 @@ pub const MAX_DEPTH: usize = 8;
 /// Smaller media files are skipped (playlists are text, they are not).
 pub const MIN_BYTES: u64 = 50 * 1024;
 pub const MAX_ITEMS: usize = 4096;
-pub const AUDIO: [&str; 7] = ["mp3", "flac", "ogg", "wav", "m4a", "aac", "opus"];
-pub const VIDEO: [&str; 11] = [
-    "mp4", "mkv", "avi", "mov", "webm", "m4v", "mpg", "mpeg", "ts", "flv", "wmv",
-];
-pub const PLAYLIST: [&str; 2] = ["m3u", "m3u8"];
+pub use archr_files::media::{AUDIO, PLAYLIST, VIDEO};
 
 /// The kind of a file by its extension, any case.
 pub fn kind_of(path: &Path) -> Option<MediaKind> {
