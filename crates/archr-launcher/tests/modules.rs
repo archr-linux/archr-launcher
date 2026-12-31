@@ -1251,6 +1251,10 @@ label = "CPU"
 choices = []
 action = "aplicar"
 action_label = "Apply"
+[[settings.pages.rows]]
+type = "action"
+action = "teste"
+label = "Test"
 "#;
     let dir = api_2(base, "tuner", pages, &[]);
     let toml = fs::read_to_string(dir.join("module.toml")).unwrap();
@@ -1268,6 +1272,8 @@ action_label = "Apply"
             many.join(",")
         ),
         r#"{"jsonrpc":"2.0","method":"ui.update","params":{"target":"row:cpu","hidden":true}}"#.to_owned(),
+        // An action row, by its action: another subtitle, then hidden.
+        r#"{"jsonrpc":"2.0","method":"ui.update","params":{"target":"row:teste","subtitle":"10 min","hidden":true}}"#.to_owned(),
         r#"{"jsonrpc":"2.0","method":"ui.update","params":{"target":"tile:fim","value":"1"}}"#.to_owned(),
     ];
     fs::write(dir.join("go.jsonl"), updates.join("\n") + "\n").unwrap();
@@ -1284,6 +1290,12 @@ action_label = "Apply"
     assert_eq!(row.subtitle.as_deref(), Some("padrão 1350 mV"));
     assert_eq!(view.modules[0].settings["cpu"], "1325", "999 is no choice");
     assert!(view.hidden.contains(&("tuner".into(), "row:cpu".into())));
+    assert!(view.hidden.contains(&("tuner".into(), "row:teste".into())));
+    assert_eq!(
+        view.row("tuner", "teste")
+            .and_then(|r| r.subtitle.as_deref()),
+        Some("10 min")
+    );
     let settings = base.join("module-settings/tuner.json");
     assert_eq!(fs::read_to_string(&settings).unwrap(), r#"{"cpu":"1325"}"#);
     // The user's choice among the module's own reaches it as an event.

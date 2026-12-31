@@ -5640,3 +5640,190 @@ fn capture_eject() {
         .unwrap();
     }
 }
+
+/// Module pages from JSON scenes (`ARCHR_MODULE_SCENES`, a folder): the
+/// manifest's rows with their texts and what the module's `ui.update` left,
+/// drawn in both themes, to compare a module with its approved mock-ups.
+#[test]
+#[ignore = "manual capture, ARCHR_SETTINGS_CAPTURE_DIR and ARCHR_MODULE_SCENES required"]
+fn capture_module_scenes() {
+    use crate::modules::{
+        Item, Module, Page as ModPage, Row as ModRow, RowKind, RowState, Tone, View,
+    };
+    use serde_json::Value as Json;
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let dir = |name: &str| std::path::PathBuf::from(std::env::var_os(name).expect(name));
+    let (output, scenes) = (
+        dir("ARCHR_SETTINGS_CAPTURE_DIR"),
+        dir("ARCHR_MODULE_SCENES"),
+    );
+    let text = |v: &Json| v.as_str().unwrap_or("").to_owned();
+    let some = |v: &Json| v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let texts = |v: &Json| -> Vec<String> {
+        v.as_array()
+            .map_or(Vec::new(), |a| a.iter().map(text).collect())
+    };
+    let tone = |v: &Json| Tone::parse(v.as_str().unwrap_or(""));
+    let id = || "module".to_owned();
+    let mut shots = Vec::new();
+    let mut files: Vec<_> = std::fs::read_dir(scenes)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    for file in files {
+        let scene: Json = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let hint = |r: &Json, a: &str, l: &str| some(&r[a]).map(|action| (action, text(&r[l])));
+        let row = |r: &Json| ModRow {
+            label: text(&r["label"]),
+            subtitle: some(&r["subtitle"]),
+            section: some(&r["section"]),
+            default: String::new(),
+            kind: match r["type"].as_str().unwrap() {
+                "stats" => RowKind::Stats { id: text(&r["id"]) },
+                "value" => RowKind::Value {
+                    key: text(&r["key"]),
+                    choices: texts(&r["choices"]),
+                    labels: Vec::new(),
+                    action: hint(r, "action", "action_label"),
+                    alt: hint(r, "alt_action", "alt_label"),
+                },
+                "action" => RowKind::Action {
+                    action: text(&r["action"]),
+                    confirm: some(&r["confirm"]),
+                    icon: None,
+                },
+                "progress" => RowKind::Progress { id: text(&r["id"]) },
+                "page" => RowKind::Page {
+                    page: r["page_n"].as_u64().unwrap() as u8,
+                },
+                "list" => RowKind::List {
+                    id: text(&r["id"]),
+                    open: None,
+                    alt: None,
+                },
+                other => panic!("row type {other}"),
+            },
+        };
+        let mut module = Module {
+            id: id(),
+            name: text(&scene["name"]),
+            enabled: true,
+            granted: true,
+            ..Module::default()
+        };
+        for page in scene["pages"].as_array().unwrap() {
+            module.pages.push(ModPage {
+                id: text(&page["id"]),
+                title: text(&page["title"]),
+                detail: false,
+                hint: some(&page["hint"]),
+                aside: page["aside"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|a| (text(&a[0]), text(&a[1])))
+                    .collect(),
+                aside_note: some(&page["aside_note"]),
+                rows: page["rows"].as_array().unwrap().iter().map(row).collect(),
+            });
+        }
+        let mut view = View::default();
+        for (name, state) in scene["state"].as_object().unwrap() {
+            let target = (id(), format!("row:{name}"));
+            if state["hidden"] == true {
+                view.hidden.insert(target.clone());
+            }
+            if let Some(items) = state["items"].as_array() {
+                let items = items.iter().map(|i| Item {
+                    id: text(&i["id"]),
+                    title: text(&i["title"]),
+                    subtitle: text(&i["subtitle"]),
+                    value: text(&i["value"]),
+                    action: some(&i["action"]),
+                    tone: tone(&i["tone"]),
+                    progress: i["progress"].as_u64().map(|p| p as u8),
+                    ..Item::default()
+                });
+                view.items.insert(target.clone(), items.collect());
+            }
+            if let Some(progress) = state["progress"].as_u64() {
+                view.progress.insert(target.clone(), progress as u8);
+                view.values.insert(target, text(&state["value"]));
+            } else if let Some(value) = some(&state["value"]) {
+                module.settings.insert(name.clone(), value);
+            }
+            let choices = state["choices"]
+                .is_array()
+                .then(|| (texts(&state["choices"]), texts(&state["labels"])));
+            let state = RowState {
+                choices,
+                badge: text(&state["badge"]),
+                tone: tone(&state["tone"]),
+                subtitle: some(&state["subtitle"]),
+            };
+            view.rows.insert((id(), name.clone()), state);
+        }
+        view.modules.push(module);
+        let mut state = ready();
+        state.set_modules(std::sync::Arc::new(view));
+        state.open_module_page("module", scene["page"].as_u64().unwrap() as u8);
+        // The row in focus, by what it is called or, for a list, its first
+        // item.
+        let focus = text(&scene["focus"]);
+        let page = &scene["pages"][scene["page"].as_u64().unwrap() as usize];
+        let n = page["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|r| {
+                [&r["key"], &r["id"], &r["action"]]
+                    .iter()
+                    .any(|v| **v == focus)
+            })
+            .unwrap() as u8;
+        state.cursor = state
+            .visible_rows()
+            .iter()
+            .position(|r| matches!(r.id, Id::ModuleRow(i) | Id::ModuleItem(i, 0) if i == n))
+            .unwrap();
+        if scene["press"] == 1 {
+            state.handle(Button::A);
+        }
+        shots.push((
+            file.file_stem().unwrap().to_string_lossy().into_owned(),
+            state,
+        ));
+    }
+    let ttf;
+    let creator;
+    let (width, height) = capture_size();
+    let mut ui = Ui::new(width, height, true).unwrap();
+    ttf = sdl2::ttf::init().unwrap();
+    creator = ui.canvas.texture_creator();
+    let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    for folder in ["default", "ellegance"] {
+        let default = themes.join("default");
+        let theme = Theme::load_over(&themes.join(folder), &Theme::load(&default));
+        let theme = theme.fitted(width, height);
+        ui.theme_dir = Some(themes.join(folder));
+        ui.default_theme_dir = Some(default);
+        ui.configure(&ttf, &creator, &theme, None).unwrap();
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some("pt_BR"), None);
+        for (name, state) in &shots {
+            for _ in 0..3 {
+                ui.snap_animations();
+                ui.canvas.set_draw_color(color(theme.background));
+                ui.canvas.clear();
+                ui.settings_page(state, &theme).unwrap();
+                ui.tick();
+            }
+            let pixels = ui
+                .canvas
+                .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+                .unwrap();
+            let file = output.join(format!("{name}-{folder}.png"));
+            image::save_buffer(file, &pixels, width, height, image::ColorType::Rgba8).unwrap();
+        }
+    }
+}

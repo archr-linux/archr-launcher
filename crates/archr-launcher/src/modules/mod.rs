@@ -2173,6 +2173,17 @@ impl Host {
                     self.row_update(id, &setting, params);
                     return;
                 }
+                // An action row (its action) or a page row (its page): the
+                // subtitle, as on a `value` row.
+                if let (Some(name), Some(text)) =
+                    (target.strip_prefix("row:"), params.get("subtitle"))
+                {
+                    self.view
+                        .rows
+                        .entry((id.to_owned(), name.to_owned()))
+                        .or_default()
+                        .subtitle = installed.message(text).filter(|s| !s.is_empty());
+                }
                 let message = |field: &str| params.get(field).and_then(|v| installed.message(v));
                 let (value, detail) = (message("value"), message("detail"));
                 let items: Option<Vec<archr_ui::modules::Item>> =

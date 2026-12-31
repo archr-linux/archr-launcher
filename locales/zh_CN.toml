@@ -3067,7 +3067,7 @@
 "player.news.adult_source" = "锁定 18+ 区域后，IPTV 来源回到频道"
 "player.news.adult_gate" = "18+ 区域提示显示在 IPTV 上方，屏幕显示 PIN 等待时间"
 "player.news.card2" = "文件：第二张 microSD 显示在位置和存储中"
-"player.news.ram_speed" = "模块：内存速度与逐级测试的降压（RK3326）"
+"player.news.ram_speed" = "模块：内存速度与逐步测试的降压（RK3326）"
 "player.news.usb_eject" = "U盘插入后立即显示；弹出完成后才可安全拔出"
 "player.news.update_card" = "更新：状态卡片始终显示版本号"
 "player.news.launcher_fallback" = "启动器：完整版无法启动时保持经典版"

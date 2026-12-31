@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 6
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.22.1), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.22.2), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -822,6 +822,11 @@ vier muda:
 | `subtitle` | linha de baixo no lugar da declarada; `""` volta à declarada |
 | `hidden` | `true` esconde a linha; um `ui.update` sem `hidden: true` mostra de novo |
 
+**Linhas `action`, `page` e `progress` (launcher 0.22.2).** `hidden` também
+esconde essas linhas e `subtitle` troca a linha de baixo de uma `action` ou
+`page`. O nome em `row:<nome>` é o `action` da linha, o `id` da página que ela
+abre ou o `id` da barra.
+
 ◀▶ do usuário escolhem entre as escolhas enviadas, gravam e mandam
 `settings.changed` com o valor como texto (escolhas enviadas nunca viram
 número no arquivo de ajustes). Numa página com `aside`, as linhas `value` têm
@@ -950,7 +955,8 @@ baixo (PVTPLL) e `tuning_status` continua `supported: false`.
   `offset` (o deslocamento comum de todos os passos, ou `null`), `free`
   (-50), `passed` (o degrau mais fundo aprovado, 0 sem nenhum), `next` (o
   próximo degrau que pode ser testado, ou `null`), `trial` (`{offset, boots,
-  min}`: boots e minutos que faltam, ou `null`), `test` (`{state: "running"
+  min, prev}`: boots e minutos que faltam e o deslocamento a que um
+  travamento volta, `null` se os passos eram diferentes; ou `null`), `test` (`{state: "running"
   | "passed" | "failed" | "stopped", offset, left, reason}` do último teste,
   ou `null`) e `busy` (`"cpu"` com um teste ou período de teste da CPU,
   `"ddr"` com a RAM em teste, ou `null`).

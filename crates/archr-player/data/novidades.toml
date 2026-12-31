@@ -9,8 +9,8 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.22.1"
-date = "2026-12-30"
+version = "0.22.2"
+date = "2026-12-31"
 items = [
   ["gamepad-2", "player.news.launcher_fallback"],
   ["gauge", "player.news.ram_speed"],

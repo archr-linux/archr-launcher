@@ -196,9 +196,9 @@ impl Settings {
                     if detail && !matches!(row.kind, RowKind::Action { .. }) {
                         continue;
                     }
-                    // A `value` row the module hid (`ui.update`, API 3).
-                    if let (RowKind::Value { key, .. }, Some(module)) = (&row.kind, module) {
-                        let target = (module.id.clone(), format!("row:{key}"));
+                    // A row the module hid (`ui.update`, API 3).
+                    if let (Some(name), Some(module)) = (self.module_row_name(page, row), module) {
+                        let target = (module.id.clone(), format!("row:{name}"));
                         if self.modules.view.hidden.contains(&target) {
                             continue;
                         }
@@ -312,17 +312,29 @@ impl Settings {
             .and_then(|s| s.subtitle.clone())
             .or_else(|| row.subtitle.clone())
     }
-    /// What `ui.update` sent for a `value` row of the open page (API 3).
+    /// What `ui.update` calls a row (`row:<name>`) to hide it or change its
+    /// subtitle: a value's key, an action, the page it opens, a bar's id.
+    fn module_row_name<'a>(&'a self, page: Page, row: &'a crate::modules::Row) -> Option<&'a str> {
+        match &row.kind {
+            RowKind::Value { key, .. } => Some(key),
+            RowKind::Action { action, .. } => Some(action),
+            RowKind::Progress { id } => Some(id),
+            RowKind::Page { page: n } => {
+                let module = self.modules.page_module(page)?;
+                module.pages.get(usize::from(*n)).map(|p| p.id.as_str())
+            }
+            _ => None,
+        }
+    }
+    /// What `ui.update` sent for a row of the open page (API 3).
     fn module_row_state(
         &self,
         page: Page,
         row: &crate::modules::Row,
     ) -> Option<&crate::modules::RowState> {
-        let RowKind::Value { key, .. } = &row.kind else {
-            return None;
-        };
+        let name = self.module_row_name(page, row)?;
         let module = self.modules.page_module(page)?;
-        self.modules.view.row(&module.id, key)
+        self.modules.view.row(&module.id, name)
     }
     /// A `value` row's choices and labels: the module's own from
     /// `ui.update` when it sent them, else the declared ones.
@@ -1857,5 +1869,83 @@ mod tests {
         state.open(Page::ModuleOffer);
         assert_eq!(state.handle(Button::X), Effect::None);
         assert_eq!(state.offer_action(), Some("modules.installed"));
+    }
+    /// `ui.update` also hides an action, page or progress row, and gives an
+    /// action or a page row another subtitle.
+    #[test]
+    fn action_page_and_progress_rows_hide_and_change_their_subtitle() {
+        use crate::modules::{Module, Page as ModulePage, Row as ModuleRow, RowState, View};
+        let row = |label: &str, kind| ModuleRow {
+            label: label.into(),
+            subtitle: Some("declarada".into()),
+            section: None,
+            kind,
+            default: String::new(),
+        };
+        let page = |id: &str, rows| ModulePage {
+            id: id.into(),
+            title: id.into(),
+            rows,
+            detail: false,
+            hint: None,
+            aside: Vec::new(),
+            aside_note: None,
+        };
+        let module = Module {
+            id: "desempenho".into(),
+            enabled: true,
+            granted: true,
+            pages: vec![
+                page(
+                    "main",
+                    vec![
+                        row(
+                            "Testar",
+                            RowKind::Action {
+                                action: "ram_teste".into(),
+                                confirm: None,
+                                icon: None,
+                            },
+                        ),
+                        row("Teste", RowKind::Progress { id: "ram".into() }),
+                        row("Tensões", RowKind::Page { page: 1 }),
+                    ],
+                ),
+                page("tensoes", Vec::new()),
+            ],
+            ..Module::default()
+        };
+        let mut view = View {
+            modules: vec![module],
+            ..View::default()
+        };
+        let mut state = Settings {
+            loading: false,
+            ..Settings::default()
+        };
+        state.set_modules(Arc::new(view.clone()));
+        state.open_module_page("desempenho", 0);
+        assert_eq!(state.visible_rows().len(), 3);
+        for key in ["ram_teste", "tensoes"] {
+            view.rows.insert(
+                ("desempenho".into(), key.into()),
+                RowState {
+                    subtitle: Some(format!("agora {key}")),
+                    ..RowState::default()
+                },
+            );
+        }
+        state.set_modules(Arc::new(view.clone()));
+        for (n, text) in [(0, "agora ram_teste"), (2, "agora tensoes")] {
+            assert_eq!(
+                state.module_subtitle(Id::ModuleRow(n)).as_deref(),
+                Some(text)
+            );
+        }
+        for target in ["row:ram_teste", "row:ram", "row:tensoes"] {
+            view.hidden.insert(("desempenho".into(), target.into()));
+        }
+        state.set_modules(Arc::new(view));
+        assert_eq!(state.visible_rows().len(), 0, "the module hid them all");
     }
 }
