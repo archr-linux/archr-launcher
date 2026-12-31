@@ -113,6 +113,7 @@ impl Ui<'_, '_> {
             };
             let band = Rect::new(0, y, w as u32, clock_h as u32);
             self.label_aligned(&clock, (Face::Regular, 112., CLOCK), band, Align::Center)?;
+            self.only(&clock, Face::Regular, 112.);
             y += clock_h + between;
         }
         if prefs.date {
@@ -165,6 +166,7 @@ impl Ui<'_, '_> {
                 let tw = self.measure(&time, Face::Mono, 12.)?;
                 let band = Rect::new(end - tw as i32, card.y(), tw, card.height());
                 self.label(&time, (Face::Mono, 12., DIM), band)?;
+                self.only(&time, Face::Mono, 12.);
                 end -= tw as i32 + pad;
             }
             let x = glyph.right() + pad;
@@ -210,6 +212,15 @@ impl Ui<'_, '_> {
         Ok(())
     }
 
+    /// A text that changes on its own was drawn: its older ones are freed
+    /// (`TextCache::only`).
+    fn only(&mut self, text: &str, face: Face, size: f32) {
+        let px = self.frame.font_size(size);
+        if let Some(cache) = self.text.as_mut() {
+            cache.only(text, face, px);
+        }
+    }
+
     /// Wi-Fi, the battery and its percent, right-aligned at `right` in the
     /// 24 px row at `top`; only what the console has.
     fn idle_status(&mut self, right: i32, top: i32) -> Result<(), String> {
@@ -245,5 +256,57 @@ impl Ui<'_, '_> {
             self.icon(Glyph::Wifi, icon, ink)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::idle::{Now, Playing, Prefs};
+
+    /// Left on for an hour, a song playing: the clock and the song's time
+    /// change on their own, and what they no longer say is not kept.
+    #[test]
+    fn an_hour_of_clock_keeps_no_old_text() {
+        let _sdl = crate::SDL_TEST_LOCK.lock().unwrap();
+        std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+        let themes = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+        let theme = Theme::load(&themes.join("default"));
+        let ttf = sdl2::ttf::init().unwrap();
+        let creator;
+        let mut ui = Ui::new(640, 480, true).unwrap();
+        creator = ui.canvas.texture_creator();
+        ui.configure(&ttf, &creator, &theme, None).unwrap();
+        let start = ui.born;
+        let view = View {
+            prefs: Prefs::default(),
+            now: Now {
+                weather: None,
+                playing: Some(Playing {
+                    title: "Song".into(),
+                    artist: "Band".into(),
+                    position: 0.,
+                    length: Some(7200.),
+                    running: true,
+                    at: start,
+                }),
+            },
+            ..View::default()
+        };
+        assert!(view.prefs.clock && view.prefs.date && view.prefs.music);
+        let mut kept = Vec::new();
+        for minute in 0..60 {
+            ui.frame.now = start + std::time::Duration::from_secs(minute * 60);
+            // Noon in UTC, so the hour does not cross midnight's date.
+            ui.frame.unix = 1_794_916_800 + minute * 60;
+            ui.idle_screen(&view, &Art::default()).unwrap();
+            let text = ui.text.as_ref().unwrap();
+            kept.push((text.kept(), text.kept_bytes()));
+        }
+        assert!(kept[0].0 >= 5, "{kept:?}");
+        // The title and the artist again when the time grows a digit.
+        assert!(kept.iter().all(|k| k.0 <= kept[0].0 + 4), "{kept:?}");
+        let most = kept.iter().map(|k| k.1).max().unwrap();
+        assert!(most < kept[0].1 * 3 / 2, "{kept:?}");
     }
 }

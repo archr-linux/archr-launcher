@@ -9,7 +9,7 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.23.0"
+version = "0.23.1"
 date = "2026-12-31"
 items = [
   ["wifi", "player.news.web_panel"],

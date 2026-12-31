@@ -827,6 +827,16 @@ impl<'font, 'texture> TextCache<'font, 'texture> {
     pub(crate) fn kept(&self) -> usize {
         self.entries.kept.len()
     }
+    /// `text` took the place of what this face and size said before (a
+    /// clock's minute, a song's time): the texts it no longer says go now,
+    /// not when the cache fills with them.
+    pub(crate) fn only(&mut self, text: &str, face: Face, size: u16) {
+        let source = bounded_source(text);
+        let old = |e: &Entry| e.style.face == face && e.style.size == size && e.source != source;
+        if self.entries.kept.iter().any(old) {
+            self.entries.retain(|e| !old(e));
+        }
+    }
     /// Their bytes.
     pub(crate) fn kept_bytes(&self) -> usize {
         self.entries.bytes
