@@ -1048,3 +1048,28 @@ fn the_zx_model_is_written_per_game_and_restore_takes_it() {
         .exists());
     assert_eq!(library.core_option("zxspectrum", 0).unwrap().1, "");
 }
+
+/// Each launch closes the launcher: the count must come back from the list,
+/// not start again at one.
+#[test]
+fn the_play_count_goes_on_after_the_launcher_comes_back() {
+    let (_dir, paths) = fixture();
+    let list = paths.at("/storage/roms/nes/gamelist.xml");
+    fs::write(&list, "<gameList><game><path>./A.nes</path><playcount>41</playcount><playtime>3600</playtime></game></gameList>").unwrap();
+    for times in [42, 43] {
+        let mut library = ready(&paths, Some("nes"));
+        let details = library.games("nes")[0].details.clone();
+        assert_eq!((details.playcount, details.playtime), (times - 1, 3600));
+        let launch = Outcome::Launch {
+            system: "nes".into(),
+            game: 0,
+        };
+        assert!(library.handle(launch, "").unwrap());
+        let text = fs::read_to_string(&list).unwrap();
+        assert!(
+            text.contains(&format!("<playcount>{times}</playcount>")),
+            "{text}"
+        );
+        assert!(text.contains("<playtime>3600</playtime>"), "{text}");
+    }
+}

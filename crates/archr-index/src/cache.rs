@@ -22,7 +22,8 @@ const MAGIC: &[u8; 4] = b"ALAX";
 const HEADER_BYTES: u64 = 8;
 /// 7: ports take name, text and art from PortMaster's per-port gameinfo.xml.
 /// 8: the tracks a disc sheet (.cue, .gdi, .ccd) names are not games.
-pub const CACHE_VERSION: u32 = 8;
+/// 9: play counts and play time are read (they were always 0).
+pub const CACHE_VERSION: u32 = 9;
 /// Maximum overview file size, including the header (1 MiB).
 pub const MAX_OVERVIEW_BYTES: u64 = 1024 * 1024;
 /// Maximum per-system cache file size, including the header (32 MiB).

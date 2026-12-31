@@ -104,6 +104,8 @@ fn known_field(name: &[u8]) -> bool {
             | b"rating"
             | b"favorite"
             | b"lastplayed"
+            | b"playcount"
+            | b"playtime"
             | b"releasedate"
             | b"players"
     )
