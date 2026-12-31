@@ -3,6 +3,7 @@
 use crate::files;
 use crate::http::{Content, Request, Response};
 use crate::jobs::{self, Jobs};
+use crate::playtime::{self, Lists};
 use crate::session::{self, Sessions};
 use crate::status;
 use crate::upload::{self, Uploads};
@@ -11,6 +12,7 @@ use archr_files::files::ops::Env;
 use archr_files::lan::same;
 use archr_files::throttle::Throttle;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +37,13 @@ pub struct Pause {
 }
 
 impl Pause {
+    pub fn new(root: &Path) -> Self {
+        Pause {
+            game: root.join("run/archr/current-game"),
+            proc: root.join("proc"),
+            stop: Arc::default(),
+        }
+    }
     pub fn playing(&self) -> bool {
         self.mark().is_some()
     }
@@ -73,8 +82,9 @@ pub struct App {
     uploads: Uploads,
     jobs: Jobs,
     version: Mutex<Option<(status::Stamp, Option<String>)>>,
-    /// The last game asked about, and its name.
-    named: Mutex<Option<(String, String)>>,
+    /// The last game asked about, its name and its system's.
+    named: Mutex<Option<(String, String, String)>>,
+    lists: Mutex<Lists>,
     sessions: Mutex<Sessions>,
     throttle: Mutex<Throttle>,
 }
@@ -97,12 +107,9 @@ impl App {
             jobs: Jobs::default(),
             version: Mutex::default(),
             named: Mutex::default(),
+            lists: Mutex::default(),
             root: root.to_path_buf(),
-            pause: Pause {
-                game: root.join("run/archr/current-game"),
-                proc: root.join("proc"),
-                stop: Arc::default(),
-            },
+            pause: Pause::new(root),
             sessions: Mutex::default(),
             throttle: Mutex::new(Throttle::new(session::WRONG)),
         }
@@ -128,13 +135,28 @@ impl App {
         &self.version
     }
 
-    /// The name the launcher shows for `rom`: its game list's, else the
-    /// file's own.
-    pub(crate) fn game_name(&self, rom: &str) -> String {
+    pub(crate) fn lists(&self) -> &Mutex<Lists> {
+        &self.lists
+    }
+
+    /// Each system's full name, by its short one.
+    pub(crate) fn system_names(&self) -> HashMap<String, String> {
+        let mine = self.at("/storage/.config/archr/systems.cfg");
+        let shipped = self.at("/usr/share/archr/systems.cfg");
+        let all = archr_index::load_systems(&mine).or_else(|_| archr_index::load_systems(&shipped));
+        let all = all.unwrap_or_default().into_iter();
+        all.filter(|s| !s.fullname.is_empty())
+            .map(|s| (s.name, s.fullname))
+            .collect()
+    }
+
+    /// The names the launcher shows for `rom` (its game list's, else the
+    /// file's own) and for its system.
+    pub(crate) fn game_names(&self, rom: &str, system: &str) -> (String, String) {
         let mut named = lock(&self.named);
-        if let Some((of, name)) = &*named {
+        if let Some((of, name, full)) = &*named {
             if of == rom {
-                return name.clone();
+                return (name.clone(), full.clone());
             }
         }
         let path = self.rom(rom);
@@ -154,8 +176,12 @@ impl App {
             .map(|g| g.name)
             .filter(|n| !n.is_empty())
             .unwrap_or_else(stem);
-        *named = Some((rom.to_owned(), name.clone()));
-        name
+        let full = self
+            .system_names()
+            .remove(system)
+            .unwrap_or_else(|| system.to_owned());
+        *named = Some((rom.to_owned(), name.clone(), full.clone()));
+        (name, full)
     }
 
     /// `/roms` and `/storage/roms` are one folder.
@@ -233,6 +259,7 @@ impl App {
                 Response::json(&json!({}))
             }
             ("GET", "/api/status") => status::status(self),
+            ("GET", "/api/playtime") => playtime::playtime(self),
             ("GET", "/api/places") => files::list_places(self, r),
             ("GET", "/api/list") => files::list(self, r),
             ("GET", "/api/get") => files::get(self, r),

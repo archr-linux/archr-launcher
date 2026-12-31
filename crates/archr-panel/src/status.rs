@@ -203,9 +203,10 @@ fn playing(app: &App, uptime: Option<f64>) -> Option<Value> {
     let seconds = uptime
         .zip(started(app, pid))
         .map(|(now, at)| (now - at).max(0.0) as u64);
+    let (name, system) = app.game_names(rom, line(2).unwrap_or(""));
     Some(json!({
-        "name": app.game_name(rom),
-        "system": line(2),
+        "name": name,
+        "system": Some(system).filter(|s| !s.is_empty()),
         "emulator": line(3),
         "core": line(4),
         "seconds": seconds,
