@@ -16,6 +16,8 @@ use std::{
 
 /// automount publishes the second card's ROM folder here (a symlink in /run).
 pub const SECOND_CARD: &str = "/run/archr/roms2";
+/// Where `archr-panel play` records each run.
+const PLAYLOG: &str = "/storage/.config/archr";
 /// One readlink on tmpfs: cheap enough to notice a card within seconds.
 const CARD_POLL: Duration = Duration::from_secs(2);
 
@@ -133,6 +135,27 @@ fn refresh_overview(paths: &Paths, systems: &[SystemDef], done: &Sender<Update>)
     });
 }
 
+/// The time of the runs since the last start goes to the games' lists.
+/// Nothing pending: one failed rename.
+fn add_playtime(paths: &Paths, systems: &[SystemDef]) {
+    let place = |play: &archr_index::playlog::Play| {
+        let system = systems.iter().find(|s| s.name == play.system)?;
+        // runemu.sh gets either name of the ROMs' folder.
+        let rom = match play.rom.strip_prefix("/roms/") {
+            Some(rest) => paths.at("/storage/roms").join(rest),
+            None => paths.remap(Path::new(&play.rom)),
+        };
+        let list = system
+            .roots()
+            .find(|root| rom.starts_with(root))?
+            .to_path_buf();
+        Some((rom, list))
+    };
+    if let Err(error) = archr_index::playlog::fold(&paths.at(PLAYLOG), &place) {
+        log::warn!("Cannot add the time played: {error}");
+    }
+}
+
 /// The note archr-memory-guard leaves in the run folder: the game it closed.
 const OUT_OF_MEMORY: &str = "out-of-memory";
 
@@ -184,6 +207,8 @@ pub fn start(paths: Paths, initial: Vec<SystemDef>) -> Worker {
         if done.send(boot).is_err() {
             return;
         }
+        // Before the first list is read, so it shows the time just played.
+        add_playtime(&paths, &systems);
         // Overview rebuilding must not delay selected-system loads.
         refresh_overview(&paths, &systems, &done);
         let mut pending = VecDeque::new();
@@ -373,6 +398,63 @@ mod tests {
         assert!(
             matches!(next_work(&jobs,&mut pending),Ok(Work::Games {name,..}) if name=="background-one")
         );
+    }
+    #[test]
+    fn the_time_just_played_is_in_the_first_list() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = Paths::new(Some(root.path().to_owned()));
+        let (card, second) = (
+            root.path().join("storage/roms/snes"),
+            root.path().join("media/roms/snes"),
+        );
+        for dir in [&card, &second] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(card.join("A.sfc"), b"rom").unwrap();
+        fs::write(second.join("B.sfc"), b"rom").unwrap();
+        let run = root.path().join("run/archr");
+        fs::create_dir_all(&run).unwrap();
+        std::os::unix::fs::symlink(root.path().join("media/roms"), run.join("roms2")).unwrap();
+        let log = root.path().join("storage/.config/archr");
+        let b = second.join("B.sfc");
+        for (rom, seconds) in [
+            ("/roms/snes/A.sfc", 60),
+            ("/storage/roms/snes/A.sfc", 30),
+            (b.to_str().unwrap(), 20),
+        ] {
+            assert!(
+                archr_index::playlog::append(&log, "snes", rom, seconds, 1_798_750_000).unwrap()
+            );
+        }
+        let system = SystemDef {
+            name: "snes".into(),
+            path: card.clone(),
+            extensions: vec![".sfc".into()],
+            ..Default::default()
+        };
+        let worker = start(paths, vec![system]);
+        worker
+            .send
+            .send(Work::Games {
+                name: "snes".into(),
+                background: false,
+            })
+            .unwrap();
+        let games = loop {
+            let next = worker
+                .ready
+                .recv_timeout(std::time::Duration::from_secs(10));
+            if let Update::Games(_, games) = next.unwrap() {
+                break games;
+            }
+        };
+        let mut times: Vec<_> = games
+            .iter()
+            .map(|g| (g.name.as_str(), g.details.playtime))
+            .collect();
+        times.sort();
+        assert_eq!(times, [("A", 90), ("B", 20)]);
+        assert!(second.join("gamelist.xml").exists());
     }
     #[test]
     fn reload_rescans_a_loaded_system_and_sees_new_art() {
