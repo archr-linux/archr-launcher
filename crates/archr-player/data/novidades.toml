@@ -9,7 +9,7 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.23.3"
+version = "0.23.4"
 date = "2027-01-01"
 items = [
   ["gamepad-2", "player.news.our_emulators"],

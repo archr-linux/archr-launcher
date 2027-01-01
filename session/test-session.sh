@@ -582,6 +582,18 @@ END'
 [ "$(cat "$ARCHR_SESSION_RUN_DIR/fallback")" = full ]
 printf '%s\n' 'PASS the full launcher failing 3 times opens the Clássico'
 
+# No screen yet (sway took over 10 s on a slow card, RG43V PRO 2027-01-01):
+# no launcher can open, so the person's choice stays as it is.
+CASE_UI=minimal CASE_PRE=': >"$CASE_DIR/no-output"' run_case no-screen-yet 'CRASH
+CRASH
+CRASH
+CRASH
+END'
+[ "$(tail -n 1 "$CASE_DIR/launchers")" = archr-launcher-mini ]
+[ "$(sed -n 's/^launcher\.ui=//p' "$ARCHR_SESSION_SYSTEM_CFG")" = minimal ]
+[ ! -e "$ARCHR_SESSION_RUN_DIR/fallback" ]
+printf '%s\n' 'PASS failures without a screen do not change the launcher'
+
 # The Clássico failing 3 times while the full one cannot load (a broken
 # library): the session stays on the Clássico instead of swapping to it.
 printf '#!/bin/sh\ncase "$1" in *archr-launcher) exit 127 ;; esac\nexit 0\n' >"$root/bin/loads-probe"

@@ -405,7 +405,11 @@ while :; do
         rm -f "$run_dir/next" || exit 1
         session_log "Launcher exited with $launcher_status; retrying in 1 s"
         failures=$((failures + 1))
-        kind_failures=$((kind_failures + 1))
+        # Without an active output neither launcher can open: not this one's
+        # fault, and no reason to change the person's choice.
+        if swaymsg -t get_outputs 2>/dev/null | grep -q '"active": true'; then
+            kind_failures=$((kind_failures + 1))
+        fi
         if [ "$kind_failures" -ge 3 ]; then
             if [ "$kind" = minimal ]; then other=full other_bin=$launcher_full
             else other=minimal other_bin=$launcher_mini; fi
