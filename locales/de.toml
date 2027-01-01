@@ -3065,6 +3065,7 @@
 "player.news.usb_eject" = "USB-Sticks erscheinen sofort; Auswerfen meldet erst, wenn es sicher ist"
 "player.news.update_card" = "Updates: die Statuskarte zeigt immer die Version"
 "player.news.launcher_fallback" = "Launcher: Klassik bleibt, wenn der volle nicht startet"
+"player.news.our_emulators" = "Archer Ultra 64, ArcherFly und Archer-3000 sind jetzt Standard"
 "player.news.fastforward" = "CPU-Module sehen die Schnellvorlauf-Zeit"
 "player.news.turbo_boost" = "Turbo nur, wo der Kernel die CPU hochtaktet"
 "player.news.shoulders" = "L1/R1 wirken beim Loslassen: L1 + A trifft den Bildschirm"

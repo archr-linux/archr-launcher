@@ -3065,6 +3065,7 @@
 "player.news.usb_eject" = "Los pendrives aparecen al instante; Expulsar avisa solo cuando es seguro"
 "player.news.update_card" = "Actualizaciones: la tarjeta de estado siempre muestra la versión"
 "player.news.launcher_fallback" = "Lanzador: sigue en el Clásico si el completo no puede abrir"
+"player.news.our_emulators" = "Archer Ultra 64, ArcherFly y Archer-3000 ahora van por defecto"
 "player.news.fastforward" = "El ajuste de CPU ve el tiempo en avance rápido"
 "player.news.turbo_boost" = "Turbo solo donde el kernel acelera la CPU"
 "player.news.shoulders" = "L1/R1 actúan al soltar: L1 + A captura la pantalla"

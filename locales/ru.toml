@@ -3065,6 +3065,7 @@
 "player.news.usb_eject" = "Флешки видны сразу; «Извлечь» разрешает вынуть, только когда безопасно"
 "player.news.update_card" = "Обновления: карточка состояния всегда показывает версию"
 "player.news.launcher_fallback" = "Лаунчер: «Классический», если полный не запускается"
+"player.news.our_emulators" = "Archer Ultra 64, ArcherFly и Archer-3000 теперь по умолчанию"
 "player.news.fastforward" = "Модули CPU видят время перемотки"
 "player.news.turbo_boost" = "Турбо только там, где ядро разгоняет CPU"
 "player.news.shoulders" = "L1/R1 — при отпускании: L1 + A снимает нужный экран"

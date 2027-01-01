@@ -3065,6 +3065,7 @@
 "player.news.usb_eject" = "USB drives show up at once; Eject says done only when it is safe"
 "player.news.update_card" = "Updates: the status card always shows the version"
 "player.news.launcher_fallback" = "Launcher: stays on the Classic one when the full one cannot start"
+"player.news.our_emulators" = "Archer Ultra 64, ArcherFly and Archer-3000 are now the defaults"
 "player.news.fastforward" = "CPU tuning modules see the fast-forward time"
 "player.news.turbo_boost" = "Turbo only where the kernel can boost the CPU"
 "player.news.shoulders" = "L1/R1 act on release: L1 + A captures the right screen"

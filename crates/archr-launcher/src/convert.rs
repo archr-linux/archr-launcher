@@ -8,11 +8,12 @@
 //!   name its cards after the game file (`Card1Type = PerGameFileTitle`):
 //!   `<MemoryCards Directory>/<file title>_1.mcd`. With the database title
 //!   (`PerGameTitle`) nothing is offered;
-//! - Nintendo 64: standalone Mupen64Plus `.eep` and Mupen64Plus-Next's
-//!   `.srm` (EEPROM 2 KiB, four Controller Paks, SRAM 32 KiB, FlashRAM
-//!   128 KiB). Only EEPROM games, whose size comes from mupen64plus.ini's
-//!   `SaveType`; a game with Controller Pak, SRAM or FlashRAM data is left
-//!   alone until those are checked against real saves.
+//! - Nintendo 64: standalone Mupen64Plus `.eep` and the `.srm` of
+//!   Mupen64Plus-Next and Archer Ultra 64 (EEPROM 2 KiB, four Controller
+//!   Paks, SRAM 32 KiB, FlashRAM 128 KiB). Only EEPROM games, whose size
+//!   comes from mupen64plus.ini's `SaveType`; a game with Controller Pak,
+//!   SRAM or FlashRAM data is left alone until those are checked against
+//!   real saves.
 //!
 //! Formats that already match need nothing: every RetroArch core keeps its
 //! `.srm` next to the ROM, and both Flycasts share bios/dc/vmu_save_*.bin.
@@ -62,7 +63,7 @@ impl Format {
             ) => Self::PsxSrm,
             ("psx", "duckstation", _) => Self::Mcd,
             ("n64", "mupen64plus", _) => Self::MupenSa,
-            ("n64", "retroarch", "mupen64plus_next") => Self::N64Srm,
+            ("n64", "retroarch", "mupen64plus_next" | "archer_ultra64") => Self::N64Srm,
             _ => return None,
         })
     }
@@ -107,6 +108,9 @@ pub fn name(pair: (&str, &str)) -> String {
         "beetle_psx" => "Beetle PSX",
         "mupen64plus" => "Mupen64Plus",
         "mupen64plus_next" => "Mupen64Plus-Next",
+        "archer_ultra64" => "Archer Ultra 64",
+        "archerfly" => "ArcherFly",
+        "archer-3000" => "Archer-3000",
         other => other,
     }
     .into()
