@@ -977,6 +977,33 @@ mod tests {
         assert_eq!(runtime.state.value(Id::WifiSwitch), "0");
     }
     #[test]
+    fn no_adapter_is_said_once_not_at_every_scan() {
+        let (dir, mut runtime) = scan_fixture();
+        wait(&mut runtime, "first scan", |r| !r.state.scanning);
+        let wifictl = dir.path().join("usr/bin/wifictl");
+        let working = fs::read(&wifictl).unwrap();
+        let missing = "#!/bin/sh\necho 'wifictl: no WiFi interface' >&2\nexit 1\n";
+        fs::write(&wifictl, missing).unwrap();
+        let errors = runtime.state.error_seq;
+        let rescan = |runtime: &mut Runtime| {
+            runtime.send(Work::Scan);
+            runtime.poll();
+            wait(runtime, "scan", |r| !r.state.scanning);
+        };
+        rescan(&mut runtime);
+        assert_eq!(runtime.state.error_seq, errors + 1, "said");
+        assert!(runtime.state.networks.is_empty(), "no stale networks");
+        rescan(&mut runtime);
+        assert_eq!(runtime.state.error_seq, errors + 1, "not again");
+        // Plugged in and out again: that is news.
+        fs::write(&wifictl, working).unwrap();
+        rescan(&mut runtime);
+        assert_eq!(ssids(&runtime), ["Fresh"]);
+        fs::write(&wifictl, missing).unwrap();
+        rescan(&mut runtime);
+        assert_eq!(runtime.state.error_seq, errors + 2, "said again");
+    }
+    #[test]
     fn a_scan_requested_during_a_scan_runs_when_it_ends() {
         let (_dir, mut runtime) = scan_fixture();
         // Connect or forget finished meanwhile and asks for a fresh list.

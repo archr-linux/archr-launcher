@@ -683,6 +683,8 @@ pub struct Worker {
     level_sequences: BTreeMap<Id, u64>,
     pending: usize,
     scanning: bool,
+    /// The last scan found no Wi-Fi adapter, and the page said so.
+    no_adapter: bool,
     /// A scan was requested while one ran: dispatch again when it ends.
     rescan: bool,
     bt_scanning: bool,
@@ -960,6 +962,7 @@ impl Worker {
             level_sequences: BTreeMap::new(),
             pending: 0,
             scanning: false,
+            no_adapter: false,
             rescan: false,
             bt_scanning: false,
             bt_rescan: false,
@@ -1386,6 +1389,7 @@ impl Worker {
                 }
                 Reply::Scan(_, result) => match result {
                     Ok((networks, address)) => {
+                        self.no_adapter = false;
                         // A late scan never repopulates a list the user switched off.
                         if state.value(Id::WifiSwitch) == "1" {
                             state.networks = networks;
@@ -1397,8 +1401,19 @@ impl Worker {
                         }
                     }
                     // A scan cut short by switching Wi-Fi off is not an error.
+                    // No adapter is said once, not at every scan.
                     Err(error) if state.value(Id::WifiSwitch) == "1" => {
-                        state.fail(None, error);
+                        let missing = error == "settings.wifi_no_adapter";
+                        if missing {
+                            state.networks.clear();
+                            if state.page() == Page::Wifi {
+                                state.cursor = state.cursor.min(state.wifi_rows() - 1);
+                            }
+                        }
+                        if !(missing && self.no_adapter) {
+                            state.fail(None, error);
+                        }
+                        self.no_adapter = missing;
                     }
                     Err(_) => {}
                 },

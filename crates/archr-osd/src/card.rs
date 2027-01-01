@@ -40,6 +40,9 @@ pub struct Assets {
     share: std::path::PathBuf,
     /// system.cfg: the language at start, the exit shortcut at each card.
     config: std::path::PathBuf,
+    /// What the exit shortcut closes, as runemu.sh says: "@port" or the
+    /// emulator's processes.
+    running: std::path::PathBuf,
     /// The theme's faces the fonts were loaded for.
     faces: (Option<std::path::PathBuf>, Option<std::path::PathBuf>),
     pub palette: Palette,
@@ -92,6 +95,7 @@ impl Assets {
             text,
             share: share.to_owned(),
             config: config.to_owned(),
+            running: "/tmp/.process-kill-data".into(),
             faces: (None, None),
             palette: Palette::DEFAULT,
         };
@@ -161,7 +165,9 @@ impl Assets {
                 // How to leave the game, read now: the player may have
                 // changed the shortcut since the overlay started.
                 let config = std::fs::read_to_string(&self.config).unwrap_or_default();
-                let body = match exit_keys(&config) {
+                let port =
+                    std::fs::read_to_string(&self.running).is_ok_and(|s| s.trim() == "@port");
+                let body = match exit_keys(&config, port) {
                     Some(keys) => self.tr(
                         "osd.nostate_exit",
                         "This game saves no state. Hold {keys} to quit; save from the game's own menu.",
@@ -618,8 +624,9 @@ pub fn render(
 
 /// The exit shortcut as input_sense reads system.cfg: the hotkey modifier
 /// (key.hotkey.a, L1 by default) and the pair of hotkey.exit (or the older
-/// key.hotkey.b/.c), as the pad names them; `None` when it is off.
-fn exit_keys(config: &str) -> Option<String> {
+/// key.hotkey.b/.c), as the pad names them; `None` when it is off. A port
+/// closes with the pair alone, held for 3 s.
+fn exit_keys(config: &str, port: bool) -> Option<String> {
     let get = |key: &str| {
         config
             .lines()
@@ -642,6 +649,13 @@ fn exit_keys(config: &str) -> Option<String> {
             one("key.hotkey.c", "BTN_START"),
         ],
     };
+    if port {
+        return Some(format!(
+            "{} + {} (3 s)",
+            pad_name(pair[0]),
+            pad_name(pair[1])
+        ));
+    }
     let keys = [one("key.hotkey.a", "BTN_TL"), pair[0], pair[1]];
     Some(keys.map(pad_name).join(" + "))
 }
@@ -842,6 +856,20 @@ mod tests {
             "Este jogo não salva estado. Para sair, segure L1 + SELECT + START; para salvar, use o menu do próprio jogo."
         );
         assert_eq!((nostate.critical, nostate.icon), (false, ALERT));
+        // A port closes with the two alone, held for 3 s.
+        let running = std::env::temp_dir().join(format!("osd-port-{}", std::process::id()));
+        let mut port = assets("pt_BR");
+        port.running = running.clone();
+        std::fs::write(&running, "@port\n").unwrap();
+        let body = port.card(Alert::NoState).body;
+        std::fs::write(&running, "PPSSPPSDL\n").unwrap();
+        let emulator = port.card(Alert::NoState).body;
+        std::fs::remove_file(&running).unwrap();
+        assert_eq!(
+            body,
+            "Este jogo não salva estado. Para sair, segure SELECT + START (3 s); para salvar, use o menu do próprio jogo."
+        );
+        assert_eq!(emulator, nostate.body);
         let report = |language, step| assets(language).card(Alert::Report(step));
         assert_eq!(report("pt_BR", Report::Start).title, "Gerando relatório…");
         assert_eq!(
@@ -956,6 +984,12 @@ mod tests {
 
     #[test]
     fn the_no_state_card_names_the_exit_shortcut_as_input_sense_reads_it() {
+        assert_eq!(
+            super::exit_keys("hotkey.exit=BTN_TR+BTN_START\n", true).as_deref(),
+            Some("R1 + START (3 s)")
+        );
+        assert_eq!(super::exit_keys("hotkey.exit.enabled=0\n", true), None);
+        let exit_keys = |config| super::exit_keys(config, false);
         assert_eq!(exit_keys("").as_deref(), Some("L1 + SELECT + START"));
         assert_eq!(
             exit_keys("key.hotkey.a=BTN_MODE\nhotkey.exit=BTN_TR+BTN_START\n").as_deref(),
