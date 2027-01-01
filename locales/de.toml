@@ -1735,6 +1735,8 @@
 "osd.nostate_title" = "Kein Speicherzustand"
 "osd.nostate" = "Dieser Emulator speichert keinen Zustand; nutze das Spielmenü."
 "osd.nostate_exit" = "Dieses Spiel speichert keinen Zustand. Zum Beenden {keys} halten; speichern über das Menü des Spiels."
+"osd.port_exit_title" = "Port beenden"
+"osd.port_exit" = "{keys} halten."
 "osd.report_start_title" = "Bericht wird erstellt…"
 "osd.report_start" = "Das dauert etwa 20 Sekunden."
 "osd.report_done_title" = "Bericht gespeichert"

@@ -161,6 +161,20 @@ impl Assets {
         } = self.palette;
         let battery = match alert {
             Alert::Battery(battery) => battery,
+            Alert::PortExit => {
+                let config = std::fs::read_to_string(&self.config).unwrap_or_default();
+                // input_sense sends it only with the shortcut on.
+                let keys = exit_keys(&config, true).unwrap_or_default();
+                return Card {
+                    title: self.tr("osd.port_exit_title", "To leave the port", &[]),
+                    body: self.tr("osd.port_exit", "Hold {keys}.", &[("keys", keys)]),
+                    hint: None,
+                    bar: None,
+                    critical: false,
+                    icon: ALERT,
+                    accent: warning,
+                };
+            }
             Alert::NoState => {
                 // How to leave the game, read now: the player may have
                 // changed the shortcut since the overlay started.
@@ -862,6 +876,12 @@ mod tests {
         port.running = running.clone();
         std::fs::write(&running, "@port\n").unwrap();
         let body = port.card(Alert::NoState).body;
+        // The two let go too early in a port: how long to hold them.
+        let early = port.card(Alert::PortExit);
+        assert_eq!(
+            (early.title.as_str(), early.body.as_str(), early.critical),
+            ("Para sair do port", "Segure SELECT + START (3 s).", false)
+        );
         std::fs::write(&running, "PPSSPPSDL\n").unwrap();
         let emulator = port.card(Alert::NoState).body;
         std::fs::remove_file(&running).unwrap();

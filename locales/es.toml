@@ -1829,6 +1829,8 @@
 "osd.nostate_title" = "Sin guardar estado"
 "osd.nostate" = "Este emulador no guarda estado; usa el menú del juego."
 "osd.nostate_exit" = "Este juego no guarda estado. Para salir, mantén {keys}; para guardar, usa el menú del propio juego."
+"osd.port_exit_title" = "Para salir del port"
+"osd.port_exit" = "Mantén {keys}."
 "osd.report_start_title" = "Generando informe…"
 "osd.report_start" = "Tarda unos 20 segundos."
 "osd.report_done_title" = "Informe guardado"

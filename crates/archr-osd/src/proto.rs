@@ -43,6 +43,8 @@ pub struct Battery {
 
 /// The cards over the screen: the battery's, and "this emulator saves no
 /// state" when the switcher's shortcut cannot save the game (`nostate`);
+/// how to leave a port, when its two buttons were let go before the time
+/// (`port-exit`, from input_sense);
 /// the diagnostic report's, as archr-report --osd starts and ends
 /// (`report start|done|failed`); runemu.sh's, while it extracts a disc kept
 /// in an archive or finds no room for it (`disc start|nospace`).
@@ -50,6 +52,7 @@ pub struct Battery {
 pub enum Alert {
     Battery(Battery),
     NoState,
+    PortExit,
     Report(Report),
     Disc(Disc),
 }
@@ -77,6 +80,7 @@ pub fn parse_notice(text: &str) -> Option<Notice> {
     let number = |w: &str| w.parse::<u8>().ok().filter(|n| *n <= 100);
     match words[..] {
         ["nostate"] => Some(Notice::Alert(Alert::NoState)),
+        ["port-exit"] => Some(Notice::Alert(Alert::PortExit)),
         ["report", step] => Some(Notice::Alert(Alert::Report(match step {
             "start" => Report::Start,
             "done" => Report::Done,
@@ -330,6 +334,10 @@ mod tests {
         let battery =
             |level, left, game| Some(Notice::Alert(Alert::Battery(Battery { level, left, game })));
         assert_eq!(parse_notice("nostate"), Some(Notice::Alert(Alert::NoState)));
+        assert_eq!(
+            parse_notice("port-exit"),
+            Some(Notice::Alert(Alert::PortExit))
+        );
         assert_eq!(
             parse_notice("report done"),
             Some(Notice::Alert(Alert::Report(Report::Done)))
