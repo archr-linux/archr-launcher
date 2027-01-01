@@ -77,7 +77,7 @@ impl Settings {
     /// from the list only, however short.
     /// Rows whose every change runs something on the console (the USB
     /// gadget, the GPU driver and its reboot, the sleep mode, the sound
-    /// output, the CPU governor, the language, the time zone): chosen from
+    /// output, the refresh rate, the CPU governor, the language, the time zone): chosen from
     /// a list, never stepped through the ones between with L/R.
     pub fn list_only(id: Id) -> bool {
         matches!(
@@ -87,6 +87,7 @@ impl Settings {
                 | Id::Suspend
                 | Id::Audio
                 | Id::Governor
+                | Id::RefreshRate
                 | Id::Language
                 | Id::Timezone
         )

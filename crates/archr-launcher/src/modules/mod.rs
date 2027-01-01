@@ -9,7 +9,10 @@ pub mod registry;
 pub mod store;
 pub mod system_app;
 
-use archr_ui::modules::{Call, Request, StoreAction, StoreReply, View};
+use archr_ui::{
+    modules::{Call, Request, StoreAction, StoreReply, View},
+    settings::refresh::Rates,
+};
 use manifest::Mode;
 use process::{Direct, Executor, Plan};
 use registry::{Dirs, Installed, State};
@@ -189,6 +192,9 @@ pub enum Event {
     View(Arc<View>),
     Notice(Notice),
     Store(StoreReply),
+    /// A module asks for this refresh rate, one of the screen's: Settings
+    /// try it and ask the user.
+    Refresh(String),
     /// A module changed system.cfg: whoever caches it reads it again.
     Config,
     /// A module asks to open this game, as if the user chose it; `owned`:
@@ -2945,6 +2951,8 @@ impl Host {
             Some("ddr_status") => "ddr_status",
             Some("ddr_set") => "ddr_set",
             Some("ddr_test") => "ddr_test",
+            Some("refresh_status") => "refresh_status",
+            Some("refresh_rate") => "refresh_rate",
             _ => return Err((-32602, "name")),
         };
         // The clock ceilings and the GPU benchmark are one permission.
@@ -2954,6 +2962,7 @@ impl Host {
                 "boot-tuning"
             }
             "ddr_status" | "ddr_set" | "ddr_test" => "ddr-speed",
+            "refresh_status" | "refresh_rate" => "refresh-rate",
             other => other,
         };
         if !manifest.permissions.system.iter().any(|s| s == permission) {
@@ -3101,6 +3110,24 @@ impl Host {
                 30,
                 Work::Output(s(&["archr-ddr-speed", "test", "786"]), 200),
             ),
+            // "<now> <the panel's own> <rate,rate,…>", in Hz.
+            "refresh_status" => (
+                1,
+                1,
+                Work::Output(s(&["archr-refresh-rate", "status"]), 200),
+            ),
+            // The launcher tries it and asks the user to keep it: its page
+            // has to be open for the question to show.
+            "refresh_rate" => {
+                let rate = params["value"]
+                    .as_str()
+                    .filter(|v| v.len() <= 8 && v.parse::<f64>().is_ok_and(|hz| hz > 0.))
+                    .ok_or((-32602, "value"))?;
+                if !self.private {
+                    return Err((-32001, "only while the module's page is open"));
+                }
+                (5, 5, Work::Refresh(rate.to_owned()))
+            }
             _ => {
                 if self.private {
                     return Err((-32001, "not while Settings are open"));
@@ -3157,6 +3184,21 @@ impl Host {
                     Ok(false) => return Err((-32003, "the Wi-Fi is switching already")),
                     Err(_) => return Err((-32000, "failed")),
                 }
+            }
+            Work::Refresh(rate) => {
+                let (bin, out) = (self.config.bin.clone(), self.out.clone());
+                thread::spawn(move || {
+                    let list = system_run(&bin, &s(&["archr-refresh-rate", "list"]));
+                    let has = list.is_some_and(|list| {
+                        Rates::parse(&String::from_utf8_lossy(&list))
+                            .all
+                            .contains(&rate)
+                    });
+                    if has {
+                        let _ = out.send(Event::Refresh(rate));
+                    }
+                    done(has, None);
+                });
             }
             Work::Run(commands) => {
                 let bin = self.config.bin.clone();
@@ -3485,6 +3527,8 @@ enum Work {
     /// many bytes.
     Output(Vec<String>, usize),
     Wifi(bool),
+    /// A refresh rate for Settings to try, when the screen has it.
+    Refresh(String),
 }
 /// A system script run for `system.call`: its stdout when it succeeded
 /// within the time limit, else nothing.

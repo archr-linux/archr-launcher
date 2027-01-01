@@ -7,7 +7,10 @@
 //! which rows the console shows (none without the tool).
 use super::{Backend, Paths};
 use archr_config::SystemCfg;
-use archr_ui::settings::{Id, LedCaps, Settings};
+use archr_ui::settings::{
+    refresh::{self, Rates},
+    Id, LedCaps, Settings,
+};
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -56,7 +59,27 @@ pub fn output_scale_systems(paths: &Paths) -> Option<Vec<String>> {
     )
 }
 
+/// The screen's refresh rates, asked once per launcher run.
+pub fn refresh_rates(paths: &Paths) -> Rates {
+    Backend::new(paths.clone())
+        .command_with_timeout("archr-refresh-rate", &["list"], NPU_TIMEOUT)
+        .map(|out| Rates::parse(&out))
+        .unwrap_or_default()
+}
+
 impl Backend {
+    /// `archr-refresh-rate`: it checks the rate again and goes back by
+    /// itself unless the answer comes in time.
+    pub(super) fn refresh(&self, action: &refresh::Action) -> Result<(), String> {
+        let args: &[&str] = match action {
+            refresh::Action::Try(rate) => &["try", rate],
+            refresh::Action::Keep => &["keep"],
+            refresh::Action::Undo => &["undo"],
+        };
+        self.command("archr-refresh-rate", args)
+            .map(|_| ())
+            .map_err(|_| "error.operation".into())
+    }
     /// `archr-battery-reset --available | --charging | --run`: its exit
     /// code. `--run` turns the console off when it succeeds.
     pub(super) fn battery(

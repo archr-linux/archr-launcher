@@ -1355,7 +1355,12 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             &mut self.canvas,
             svg,
             Rect::new(x, y, width, height),
-            Rgba { r: 255, g: 255, b: 255, a: 255 },
+            Rgba {
+                r: 255,
+                g: 255,
+                b: 255,
+                a: 255,
+            },
         )
     }
     fn divider(&mut self, x: i32, y: i32, w: u32, c: Rgba) -> Result<(), String> {
@@ -3299,6 +3304,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             | QuickItem::CoreOption
             | QuickItem::Npu
             | QuickItem::OutputScale
+            | QuickItem::RefreshRate
             | QuickItem::Compat
             | QuickItem::Folders
             | QuickItem::FavoritesFirst => 6.,
@@ -3333,6 +3339,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 0.
             }
             + if items.contains(&QuickItem::OutputScale) {
+                6.
+            } else {
+                0.
+            }
+            + if items.contains(&QuickItem::RefreshRate) {
                 6.
             } else {
                 0.
@@ -3535,6 +3546,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
                 QuickItem::Npu => Some(app.selected_npu().0),
                 QuickItem::CoreOption => app.core_option().map(|(_, v)| v),
                 QuickItem::OutputScale => Some(app.selected_output().0),
+                QuickItem::RefreshRate => Some(app.selected_refresh().0),
                 QuickItem::Compat => Some(app.selected_compat().0),
                 _ => None,
             };
@@ -3549,8 +3561,15 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             let value = match (item, value) {
                 (QuickItem::Core, _) => app.core_label(&self.shell.catalog),
                 (QuickItem::CoreOption, _) => core_option_text(app, &self.shell.catalog),
-                (QuickItem::Mangohud | QuickItem::Npu | QuickItem::OutputScale, "") => {
-                    self.shell.catalog.text("menu.as_system")
+                (
+                    QuickItem::Mangohud
+                    | QuickItem::Npu
+                    | QuickItem::OutputScale
+                    | QuickItem::RefreshRate,
+                    "",
+                ) => self.shell.catalog.text("menu.as_system"),
+                (QuickItem::RefreshRate, value) => {
+                    crate::settings::refresh::rate_text(&self.shell.catalog, value)
                 }
                 (QuickItem::Npu, value) => {
                     self.shell.catalog.text(crate::settings::npu_label(value))
@@ -3566,18 +3585,22 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             };
             // MangoHud and NPU upscaling say whose choice this is: the
             // game's, over the system's.
+            let text = |key| Some(self.shell.catalog.text(key));
             let system = match item {
-                QuickItem::Mangohud if app.selected_mangohud().1 == "1" => Some("settings.on"),
-                QuickItem::Mangohud => Some("settings.off"),
-                QuickItem::Npu => Some(crate::settings::npu_label(app.selected_npu().1)),
+                QuickItem::Mangohud if app.selected_mangohud().1 == "1" => text("settings.on"),
+                QuickItem::Mangohud => text("settings.off"),
+                QuickItem::Npu => text(crate::settings::npu_label(app.selected_npu().1)),
                 QuickItem::OutputScale => {
-                    Some(crate::settings::output_scale_label(app.selected_output().1))
+                    text(crate::settings::output_scale_label(app.selected_output().1))
                 }
+                QuickItem::RefreshRate => Some(crate::settings::refresh::rate_text(
+                    &self.shell.catalog,
+                    app.selected_refresh().1,
+                )),
                 _ => None,
             };
             let detail = system
                 .map(|system| {
-                    let system = self.shell.catalog.text(system);
                     self.shell
                         .catalog
                         .format("menu.mangohud_detail", &[("system", &system)])
@@ -4503,7 +4526,10 @@ mod frame_stats {
 /// The game's core option as the menu shows it: "as the core" or the
 /// model ("128K").
 pub fn core_option_text(app: &App, catalog: &crate::i18n::I18n) -> String {
-    match app.core_option().and_then(|(_, v)| crate::core_options::short(v)) {
+    match app
+        .core_option()
+        .and_then(|(_, v)| crate::core_options::short(v))
+    {
         Some(short) => short.to_owned(),
         None => catalog.text("menu.as_core"),
     }

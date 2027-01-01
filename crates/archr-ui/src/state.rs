@@ -260,6 +260,12 @@ pub enum Outcome {
         value: String,
     },
     /// This game's output scale: one of `OUTPUT_GAME`, "" to follow the system.
+    /// This game's refresh rate ("" as the system).
+    SetRefreshRate {
+        system: String,
+        game: usize,
+        value: String,
+    },
     SetOutputScale {
         system: String,
         game: usize,
@@ -352,6 +358,7 @@ pub enum QuickItem {
     Npu,
     /// This game's output scale (full or half), over the system's choice.
     OutputScale,
+    RefreshRate,
     /// A port's compatibility, where archr-compat-debian is.
     Compat,
     /// Take this game's own settings away (its core options, overrides,
@@ -397,6 +404,7 @@ impl QuickItem {
             QuickItem::Mangohud => "menu.mangohud",
             QuickItem::Npu => "menu.npu",
             QuickItem::OutputScale => "menu.output_scale",
+            QuickItem::RefreshRate => "settings.refresh_rate",
             QuickItem::Compat => "menu.compat",
             QuickItem::Restore => "menu.restore",
             QuickItem::Move => "menu.move",
@@ -542,6 +550,11 @@ pub trait DataSource {
             String::new(),
             crate::settings::Id::OutputScale.default_value().into(),
         )
+    }
+    /// This game's refresh rate ("" when it follows the system), and its
+    /// system's ("" as the screen is).
+    fn refresh_rate(&self, _system: &str, _game: usize) -> (String, String) {
+        Default::default()
     }
     /// A port's own compatibility value ("" when automatic), and what an
     /// earlier run left: "wanted" (a failure asked for Debian), "no"
@@ -735,6 +748,9 @@ pub struct App {
     /// `archr-output-scale systems`: None where the screen has no output
     /// scale (the game menu then leaves it out); else the systems at half.
     pub output_scale: Option<Vec<String>>,
+    /// The screen's refresh rates: the game menu offers them where there is
+    /// more than one.
+    pub refresh: crate::settings::refresh::Rates,
     /// archr-compat-debian is installed: a port's menu offers its mode.
     pub compat: bool,
     /// The achievements screen's list, filled by the host.
@@ -842,6 +858,7 @@ pub struct App {
     selected_option: Option<(&'static crate::core_options::CoreOption, String)>,
     /// The open game menu's output scale: the game's value, the system's.
     selected_output: (String, String),
+    selected_refresh: (String, String),
     selected_compat: (String, String),
 }
 
@@ -917,6 +934,7 @@ impl App {
             mangohud: false,
             npu_systems: Vec::new(),
             output_scale: None,
+            refresh: Default::default(),
             compat: false,
             sheet: crate::cheevos::Sheet::default(),
             sheet_page: 1,
@@ -938,6 +956,7 @@ impl App {
             selected_npu: Default::default(),
             selected_option: None,
             selected_output: Default::default(),
+            selected_refresh: Default::default(),
             selected_compat: Default::default(),
             modules: std::sync::Arc::default(),
             hub_widget: 0,
@@ -1106,6 +1125,9 @@ impl App {
         if self.output_scale.is_some() {
             items.push(OutputScale);
         }
+        if !self.refresh.all.is_empty() {
+            items.push(RefreshRate);
+        }
         if self.compat && system == "ports" {
             items.push(Compat);
         }
@@ -1241,6 +1263,12 @@ impl App {
         (&self.selected_npu.0, &self.selected_npu.1)
     }
     /// The game menu's output scale row: the game's value and the system's.
+    /// The game's refresh rate, and the one it follows without one.
+    pub fn selected_refresh(&self) -> (&str, &str) {
+        let (own, shared) = &self.selected_refresh;
+        let shared = Some(shared).filter(|s| !s.is_empty());
+        (own, shared.unwrap_or(&self.refresh.now))
+    }
     pub fn selected_output(&self) -> (&str, &str) {
         (&self.selected_output.0, &self.selected_output.1)
     }
@@ -1742,6 +1770,19 @@ impl App {
                             };
                         }
                     }
+                    (Button::L | Button::R, Some(QuickItem::RefreshRate)) => {
+                        if let Some((system, game)) = game {
+                            let mut rates = vec![""];
+                            rates.extend(self.refresh.all.iter().map(String::as_str));
+                            let value = stepped(&rates, &self.selected_refresh.0, b);
+                            self.selected_refresh.0.clone_from(&value);
+                            return Outcome::SetRefreshRate {
+                                system,
+                                game,
+                                value,
+                            };
+                        }
+                    }
                     (Button::L | Button::R, Some(QuickItem::Compat)) => {
                         if let Some((system, game)) = game {
                             let value = stepped(&COMPAT, &self.selected_compat.0, b);
@@ -1869,6 +1910,7 @@ impl App {
         self.selected_npu = data.npu(&system, game);
         self.selected_option = data.core_option(&system, game);
         self.selected_output = data.output_scale(&system, game);
+        self.selected_refresh = data.refresh_rate(&system, game);
         self.selected_compat = data.compat(&system, game);
         self.enter(Screen::QuickMenu {
             game: Some((system, game)),

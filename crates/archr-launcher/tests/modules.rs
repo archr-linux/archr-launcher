@@ -94,6 +94,8 @@ struct Probe {
     /// `Event::Launch`es: system and game key.
     launches: Vec<(String, String)>,
     configs: usize,
+    /// `Event::Refresh`es.
+    rates: Vec<String>,
 }
 impl Probe {
     fn new(base: &Path) -> Self {
@@ -103,6 +105,7 @@ impl Probe {
             notices: Vec::new(),
             launches: Vec::new(),
             configs: 0,
+            rates: Vec::new(),
         }
     }
     /// Polls until `done` holds for the latest view.
@@ -115,6 +118,7 @@ impl Probe {
                     Event::Notice(notice) => self.notices.push(notice),
                     Event::Store(_) => {}
                     Event::Config => self.configs += 1,
+                    Event::Refresh(rate) => self.rates.push(rate),
                     Event::Launch {
                         system, game_key, ..
                     } => self.launches.push((system, game_key)),
@@ -307,6 +311,7 @@ fn each_module_runs_as_its_own_user_and_keeps_its_secrets_apart() {
         notices: Vec::new(),
         launches: Vec::new(),
         configs: 0,
+        rates: Vec::new(),
     };
     probe.wait(both);
     let (alpha, beta) = (sandboxes.user("alpha"), sandboxes.user("beta"));
@@ -374,6 +379,7 @@ fn each_module_runs_as_its_own_user_and_keeps_its_secrets_apart() {
         notices: Vec::new(),
         launches: Vec::new(),
         configs: 0,
+        rates: Vec::new(),
     };
     let view = probe.wait(both);
     assert_eq!((again.user("alpha"), again.user("beta")), (alpha, beta));
@@ -1362,6 +1368,7 @@ fn no_module_gets_the_network_before_the_modules_firewall_is_up() {
         notices: Vec::new(),
         launches: Vec::new(),
         configs: 0,
+        rates: Vec::new(),
     };
     probe.wait(|v, _| value(v, "rede", "tile:t").is_some());
     assert!(
@@ -1646,6 +1653,83 @@ fn perf_limits_sets_only_the_kernels_own_ceilings_and_returns_the_gpu_score() {
         ran.lines().any(|l| l == "archr-perf-limits cpu default"),
         "{ran}"
     );
+}
+
+#[test]
+fn refresh_rate_asks_the_user_and_only_for_the_screens_rates() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    system_bin(base);
+    let path = base.join("bin/archr-refresh-rate");
+    fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\necho \"$*\" >> \"{}\"\ncase $1 in\n\
+             list) printf '58.5 preferred current\\n60\\n' ;;\n\
+             status) echo 58.5 58.5 58.5,60 ;;\nesac\n",
+            base.join("refresh.log").display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = api_2(
+        base,
+        "taxa",
+        "system = [\"refresh-rate\"]",
+        &["system:refresh-rate"],
+    );
+    let toml = fs::read_to_string(dir.join("module.toml")).unwrap();
+    fs::write(
+        dir.join("module.toml"),
+        toml.replace("api_version = 2", "api_version = 3"),
+    )
+    .unwrap();
+    let call = |id: &str, params: &str| rpc(id, "system.call", params);
+    let step = |file: &str, lines: &[String]| {
+        fs::write(dir.join(format!("{file}.jsonl")), lines.concat()).unwrap();
+    };
+    step(
+        "closed",
+        &[
+            call("s1", r#"{"name":"refresh_status"}"#),
+            call("x1", r#"{"name":"refresh_rate","value":"60; reboot"}"#),
+            call("x2", r#"{"name":"refresh_rate","value":"60"}"#),
+        ],
+    );
+    step(
+        "open",
+        &[call("r1", r#"{"name":"refresh_rate","value":"60"}"#)],
+    );
+    step(
+        "lacks",
+        &[call("r2", r#"{"name":"refresh_rate","value":"61"}"#)],
+    );
+    let mut probe = Probe::new(base);
+    ready(base, &["taxa"]);
+    let log = base.join("module-data/taxa/seen.log");
+    probe.invoke("taxa", "closed");
+    let seen = until_all(&log, &["s1", "x1", "x2"]);
+    assert!(
+        answer(&seen, "s1").contains(r#"{"output":"58.5 58.5 58.5,60"}"#),
+        "{seen}"
+    );
+    assert!(answer(&seen, "x1").contains("-32602"), "{seen}");
+    // Nobody could answer the question: no page is open.
+    assert!(answer(&seen, "x2").contains("-32001"), "{seen}");
+    probe.modules.private(true);
+    probe.invoke("taxa", "open");
+    let seen = until(&log, "\"id\":\"r1\"");
+    assert!(answer(&seen, "r1").contains("\"result\""), "{seen}");
+    probe.wait(|_, _| true);
+    assert_eq!(probe.rates, ["60"], "the launcher asks the user");
+    std::thread::sleep(Duration::from_millis(5_100));
+    probe.invoke("taxa", "lacks");
+    let seen = until(&log, "\"id\":\"r2\"");
+    assert!(answer(&seen, "r2").contains("-32000"), "{seen}");
+    probe.wait(|_, _| true);
+    assert_eq!(probe.rates, ["60"]);
+    let ran = fs::read_to_string(base.join("refresh.log")).unwrap();
+    assert!(!ran.contains("try"), "the module never changes it: {ran}");
 }
 
 #[test]
@@ -2165,6 +2249,7 @@ fn system_module_never_spawns() {
         notices: Vec::new(),
         launches: Vec::new(),
         configs: 0,
+        rates: Vec::new(),
     };
     probe.wait(|v, _| v.modules.iter().any(|m| m.id == "arquivos" && m.active()));
     probe.request(Request::OpenApp("arquivos".into()));

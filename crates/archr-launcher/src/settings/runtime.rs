@@ -176,6 +176,16 @@ impl Runtime {
             None => Some(Ok(())),
         }
     }
+    /// A module's refresh rate: tried and asked as one chosen in the list,
+    /// while Settings are open to show the question.
+    pub fn try_refresh(&mut self, rate: &str) {
+        if !self.active || self.closing {
+            return;
+        }
+        if let Some(Effect::Refresh(action)) = self.state.refresh_try(rate) {
+            self.send(Work::Refresh(action));
+        }
+    }
     pub fn busy(&self) -> bool {
         self.worker.as_ref().is_some_and(Worker::busy)
     }
@@ -521,6 +531,7 @@ impl Runtime {
             Effect::Compat(action) => self.send(Work::Compat(action)),
             Effect::Remote(action) => self.send(Work::Remote(action)),
             Effect::Battery(action) => self.send(Work::Battery(action)),
+            Effect::Refresh(action) => self.send(Work::Refresh(action)),
             Effect::IdlePreview => return Outcome::IdlePreview,
             Effect::Module(request) => return Outcome::Module(request),
             Effect::Reboot => return Outcome::Action(SessionAction::Reboot),
@@ -629,6 +640,7 @@ impl Runtime {
             dirty = true;
         }
         dirty |= self.active && self.state.joypad_tick(Instant::now());
+        dirty |= self.state.refresh_tick(Instant::now());
         // Nothing known yet about an open import page: look.
         if self.active
             && !self.closing

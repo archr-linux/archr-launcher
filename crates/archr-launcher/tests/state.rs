@@ -1210,6 +1210,44 @@ fn output_scale_row_shows_where_supported_and_steps_this_games_choice() {
 }
 
 #[test]
+fn refresh_rate_row_offers_the_screens_rates_for_this_game() {
+    use archr_ui::settings::refresh::Rates;
+    let data = FakeData::library();
+    let mut app = in_games("snes", 7);
+    app.refresh = Rates::parse("59.851 preferred current\n");
+    app.handle(Button::Y, &data);
+    assert!(!app
+        .quick_menu_items(&data)
+        .contains(&QuickItem::RefreshRate));
+    app.handle(Button::B, &data);
+    app.refresh = Rates::parse("58.5 preferred current\n60.099\n50\n");
+    app.handle(Button::Y, &data);
+    let items = app.quick_menu_items(&data);
+    let at = items.iter().position(|i| *i == QuickItem::RefreshRate);
+    for _ in 0..at.unwrap() {
+        app.handle(Button::Down, &data);
+    }
+    assert_eq!(app.selected_refresh(), ("", "58.5"));
+    for (button, value) in [
+        (Button::R, "58.5"),
+        (Button::R, "60.099"),
+        (Button::R, "50"),
+        (Button::R, ""),
+        (Button::L, "50"),
+    ] {
+        assert_eq!(
+            app.handle(button, &data),
+            Outcome::SetRefreshRate {
+                system: "snes".into(),
+                game: 7,
+                value: value.into()
+            }
+        );
+        assert_eq!(app.selected_refresh().0, value);
+    }
+}
+
+#[test]
 fn compat_row_shows_for_ports_only_where_the_tool_is() {
     let mut data = FakeData::library();
     data.games.insert("ports".into(), games(2));

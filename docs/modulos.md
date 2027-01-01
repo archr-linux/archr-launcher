@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 6
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.23.4), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.24.0), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -204,6 +204,7 @@ usuário do próprio módulo. O valor também chega no `initialize` e no
 | `system = ["perf-limits"]` | `system.call` define o teto de CPU e de GPU de todos os jogos, mantido ao reiniciar, e roda o benchmark de GPU (API 3; seção 9.3) | "Limita os clocks da CPU e da GPU" (âmbar) |
 | `system = ["boot-tuning"]` | `system.call` muda as tensões da CPU e da GPU (no RK3326 a da CPU na hora, a partir do launcher 0.22.0), com volta automática às de fábrica, e testa um undervolt mais fundo passo a passo (API 3; seção 9.4) | "Muda as tensões da CPU e da GPU" (âmbar) |
 | `system = ["ddr-speed"]` | `system.call` lê e muda a velocidade da RAM, na hora, e testa a velocidade experimental (API 3; seção 9.5; launcher 0.22.0) | "Muda a velocidade da RAM" (âmbar) |
+| `system = ["refresh-rate"]` | `system.call` lê as taxas de atualização da tela e pede ao usuário para trocar; sem resposta em 10 s a tela volta (API 3; seção 9.6; launcher 0.24.0) | "Muda a taxa de atualização da tela" |
 | `system = ["brightness"]` | `system.call` muda o brilho, 10–100 % (API 2) | "Muda o brilho da tela" |
 | `system = ["volume"]` | `system.call` muda o volume, 0–100 % (API 2) | "Muda o volume" |
 | `system = ["wifi"]` | `system.call` liga ou desliga o Wi-Fi (API 2) | "Liga e desliga o Wi-Fi" (âmbar) |
@@ -398,6 +399,8 @@ de cada uma, com tempo limite de 15 s, nunca um comando do módulo):
 | `tuning_set` (`boot-tuning`) | `{table: "cpu" \| "gpu", mhz, uv}`, `uv` em passos de 12500 ou 0 | `archr-boot-tuning set <tabela> <MHz> <uV>` | 1 por segundo |
 | `cpu_offset` (`boot-tuning`) | µV de `boot_tuning.cpu_offset_uv`, em passos de 12500 | `archr-boot-tuning offset cpu <uV>` | 1 a cada 5 s |
 | `tuning_reset` (`boot-tuning`) | — | `archr-boot-tuning reset` | 1 a cada 5 s |
+| `refresh_status` (`refresh-rate`) | — | `archr-refresh-rate status`; a resposta traz `{"output": "<em uso> <própria da tela> <taxa,taxa,…>"}`, em Hz | 1 por segundo |
+| `refresh_rate` (`refresh-rate`) | uma das taxas da lista, como texto (`"59.728"`) | o launcher troca a taxa e pergunta "Manter?"; recusado (`-32001`) sem uma página das Configurações aberta | 1 a cada 5 s |
 
 Nada disso roda durante um jogo: nenhum módulo roda enquanto o jogo tem a
 tela, então não há como pedir (o brilho e o volume do jogo continuam nas
@@ -1029,6 +1032,24 @@ RAM é o loader no eMMC: só a leitura existe e toda mudança é recusada.
   seguidos que acabam antes dos 180 s de confirmação (um travamento logo
   depois de uma mudança conta como o segundo), descem um nível (786 → 666 →
   528) e avisam o jogador.
+
+### 9.6 `system = ["refresh-rate"]`
+
+A **taxa de atualização da tela** do sistema, a mesma de Som e tela › Taxa de
+atualização (launcher 0.24.0). O módulo sugere uma taxa e o usuário decide.
+
+- `refresh_status` devolve uma linha: a taxa em uso, a própria da tela e todas
+  as que ela lista, separadas por vírgula, em Hz. Exemplo num clone do R36S:
+  `58.5 58.5 58.5,120,90,75.47,60.099,60,59.94,59.728,57.5,50`. Uma taxa só
+  quer dizer que não há o que escolher (RG43V PRO).
+- `refresh_rate` recebe uma dessas taxas, escrita igual. O launcher confere,
+  troca e pergunta "Manter?": sem resposta em 10 s a tela volta à taxa de
+  antes, mesmo que o launcher feche nesse meio-tempo. A resposta `{}` diz só
+  que a pergunta foi feita; leia `refresh_status` para saber qual ficou.
+- Só funciona com uma página das Configurações aberta (a do módulo, por
+  exemplo): sem ela ninguém veria a pergunta.
+- Uma taxa que a tela não lista responde `-32000`.
+- O módulo não escolhe a taxa de um jogo. Essa é do usuário, no menu do jogo.
 
 ## 10. API 4 — apps
 

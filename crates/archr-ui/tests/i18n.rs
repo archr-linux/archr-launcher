@@ -606,6 +606,8 @@ const CONFIG_KEYS: &[&str] = &[
     "simplehttp.enabled",
     "ssh.enabled",
     "system.automount",
+    // The screen's refresh rate (settings/refresh.rs).
+    "system.display_mode",
     "system.cpugovernor",
     "system.kblayout",
     "system.kbvariant",

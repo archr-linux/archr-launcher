@@ -9,9 +9,10 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.23.4"
+version = "0.24.0"
 date = "2027-01-01"
 items = [
+  ["tv", "player.news.refresh_rate"],
   ["gamepad-2", "player.news.our_emulators"],
   ["wifi", "player.news.web_panel"],
   ["gamepad-2", "player.news.launcher_fallback"],

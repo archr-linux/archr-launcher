@@ -238,6 +238,36 @@ fn output_scale_per_game_is_saved_under_the_rom_over_the_systems_choice() {
 }
 
 #[test]
+fn refresh_rate_per_game_is_saved_under_the_key_runemu_reads() {
+    let (_dir, paths) = fixture();
+    let mut library = ready(&paths, Some("nes"));
+    assert_eq!(library.refresh_rate("nes", 0), Default::default());
+    for (value, line) in [
+        ("60.099", Some("nes[\"A.nes\"].display_mode=60.099")),
+        ("", None),
+    ] {
+        library
+            .handle(
+                Outcome::SetRefreshRate {
+                    system: "nes".into(),
+                    game: 0,
+                    value: value.into(),
+                },
+                "",
+            )
+            .unwrap();
+        assert_eq!(library.refresh_rate("nes", 0).0, value);
+        wait(&mut library, |library| library.pending_writes == 0);
+        assert!(!library.write_failed);
+        let saved = fs::read_to_string(&paths.config).unwrap();
+        assert_eq!(saved.contains("display_mode"), line.is_some(), "{saved}");
+        if let Some(line) = line {
+            assert!(saved.contains(line), "{saved}");
+        }
+    }
+}
+
+#[test]
 fn compat_is_saved_under_the_script_and_the_marks_are_read() {
     let (_dir, paths) = fixture();
     let mut library = ready(&paths, Some("nes"));

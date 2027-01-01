@@ -441,6 +441,13 @@ pub fn permissions(manifest: &Manifest, names: &BTreeMap<String, String>) -> Vec
             "modules.perm_ddr_speed_detail",
             true,
         ),
+        // The launcher asks the user, and the screen goes back by itself.
+        (
+            "refresh-rate",
+            "modules.perm_refresh_rate",
+            "modules.perm_refresh_rate_detail",
+            false,
+        ),
         (
             "brightness",
             "modules.perm_brightness",

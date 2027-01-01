@@ -271,6 +271,7 @@ pub struct Host {
     pub idle_after: Option<Duration>,
     npu: Option<JoinHandle<Vec<String>>>,
     output_scale: Option<JoinHandle<Option<Vec<String>>>>,
+    refresh: Option<JoinHandle<archr_ui::settings::refresh::Rates>>,
     records: Option<(Records, Option<Vec<resume::Record>>)>,
     home_records: Option<(Records, Option<Vec<resume::Record>>)>,
     recent_due: bool,
@@ -329,6 +330,7 @@ pub struct Opening {
     banner_timer: notice::Timer,
     npu: Option<JoinHandle<Vec<String>>>,
     output_scale: Option<JoinHandle<Option<Vec<String>>>>,
+    refresh: Option<JoinHandle<archr_ui::settings::refresh::Rates>>,
     records: Option<(Records, Option<Vec<resume::Record>>)>,
     resuming: Option<(resume::Record, Option<Instant>)>,
     returning: Option<store::Place>,
@@ -365,6 +367,10 @@ pub fn open(paths: &Paths, began: Instant, startup: Startup, shell: &mut Shell) 
     let output_scale = Some({
         let paths = paths.clone();
         std::thread::spawn(move || settings::output_scale_systems(&paths))
+    });
+    let refresh = Some({
+        let paths = paths.clone();
+        std::thread::spawn(move || settings::refresh_rates(&paths))
     });
     app.compat = settings::compat_supported(paths);
     // The switcher waits for the records; the resume for its game's system.
@@ -426,6 +432,7 @@ pub fn open(paths: &Paths, began: Instant, startup: Startup, shell: &mut Shell) 
         banner_timer,
         npu,
         output_scale,
+        refresh,
         records,
         resuming,
         returning,
@@ -464,6 +471,7 @@ impl Host {
             banner_timer,
             npu,
             output_scale,
+            refresh,
             records,
             resuming,
             mut returning,
@@ -573,6 +581,7 @@ impl Host {
             idle_after: None,
             npu,
             output_scale,
+            refresh,
             records,
             // The shelves' recent games: the same records, read once and
             // kept, and whether the Continue shelf must be found again.
@@ -943,6 +952,7 @@ impl Host {
                 modules::Event::Installed(system) => library.installed(&system),
                 modules::Event::Store(reply) => settings.state.module_store_reply(reply),
                 modules::Event::Config => library.reload_config(),
+                modules::Event::Refresh(rate) => settings.try_refresh(&rate),
                 modules::Event::Launch {
                     system,
                     game_key,
@@ -1274,6 +1284,19 @@ impl Host {
                 app.output_scale = systems;
                 self.dirty = true;
             }
+        }
+        if self
+            .refresh
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished)
+        {
+            if let Some(Ok(rates)) = self.refresh.take().map(std::thread::JoinHandle::join) {
+                settings.state.refresh.rates = rates;
+                self.dirty = true;
+            }
+        }
+        if app.refresh != settings.state.refresh.rates {
+            app.refresh.clone_from(&settings.state.refresh.rates);
         }
         if let Some((system, game)) = app.scan.take() {
             if let Some(game) = library.progress_game(&system, game) {

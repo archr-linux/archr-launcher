@@ -63,6 +63,7 @@ pub struct Library {
     npu: HashMap<(String, String), String>,
     /// The output scale chosen per game, likewise.
     output: HashMap<(String, String), String>,
+    refresh: HashMap<(String, String), String>,
     compat: HashMap<(String, String), String>,
     store: Store,
     store_writer: Option<StoreWriter>,
@@ -160,6 +161,7 @@ impl Library {
             mangohud: HashMap::new(),
             npu: HashMap::new(),
             output: HashMap::new(),
+            refresh: HashMap::new(),
             compat: HashMap::new(),
             store,
             store_writer: None,
@@ -641,6 +643,17 @@ impl Library {
                 let entries = vec![(OUTPUT_SCALE, value)];
                 self.save_game(system, rom, entries, "error.output_scale_save")?;
             }
+            Outcome::SetRefreshRate {
+                system,
+                game,
+                value,
+            } => {
+                let rom = self.rom_name(&system, game)?;
+                self.refresh
+                    .insert((system.clone(), rom.clone()), value.clone());
+                let entries = vec![(REFRESH_RATE, value)];
+                self.save_game(system, rom, entries, "error.refresh_rate_save")?;
+            }
             Outcome::SetCoreOption {
                 system,
                 game,
@@ -1061,6 +1074,7 @@ impl Library {
             (self.mangohud.contains_key(&key), MANGOHUD),
             (self.npu.contains_key(&key), NPU),
             (self.output.contains_key(&key), OUTPUT_SCALE),
+            (self.refresh.contains_key(&key), REFRESH_RATE),
             (self.compat.contains_key(&key), COMPAT),
         ];
         for (_, name) in queued.iter().filter(|(on, _)| *on) {
@@ -1244,6 +1258,9 @@ const MANGOHUD: &str = "archr.mangohud.enabled";
 const NPU: &str = "npu_upscale";
 /// `<system>["<rom>"].output_scale`, then `<system>.output_scale`.
 const OUTPUT_SCALE: &str = "output_scale";
+/// `<system>["<rom>"].display_mode`, then `<system>.display_mode`: runemu.sh
+/// sets it for the run and goes back to the system's.
+const REFRESH_RATE: &str = "display_mode";
 /// runemu.sh's `get_setting compat ports "<script>"`.
 const COMPAT: &str = "compat";
 impl DataSource for Library {
@@ -1404,6 +1421,20 @@ impl DataSource for Library {
                 let half = self.output_half.iter().any(|name| name == system);
                 if half { "half" } else { "full" }.into()
             });
+        (own, shared)
+    }
+    fn refresh_rate(&self, system: &str, game: usize) -> (String, String) {
+        let rom = self.rom_name(system, game).unwrap_or_default();
+        let config = self.config.as_ref();
+        let own = self
+            .refresh
+            .get(&(system.to_owned(), rom.clone()))
+            .cloned()
+            .or_else(|| config.and_then(|cfg| cfg.get_game(system, &rom, REFRESH_RATE)))
+            .unwrap_or_default();
+        let shared = config
+            .and_then(|cfg| cfg.get_local(system, None, REFRESH_RATE))
+            .unwrap_or_default();
         (own, shared)
     }
     fn compat(&self, system: &str, game: usize) -> (String, String) {

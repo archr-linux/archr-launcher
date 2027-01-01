@@ -5827,3 +5827,89 @@ fn capture_module_scenes() {
         }
     }
 }
+
+/// Sound and screen › Refresh rate: the row, its list, the question and the
+/// rate kept, as the approved mockups show them (an R36S clone's panel).
+#[test]
+#[ignore = "manual capture, ARCHR_SETTINGS_CAPTURE_DIR required"]
+fn capture_refresh_rate() {
+    use crate::settings::refresh::{Action, Rates};
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let output = std::path::PathBuf::from(
+        std::env::var_os("ARCHR_SETTINGS_CAPTURE_DIR").expect("capture directory"),
+    );
+    let (ttf, creator);
+    let (width, height) = capture_size();
+    let mut ui = Ui::new(width, height, true).unwrap();
+    ttf = sdl2::ttf::init().unwrap();
+    creator = ui.canvas.texture_creator();
+    let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let screen = || {
+        let mut state = ready();
+        state.refresh.rates = Rates::parse(
+            "58.5 preferred current\n120\n90\n75.47\n60.099\n60\n59.94\n59.728\n57.5\n50\n",
+        );
+        state.open(Page::Sound);
+        state.cursor = state.row_of(Id::RefreshRate);
+        state
+    };
+    let mut list = screen();
+    list.handle(Button::A);
+    let now = std::time::Instant::now();
+    let asked = || {
+        let mut state = screen();
+        state.refresh_try("60");
+        state.refresh_done(Action::Try("60".into()), Ok(()), now);
+        state.refresh_tick(now + std::time::Duration::from_millis(2500));
+        state
+    };
+    let mut kept = asked();
+    kept.handle(Button::A);
+    kept.refresh_done(Action::Keep, Ok(()), now);
+    let shots = [
+        ("1-row", screen()),
+        ("2-list", list),
+        ("3-question", asked()),
+        ("4-kept", kept),
+    ];
+    for folder in ["default", "ellegance"] {
+        let default = themes.join("default");
+        let theme =
+            Theme::load_over(&themes.join(folder), &Theme::load(&default)).fitted(width, height);
+        ui.theme_dir = Some(themes.join(folder));
+        ui.default_theme_dir = Some(default);
+        ui.configure(&ttf, &creator, &theme, None).unwrap();
+        for language in ["pt_BR", "en", "es", "de", "ru", "zh_CN"] {
+            ui.shell.catalog =
+                I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+            let mut status = crate::status::Status::frozen("14:32");
+            status.battery = Some(crate::status::Battery {
+                percent: 87,
+                charging: false,
+            });
+            status.wifi = crate::status::Radio::Connected;
+            ui.set_status(status);
+            for (name, state) in &shots {
+                for _ in 0..3 {
+                    ui.snap_animations();
+                    ui.canvas.set_draw_color(color(theme.background));
+                    ui.canvas.clear();
+                    ui.settings_page(state, &theme).unwrap();
+                    ui.tick();
+                }
+                let pixels = ui
+                    .canvas
+                    .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+                    .unwrap();
+                image::save_buffer(
+                    output.join(format!("{name}-{folder}-{language}.png")),
+                    &pixels,
+                    width,
+                    height,
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            }
+        }
+    }
+}

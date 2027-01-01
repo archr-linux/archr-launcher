@@ -1618,6 +1618,12 @@ impl Cx<'_> {
                         },
                     ))
                 }
+                QuickItem::RefreshRate => {
+                    row.value = Some(match app.selected_refresh().0 {
+                        "" => info_text(catalog, "menu.as_system"),
+                        value => archr_ui::settings::refresh::rate_text(catalog, value),
+                    })
+                }
                 QuickItem::Compat => {
                     row.value = Some(info_text(
                         catalog,

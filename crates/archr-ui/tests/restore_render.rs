@@ -108,8 +108,18 @@ fn the_restore_row_its_question_and_toasts_draw_in_every_language() {
             app.set_view(&view);
             app.screen = Screen::games("neogeo");
             app.cursor = 1;
+            // The game's refresh rate, as the approved mockup has it.
+            app.refresh = archr_ui::settings::refresh::Rates::parse(
+                "58.5 preferred current\n60.099\n59.728\n",
+            );
             app.handle(Button::Y, &data);
             let items = app.quick_menu_items(&data);
+            app.cursor = items
+                .iter()
+                .position(|i| *i == QuickItem::RefreshRate)
+                .expect("the refresh rate's row");
+            app.handle(Button::L, &data);
+            shot(&mut ui, "refresh-game", &app);
             app.cursor = items
                 .iter()
                 .position(|i| *i == QuickItem::Restore)

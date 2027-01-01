@@ -40,7 +40,9 @@ impl Settings {
     pub fn dialog(&self, catalog: &I18n) -> Option<(String, Option<String>, Option<Hints>)> {
         use crate::HintButton::Key;
         let tr = |text: &str| super::information::value(catalog, text);
-        if let Some((question, detail, hints)) = self.battery_question() {
+        if let Some((question, detail)) = self.refresh_question(catalog) {
+            Some((question, Some(detail), self.refresh_hints()))
+        } else if let Some((question, detail, hints)) = self.battery_question() {
             Some((tr(question), detail.map(tr), hints))
         } else if let Some(key) = self.reboot_prompt {
             Some((

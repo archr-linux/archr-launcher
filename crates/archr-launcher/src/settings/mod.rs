@@ -15,7 +15,7 @@ mod joypad;
 pub mod launcher;
 mod levels;
 mod mangohud;
-pub use hardware::{npu_systems, output_scale_systems};
+pub use hardware::{npu_systems, output_scale_systems, refresh_rates};
 pub use info::{network_card, Net};
 pub use mangohud::supported as mangohud_supported;
 mod pages;
@@ -564,6 +564,8 @@ pub(super) enum Work {
     Remote(archr_ui::settings::remote::Action),
     /// Battery and power › Reset battery gauge: archr-battery-reset.
     Battery(archr_ui::settings::battery::Action),
+    /// `archr-refresh-rate`: try a rate, keep it or go back.
+    Refresh(archr_ui::settings::refresh::Action),
     /// The controller tester's lane (`joypad::lane`).
     Joypad(archr_ui::settings::joypad::Command),
 }
@@ -650,6 +652,7 @@ enum Reply {
     Remote(archr_ui::settings::remote::Action, Result<(), &'static str>),
     /// archr-battery-reset's exit code, or why it did not run.
     Battery(archr_ui::settings::battery::Action, Result<i32, String>),
+    Refresh(archr_ui::settings::refresh::Action, Result<(), String>),
     /// The driver's axes; None without calibration.
     JoypadOpened(Option<Box<archr_ui::settings::joypad::Axes>>),
     JoypadRead(Box<archr_ui::settings::joypad::Axes>, std::time::Instant),
@@ -891,6 +894,10 @@ impl Worker {
                             unreachable!("these have their own lanes")
                         }
                         Work::Battery(action) => Reply::Battery(action, backend.battery(action)),
+                        Work::Refresh(action) => {
+                            let result = backend.refresh(&action);
+                            Reply::Refresh(action, result)
+                        }
                         Work::Scrape => Reply::Scrape(backend.scrape()),
                         Work::Theme(name) => Reply::Theme(Box::new(crate::appearance::load_theme(
                             &backend.paths,
@@ -1367,6 +1374,9 @@ impl Worker {
                 Reply::Compat(said, facts) => state.compat_done(said, *facts),
                 Reply::Remote(action, result) => state.remote_done(action, result),
                 Reply::Battery(action, result) => state.battery_done(action, result),
+                Reply::Refresh(action, result) => {
+                    state.refresh_done(action, result, std::time::Instant::now())
+                }
                 Reply::CompatProgress(progress) => state.compat_progress(progress),
                 Reply::JoypadOpened(axes) => state.joypad_opened(axes.map(|a| *a)),
                 Reply::JoypadRead(axes, at) => state.joypad_read(*axes, at),

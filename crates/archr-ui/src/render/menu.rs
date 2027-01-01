@@ -31,6 +31,7 @@ fn glyph(item: &QuickItem) -> Glyph {
         QuickItem::Mangohud => Glyph::Gpu,
         QuickItem::Npu => Glyph::Image,
         QuickItem::OutputScale => Glyph::Grid,
+        QuickItem::RefreshRate => Glyph::Grid,
         QuickItem::Compat => Glyph::Puzzle,
         QuickItem::Restore => Glyph::RefreshCw,
         QuickItem::Move => Glyph::ArrowUpDown,
@@ -399,6 +400,10 @@ impl Ui<'_, '_> {
                         value => crate::settings::output_scale_label(value),
                     }))
                 }
+                QuickItem::RefreshRate => Some(match app.selected_refresh().0 {
+                    "" => self.shell.catalog.text("menu.as_system"),
+                    value => crate::settings::refresh::rate_text(&self.shell.catalog, value),
+                }),
                 QuickItem::Compat => Some(self.shell.catalog.text(super::compat_texts(app).0)),
                 _ => None,
             };

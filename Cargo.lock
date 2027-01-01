@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "archr-cheevos"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-io",
  "archr-scraper",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "archr-config"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-io",
  "tempfile",
@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "archr-es2theme"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-index",
  "archr-ui",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "archr-files"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-scraper",
  "libc",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "archr-index"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-io",
  "bincode",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "archr-io"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "libc",
  "tempfile",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "archr-launcher"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-cheevos",
  "archr-config",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "archr-mini"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-config",
  "archr-index",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "archr-osd"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "ab_glyph",
  "archr-player-proto",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "archr-panel"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-config",
  "archr-files",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "archr-player"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-config",
  "archr-files",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "archr-player-proto"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -253,7 +253,7 @@ dependencies = [
 
 [[package]]
 name = "archr-playerd"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "aes-gcm",
  "archr-player-proto",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "archr-scraper"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-index",
  "archr-io",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "archr-ui"
-version = "0.23.4"
+version = "0.24.0"
 dependencies = [
  "archr-config",
  "archr-index",

@@ -35,6 +35,7 @@ pub use pages::MEDIA;
 pub(crate) mod ingame;
 pub mod modules;
 pub mod raimport;
+pub mod refresh;
 pub mod remote;
 pub mod reports;
 pub(crate) mod resume;
@@ -600,6 +601,8 @@ pub enum Id {
     /// Sound and display link to Picture, and its rows.
     ImageLink,
     Gamma,
+    /// Sound and screen: the panel's refresh rate (settings/refresh.rs).
+    RefreshRate,
     ColorTemp,
     /// Picture: the BCSH saturation, 0 to 100 (50 = the panel as it is).
     Saturation,
@@ -911,6 +914,8 @@ impl Id {
             Self::MemoryRamPlus => ("memory.ramplus", "0"),
             // archr-gamma reads them (SIGHUP from the page).
             Self::Gamma => ("display.gamma", "1.00"),
+            // archr-refresh-rate saves it; 111-sway-init and runemu.sh read it.
+            Self::RefreshRate => ("system.display_mode", ""),
             // archr-savesync reads them.
             Self::SaveSync => ("savesync.enabled", "0"),
             Self::SaveSyncBoot => ("savesync.on_boot", "1"),
@@ -1266,6 +1271,7 @@ impl Id {
             | Self::MemoryGuard
             | Self::ImageLink
             | Self::Gamma
+            | Self::RefreshRate
             | Self::ColorTemp
             | Self::Saturation
             | Self::ImageRestore
@@ -1632,6 +1638,11 @@ const SOUND: &[Row] = &[
     ),
     row(Id::ThemeMusic, "settings.theme_music", Kind::Toggle),
     slider(Id::Brightness, "settings.brightness", 5).under("settings.section_screen"),
+    described(
+        Id::RefreshRate,
+        "settings.refresh_rate",
+        "settings.refresh_rate_detail",
+    ),
     described(Id::ImageLink, "settings.image", "image.link_detail").kind(Kind::Action),
 ];
 /// System: about, updates and modules; help; the launcher's maintenance.
@@ -1767,6 +1778,8 @@ pub enum Effect {
     /// Picture: gamma and colour temperature together (undo, restore).
     /// Gamma, saturation and colour temperature together (undo, restore).
     Picture(String, String, String),
+    /// A refresh rate to try, or the answer to its question.
+    Refresh(refresh::Action),
     Connect(String, String),
     /// A network iwd already knows: joined with the passphrase it saved.
     ConnectSaved(String),
@@ -1883,6 +1896,7 @@ impl std::fmt::Debug for Effect {
             Self::Launcher(action) => write!(f, "Launcher({action:?})"),
             Self::Compat(action) => write!(f, "Compat({action:?})"),
             Self::Remote(action) => write!(f, "Remote({action:?})"),
+            Self::Refresh(action) => write!(f, "Refresh({action:?})"),
             Self::IdlePreview => write!(f, "IdlePreview"),
             Self::Battery(action) => write!(f, "Battery({action:?})"),
         }
@@ -2044,6 +2058,7 @@ pub struct Settings {
     pub launcher: launcher::LauncherPage,
     pub compat: compat::CompatPage,
     pub remote: remote::Remote,
+    pub refresh: refresh::Refresh,
     pub reports: reports::Reports,
     pub bios: bios::Bios,
     pub shortcuts: shortcuts::Shortcuts,
@@ -2136,6 +2151,7 @@ impl Default for Settings {
             launcher: launcher::LauncherPage::default(),
             compat: compat::CompatPage::default(),
             remote: remote::Remote::default(),
+            refresh: refresh::Refresh::default(),
             reports: reports::Reports::default(),
             bios: bios::Bios::default(),
             shortcuts: shortcuts::Shortcuts::default(),
@@ -2281,6 +2297,7 @@ impl Settings {
                     .unwrap_or_default();
             }
             (Id::UpdateChannel, _) => "updates.stable",
+            (Id::RefreshRate, rate) => return self.refresh_text(rate, catalog),
             // Product names, the same in every language.
             (Id::Gpu, "libmali") if self.libmali_next => return "LibMali Next".into(),
             (Id::Gpu, "libmali") => return "LibMali".into(),
@@ -2690,6 +2707,7 @@ impl Settings {
             .iter()
             .filter(|row| match row.id {
                 Id::InternalWifi => self.internal_wifi_available,
+                Id::RefreshRate => !self.refresh.rates.all.is_empty(),
                 Id::NetplayHost
                 | Id::NetplayPort
                 | Id::Relay
@@ -2832,6 +2850,9 @@ impl Settings {
             || self.converting
         {
             return &[];
+        }
+        if let Some(hints) = self.refresh_hints() {
+            return hints;
         }
         if let Some(confirm) = &self.storage.confirm {
             return confirm.dialog().2;
@@ -3158,6 +3179,9 @@ impl Settings {
         if let Id::ThemeOption(n) = id {
             return self.theme_option(n).map_or("", |(_, choice)| choice);
         }
+        if id == Id::RefreshRate {
+            return &self.refresh.rates.now;
+        }
         self.values
             .get(&id)
             .map_or(id.default_value(), String::as_str)
@@ -3241,6 +3265,9 @@ impl Settings {
         // focus moves to the page); on a page it steps values, like R.
         let right = button == Button::Right;
         let button = button.shoulder();
+        if let Some(effect) = self.refresh_input(button) {
+            return effect;
+        }
         if self.reboot_prompt.is_some() {
             return match button {
                 Button::A => Effect::Reboot,
@@ -3400,6 +3427,7 @@ impl Settings {
     fn cycle_choices(&self, id: Id) -> Vec<String> {
         match self.options.get(&id).filter(|v| !v.is_empty()) {
             Some(options) => options.clone(),
+            None if id == Id::RefreshRate => self.refresh.rates.all.clone(),
             None if id == Id::Accent => self.accent_choices(),
             None if Self::is_colour(id) => self.colour_choices(id),
             None if id == Id::View => self.base_theme.views().into_iter().map(|v| v.0).collect(),
@@ -3424,6 +3452,9 @@ impl Settings {
             }
             self.values.insert(row.id, next);
             return Effect::None;
+        }
+        if row.id == Id::RefreshRate {
+            return self.refresh_try(&next).unwrap_or(Effect::None);
         }
         let old = self.value(row.id).to_owned();
         if next == old {
