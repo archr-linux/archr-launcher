@@ -399,6 +399,7 @@
 "refresh.keep" = "Manter"
 "refresh.undo" = "Voltar"
 "refresh.went_back" = "A tela voltou à taxa de antes."
+"refresh.system" = "Sistema"
 "refresh.own" = "padrão da tela"
 "refresh.nes_snes" = "NES e SNES"
 "refresh.genesis_ps1" = "Mega Drive e PS1"

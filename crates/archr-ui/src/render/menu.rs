@@ -11,6 +11,10 @@ use super::{
 use crate::state::QuickItem;
 use crate::theme::Glass;
 
+/// The value of a game's refresh rate while it follows the system: short, so
+/// that the row's name fits beside it.
+pub(super) const REFRESH_AS_SYSTEM: &str = "refresh.system";
+
 fn alpha(c: Rgba, a: u8) -> Rgba {
     Rgba { a, ..c }
 }
@@ -401,7 +405,7 @@ impl Ui<'_, '_> {
                     }))
                 }
                 QuickItem::RefreshRate => Some(match app.selected_refresh().0 {
-                    "" => self.shell.catalog.text("menu.as_system"),
+                    "" => self.shell.catalog.text(REFRESH_AS_SYSTEM),
                     value => crate::settings::refresh::rate_text(&self.shell.catalog, value),
                 }),
                 QuickItem::Compat => Some(self.shell.catalog.text(super::compat_texts(app).0)),
@@ -432,6 +436,29 @@ impl Ui<'_, '_> {
 mod tests {
     use super::anchor;
     use sdl2::rect::Rect;
+
+    #[test]
+    fn the_refresh_rates_name_and_value_share_the_row_in_every_language() {
+        let _sdl = crate::SDL_TEST_LOCK.lock().unwrap();
+        let ttf = sdl2::ttf::init().unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let wide = |text: &str, face: &str, size: u16| {
+            let path = root.join(format!("themes/default/fonts/{face}.ttf"));
+            let font = crate::text::production_font(&ttf, &path, size);
+            font.size_of(text).unwrap().0
+        };
+        for code in ["en", "pt_BR", "es", "ru", "de"] {
+            let i = crate::i18n::I18n::load(&root.join("locales"), Some(code), None);
+            let (name, value) = (
+                i.text("settings.refresh_rate"),
+                i.text(super::REFRESH_AS_SYSTEM),
+            );
+            // A 300 px card: 45 px before the name, 16 after the value and 16
+            // between the two.
+            let used = wide(&name, "Inter-SemiBold", 14) + 16 + wide(&value, "Inter-Regular", 13);
+            assert!(used <= 300 - 45 - 16, "{code}: {name} | {value}: {used}");
+        }
+    }
 
     #[test]
     fn the_card_stands_beside_the_focus_and_inside_the_screen() {

@@ -399,6 +399,7 @@
 "refresh.keep" = "Keep"
 "refresh.undo" = "Go back"
 "refresh.went_back" = "The screen went back to the rate before."
+"refresh.system" = "System"
 "refresh.own" = "screen's default"
 "refresh.nes_snes" = "NES and SNES"
 "refresh.genesis_ps1" = "Mega Drive and PS1"

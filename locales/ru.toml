@@ -399,6 +399,7 @@
 "refresh.keep" = "Оставить"
 "refresh.undo" = "Вернуть"
 "refresh.went_back" = "Экран вернулся к прежней частоте."
+"refresh.system" = "Система"
 "refresh.own" = "по умолчанию"
 "refresh.nes_snes" = "NES и SNES"
 "refresh.genesis_ps1" = "Mega Drive и PS1"

@@ -118,6 +118,7 @@ fn the_restore_row_its_question_and_toasts_draw_in_every_language() {
                 .iter()
                 .position(|i| *i == QuickItem::RefreshRate)
                 .expect("the refresh rate's row");
+            shot(&mut ui, "refresh-system", &app);
             app.handle(Button::L, &data);
             shot(&mut ui, "refresh-game", &app);
             app.cursor = items

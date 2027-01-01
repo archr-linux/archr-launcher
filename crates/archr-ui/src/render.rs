@@ -3561,13 +3561,10 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             let value = match (item, value) {
                 (QuickItem::Core, _) => app.core_label(&self.shell.catalog),
                 (QuickItem::CoreOption, _) => core_option_text(app, &self.shell.catalog),
-                (
-                    QuickItem::Mangohud
-                    | QuickItem::Npu
-                    | QuickItem::OutputScale
-                    | QuickItem::RefreshRate,
-                    "",
-                ) => self.shell.catalog.text("menu.as_system"),
+                (QuickItem::Mangohud | QuickItem::Npu | QuickItem::OutputScale, "") => {
+                    self.shell.catalog.text("menu.as_system")
+                }
+                (QuickItem::RefreshRate, "") => self.shell.catalog.text(menu::REFRESH_AS_SYSTEM),
                 (QuickItem::RefreshRate, value) => {
                     crate::settings::refresh::rate_text(&self.shell.catalog, value)
                 }

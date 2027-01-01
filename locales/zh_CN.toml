@@ -398,6 +398,7 @@
 "refresh.keep" = "保留"
 "refresh.undo" = "恢复"
 "refresh.went_back" = "屏幕已恢复为之前的刷新率。"
+"refresh.system" = "系统"
 "refresh.own" = "屏幕默认"
 "refresh.nes_snes" = "NES 和 SNES"
 "refresh.genesis_ps1" = "Mega Drive 和 PS1"
