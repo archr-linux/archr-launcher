@@ -95,17 +95,11 @@ impl Ui<'_, '_> {
         self.clip_copy(area, false)?;
         Ok(true)
     }
-    /// As the console starts: the art at its own size in the middle, its
-    /// ground around it.
+    /// As the console starts: the art at its own size in the middle, and its
+    /// edges going on to those of the screen.
     pub(crate) fn clip_full(&mut self, path: &Path) -> Result<(), String> {
         let playing = self.clip_tick(path, true)?;
-        let ground = self
-            .clip
-            .as_ref()
-            .and_then(|c| c.player.as_ref())
-            .map_or([0; 3], Player::ground);
-        self.canvas
-            .set_draw_color(sdl2::pixels::Color::RGB(ground[0], ground[1], ground[2]));
+        self.canvas.set_draw_color(sdl2::pixels::Color::BLACK);
         self.canvas.clear();
         if playing {
             let screen = Rect::new(0, 0, self.frame.width, self.frame.height);
@@ -132,6 +126,71 @@ impl Ui<'_, '_> {
             w,
             h,
         );
+        if whole {
+            // One pixel wide, from the art (x, y, height) to the screen
+            // (x, y, width, height): over it, under it, left and right.
+            let (wide, tall) = (area.width() as i32, area.height() as i32);
+            let (right, low) = (query.width as i32 - 1, query.height as i32 - 1);
+            for ((u, v, rows), (x, y, w, h)) in [
+                ((0, 0, 1), (0, 0, wide, at.y())),
+                ((0, low, 1), (0, at.bottom(), wide, tall - at.bottom())),
+                ((0, 0, query.height), (0, at.y(), at.x(), h as i32)),
+                (
+                    (right, 0, query.height),
+                    (at.right(), at.y(), wide - at.right(), h as i32),
+                ),
+            ] {
+                if w > 0 && h > 0 {
+                    self.canvas.copy(
+                        texture,
+                        Rect::new(u, v, 1, rows),
+                        Rect::new(x, y, w as u32, h as u32),
+                    )?;
+                }
+            }
+        }
         self.canvas.copy(texture, None, at)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{bootscreen::tests::anim, Theme};
+
+    /// On a screen wider than the art each row goes on with the colour it
+    /// ends in; over and under it, the colour of its left corners. As the
+    /// console starts (archr-splash, `layout_edge_row`).
+    #[test]
+    fn the_scene_goes_on_to_the_edges_of_the_screen() {
+        let _sdl = crate::SDL_TEST_LOCK.lock().unwrap();
+        const SKY: u16 = 0xf800;
+        const SEA: u16 = 0x001f;
+        let rows = (0..404)
+            .map(|y| (y, 0, vec![if y < 200 { SKY } else { SEA }; 720]))
+            .collect::<Vec<_>>();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("720x404.anim");
+        std::fs::write(&file, anim((720, 404), 25, &[], &[rows])).unwrap();
+
+        std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+        let ttf;
+        let creator;
+        let mut ui = Ui::new(854, 480, true).unwrap();
+        ttf = sdl2::ttf::init().unwrap();
+        creator = ui.canvas.texture_creator();
+        ui.configure(&ttf, &creator, &Theme::builtin(), None)
+            .unwrap();
+        ui.clip_full(&file).unwrap();
+        let pixels = ui.canvas.read_pixels(None, PixelFormatEnum::RGB24).unwrap();
+        let at = |x: usize, y: usize| -> [u8; 3] {
+            pixels[(y * 854 + x) * 3..][..3].try_into().unwrap()
+        };
+        for x in [2, 427, 851] {
+            assert_eq!(at(x, 10), rgb(SKY), "over the art, {x}");
+            assert_eq!(at(x, 150), rgb(SKY), "the sky, {x}");
+            assert_eq!(at(x, 300), rgb(SEA), "the sea, {x}");
+            assert_eq!(at(x, 470), rgb(SEA), "under the art, {x}");
+        }
     }
 }

@@ -46,8 +46,10 @@ fps = 25         # até 30
   aparece nas telas 16:9.
 - Deixe calmos os 12% de baixo: o sistema escreve ali as etapas da
   inicialização.
-- O canto de cima, à esquerda, dá a cor em volta da arte nas telas que
-  sobram (720×720, por exemplo): uma borda de cor lisa não deixa emenda.
+- Nas telas em que sobra espaço (720×720 ou 854×480, por exemplo), cada linha
+  continua para os lados com a cor da sua borda; acima e abaixo da arte vale a
+  cor do canto esquerdo. A faixa do texto, embaixo, usa a cor da borda
+  esquerda logo acima dela. Bordas de cor lisa não deixam emenda.
 - O fim da repetição precisa levar de volta ao começo dela.
 
 ## Limites

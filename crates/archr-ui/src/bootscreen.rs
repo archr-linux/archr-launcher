@@ -227,10 +227,6 @@ impl Player {
             (self.shown + self.skipped) * 1_000_000 / u64::from(self.anim.fps),
         )
     }
-    /// The colour around the art: its first pixel, as the player paints it.
-    pub fn ground(&self) -> [u8; 3] {
-        rgb(self.frame[0])
-    }
 }
 /// A RGB565 pixel in 8 bits a channel.
 pub fn rgb(pixel: u16) -> [u8; 3] {
