@@ -366,6 +366,8 @@ pub struct Store {
     /// Just opened: without a network it shows the Installed tab, where the
     /// games card's files are.
     pub landing: bool,
+    /// The tab it landed from, asked for again when the store next opens.
+    pub landed: Option<Tab>,
 }
 impl Store {
     /// Installed themes the store has something newer for.
@@ -477,13 +479,17 @@ impl Settings {
     }
     pub(super) fn open_store(&mut self) -> Effect {
         self.open(Page::Store);
-        self.store.landing = true;
-        self.list(Shelf::Themes, self.store.tab, false)
+        self.arrive(Shelf::Themes)
     }
     pub(crate) fn open_screens(&mut self) -> Effect {
         self.open(Page::Screens);
-        self.screens.landing = true;
-        self.list(Shelf::Screens, self.screens.tab, false)
+        self.arrive(Shelf::Screens)
+    }
+    fn arrive(&mut self, shelf: Shelf) -> Effect {
+        let store = self.shop_mut(shelf);
+        store.landing = true;
+        let tab = store.landed.take().unwrap_or(store.tab);
+        self.list(shelf, tab, false)
     }
     /// "Use now": the theme chosen, shown and saved at once, then back on
     /// the Appearance page under the store (a store opened from START
@@ -559,7 +565,8 @@ impl Settings {
             Button::L | Button::R => {
                 let step = if button == Button::L { 2 } else { 1 };
                 self.cursor = 0;
-                self.shop_mut(shelf).landing = false;
+                let store = self.shop_mut(shelf);
+                (store.landing, store.landed) = (false, None);
                 return self.list(shelf, Tab::ALL[(tab + step) % 3], false);
             }
             Button::Y => return self.list(shelf, shown, true),
@@ -740,6 +747,7 @@ impl Settings {
                     store.problem = problem;
                     store.fetched = fetched;
                     if std::mem::take(&mut store.landing) && problem == Some("store.offline") {
+                        store.landed = (tab != Tab::Installed).then_some(tab);
                         store.tab = Tab::Installed;
                     }
                 }
@@ -958,6 +966,14 @@ mod tests {
         // What is found in the files meanwhile does not hide the reason.
         state.store_reply(Reply::Installed(BTreeMap::new(), cards));
         assert_eq!(state.store.problem, Some("store.offline"));
+        // Opened again it asks again for the tab nobody left.
+        state.handle(Button::B);
+        assert_eq!(
+            state.open_store(),
+            Effect::Store(Action::List(Tab::Popular, false))
+        );
+        state.store_reply(offline(Tab::Popular));
+        assert_eq!(state.store.tab, Tab::Installed);
         // Once there the person chooses the tab, and stays in it.
         assert_eq!(
             state.handle(Button::L),
@@ -966,6 +982,12 @@ mod tests {
         state.store_reply(offline(Tab::Recent));
         assert_eq!(state.store.tab, Tab::Recent);
         assert_eq!(state.store.problem, Some("store.offline"));
+        state.handle(Button::R);
+        state.handle(Button::B);
+        assert_eq!(
+            state.open_store(),
+            Effect::Store(Action::List(Tab::Installed, false))
+        );
     }
 
     #[test]

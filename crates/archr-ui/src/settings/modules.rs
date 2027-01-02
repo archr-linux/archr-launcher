@@ -31,6 +31,8 @@ pub struct Modules {
     /// Just opened: without a network it shows the Installed tab, where the
     /// games card's files are.
     pub landing: bool,
+    /// The tab it landed from, asked for again when the store next opens.
+    pub landed: Option<Tab>,
     pub offer: Option<Offer>,
     /// The first permission shown on the permission page, and the last
     /// first one the page can show (the renderer knows the heights).
@@ -584,6 +586,12 @@ impl Settings {
             _ => None,
         }
     }
+    pub(super) fn open_module_store(&mut self) -> Effect {
+        self.open(Page::ModuleStore);
+        self.modules.landing = true;
+        let tab = self.modules.landed.take().unwrap_or(self.modules.tab);
+        self.open_store_list(tab, false)
+    }
     fn list_input(&mut self, button: Button) -> Option<Effect> {
         let count = self.modules.view.modules.len();
         // The automatic updates switch is an ordinary setting.
@@ -591,9 +599,7 @@ impl Settings {
             return None;
         }
         if self.cursor == count + 1 && button == Button::A {
-            self.open(Page::ModuleStore);
-            self.modules.landing = true;
-            return Some(self.open_store_list(self.modules.tab, false));
+            return Some(self.open_module_store());
         }
         let module = self.modules.view.modules.get(self.cursor)?.clone();
         match button {
@@ -832,7 +838,7 @@ impl Settings {
             Button::L | Button::R => {
                 let step = if button == Button::L { 2 } else { 1 };
                 self.cursor = 0;
-                self.modules.landing = false;
+                (self.modules.landing, self.modules.landed) = (false, None);
                 return self.open_store_list(Tab::ALL[(tab + step) % 3], false);
             }
             Button::Y => return self.open_store_list(self.modules.tab, true),
@@ -1007,6 +1013,7 @@ impl Settings {
                         && std::mem::take(&mut modules.landing)
                         && problem == Some("store.offline")
                     {
+                        modules.landed = Some(tab);
                         modules.tab = Tab::Installed;
                     }
                 }
@@ -1815,6 +1822,17 @@ mod tests {
         state.handle(Button::L);
         state.module_store_reply(offline(Tab::All));
         assert_eq!(state.modules.tab, Tab::All, "the person chose it");
+        // A tab nobody left is asked for again when the store opens.
+        let open = |state: &mut Settings| {
+            state.handle(Button::B);
+            state.cursor = state.modules.view.modules.len() + 1;
+            state.handle(Button::A)
+        };
+        let list = |tab| Effect::Module(Request::Store(StoreAction::List(tab, false)));
+        assert_eq!(open(&mut state), list(Tab::All));
+        state.module_store_reply(offline(Tab::All));
+        assert_eq!(state.modules.tab, Tab::Installed);
+        assert_eq!(open(&mut state), list(Tab::All));
     }
     #[test]
     fn the_store_offers_install_update_and_drops_late_answers() {
