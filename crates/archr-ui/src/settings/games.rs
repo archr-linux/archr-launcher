@@ -56,13 +56,14 @@ pub struct Games {
 }
 impl Games {
     /// Rows bound to the shown system, in page order.
-    pub const ROWS: [Id; 11] = [
+    pub const ROWS: [Id; 12] = [
         Id::Emulator,
         Id::Core,
         Id::Ratio,
         Id::Filter,
         Id::Autosave,
         Id::StateSlot,
+        Id::StartBios,
         Id::MangohudGame,
         Id::GraphicsBackend,
         Id::NpuUpscale,
@@ -174,6 +175,7 @@ impl Settings {
             Id::Filter,
             Id::Autosave,
             Id::StateSlot,
+            Id::StartBios,
             Id::MangohudGame,
             Id::GraphicsBackend,
             Id::NpuUpscale,
@@ -292,6 +294,25 @@ mod tests {
         assert!(!ids(&state).contains(&Id::Ratio));
         assert!(!ids(&state).contains(&Id::Autosave));
         assert!(ids(&state).contains(&Id::GameSystem));
+    }
+    #[test]
+    fn starting_with_the_bios_is_a_switch_of_the_cores_that_take_it() {
+        let mut state = state();
+        assert!(!ids(&state).contains(&Id::StartBios));
+        state.games.replace(vec![GameSystem {
+            name: "saturn".into(),
+            fullname: "Saturn".into(),
+            cores: vec![
+                pair("yabasanshiro", "yabasanshiro-arch", true, &[Id::StartBios]),
+                pair("retroarch", "beetle_saturn", false, ALL),
+            ],
+            ..GameSystem::default()
+        }]);
+        state.sync_games();
+        assert!(ids(&state).contains(&Id::StartBios));
+        assert_eq!(state.value(Id::StartBios), "0");
+        state.complete(Id::Emulator, Ok("retroarch".into()));
+        assert!(!ids(&state).contains(&Id::StartBios));
     }
     #[test]
     fn npu_upscaling_shows_only_for_the_systems_the_npu_lists() {

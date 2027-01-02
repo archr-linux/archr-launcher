@@ -65,6 +65,12 @@ pub const GAMES: &[Row] = &[
     )
     .kind(Kind::Toggle),
     row(Id::StateSlot, "settings.state_slot", Kind::Value),
+    described(
+        Id::StartBios,
+        "settings.start_bios",
+        "settings.start_bios_detail",
+    )
+    .kind(Kind::Toggle),
     row(Id::MangohudGame, "settings.mangohud", Kind::Value),
     row(Id::GraphicsBackend, "settings.renderer", Kind::Value),
     described(

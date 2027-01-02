@@ -9,11 +9,12 @@ use archr_index::{load_features, SystemDef};
 use archr_ui::settings::{GameCore, GameSystem};
 
 /// Option rows and the es_features.cfg flag that offers each of them.
-const OPTIONS: [(Id, &str); 4] = [
+const OPTIONS: [(Id, &str); 5] = [
     (Id::Ratio, "ratio"),
     (Id::Filter, "smooth"),
     (Id::Autosave, "autosave"),
     (Id::StateSlot, "autosave"),
+    (Id::StartBios, "bios"),
 ];
 
 impl Backend {
@@ -219,7 +220,7 @@ mod tests {
         assert_eq!(snes.saved[&Id::Emulator], "standalone");
         assert!(!snes.saved.contains_key(&Id::Core));
         // No features file: nothing is hidden.
-        assert_eq!(snes.cores[2].options.len(), 4);
+        assert_eq!(snes.cores[2].options.len(), 5);
     }
     #[test]
     fn features_decide_the_option_rows_of_each_pair() {
@@ -232,6 +233,26 @@ mod tests {
         assert_eq!(snes.cores[0].options, [Id::Ratio, Id::Filter]);
         assert_eq!(snes.cores[1].options.len(), 4);
         assert!(snes.cores[2].options.is_empty());
+    }
+    #[test]
+    fn the_bios_start_is_offered_by_its_flag_and_written_as_the_start_script_reads_it() {
+        let features = r#"<features>
+  <emulator name="standalone"><cores><core name="snes-sa" features="bios"/></cores></emulator>
+</features>"#;
+        let (_root, backend) = fixture("", Some(features));
+        let snes = &games(&backend)[0];
+        assert!(snes.cores[0].options.is_empty());
+        assert_eq!(snes.cores[2].options, [Id::StartBios]);
+        assert!(!snes.saved.contains_key(&Id::StartBios));
+        for value in ["1", "0"] {
+            assert_eq!(
+                backend.apply_game("snes", Id::StartBios, value),
+                Ok(value.into())
+            );
+            assert_eq!(saved(&backend), format!("snes.use_hlebios={value}\n"));
+            assert_eq!(games(&backend)[0].saved[&Id::StartBios], value);
+        }
+        assert!(backend.apply_game("snes", Id::StartBios, "").is_err());
     }
     #[test]
     fn emulator_writes_its_default_core_in_one_publish() {

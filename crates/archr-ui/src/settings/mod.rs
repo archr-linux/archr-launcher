@@ -373,6 +373,8 @@ pub enum Id {
     Filter,
     Autosave,
     StateSlot,
+    /// Starts the game through the console's own BIOS.
+    StartBios,
     GameSystem,
     NetplayLink,
     NetplayEnabled,
@@ -758,6 +760,8 @@ impl Id {
             Self::Filter => ("smooth", ""),
             Self::Autosave => ("autosave", "0"),
             Self::StateSlot => ("incrementalsavestates", ""),
+            // The start script's own name for it; 1 is "use the BIOS file".
+            Self::StartBios => ("use_hlebios", "0"),
             Self::NetplayEnabled => ("global.netplay", "0"),
             Self::Nickname => ("global.netplay.nickname", ""),
             Self::NetplayHost => ("global.netplay.host", ""),
@@ -1130,6 +1134,7 @@ impl Id {
             | Self::Filter
             | Self::Autosave
             | Self::StateSlot
+            | Self::StartBios
             | Self::GameSystem
             | Self::NetplayLink
             | Self::NetplayEnabled
@@ -1437,6 +1442,7 @@ impl Id {
             | Self::TextHints
             | Self::SystemBackground
             | Self::Autosave
+            | Self::StartBios
             | Self::Automount
             | Self::MergedStorage
             | Self::Mangohud
