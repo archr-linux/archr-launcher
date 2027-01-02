@@ -150,6 +150,10 @@ impl Assets {
         }
         text
     }
+    /// What is open is a port (runemu.sh's mark), not an emulator's game.
+    fn port_runs(&self) -> bool {
+        std::fs::read_to_string(&self.running).is_ok_and(|s| s.trim() == "@port")
+    }
     /// The card's texts for a message.
     pub fn card(&self, alert: Alert) -> Card {
         let Palette {
@@ -166,7 +170,11 @@ impl Assets {
                 // input_sense sends it only with the shortcut on.
                 let keys = exit_keys(&config, true).unwrap_or_default();
                 return Card {
-                    title: self.tr("osd.port_exit_title", "To leave the port", &[]),
+                    title: if self.port_runs() {
+                        self.tr("osd.port_exit_title", "To leave the port", &[])
+                    } else {
+                        self.tr("osd.game_exit_title", "To leave the game", &[])
+                    },
                     body: self.tr("osd.port_exit", "Hold {keys}.", &[("keys", keys)]),
                     hint: None,
                     bar: None,
@@ -179,9 +187,7 @@ impl Assets {
                 // How to leave the game, read now: the player may have
                 // changed the shortcut since the overlay started.
                 let config = std::fs::read_to_string(&self.config).unwrap_or_default();
-                let port =
-                    std::fs::read_to_string(&self.running).is_ok_and(|s| s.trim() == "@port");
-                let body = match exit_keys(&config, port) {
+                let body = match exit_keys(&config, self.port_runs()) {
                     Some(keys) => self.tr(
                         "osd.nostate_exit",
                         "This game saves no state. Hold {keys} to quit; save from the game's own menu.",
@@ -884,6 +890,12 @@ mod tests {
         );
         std::fs::write(&running, "PPSSPPSDL\n").unwrap();
         let emulator = port.card(Alert::NoState).body;
+        // The same in an emulator of its own: it is a game, not a port.
+        let game = port.card(Alert::PortExit);
+        assert_eq!(
+            (game.title.as_str(), game.body.as_str(), game.critical),
+            ("Para sair do jogo", "Segure SELECT + START (3 s).", false)
+        );
         std::fs::remove_file(&running).unwrap();
         assert_eq!(
             body,

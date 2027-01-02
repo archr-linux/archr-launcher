@@ -43,7 +43,7 @@ pub struct Battery {
 
 /// The cards over the screen: the battery's, and "this emulator saves no
 /// state" when the switcher's shortcut cannot save the game (`nostate`);
-/// how to leave a port, when its two buttons were let go before the time
+/// how to leave a port or a game, when the two buttons were let go before the time
 /// (`port-exit`, from input_sense);
 /// the diagnostic report's, as archr-report --osd starts and ends
 /// (`report start|done|failed`); runemu.sh's, while it extracts a disc kept

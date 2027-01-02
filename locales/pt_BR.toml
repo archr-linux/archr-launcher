@@ -1891,6 +1891,7 @@
 "osd.nostate" = "Este emulador não salva estado; use o menu do jogo."
 "osd.nostate_exit" = "Este jogo não salva estado. Para sair, segure {keys}; para salvar, use o menu do próprio jogo."
 "osd.port_exit_title" = "Para sair do port"
+"osd.game_exit_title" = "Para sair do jogo"
 "osd.port_exit" = "Segure {keys}."
 "osd.report_start_title" = "Gerando relatório…"
 "osd.report_start" = "Leva cerca de 20 segundos."

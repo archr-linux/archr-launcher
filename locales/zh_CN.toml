@@ -1804,6 +1804,7 @@
 "osd.nostate" = "此模拟器不支持即时存档，请使用游戏内菜单保存。"
 "osd.nostate_exit" = "此游戏不支持即时存档。按住 {keys} 退出；请使用游戏自带菜单保存。"
 "osd.port_exit_title" = "退出移植游戏"
+"osd.game_exit_title" = "退出游戏"
 "osd.port_exit" = "按住 {keys}。"
 "osd.report_start_title" = "正在创建报告…"
 "osd.report_start" = "约需 20 秒。"
