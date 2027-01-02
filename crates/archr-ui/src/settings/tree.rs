@@ -27,6 +27,7 @@ fn opens(id: Id) -> Option<Page> {
         Id::ScraperLink => Page::Scraper,
         Id::ScraperMedia => Page::ScraperMedia,
         Id::ThemeStore => Page::Store,
+        Id::BootScreen => Page::Screens,
         Id::ThemeOptionsLink => Page::ThemeOptions,
         Id::ShortcutsLink => Page::Shortcuts,
         Id::ToastsLink => Page::Toasts,

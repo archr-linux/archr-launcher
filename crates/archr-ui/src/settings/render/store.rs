@@ -1,8 +1,9 @@
-//! Theme store: the grid with its tabs (Loja-temas) and a theme's details
-//! (Loja-tema). Fixed layout like every settings page; theme names and authors
-//! come from GitHub and are clipped like game names.
+//! The theme store and the boot screens': the grid with its tabs (Loja-temas,
+//! Loja-telas) and one's details (Loja-tema, Loja-tela). Fixed layout like
+//! every settings page; names and authors come from GitHub and are clipped
+//! like game names.
 use super::*;
-use crate::settings::store::{Card, Tab, COLUMNS, TOPIC};
+use crate::settings::store::{Card, Shelf, Tab, COLUMNS, SYSTEM_SCREEN};
 use std::path::Path;
 
 const TABS: (f32, f32) = (48., 22.);
@@ -149,12 +150,12 @@ impl View<'_, '_, '_> {
         Ok(())
     }
     pub(super) fn store_grid(&mut self, state: &Settings) -> Result<(), String> {
-        let store = &state.store;
-        let keys = Tab::ALL.map(Tab::key);
+        let store = state.shop();
+        let keys = Tab::ALL.map(|tab| store.shelf.key(tab.key()));
         self.tabs(
             &keys,
             store.tab as usize,
-            &format!("store.source|topic={TOPIC}"),
+            &format!("store.source|topic={}", store.shelf.topic()),
         )?;
         let cards = store.cards();
         if cards.is_empty() {
@@ -209,8 +210,8 @@ impl View<'_, '_, '_> {
         )?;
         let line = (y + 80., 18.);
         let right = x + w - 8.;
-        let left = if state.store.is_installed(card) {
-            let badge = self.tr("store.installed_badge");
+        let left = if let Some(badge) = state.shop().badge(card) {
+            let badge = self.tr(badge);
             let width = self.span(&badge, Face::Regular, 11.)?;
             self.text(
                 (right - width, line.0, width + 1., line.1),
@@ -222,20 +223,25 @@ impl View<'_, '_, '_> {
             self.stars(card.stars, right, line, (11., self.theme.muted))?
         };
         let title = card.title(self.ui.shell.catalog.language()).to_owned();
+        let owner = match card.folder().as_str() {
+            SYSTEM_SCREEN => "archr-linux".to_owned(),
+            _ if card.local() => self.tr("screens.on_card"),
+            _ => card.owner.clone(),
+        };
         self.plain(
             &title,
             (x + 8., line.0, left - x - 14., line.1),
             (Face::Semibold, 14., theme.text),
         )?;
         self.plain(
-            &card.owner,
+            &owner,
             (x + 8., y + 97., inner, 14.),
             (Face::Regular, 11., theme.muted),
         )
     }
     /// Searching, empty and failure states of a tab.
     fn grid_message(&mut self, state: &Settings) -> Result<(), String> {
-        let store = &state.store;
+        let store = state.shop();
         let theme = self.theme;
         if store.loading {
             for n in 0..COLUMNS * 2 {
@@ -259,7 +265,7 @@ impl View<'_, '_, '_> {
             Some("store.offline") => (
                 Glyph::WifiOff,
                 "store.offline",
-                Some("store.offline_detail"),
+                Some(store.shelf.key("store.offline_detail")),
             ),
             Some("store.rate_limited") => (
                 Glyph::Clock,
@@ -268,7 +274,7 @@ impl View<'_, '_, '_> {
             ),
             Some(key) => (Glyph::WifiOff, key, None),
             None if store.tab == Tab::Installed => (Glyph::Palette, "store.none_installed", None),
-            None => (Glyph::Palette, "store.empty", None),
+            None => (Glyph::Palette, store.shelf.key("store.empty"), None),
         };
         self.panel((20., GRID_TOP, 600., 150.), false)?;
         let icon = self.rect((302., GRID_TOP + 22., 36., 36.));
@@ -290,9 +296,12 @@ impl View<'_, '_, '_> {
     /// Footer note of the store pages; the repository address only when it
     /// fits `room` on one line.
     pub(super) fn store_status(&mut self, state: &Settings, room: f32) -> Option<String> {
-        let store = &state.store;
-        if state.page() == Page::StoreTheme {
+        let store = state.shop();
+        if matches!(state.page(), Page::StoreTheme | Page::Screen) {
             let card = store.detail.as_ref().map(|d| &d.card)?;
+            if card.local() {
+                return None;
+            }
             let address = format!("github.com/{}/{}", card.owner, card.repo);
             let width = self.span(&address, Face::Regular, 13.).ok()?;
             return (width <= room).then_some(address);
@@ -301,7 +310,7 @@ impl View<'_, '_, '_> {
             return Some(self.tr(problem));
         }
         if store.loading {
-            return Some(self.tr("store.searching"));
+            return Some(self.tr(store.shelf.key("store.searching")));
         }
         let fetched = store.fetched.filter(|_| store.tab != Tab::Installed)?;
         let minutes = fetched.elapsed().map_or(0, |age| age.as_secs() / 60);
@@ -336,7 +345,7 @@ impl View<'_, '_, '_> {
         Ok(y + lines.len().min(max) as f32 * step)
     }
     pub(super) fn store_detail(&mut self, state: &Settings) -> Result<(), String> {
-        let store = &state.store;
+        let store = state.shop();
         let theme = self.theme;
         let language = self.ui.shell.catalog.language().to_owned();
         let detail = store.detail.as_ref();
@@ -351,7 +360,26 @@ impl View<'_, '_, '_> {
                 .collect(),
         };
         let shown = images.get(store.image).or(images.first()).copied();
-        self.frame_picture(shown, PICTURE, (12., theme.border), false)?;
+        let clip = detail
+            .and_then(|d| d.clip.as_deref())
+            .filter(|_| store.image == 0);
+        let playing = match clip {
+            Some(clip) => {
+                let (x, y, w, h) = PICTURE;
+                self.ui.rounded(
+                    self.rect(PICTURE),
+                    self.ui.px(12.) as f32,
+                    theme.background,
+                    Some(theme.border),
+                )?;
+                let area = self.rect((x + 1., y + 1., w - 2., h - 2.));
+                self.ui.clip_in(clip, area)?
+            }
+            None => false,
+        };
+        if !playing {
+            self.frame_picture(shown, PICTURE, (12., theme.border), false)?;
+        }
         if images.len() > 1 {
             let (x, w) = (PICTURE.0, PICTURE.2);
             let count = images.len() as f32;
@@ -388,7 +416,11 @@ impl View<'_, '_, '_> {
             y = self.flow((x, y + 4., w), text, (12., theme.muted, Face::Regular), 5)?;
         }
         y += 8.;
-        for (label, value) in self.facts(detail, &language) {
+        let facts = match store.shelf {
+            Shelf::Themes => self.facts(detail, &language),
+            Shelf::Screens => self.screen_facts(detail, &language),
+        };
+        for (label, value) in facts {
             let label = self.tr(label);
             let label_w = self.span(&label, Face::Regular, 12.)? + 12.;
             let width = self.rect((0., 0., w - label_w, 1.)).width();
@@ -420,22 +452,26 @@ impl View<'_, '_, '_> {
                 theme.border,
             )?;
         }
-        // Main action and the star count (Instalar, ★ 214).
-        let count = detail.card.stars.to_string();
-        let pill = self.span(&count, Face::Regular, 14.)? + 14. + 4. + 24.;
-        let pill_x = x + w - pill;
-        self.ui.rounded(
-            self.rect((pill_x, (self.view_bottom() - BUTTONS_ABOVE), pill, 36.)),
-            self.ui.px(10.) as f32,
-            theme.surface,
-            Some(theme.border),
-        )?;
-        self.stars(
-            detail.card.stars,
-            x + w - 12.,
-            ((self.view_bottom() - BUTTONS_ABOVE), 36.),
-            (14., theme.muted),
-        )?;
+        // Main action and the star count (Instalar, ★ 214); what is not on
+        // GitHub has none.
+        let mut pill_x = x + w + 8.;
+        if !detail.card.local() {
+            let count = detail.card.stars.to_string();
+            let pill = self.span(&count, Face::Regular, 14.)? + 14. + 4. + 24.;
+            pill_x = x + w - pill;
+            self.ui.rounded(
+                self.rect((pill_x, (self.view_bottom() - BUTTONS_ABOVE), pill, 36.)),
+                self.ui.px(10.) as f32,
+                theme.surface,
+                Some(theme.border),
+            )?;
+            self.stars(
+                detail.card.stars,
+                x + w - 12.,
+                ((self.view_bottom() - BUTTONS_ABOVE), 36.),
+                (14., theme.muted),
+            )?;
+        }
         if let Some(action) = store.action() {
             let button = (
                 x,
@@ -443,20 +479,72 @@ impl View<'_, '_, '_> {
                 pill_x - 8. - x,
                 36.,
             );
-            self.ui.rounded(
-                self.rect(button),
-                self.ui.px(10.) as f32,
-                theme.highlight_bg,
-                None,
-            )?;
+            // The one in use says so; there is nothing to press.
+            let (fill, edge, ink) = if action == "screens.in_use" {
+                (theme.surface, Some(theme.border), theme.success)
+            } else {
+                (theme.highlight_bg, None, theme.highlight_text)
+            };
+            self.ui
+                .rounded(self.rect(button), self.ui.px(10.) as f32, fill, edge)?;
             self.text_face(
                 button,
                 &self.tr(action),
-                (14., theme.highlight_text, Align::Center),
+                (14., ink, Align::Center),
                 Face::Semibold,
             )?;
         }
         Ok(())
+    }
+    /// "2,5" in the language's own way; whole numbers without the part.
+    fn tenths(&self, value: u32, language: &str) -> String {
+        if value % 10 == 0 {
+            return (value / 10).to_string();
+        }
+        let point = if language.starts_with("en") || language.starts_with("zh") {
+            '.'
+        } else {
+            ','
+        };
+        format!("{}{point}{}", value / 10, value % 10)
+    }
+    /// A boot screen's table: what a theme's has in common, how long it runs
+    /// and the shapes it comes in. A file of the card may say nothing.
+    fn screen_facts(
+        &self,
+        detail: &crate::settings::store::Detail,
+        language: &str,
+    ) -> Vec<(&'static str, String)> {
+        let (intro, looped) = detail.tenths;
+        let looped = self.tenths(looped, language);
+        let time = if intro < 2 {
+            self.tr(&format!("screens.time_loop|loop={looped}"))
+        } else {
+            let intro = self.tenths(intro, language);
+            self.tr(&format!("screens.time|intro={intro}|loop={looped}"))
+        };
+        let own = detail.card.local() && detail.license.is_empty();
+        let mut facts: Vec<_> = self
+            .facts(detail, language)
+            .into_iter()
+            .filter(|(label, value)| match *label {
+                "store.views" | "store.includes" => false,
+                "store.license" => !own,
+                _ => !value.is_empty(),
+            })
+            .collect();
+        let at = facts
+            .iter()
+            .position(|(label, _)| *label == "store.size")
+            .unwrap_or(facts.len());
+        facts.splice(
+            at..at,
+            [
+                ("screens.duration", time),
+                ("screens.shapes", detail.shapes.join(" · ")),
+            ],
+        );
+        facts
     }
     /// The details table: label key and value.
     fn facts(

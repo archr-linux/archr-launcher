@@ -109,21 +109,22 @@ impl Settings {
                 Some(&[(Key('B'), "hint.cancel")]),
             ))
         } else if let Some(detail) = self
-            .store
+            .shop()
             .detail
             .as_ref()
-            .filter(|_| self.store.working.is_some() || self.store.confirm_remove)
+            .filter(|_| self.shop().working.is_some() || self.shop().confirm_remove)
         {
+            let shelf = self.shop().shelf;
             let name = detail.card.title(catalog.language()).to_owned();
-            Some(match self.store.working {
+            Some(match self.shop().working {
                 Some(key) => (
                     catalog.format(key, &[("name", &name)]),
                     Some(tr("store.wait")),
                     None,
                 ),
                 None => (
-                    catalog.format("store.remove_question", &[("name", &name)]),
-                    Some(tr("store.remove_detail")),
+                    catalog.format(shelf.key("store.remove_question"), &[("name", &name)]),
+                    Some(tr(shelf.key("store.remove_detail"))),
                     Some(&[(Key('A'), "store.remove"), (Key('B'), "hint.cancel")]),
                 ),
             })

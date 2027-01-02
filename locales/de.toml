@@ -980,6 +980,33 @@
 "store.name_taken" = "Ein Theme-Ordner mit diesem Namen existiert bereits und stammt nicht aus dem Store."
 "store.download_failed" = "Download unvollständig. Prüfe das Netzwerk; der Store akzeptiert Themes bis 128 MB."
 
+# Boot screens (Loja-telas, Loja-tela): what the theme store's texts do not say
+"settings.boot_screen" = "Startbildschirm"
+"screens.installed" = "Installiert"
+"screens.installed_badge" = "Installiert"
+"screens.frames" = "Bilder"
+"screens.empty" = "Kein Startbildschirm gefunden."
+"screens.searching" = "Suche Startbildschirme"
+"screens.remove_question" = "{name} entfernen?"
+"screens.remove_detail" = "Er wird von dieser Konsole gelöscht. Du kannst ihn im Store wieder installieren."
+"screens.in_use" = "Aktiv"
+"screens.try" = "Testen"
+"screens.on_card" = "SD-Karte"
+"screens.duration" = "Dauer"
+"screens.shapes" = "Formate"
+"screens.time" = "{intro} s + {loop} s Schleife"
+"screens.time_loop" = "{loop} s Schleife"
+"screens.installed_ok" = "Installiert. Wähle „Jetzt verwenden“, um ihn beim Start zu sehen."
+"screens.removed" = "Startbildschirm entfernt."
+"screens.used" = "Fertig: Er erscheint ab dem nächsten Start."
+"screens.active" = "Dieser ist aktiv. Wähle vorher einen anderen."
+"screens.invalid" = "Diese Datei ist kein Startbildschirm, der hier läuft."
+"screens.too_heavy" = "Zu schwer: Er würde den Start verzögern."
+"screens.no_size" = "Für diese Bildschirmgröße gibt es keine Fassung."
+"screens.card_gone" = "Diese Datei ist nicht mehr auf der Karte."
+"screens.download_failed" = "Der Download wurde nicht fertig. Prüfe das Netz."
+"screens.offline_detail" = "Der Tab Installiert funktioniert ohne Netz."
+
 # Systemupdates
 "start.update_ready" = { one = "Updates · {count} Paket", other = "Updates · {count} Pakete" }
 "start.store_updates" = { one = "{name} · {count} Update", other = "{name} · {count} Updates" }
@@ -3083,6 +3110,7 @@
 "player.news.usb_eject" = "USB-Sticks erscheinen sofort; Auswerfen meldet erst, wenn es sicher ist"
 "player.news.update_card" = "Updates: die Statuskarte zeigt immer die Version"
 "player.news.launcher_fallback" = "Launcher: Klassik bleibt, wenn der volle nicht startet"
+"player.news.boot_screens" = "Startbildschirm zum Auswählen, mit eigenem Store"
 "player.news.refresh_rate" = "Bildwiederholrate, fürs System und pro Spiel"
 "player.news.our_emulators" = "Archer Ultra 64, ArcherFly und Archer-3000 sind jetzt Standard"
 "player.news.fastforward" = "CPU-Module sehen die Schnellvorlauf-Zeit"

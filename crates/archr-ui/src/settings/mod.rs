@@ -85,6 +85,9 @@ pub enum Page {
     Hotkeys,
     Store,
     StoreTheme,
+    /// Boot screens: the list (Loja-telas) and one of them.
+    Screens,
+    Screen,
     Updates,
     UpdatePackages,
     /// System › Modules (Modulos).
@@ -184,6 +187,7 @@ impl Page {
             Self::LauncherControls => "controls.launcher",
             Self::Hotkeys => "controls.hotkeys",
             Self::Store | Self::StoreTheme => "settings.theme_store",
+            Self::Screens | Self::Screen => "settings.boot_screen",
             Self::Updates => "updates.title",
             Self::UpdatePackages => "updates.packages",
             Self::Modules | Self::ModuleInfo | Self::Module(..) => "settings.modules",
@@ -234,10 +238,12 @@ impl Page {
             Self::MangohudItems => &["settings.performance", "settings.mangohud_page"],
             Self::AccentColor
             | Self::Store
+            | Self::Screens
             | Self::Shortcuts
             | Self::Toasts
             | Self::ThemeOptions => &["settings.appearance"],
             Self::StoreTheme => &["settings.appearance", "settings.theme_store"],
+            Self::Screen => &["settings.appearance", "settings.boot_screen"],
             Self::Modules
             | Self::ModuleStore
             | Self::Diagnostics
@@ -402,6 +408,8 @@ pub enum Id {
     Theme,
     /// Appearance link to the theme store.
     ThemeStore,
+    /// And to the boot screens: what shows while the console starts.
+    BootScreen,
     View,
     /// One of the theme's own options (`[options.<id>]`): an index into
     /// `Theme::options`; saved per theme, not under a key of its own.
@@ -835,6 +843,7 @@ impl Id {
             Self::Update
             | Self::Restore
             | Self::ThemeStore
+            | Self::BootScreen
             | Self::Hidden
             | Self::GameSystem
             | Self::NetplayLink
@@ -1050,6 +1059,7 @@ impl Id {
             | Self::ScraperMedia
             | Self::Theme
             | Self::ThemeStore
+            | Self::BootScreen
             | Self::View
             | Self::ThemeOption(_)
             | Self::ThemeOptionsLink
@@ -1812,6 +1822,8 @@ pub enum Effect {
     Appearance,
     Storage(storage::Action),
     Store(store::Action),
+    /// As `Store`, for the boot screens.
+    Screens(store::Action),
     Module(crate::modules::Request),
     /// Import what roms/retroarch-import/ holds, after a backup if asked.
     /// `seen` is what the list showed: the host refuses when the folder
@@ -1882,6 +1894,7 @@ impl std::fmt::Debug for Effect {
             Self::Appearance => write!(f, "Appearance"),
             Self::Storage(action) => write!(f, "Storage({action:?})"),
             Self::Store(action) => write!(f, "Store({action:?})"),
+            Self::Screens(action) => write!(f, "Screens({action:?})"),
             // A keyboard row's value may be secret.
             Self::Module(crate::modules::Request::Set { module, key, .. }) => {
                 write!(f, "Module(Set({module:?}, {key:?}, <hidden>))")
@@ -1989,6 +2002,7 @@ pub struct Settings {
     pub games: Games,
     pub storage: storage::Storage,
     pub store: store::Store,
+    pub screens: store::Store,
     pub modules: modules::Modules,
     /// Sliders in flight: last confirmed value and the newest unsent one.
     pub slides: BTreeMap<Id, (String, Option<String>)>,
@@ -2113,6 +2127,10 @@ impl Default for Settings {
             games: Games::default(),
             storage: storage::Storage::default(),
             store: store::Store::default(),
+            screens: store::Store {
+                shelf: store::Shelf::Screens,
+                ..store::Store::default()
+            },
             modules: modules::Modules::default(),
             slides: BTreeMap::new(),
             appearance_saved: Appearance::default(),
@@ -2454,6 +2472,10 @@ impl Settings {
                 | Id::ClassicLink,
                 _,
             ) => return "›".into(),
+            (Id::BootScreen, _) => {
+                let name = self.screens.active_name.get(catalog.language());
+                return format!("{}  ›", name.unwrap_or("ArcherOS"));
+            }
             (Id::ColorTemp, "6500") => "image.neutral",
             (Id::ColorTemp, v) => return format!("{v} K"),
             (Id::Gamma, v) => return v.to_owned(),
@@ -2926,7 +2948,7 @@ impl Settings {
             }
             Page::Info => &[(Key('A'), "settings.details"), (Key('B'), "hint.back")],
             Page::MangohudItems => &[(Key('A'), "mangohud.mark"), (Key('B'), "hint.back")],
-            Page::Store | Page::StoreTheme => self.store_hints(),
+            Page::Store | Page::StoreTheme | Page::Screens | Page::Screen => self.store_hints(),
             Page::Controls | Page::LauncherControls | Page::Hotkeys => self.controls_hints(),
             Page::ScraperMedia if !self.disabled(Id::ScraperMedia) => {
                 &[(Key('A'), "settings.mark"), (Key('B'), "hint.back")]
@@ -3784,7 +3806,7 @@ mod appearance_tests {
     #[test]
     fn choices_are_a_draft_until_the_page_is_left() {
         let mut state = page();
-        state.cursor = 3;
+        state.cursor = state.row_of(Id::Accent);
         assert_eq!(state.handle(Button::R), Effect::None);
         assert_eq!(state.value(Id::Accent), "teal");
         assert_eq!(state.pending, None);
@@ -3850,7 +3872,7 @@ mod appearance_tests {
     }
     fn custom_dot() -> Settings {
         let mut state = page();
-        state.cursor = 3;
+        state.cursor = state.row_of(Id::Accent);
         state.handle(Button::L);
         assert!(state.accent_is_custom());
         state
@@ -3950,14 +3972,7 @@ mod appearance_tests {
     #[test]
     fn a_colour_row_opens_the_editor_for_itself_and_takes_its_colour() {
         let mut state = page();
-        let row = |state: &Settings, id| {
-            state
-                .visible_rows()
-                .iter()
-                .position(|r| r.id == id)
-                .unwrap()
-        };
-        state.cursor = row(&state, Id::TextColor);
+        state.cursor = state.row_of(Id::TextColor);
         assert_eq!(state.value(Id::TextColor), "");
         // Nothing to go to before the editor made a colour.
         assert_eq!(state.colour_choices(Id::TextColor), [String::new()]);
@@ -3974,7 +3989,7 @@ mod appearance_tests {
         // The accent keeps its own remembered custom colour.
         assert_eq!(state.custom, accent_custom);
         // L/R go between the theme's colour and this one.
-        state.cursor = row(&state, Id::TextColor);
+        state.cursor = state.row_of(Id::TextColor);
         state.handle(Button::R);
         assert_eq!(state.value(Id::TextColor), "");
         state.handle(Button::R);
@@ -4007,7 +4022,7 @@ mod appearance_tests {
     #[test]
     fn the_view_row_offers_the_previewed_theme_views_by_name() {
         let mut state = page();
-        state.cursor = 2;
+        state.cursor = state.row_of(Id::View);
         let catalog = crate::i18n::I18n::load(std::path::Path::new("/none"), Some("pt_BR"), None);
         assert_eq!(state.display_value(Id::View, &catalog), "Lista");
         assert_eq!(state.handle(Button::R), Effect::None);

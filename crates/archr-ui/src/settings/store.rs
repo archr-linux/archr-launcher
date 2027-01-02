@@ -1,11 +1,61 @@
-//! Theme store (Loja-temas, Loja-tema): themes published on GitHub, browsed,
-//! installed and removed. Pure state and input; the host fetches and installs.
+//! Theme store (Loja-temas, Loja-tema) and the boot screens' (Loja-telas): what
+//! people publish on GitHub, browsed, installed and removed. Pure state and
+//! input; the host fetches and installs.
 use super::{Effect, Id, Page, Settings};
 use crate::{layout::Names, state::Button, HintButton, Theme};
 use std::{collections::BTreeMap, path::PathBuf, time::SystemTime};
 
-/// The GitHub topic that lists a repository in the store.
+/// The GitHub topic that lists a repository in the theme store.
 pub const TOPIC: &str = "archr-launcher-theme";
+/// And in the boot screens'.
+pub const SCREEN_TOPIC: &str = "archr-boot-screen";
+/// Folder of the system's own boot screen, which is always there.
+pub const SYSTEM_SCREEN: &str = "-.";
+
+/// The two stores that share these pages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shelf {
+    #[default]
+    Themes,
+    Screens,
+}
+impl Shelf {
+    pub fn topic(self) -> &'static str {
+        match self {
+            Self::Themes => TOPIC,
+            Self::Screens => SCREEN_TOPIC,
+        }
+    }
+    /// A store text in this shelf's own words; most are the same in both.
+    pub fn key(self, key: &'static str) -> &'static str {
+        if self == Self::Themes {
+            return key;
+        }
+        match key {
+            "store.installed" => "screens.installed",
+            "store.installed_badge" => "screens.installed_badge",
+            "store.images" => "screens.frames",
+            "store.empty" => "screens.empty",
+            "store.searching" => "screens.searching",
+            "store.remove_question" => "screens.remove_question",
+            "store.remove_detail" => "screens.remove_detail",
+            "store.offline_detail" => "screens.offline_detail",
+            key => key,
+        }
+    }
+    fn pages(self) -> (Page, Page) {
+        match self {
+            Self::Themes => (Page::Store, Page::StoreTheme),
+            Self::Screens => (Page::Screens, Page::Screen),
+        }
+    }
+    fn ask(self, action: Action) -> Effect {
+        match self {
+            Self::Themes => Effect::Store(action),
+            Self::Screens => Effect::Screens(action),
+        }
+    }
+}
 /// Cards per grid row.
 pub const COLUMNS: usize = 3;
 
@@ -48,6 +98,10 @@ impl Card {
     pub fn folder(&self) -> String {
         format!("{}-{}", self.owner, self.repo)
     }
+    /// Not from GitHub: the system's own, or a file of the games card.
+    pub fn local(&self) -> bool {
+        self.owner.is_empty()
+    }
     pub fn title(&self, language: &str) -> &str {
         self.name.get(language).unwrap_or(&self.repo)
     }
@@ -76,6 +130,13 @@ pub struct Detail {
     pub tree: String,
     /// `min_launcher` asks for a newer launcher than this one.
     pub too_new: bool,
+    /// A boot screen's animation on disk, for this console's panel: it plays
+    /// over the first picture, and full screen with Y.
+    pub clip: Option<PathBuf>,
+    /// Tenths of a second of its intro and of a round of its loop.
+    pub tenths: (u32, u32),
+    /// The shapes it was made for ("4:3", "16:9").
+    pub shapes: Vec<&'static str>,
 }
 
 /// A theme's clip is kept up to this size; a larger one is left out (the
@@ -197,6 +258,7 @@ impl Detail {
             reference: String::new(),
             tree: String::new(),
             too_new: !min.is_empty() && newer(&min, launcher),
+            ..Self::default()
         })
     }
 }
@@ -209,6 +271,8 @@ pub enum Action {
     Install(Box<Detail>),
     /// Remove the theme folder.
     Remove(String),
+    /// Boot screens: this folder's shows when the console starts.
+    Use(String),
     /// Stop the install under way (its download).
     Cancel,
 }
@@ -236,6 +300,8 @@ pub enum Reply {
     Detail(String, Result<Box<Detail>, &'static str>),
     /// Themes installed by the store, by folder with their content id.
     Installed(BTreeMap<String, String>, Vec<Card>),
+    /// Folder of the boot screen in use and its name.
+    Active(String, Names),
     /// Where a running install is (step, bytes).
     Progress(crate::progress::Progress),
     /// An install or removal ended; the key names the outcome.
@@ -247,6 +313,7 @@ pub enum Reply {
 
 #[derive(Clone, Debug, Default)]
 pub struct Store {
+    pub shelf: Shelf,
     pub tab: Tab,
     pub cards: [Vec<Card>; 3],
     /// Store themes on this device: folder and content id.
@@ -268,6 +335,11 @@ pub struct Store {
     /// B was pressed: the download stops, the window says so until it ends.
     pub cancelling: bool,
     pub confirm_remove: bool,
+    /// Boot screens: the folder in use, its name, and whether the open one
+    /// plays over the whole screen (Y).
+    pub active: String,
+    pub active_name: Names,
+    pub trying: bool,
     /// The newest content id the store last showed for installed themes.
     pub latest: BTreeMap<String, String>,
 }
@@ -292,7 +364,16 @@ impl Store {
     /// The details' main action: install, update or use.
     pub fn action(&self) -> Option<&'static str> {
         let detail = self.detail.as_ref()?;
-        Some(match self.installed.get(&detail.card.folder()) {
+        let folder = detail.card.folder();
+        let latest = self.installed.get(&folder) == Some(&detail.tree) || detail.card.local();
+        if self.shelf == Shelf::Screens && latest {
+            return Some(if folder == self.active {
+                "screens.in_use"
+            } else {
+                "store.use"
+            });
+        }
+        Some(match self.installed.get(&folder) {
             Some(tree) if *tree == detail.tree => "store.use",
             Some(_) => "store.update",
             None => "store.install",
@@ -301,18 +382,53 @@ impl Store {
     pub fn is_installed(&self, card: &Card) -> bool {
         self.installed.contains_key(&card.folder())
     }
+    /// What the grid says of a card that is on this console.
+    pub fn badge(&self, card: &Card) -> Option<&'static str> {
+        if self.shelf == Shelf::Screens && card.folder() == self.active {
+            return Some("screens.in_use");
+        }
+        (card.local() || self.is_installed(card)).then(|| self.shelf.key("store.installed_badge"))
+    }
 }
 
 impl Settings {
-    fn list(&mut self, tab: Tab, refresh: bool) -> Effect {
-        self.store.tab = tab;
-        self.store.loading = true;
-        self.store.problem = None;
-        Effect::Store(Action::List(tab, refresh))
+    /// The store whose page is open.
+    pub fn shop(&self) -> &Store {
+        match self.page() {
+            Page::Screens | Page::Screen => &self.screens,
+            _ => &self.store,
+        }
+    }
+    /// The boot screen playing over everything (Y on its page).
+    pub fn trying(&self) -> Option<&std::path::Path> {
+        let store = self.shop();
+        store
+            .detail
+            .as_ref()
+            .filter(|_| store.trying && self.page() == Page::Screen)
+            .and_then(|d| d.clip.as_deref())
+    }
+    fn shop_mut(&mut self, shelf: Shelf) -> &mut Store {
+        match shelf {
+            Shelf::Themes => &mut self.store,
+            Shelf::Screens => &mut self.screens,
+        }
+    }
+    fn list(&mut self, shelf: Shelf, tab: Tab, refresh: bool) -> Effect {
+        let store = self.shop_mut(shelf);
+        store.shelf = shelf;
+        store.tab = tab;
+        store.loading = true;
+        store.problem = None;
+        shelf.ask(Action::List(tab, refresh))
     }
     pub(super) fn open_store(&mut self) -> Effect {
         self.open(Page::Store);
-        self.list(self.store.tab, false)
+        self.list(Shelf::Themes, self.store.tab, false)
+    }
+    pub(crate) fn open_screens(&mut self) -> Effect {
+        self.open(Page::Screens);
+        self.list(Shelf::Screens, self.screens.tab, false)
     }
     /// "Use now": the theme chosen, shown and saved at once, then back on
     /// the Appearance page under the store (a store opened from START
@@ -341,12 +457,17 @@ impl Settings {
         self.value(Id::Theme) == folder || self.appearance_saved.theme == folder
     }
     pub(super) fn store_input(&mut self, button: Button) -> Option<Effect> {
-        let store = &mut self.store;
+        let shelf = self.shop().shelf;
+        let store = self.shop_mut(shelf);
+        // The screen playing as at start: any button puts the page back.
+        if std::mem::take(&mut store.trying) {
+            return Some(Effect::None);
+        }
         if store.working.is_some() {
             if button == Button::B && store.working == Some("store.installing") && !store.cancelling
             {
                 store.cancelling = true;
-                return Some(Effect::Store(Action::Cancel));
+                return Some(shelf.ask(Action::Cancel));
             }
             return Some(Effect::None);
         }
@@ -356,20 +477,20 @@ impl Settings {
             return Some(match (button, folder) {
                 (Button::A, Some(folder)) => {
                     store.working = Some("store.removing");
-                    Effect::Store(Action::Remove(folder))
+                    shelf.ask(Action::Remove(folder))
                 }
                 _ => Effect::None,
             });
         }
         match self.page() {
-            Page::Store => Some(self.grid_input(button)),
-            Page::StoreTheme => Some(self.detail_input(button)),
+            Page::Store | Page::Screens => Some(self.grid_input(shelf, button)),
+            Page::StoreTheme | Page::Screen => Some(self.detail_input(shelf, button)),
             _ => None,
         }
     }
-    fn grid_input(&mut self, button: Button) -> Effect {
-        let count = self.store.cards().len();
-        let tab = self.store.tab.index();
+    fn grid_input(&mut self, shelf: Shelf, button: Button) -> Effect {
+        let (shown, count) = (self.shop().tab, self.shop().cards().len());
+        let tab = shown.index();
         let column = self.cursor % COLUMNS;
         // The grid has COLUMNS cards a row. The d-pad and the shoulders send
         // the same L/R: they walk the row, and past its edge change the tab.
@@ -383,28 +504,29 @@ impl Settings {
             Button::L | Button::R => {
                 let step = if button == Button::L { 2 } else { 1 };
                 self.cursor = 0;
-                return self.list(Tab::ALL[(tab + step) % 3], false);
+                return self.list(shelf, Tab::ALL[(tab + step) % 3], false);
             }
-            Button::Y => return self.list(self.store.tab, true),
+            Button::Y => return self.list(shelf, shown, true),
             Button::A => {
-                let Some(card) = self.store.cards().get(self.cursor).cloned() else {
+                let Some(card) = self.shop().cards().get(self.cursor).cloned() else {
                     return Effect::None;
                 };
-                self.store.detail = None;
-                self.store.opened = card.folder();
-                self.store.image = 0;
-                self.store.loading = true;
-                self.store.problem = None;
-                self.open(Page::StoreTheme);
-                return Effect::Store(Action::Open(Box::new(card)));
+                let store = self.shop_mut(shelf);
+                store.detail = None;
+                store.opened = card.folder();
+                store.image = 0;
+                store.loading = true;
+                store.problem = None;
+                self.open(shelf.pages().1);
+                return shelf.ask(Action::Open(Box::new(card)));
             }
             Button::B => return self.back(),
             _ => {}
         }
         Effect::None
     }
-    fn detail_input(&mut self, button: Button) -> Effect {
-        let Some(detail) = self.store.detail.clone() else {
+    fn detail_input(&mut self, shelf: Shelf, button: Button) -> Effect {
+        let Some(detail) = self.shop().detail.clone() else {
             return if button == Button::B {
                 self.back()
             } else {
@@ -416,25 +538,35 @@ impl Settings {
             Button::L | Button::R if !detail.images.is_empty() => {
                 let len = detail.images.len();
                 let step = if button == Button::L { len - 1 } else { 1 };
-                self.store.image = (self.store.image + step) % len;
+                let store = self.shop_mut(shelf);
+                store.image = (store.image + step) % len;
             }
-            Button::A => match self.store.action() {
+            Button::A => match self.shop().action() {
+                Some("screens.in_use") => {}
+                Some("store.use") if shelf == Shelf::Screens => {
+                    self.shop_mut(shelf).working = Some("pad.working");
+                    return shelf.ask(Action::Use(folder));
+                }
                 Some("store.use") => return self.use_theme(folder),
                 _ if detail.too_new => self.fail(None, "store.too_new".into()),
                 _ => {
-                    self.store.working = Some("store.installing");
-                    self.store.progress = Some(crate::progress::Progress::default());
-                    self.store.cancelling = false;
-                    return Effect::Store(Action::Install(Box::new(detail)));
+                    let store = self.shop_mut(shelf);
+                    store.working = Some("store.installing");
+                    store.progress = Some(crate::progress::Progress::default());
+                    store.cancelling = false;
+                    return shelf.ask(Action::Install(Box::new(detail)));
                 }
             },
-            Button::X if self.store.installed.contains_key(&folder) => {
-                if self.active_theme(&folder) {
+            Button::X if self.shop().installed.contains_key(&folder) => {
+                if shelf == Shelf::Screens && self.screens.active == folder {
+                    self.fail(None, "screens.active".into());
+                } else if shelf == Shelf::Themes && self.active_theme(&folder) {
                     self.fail(None, "store.active_theme".into());
                 } else {
-                    self.store.confirm_remove = true;
+                    self.shop_mut(shelf).confirm_remove = true;
                 }
             }
+            Button::Y if detail.clip.is_some() => self.shop_mut(shelf).trying = true,
             Button::B => return self.back(),
             _ => {}
         }
@@ -442,7 +574,7 @@ impl Settings {
     }
     pub(super) fn store_hints(&self) -> &'static [(HintButton, &'static str)] {
         use HintButton::{Key, Pair};
-        let store = &self.store;
+        let store = self.shop();
         if store.working == Some("store.installing") && !store.cancelling {
             return &[(Key('B'), "hint.cancel")];
         }
@@ -452,7 +584,7 @@ impl Settings {
         if store.confirm_remove {
             return &[(Key('A'), "store.remove"), (Key('B'), "hint.cancel")];
         }
-        if self.page() == Page::Store {
+        if matches!(self.page(), Page::Store | Page::Screens) {
             return &[
                 (Pair('L', 'R'), "store.tab"),
                 (Key('A'), "store.view"),
@@ -464,6 +596,42 @@ impl Settings {
             .detail
             .as_ref()
             .is_some_and(|d| store.installed.contains_key(&d.card.folder()));
+        if store.shelf == Shelf::Screens {
+            return match (store.action(), removable) {
+                (Some("store.use"), true) => &[
+                    (Pair('L', 'R'), "screens.frames"),
+                    (Key('A'), "store.use"),
+                    (Key('X'), "store.remove"),
+                    (Key('Y'), "screens.try"),
+                    (Key('B'), "hint.back"),
+                ],
+                (Some("store.use"), false) => &[
+                    (Pair('L', 'R'), "screens.frames"),
+                    (Key('A'), "store.use"),
+                    (Key('Y'), "screens.try"),
+                    (Key('B'), "hint.back"),
+                ],
+                (Some("screens.in_use"), _) => &[
+                    (Pair('L', 'R'), "screens.frames"),
+                    (Key('Y'), "screens.try"),
+                    (Key('B'), "hint.back"),
+                ],
+                (Some("store.update"), _) => &[
+                    (Pair('L', 'R'), "screens.frames"),
+                    (Key('A'), "store.update"),
+                    (Key('X'), "store.remove"),
+                    (Key('Y'), "screens.try"),
+                    (Key('B'), "hint.back"),
+                ],
+                (Some(_), _) => &[
+                    (Pair('L', 'R'), "screens.frames"),
+                    (Key('A'), "store.install"),
+                    (Key('Y'), "screens.try"),
+                    (Key('B'), "hint.back"),
+                ],
+                (None, _) => &[(Key('B'), "hint.back")],
+            };
+        }
         match (store.action(), removable) {
             (Some("store.use"), true) => &[
                 (Pair('L', 'R'), "store.images"),
@@ -487,8 +655,18 @@ impl Settings {
     }
     /// A host answer; stale ones (another tab, another theme) are dropped.
     pub fn store_reply(&mut self, reply: Reply) {
+        self.shelf_reply(Shelf::Themes, reply);
+    }
+    pub fn screens_reply(&mut self, reply: Reply) {
+        self.shelf_reply(Shelf::Screens, reply);
+    }
+    fn shelf_reply(&mut self, shelf: Shelf, reply: Reply) {
         let page = self.page();
-        let store = &mut self.store;
+        let (grid, details) = shelf.pages();
+        let store = match shelf {
+            Shelf::Themes => &mut self.store,
+            Shelf::Screens => &mut self.screens,
+        };
         match reply {
             Reply::Listed {
                 tab,
@@ -502,8 +680,8 @@ impl Settings {
                     store.fetched = fetched;
                 }
                 store.cards[tab.index()] = cards;
-                if page == Page::Store {
-                    self.cursor = self.cursor.min(self.store.cards().len().saturating_sub(1));
+                if page == grid {
+                    self.cursor = self.cursor.min(store.cards().len().saturating_sub(1));
                 }
             }
             Reply::Card(card) => {
@@ -516,7 +694,7 @@ impl Settings {
             }
             Reply::Detail(folder, result) => {
                 // A late answer for a theme left behind is dropped.
-                if page != Page::StoreTheme || store.detail.is_some() || folder != store.opened {
+                if page != details || store.detail.is_some() || folder != store.opened {
                     return;
                 }
                 store.loading = false;
@@ -526,6 +704,20 @@ impl Settings {
                         store.detail = Some(*detail);
                     }
                     Err(key) => store.problem = Some(key),
+                }
+            }
+            Reply::Active(folder, name) => {
+                (store.active, store.active_name) = (folder, name);
+            }
+            Reply::Installed(installed, cards) if shelf == Shelf::Screens => {
+                store.installed = installed;
+                store.cards[Tab::Installed.index()] = cards;
+                if store.tab == Tab::Installed {
+                    store.loading = false;
+                    store.problem = None;
+                }
+                if page == grid {
+                    self.cursor = self.cursor.min(store.cards().len().saturating_sub(1));
                 }
             }
             Reply::Installed(installed, cards) => {
@@ -562,7 +754,7 @@ impl Settings {
                 match result {
                     Ok(key) => {
                         self.fail(None, key.into());
-                        if key == "store.removed" && page == Page::StoreTheme {
+                        if matches!(key, "store.removed" | "screens.removed") && page == details {
                             self.back();
                         }
                     }
@@ -653,6 +845,146 @@ mod tests {
             fetched: None,
         });
         assert!(state.store.loading && state.store.problem.is_none());
+    }
+
+    fn screens() -> Settings {
+        let mut state = Settings {
+            loading: false,
+            ..Settings::default()
+        };
+        state.open(Page::Appearance);
+        assert_eq!(
+            state.open_screens(),
+            Effect::Screens(Action::List(Tab::Popular, false))
+        );
+        let system = Card {
+            repo: ".".into(),
+            ..Card::default()
+        };
+        assert_eq!(system.folder(), SYSTEM_SCREEN);
+        state.screens_reply(Reply::Active(
+            SYSTEM_SCREEN.into(),
+            Names::plain("ArcherOS"),
+        ));
+        state.screens_reply(Reply::Installed(BTreeMap::new(), vec![system]));
+        state.screens_reply(Reply::Listed {
+            tab: Tab::Popular,
+            cards: vec![card("kaio", "cartucho")],
+            problem: None,
+            fetched: None,
+        });
+        state
+    }
+    /// What the host answers to the open card.
+    fn open_screen(state: &mut Settings, tree: &str) -> Detail {
+        let Effect::Screens(Action::Open(card)) = state.handle(Button::A) else {
+            panic!("no open");
+        };
+        let detail = Detail {
+            card: *card,
+            tree: tree.into(),
+            images: vec!["/a.png".into(), "/b.png".into()],
+            clip: Some("/a.anim".into()),
+            ..Detail::default()
+        };
+        state.screens_reply(Reply::Detail(
+            detail.card.folder(),
+            Ok(Box::new(detail.clone())),
+        ));
+        detail
+    }
+
+    #[test]
+    fn a_boot_screen_is_tried_installed_and_used() {
+        let mut state = screens();
+        let detail = open_screen(&mut state, "t1");
+        assert_eq!(state.page(), Page::Screen);
+        assert!(state.store.detail.is_none(), "the themes' page is another");
+        assert_eq!(state.shop().action(), Some("store.install"));
+        // Y plays it over the whole screen; any button ends that, and does
+        // nothing else.
+        assert_eq!(state.handle(Button::Y), Effect::None);
+        assert!(state.screens.trying);
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert!(!state.screens.trying && state.screens.working.is_none());
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Screens(Action::Install(Box::new(detail.clone())))
+        );
+        let installed = BTreeMap::from([("kaio-cartucho".to_owned(), "t1".to_owned())]);
+        state.screens_reply(Reply::Installed(installed, vec![detail.card.clone()]));
+        state.screens_reply(Reply::Done(Ok("screens.installed_ok")));
+        assert!(!state
+            .options
+            .get(&Id::Theme)
+            .is_some_and(|t| t.contains(&"kaio-cartucho".to_owned())));
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Screens(Action::Use("kaio-cartucho".into()))
+        );
+        // Until the answer comes, nothing asks for it again.
+        assert_eq!(state.handle(Button::A), Effect::None);
+        assert_eq!(state.handle(Button::B), Effect::None);
+        state.screens_reply(Reply::Active(
+            "kaio-cartucho".into(),
+            Names::plain("Cartucho"),
+        ));
+        state.screens_reply(Reply::Done(Ok("screens.used")));
+        assert_eq!(state.page(), Page::Screen, "the page stays");
+        assert_eq!(state.shop().action(), Some("screens.in_use"));
+        assert_eq!(state.handle(Button::A), Effect::None);
+        // In use it stays; once another is chosen it goes.
+        state.handle(Button::X);
+        assert!(!state.screens.confirm_remove);
+        assert_eq!(state.error.as_ref().unwrap().1, "screens.active");
+        state.screens_reply(Reply::Active(
+            SYSTEM_SCREEN.into(),
+            Names::plain("ArcherOS"),
+        ));
+        state.handle(Button::X);
+        assert!(state.screens.confirm_remove);
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Screens(Action::Remove("kaio-cartucho".into()))
+        );
+        state.screens_reply(Reply::Installed(BTreeMap::new(), Vec::new()));
+        state.screens_reply(Reply::Done(Ok("screens.removed")));
+        assert_eq!(state.page(), Page::Screens);
+    }
+
+    #[test]
+    fn the_system_s_screen_and_the_card_s_are_used_but_never_removed() {
+        let mut state = screens();
+        state.screens_reply(Reply::Active(
+            "kaio-cartucho".into(),
+            Names::plain("Cartucho"),
+        ));
+        state.handle(Button::L);
+        assert_eq!(state.screens.tab, Tab::Installed);
+        let system = state.screens.cards()[0].clone();
+        assert_eq!(
+            state.screens.badge(&system),
+            Some("screens.installed_badge")
+        );
+        open_screen(&mut state, "");
+        assert_eq!(state.shop().action(), Some("store.use"));
+        assert_eq!(state.handle(Button::X), Effect::None);
+        assert!(!state.screens.confirm_remove);
+        assert!(!state.hints_have("store.remove"));
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Screens(Action::Use(SYSTEM_SCREEN.into()))
+        );
+        state.screens_reply(Reply::Active(
+            SYSTEM_SCREEN.into(),
+            Names::plain("ArcherOS"),
+        ));
+        assert_eq!(state.screens.badge(&system), Some("screens.in_use"));
+    }
+    impl Settings {
+        fn hints_have(&self, key: &str) -> bool {
+            self.store_hints().iter().any(|(_, k)| *k == key)
+        }
     }
 
     #[test]

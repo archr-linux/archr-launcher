@@ -447,7 +447,7 @@ fn sample_pages() -> Vec<(&'static str, Settings)> {
     let mut appearance = ready();
     appearance.values.insert(Id::Accent, "#FF6B4A".into());
     appearance.open(Page::Appearance);
-    appearance.cursor = 3;
+    appearance.cursor = 4;
     let mut custom = appearance.clone();
     custom.handle(Button::A);
     assert_eq!(custom.page(), Page::AccentColor);
@@ -1382,7 +1382,7 @@ fn capture_views() {
             look.theme_names.insert(folder.into(), theme.name.clone());
             look.open(Page::Appearance);
             // On the View row, so the accent dots show unhighlighted.
-            look.cursor = 2;
+            look.cursor = 3;
             ui.canvas.set_draw_color(color(theme.background));
             ui.canvas.clear();
             ui.settings_page(&look, &look.appearance().apply(&theme))
@@ -1904,6 +1904,250 @@ fn store_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
         ("loja-limite-lista-salva", saved),
     ]
 }
+/// Each page drawn, once the pictures it asked for are decoded.
+fn store_shots(
+    ui: &mut Ui<'_, '_>,
+    theme: &Theme,
+    pages: &[(&'static str, Settings)],
+    language: &str,
+    output: &std::path::Path,
+) {
+    for (name, state) in pages {
+        // Draw, let the loader decode what the page asked for, draw again.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        ui.switches.clear();
+        for _ in 0..2 {
+            ui.snap_animations();
+            ui.settings_page(state, theme).unwrap();
+        }
+        loop {
+            ui.snap_animations();
+            ui.canvas.set_draw_color(color(theme.background));
+            ui.canvas.clear();
+            ui.settings_page(state, theme).unwrap();
+            let wanted = ui.store_wanted.clone();
+            let ready = wanted
+                .iter()
+                .all(|p| ui.store_art.as_ref().is_some_and(|a| a.peek(p).is_some()));
+            if ready || Instant::now() > deadline {
+                break;
+            }
+            ui.tick();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let pixels = ui
+            .canvas
+            .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
+            .unwrap();
+        image::save_buffer(
+            output.join(format!("{name}-{language}.png")),
+            &pixels,
+            capture_size().0,
+            capture_size().1,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+}
+/// Boot screens (Loja-telas, Loja-tela). ARCHR_BOOT_SCREENS holds real ones
+/// (cartridge.png, cartridge-1.png, cartridge-2.png, cartridge.anim, …);
+/// without it the pictures are stand-ins.
+fn screen_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
+    use crate::{
+        layout::Names,
+        settings::store::{Card, Detail, Reply, Tab, SYSTEM_SCREEN},
+    };
+    let real = std::env::var_os("ARCHR_BOOT_SCREENS").map(std::path::PathBuf::from);
+    let picture = |name: &str| {
+        let found = real.as_ref().map(|r| r.join(format!("{name}.png")));
+        found.filter(|p| p.is_file()).unwrap_or_else(|| {
+            store_preview(dir, name, ([6, 16, 30], [230, 237, 243], [0, 200, 239]))
+        })
+    };
+    let card = |owner: &str, repo: &str, names: (&str, &str), stars: u64, art: &str| Card {
+        owner: owner.into(),
+        repo: repo.into(),
+        name: Names::parse(
+            Some(&toml::Value::Table(
+                [("en", names.0), ("pt_BR", names.1)]
+                    .map(|(l, n)| (l.to_owned(), toml::Value::String(n.into())))
+                    .into_iter()
+                    .collect(),
+            )),
+            "name",
+        ),
+        stars,
+        branch: "main".into(),
+        pushed: "2027-01-01".into(),
+        preview: Some(picture(art)),
+    };
+    let cards = [
+        card("pixel-serra", "ridge", ("Ridge", "Serra"), 128, "ridge"),
+        card(
+            "kaio-dev",
+            "cartridge",
+            ("Cartridge", "Cartucho"),
+            96,
+            "cartridge",
+        ),
+        card("retrofolks", "tube", ("Tube on", "Tubo ligado"), 71, "tube"),
+        card(
+            "marina-s",
+            "terminal",
+            ("Terminal", "Terminal"),
+            40,
+            "terminal",
+        ),
+        card("sw-themes", "wave", ("Wave", "Onda"), 22, "wave"),
+    ];
+    let (owner, repo) = SYSTEM_SCREEN.split_once('-').unwrap();
+    let system = card(owner, repo, ("ArcherOS", "ArcherOS"), 0, "archeros");
+    let own = Card {
+        name: Names::plain("Minha tela"),
+        ..card("", "minha-tela.anim", ("", ""), 0, "mine")
+    };
+    let map = |folders: &[&str]| {
+        folders
+            .iter()
+            .map(|f| ((*f).to_owned(), "t1".to_owned()))
+            .collect()
+    };
+    let in_use = |state: &mut Settings, card: &Card| {
+        state.screens_reply(Reply::Active(card.folder(), card.name.clone()));
+    };
+    let mut look = ready();
+    look.open(Page::Appearance);
+    look.cursor = 2;
+    in_use(&mut look, &cards[2]);
+    let mut mine = ready();
+    mine.open(Page::Appearance);
+    mine.open_screens();
+    in_use(&mut mine, &cards[2]);
+    mine.screens_reply(Reply::Installed(
+        map(&["retrofolks-tube"]),
+        vec![system.clone(), cards[2].clone(), own.clone()],
+    ));
+    let mut grid = mine.clone();
+    mine.screens.tab = Tab::Installed;
+    mine.screens.loading = false;
+    mine.cursor = 0;
+    grid.screens.tab = Tab::Popular;
+    grid.screens_reply(Reply::Listed {
+        tab: Tab::Popular,
+        cards: cards.to_vec(),
+        problem: None,
+        fetched: Some(std::time::SystemTime::now()),
+    });
+    grid.cursor = 1;
+    let about = |card: &Card, source: &str, clip: &str, tenths, size| {
+        let mut detail = Detail::describe(card.clone(), source, &[], "0.25.0").unwrap();
+        detail.date = "2027-01-01".into();
+        detail.reference = "1.0".into();
+        detail.tree = "t1".into();
+        (detail.tenths, detail.size) = (tenths, size);
+        detail.shapes = vec!["4:3", "16:9"];
+        detail.images = vec![
+            picture(clip),
+            picture(&format!("{clip}-1")),
+            picture(&format!("{clip}-2")),
+        ];
+        let film = real.as_ref().map(|r| r.join(format!("{clip}.anim")));
+        detail.clip = film.filter(|p| p.is_file());
+        detail
+    };
+    let mut detail = grid.clone();
+    detail.handle(Button::A);
+    let facts = about(
+        &cards[1],
+        "name = { en = \"Cartridge\", pt_BR = \"Cartucho\" }\n\
+         description = { en = \"A cartridge drops into its slot and the power light comes on.\", \
+         pt_BR = \"Um cartucho cai no encaixe e a luz acende.\" }\n\
+         author = \"kaio-dev\"\nversion = \"1.0\"\nlicense = \"CC BY 4.0\"\n",
+        "cartridge",
+        (18, 30),
+        90_112,
+    );
+    detail.screens_reply(Reply::Detail(
+        "kaio-dev-cartridge".into(),
+        Ok(Box::new(facts)),
+    ));
+    let mut installed = detail.clone();
+    installed.handle(Button::A);
+    installed.screens_reply(Reply::Installed(
+        map(&["retrofolks-tube", "kaio-dev-cartridge"]),
+        vec![system, cards[1].clone(), cards[2].clone()],
+    ));
+    installed.screens_reply(Reply::Done(Ok("screens.installed_ok")));
+    let mut used = installed.clone();
+    in_use(&mut used, &cards[1]);
+    used.screens_reply(Reply::Done(Ok("screens.used")));
+    let mut remove = installed.clone();
+    remove.error = None;
+    remove.handle(Button::X);
+    let mut trying = detail.clone();
+    trying.handle(Button::Y);
+    let mut card_file = mine.clone();
+    card_file.cursor = 2;
+    card_file.handle(Button::A);
+    let file = about(&own, "name = \"Minha tela\"", "mine", (0, 25), 412_000);
+    card_file.screens_reply(Reply::Detail(
+        own.folder(),
+        Ok(Box::new(Detail {
+            shapes: vec!["4:3"],
+            ..file
+        })),
+    ));
+    let mut offline = ready();
+    offline.open(Page::Appearance);
+    offline.open_screens();
+    offline.screens_reply(Reply::Listed {
+        tab: Tab::Popular,
+        cards: Vec::new(),
+        problem: Some("store.offline"),
+        fetched: None,
+    });
+    vec![
+        ("telas-aparencia", look),
+        ("telas-instaladas", mine),
+        ("telas-populares", grid),
+        ("telas-detalhes", detail),
+        ("telas-usar", installed),
+        ("telas-em-uso", used),
+        ("telas-remover", remove),
+        ("telas-testar", trying),
+        ("telas-do-cartao", card_file),
+        ("telas-sem-rede", offline),
+    ]
+}
+#[test]
+#[ignore = "manual capture, ARCHR_SETTINGS_CAPTURE_DIR required"]
+fn capture_screens() {
+    std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+    let output = std::path::PathBuf::from(
+        std::env::var_os("ARCHR_SETTINGS_CAPTURE_DIR").expect("capture directory"),
+    );
+    let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let skin = std::env::var("ARCHR_SKIN").unwrap_or_else(|_| "default".into());
+    let images = tempfile::tempdir().unwrap();
+    let ttf = sdl2::ttf::init().unwrap();
+    let mut ui = Ui::new(capture_size().0, capture_size().1, true).unwrap();
+    let creator = ui.canvas.texture_creator();
+    let mut theme = Theme::load(&themes.join("default"));
+    if skin != "default" {
+        theme = Theme::load_over(&themes.join(&skin), &theme);
+    }
+    let theme = theme.fitted(capture_size().0, capture_size().1);
+    ui.theme_dir = Some(themes.join(&skin));
+    // A manual run: the fonts and textures may outlive it.
+    let (ttf, creator) = (Box::leak(Box::new(ttf)), Box::leak(Box::new(creator)));
+    ui.configure(ttf, creator, &theme, None).unwrap();
+    ui.root = Some(images.path().to_path_buf());
+    let pages = screen_pages(images.path());
+    for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
+        ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
+        store_shots(&mut ui, &theme, &pages, language, &output);
+    }
+}
 #[test]
 #[ignore = "manual capture, ARCHR_SETTINGS_CAPTURE_DIR required"]
 fn capture_store() {
@@ -1926,42 +2170,7 @@ fn capture_store() {
     let pages = store_pages(images.path());
     for language in ["pt_BR", "ru", "es", "en", "de", "zh_CN"] {
         ui.shell.catalog = I18n::load(std::path::Path::new("/nonexistent"), Some(language), None);
-        for (name, state) in &pages {
-            // Draw, let the loader decode what the page asked for, draw again.
-            let deadline = Instant::now() + Duration::from_secs(5);
-            ui.switches.clear();
-            for _ in 0..2 {
-                ui.snap_animations();
-                ui.settings_page(state, &theme).unwrap();
-            }
-            loop {
-                ui.snap_animations();
-                ui.canvas.set_draw_color(color(theme.background));
-                ui.canvas.clear();
-                ui.settings_page(state, &theme).unwrap();
-                let wanted = ui.store_wanted.clone();
-                let ready = wanted
-                    .iter()
-                    .all(|p| ui.store_art.as_ref().is_some_and(|a| a.peek(p).is_some()));
-                if ready || Instant::now() > deadline {
-                    break;
-                }
-                ui.tick();
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            let pixels = ui
-                .canvas
-                .read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)
-                .unwrap();
-            image::save_buffer(
-                output.join(format!("{name}-{language}.png")),
-                &pixels,
-                capture_size().0,
-                capture_size().1,
-                image::ColorType::Rgba8,
-            )
-            .unwrap();
-        }
+        store_shots(&mut ui, &theme, &pages, language, &output);
     }
 }
 

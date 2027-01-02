@@ -28,7 +28,7 @@ mod storage;
 mod updates;
 use crate::paths::Paths;
 use archr_config::SystemCfg;
-use archr_ui::settings::{Id, Information, Page, Settings};
+use archr_ui::settings::{store::Shelf, Id, Information, Page, Settings};
 pub use runtime::Runtime;
 use std::{
     collections::BTreeMap,
@@ -252,6 +252,7 @@ impl Backend {
         self.load_cheevos(&cfg, &mut state);
         self.load_controls(&cfg, &mut state);
         self.load_hardware(&cfg, &mut state);
+        state.screens_reply(crate::screenstore::in_use(&self.paths));
         self.load_compat(&cfg, &mut state);
         state.remote_supported = remote::supported(&self.paths);
         state.values.insert(
@@ -501,6 +502,8 @@ impl Backend {
     }
 }
 
+/// A request of the store lane and the store it is for.
+type Ask = (Shelf, archr_ui::settings::store::Action);
 pub(super) enum Work {
     Load,
     /// The Storage page's facts again: the mount table changed under it.
@@ -542,6 +545,7 @@ pub(super) enum Work {
     UseTheme(String, Vec<(String, String)>),
     Storage(archr_ui::settings::storage::Action),
     Store(archr_ui::settings::store::Action),
+    Screens(archr_ui::settings::store::Action),
     /// Import from RetroArch: look at the folder, or import (backup first?).
     RaScan,
     RaImport(bool, Box<archr_ui::settings::raimport::Found>),
@@ -623,6 +627,7 @@ enum Reply {
     /// The Storage page's facts, asked again (`Work::StorageFacts`).
     Mounts(Box<archr_ui::settings::storage::Storage>),
     Store(archr_ui::settings::store::Reply),
+    Screens(archr_ui::settings::store::Reply),
     RaScan(archr_ui::settings::raimport::Found),
     RaImport(Result<String, String>),
     Adapters(Result<Box<archr_ui::usb::Adapters>, String>),
@@ -673,9 +678,10 @@ pub struct Worker {
     scans: mpsc::Sender<u64>,
     bt_scans: mpsc::Sender<()>,
     profiles: mpsc::Sender<()>,
-    store: mpsc::Sender<archr_ui::settings::store::Action>,
-    /// Stops the theme store's download under way (its lane is busy then).
-    store_cancel: std::sync::Arc<AtomicBool>,
+    store: mpsc::Sender<Ask>,
+    /// Stops a store's download under way (the lane is busy then): the
+    /// themes' and the boot screens'.
+    store_cancel: [std::sync::Arc<AtomicBool>; 2],
     /// Raised to stop the compatibility download on the slow lane.
     compat_cancel: std::sync::Arc<AtomicBool>,
     slow: mpsc::Sender<diag::Slow>,
@@ -718,7 +724,11 @@ impl Worker {
             paths.cache.join("store"),
             paths.at(crate::appearance::USER_THEMES),
         );
-        let store_cancel = store_shop.github.cancel.clone();
+        let screens_shop = crate::screenstore::Shop::production(&paths);
+        let store_cancel = [
+            store_shop.github.cancel.clone(),
+            screens_shop.github.cancel.clone(),
+        ];
         let (slow, slow_requests) = mpsc::channel();
         let (slow_results, slow_paths) = (results.clone(), paths.clone());
         let compat_cancel = std::sync::Arc::new(AtomicBool::new(false));
@@ -779,7 +789,10 @@ impl Worker {
             .map_err(|e| e.to_string())?;
         thread::Builder::new()
             .name("launcher-store".into())
-            .spawn(move || store_lane(&store_paths, &store_shop, &store_requests, &store_results))
+            .spawn(move || {
+                let shops = (&store_shop, &screens_shop);
+                store_lane(&store_paths, shops, &store_requests, &store_results)
+            })
             .map_err(|e| e.to_string())?;
         thread::Builder::new()
             .name("launcher-cheevos".into())
@@ -882,6 +895,7 @@ impl Worker {
                         Work::CheevosKey(key) => Reply::CheevosKey(backend.cheevos_key(&key)),
                         Work::CheevosProfile
                         | Work::Store(_)
+                        | Work::Screens(_)
                         | Work::Diag
                         | Work::Report
                         | Work::SendReport(_)
@@ -1017,13 +1031,24 @@ impl Worker {
         if matches!(work, Work::CheevosProfile) {
             return self.profiles.send(()).map_err(|e| e.to_string());
         }
-        if let Work::Store(action) = work {
-            if matches!(action, archr_ui::settings::store::Action::Cancel) {
-                self.store_cancel
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
+        let asked = match &work {
+            Work::Store(action) => Some((Shelf::Themes, action)),
+            Work::Screens(action) => Some((Shelf::Screens, action)),
+            _ => None,
+        };
+        if let Some((shelf, action)) = asked {
+            // B stops the install under way or waiting; a new one starts clean.
+            use archr_ui::settings::store::Action;
+            let stop = matches!(action, Action::Cancel);
+            if stop || matches!(action, Action::Install(_)) {
+                self.store_cancel[usize::from(shelf == Shelf::Screens)]
+                    .store(stop, std::sync::atomic::Ordering::Relaxed);
+            }
+            if stop {
                 return Ok(());
             }
-            return self.store.send(action).map_err(|e| e.to_string());
+            let ask = (shelf, action.clone());
+            return self.store.send(ask).map_err(|e| e.to_string());
         }
         if matches!(
             work,
@@ -1143,6 +1168,7 @@ impl Worker {
                 reply,
                 Reply::CheevosProfile(_)
                     | Reply::Store(_)
+                    | Reply::Screens(_)
                     | Reply::Facts(_)
                     | Reply::Rejoining(..)
                     | Reply::Rejoined(..)
@@ -1178,6 +1204,8 @@ impl Worker {
                     state.labels = loaded.labels;
                     state.notes = loaded.notes;
                     state.theme_names = loaded.theme_names;
+                    state.screens.active = loaded.screens.active;
+                    state.screens.active_name = loaded.screens.active_name;
                     state.access_ip = loaded.access_ip;
                     state.host = loaded.host;
                     state.usb_busy = loaded.usb_busy;
@@ -1331,6 +1359,7 @@ impl Worker {
                 Reply::Usb(usb) => state.usb = usb,
                 Reply::InternalWifi(value) => Backend::update_internal_wifi(state, value),
                 Reply::Store(reply) => state.store_reply(reply),
+                Reply::Screens(reply) => state.screens_reply(reply),
                 Reply::Theme(loaded) => {
                     let (theme, dir) = *loaded;
                     state.theme_loaded(theme, dir);
@@ -1612,14 +1641,21 @@ impl Worker {
     }
 }
 /// Host facts replace the old ones; the open question and running action stay.
-/// The theme store's own lane: GitHub can be slow, settings never wait on it.
-/// Covers are fetched between requests, a new request always first.
+/// The stores' own lane, themes and boot screens: GitHub can be slow,
+/// settings never wait on it. Covers are fetched between requests, a new
+/// request always first; one store is open at a time, so its covers replace
+/// the other's.
 fn store_lane(
     paths: &Paths,
-    shop: &crate::themestore::Shop,
-    requests: &mpsc::Receiver<archr_ui::settings::store::Action>,
+    (themes, screens): (&crate::themestore::Shop, &crate::screenstore::Shop),
+    requests: &mpsc::Receiver<Ask>,
     results: &mpsc::Sender<Reply>,
 ) {
+    let wrap = |shelf, reply| match shelf {
+        Shelf::Themes => Reply::Store(reply),
+        Shelf::Screens => Reply::Screens(reply),
+    };
+    let mut shelf = Shelf::Themes;
     let mut queue = std::collections::VecDeque::new();
     let mut next = None;
     loop {
@@ -1629,21 +1665,32 @@ fn store_lane(
             Err(mpsc::TryRecvError::Disconnected) => return,
         };
         let replies = match (action, queue.pop_front()) {
-            (Some(action), card) => {
+            (Some((asked, action)), card) => {
                 queue.extend(card);
-                let active = SystemCfg::load(&paths.config)
-                    .ok()
-                    .and_then(|cfg| cfg.get_setting(Id::Theme.key(), None, None))
-                    .unwrap_or_default();
-                shop.handle_watched(action, &active, &mut queue, &mut |reply| {
-                    let _ = results.send(Reply::Store(reply));
-                })
+                if asked != shelf {
+                    queue.clear();
+                    shelf = asked;
+                }
+                let mut report = |reply| {
+                    let _ = results.send(wrap(asked, reply));
+                };
+                if asked == Shelf::Screens {
+                    screens.handle(action, &mut queue, &mut report)
+                } else {
+                    let active = SystemCfg::load(&paths.config)
+                        .ok()
+                        .and_then(|cfg| cfg.get_setting(Id::Theme.key(), None, None))
+                        .unwrap_or_default();
+                    themes.handle_watched(action, &active, &mut queue, &mut report)
+                }
             }
-            (None, Some(card)) => shop
-                .decorate(&card)
-                .map(archr_ui::settings::store::Reply::Card)
-                .into_iter()
-                .collect(),
+            (None, Some(card)) => match shelf {
+                Shelf::Themes => themes.decorate(&card),
+                Shelf::Screens => screens.decorate(&card),
+            }
+            .map(archr_ui::settings::store::Reply::Card)
+            .into_iter()
+            .collect(),
             (None, None) => match requests.recv() {
                 Ok(action) => {
                     next = Some(action);
@@ -1653,7 +1700,7 @@ fn store_lane(
             },
         };
         for reply in replies {
-            if results.send(Reply::Store(reply)).is_err() {
+            if results.send(wrap(shelf, reply)).is_err() {
                 return;
             }
         }

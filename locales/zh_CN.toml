@@ -979,6 +979,33 @@
 "store.name_taken" = "已有同名主题文件夹，且并非来自商店。"
 "store.download_failed" = "下载未完成。请检查网络。商店支持最大 128 MB 的主题。"
 
+# Boot screens (Loja-telas, Loja-tela): what the theme store's texts do not say
+"settings.boot_screen" = "开机画面"
+"screens.installed" = "已安装"
+"screens.installed_badge" = "已安装"
+"screens.frames" = "画面"
+"screens.empty" = "没有找到开机画面。"
+"screens.searching" = "正在查找开机画面"
+"screens.remove_question" = "移除画面 {name}？"
+"screens.remove_detail" = "它会从本机删除，可以再从商店安装。"
+"screens.in_use" = "使用中"
+"screens.try" = "试看"
+"screens.on_card" = "SD 卡"
+"screens.duration" = "时长"
+"screens.shapes" = "比例"
+"screens.time" = "{intro} 秒 + 循环 {loop} 秒"
+"screens.time_loop" = "循环 {loop} 秒"
+"screens.installed_ok" = "画面已安装。选择“立即使用”即可在开机时看到。"
+"screens.removed" = "画面已移除。"
+"screens.used" = "好了：下次开机起生效。"
+"screens.active" = "这是正在使用的画面，请先选择另一个。"
+"screens.invalid" = "此文件不是能在本机使用的开机画面。"
+"screens.too_heavy" = "过重：会拖慢开机。"
+"screens.no_size" = "没有适合此屏幕尺寸的版本。"
+"screens.card_gone" = "此文件已不在存储卡上。"
+"screens.download_failed" = "下载未完成，请检查网络。"
+"screens.offline_detail" = "“已安装”页无需网络。"
+
 # 系统更新
 "start.update_ready" = { other = "更新 · {count} 个软件包" }
 "start.store_updates" = { other = "{name} · {count} 项更新" }
@@ -3090,6 +3117,7 @@
 "player.news.usb_eject" = "U盘插入后立即显示；弹出完成后才可安全拔出"
 "player.news.update_card" = "更新：状态卡片始终显示版本号"
 "player.news.launcher_fallback" = "启动器：完整版无法启动时保持经典版"
+"player.news.boot_screens" = "可选择开机画面，并有画面商店"
 "player.news.refresh_rate" = "屏幕刷新率，可用于系统和单个游戏"
 "player.news.our_emulators" = "默认使用 Archer Ultra 64、ArcherFly 和 Archer-3000"
 "player.news.fastforward" = "CPU 调节模块可知快进时长"

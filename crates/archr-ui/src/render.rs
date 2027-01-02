@@ -19,6 +19,7 @@ pub use details::Art;
 pub use scene::Clip;
 pub(crate) mod apps;
 mod cheevos;
+mod clip;
 mod control;
 mod details;
 mod effects;
@@ -461,6 +462,8 @@ pub struct Ui<'font, 'texture> {
     /// Theme store covers and screenshots, and the ones the page shows now.
     store_art: Option<crate::covers::CoverCache<'texture>>,
     store_wanted: Vec<PathBuf>,
+    /// The boot screen playing on its page.
+    clip: Option<clip::Clip<'texture>>,
     root: Option<PathBuf>,
     geometry: Geometry,
     /// The support chip's text and width, per minutes and language: made
@@ -637,6 +640,7 @@ impl<'font, 'texture> Ui<'font, 'texture> {
             art: None,
             store_art: None,
             store_wanted: Vec::new(),
+            clip: None,
             root: None,
             geometry: Geometry::new(),
             chip_label: None,
@@ -1397,6 +1401,11 @@ impl<'font, 'texture> Ui<'font, 'texture> {
         self.canvas.set_draw_color(color(theme.background));
         self.canvas.clear();
         self.store_wanted.clear();
+        // One the last frame did not show is over.
+        self.clip = self.clip.take().filter(|c| c.seen);
+        if let Some(clip) = &mut self.clip {
+            clip.seen = false;
+        }
         self.scene_clip = None;
         self.motion_wake = None;
         self.finish(

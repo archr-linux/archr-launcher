@@ -7,7 +7,10 @@ use std::{
     collections::{BTreeMap, VecDeque},
     fs,
     path::Path,
-    sync::{atomic::AtomicBool, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
 type Answers = BTreeMap<String, (u16, Vec<u8>)>;
@@ -35,8 +38,11 @@ impl Fake {
     }
 }
 impl Http for Fake {
-    fn get(&self, url: &str, limit: u64, _: &AtomicBool) -> Result<Response, NetError> {
+    fn get(&self, url: &str, limit: u64, cancel: &AtomicBool) -> Result<Response, NetError> {
         assert!(trusted_on(url, HOSTS), "left GitHub: {url}");
+        if cancel.load(Ordering::Relaxed) {
+            return Err(NetError::Cancelled);
+        }
         self.asked.lock().unwrap().push(url.into());
         if *self.offline.lock().unwrap() {
             return Err(NetError::Failed);
@@ -374,6 +380,46 @@ fn an_install_reports_download_then_check_then_install() {
     let first = seen[0].transfer.unwrap();
     assert_eq!((first.done, first.total), (0, detail.size));
     assert!(seen[1].transfer.is_none() && seen[2].transfer.is_none());
+}
+
+#[test]
+fn b_stops_an_install_at_any_step_and_only_that_install() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let detail = detail(root.path(), &fake);
+    fake.answer(
+        "https://codeload.github.com/kaio-dev/neon/tar.gz/v1.2.0",
+        200,
+        Tarball::theme().bytes(),
+    );
+    fake.answer(&format!("{RAW}/main/theme.toml"), 200, THEME);
+    let store = shop(root.path(), &fake);
+    let press = || store.github.cancel.store(true, Ordering::Relaxed);
+    let mut queue = VecDeque::new();
+    for step in [0, 1] {
+        let replies = store.handle_watched(
+            Action::Install(Box::new(detail.clone())),
+            "ellegance",
+            &mut queue,
+            &mut |reply| {
+                if matches!(reply, Reply::Progress(p) if p.step == step) {
+                    press();
+                }
+            },
+        );
+        assert!(
+            matches!(replies[1], Reply::Done(Err("store.cancelled"))),
+            "step {step}: {replies:?}"
+        );
+        // A press that came too late for the install stops nothing else.
+        press();
+        let _ = std::fs::remove_dir_all(&store.github.cache);
+        let replies = store.handle(Action::Open(Box::new(card())), "ellegance", &mut queue);
+        assert!(matches!(replies[0], Reply::Detail(_, Ok(_))), "{replies:?}");
+        press();
+        let _ = std::fs::remove_dir_all(&store.github.cache);
+        assert!(store.decorate(&card()).is_some());
+    }
 }
 
 #[test]

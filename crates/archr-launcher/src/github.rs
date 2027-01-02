@@ -90,6 +90,12 @@ impl GitHub {
             index: Mutex::new(None),
         }
     }
+    /// Whether B stopped what was going on, asked once: the next one starts
+    /// clean.
+    pub fn cancelled(&self) -> bool {
+        self.cancel
+            .swap(false, std::sync::atomic::Ordering::Relaxed)
+    }
     /// The catalogue, fetched at most once an hour unless `refresh`; a
     /// failure counts as an empty one for that hour.
     fn index(&self, refresh: bool) -> Answers {

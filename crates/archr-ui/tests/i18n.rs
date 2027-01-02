@@ -371,6 +371,9 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 const CONFIG_KEYS: &[&str] = &[
     // The game list a folder keeps (worker.rs tests).
     "gamelist.xml",
+    // The chosen boot screen and the one being tried (screenstore.rs, clip.rs).
+    "chosen.toml",
+    "clip.anim",
     // The Clássico's own settings (System › Clássico).
     "launcher.mini.palette",
     "launcher.mini.large_text",

@@ -372,6 +372,10 @@ impl Ui<'_, '_> {
         // A theme that reshapes Settings brings its style in with it.
         self.finish(theme, !look.themed());
         self.store_wanted.clear();
+        // Y on a boot screen: it, and nothing over it.
+        if let Some(clip) = state.trying() {
+            return self.clip_full(clip);
+        }
         if state.visible_rows().is_empty() && state.page() != Page::UpdatePackages {
             self.settings_scroll.page = None;
             self.settings_scroll.tween.retarget(0., self.frame.now);
@@ -824,10 +828,10 @@ impl View<'_, '_, '_> {
             Page::Root => self.tr("settings.title"),
             Page::Achievements => self.tr("settings.cheevos"),
             // Loja-tema: "Aparência / Loja de temas / <theme>".
-            Page::StoreTheme => {
+            Page::StoreTheme | Page::Screen => {
                 trail.extend(page.parent().iter().map(|key| self.tr(key)));
-                let card = state.store.detail.as_ref().map(|d| &d.card);
-                let card = card.or_else(|| state.store.cards().get(state.cursor));
+                let card = state.shop().detail.as_ref().map(|d| &d.card);
+                let card = card.or_else(|| state.shop().cards().get(state.cursor));
                 card.map_or_else(
                     || self.tr(page.title()),
                     |c| c.title(self.ui.shell.catalog.language()).to_owned(),
@@ -1094,7 +1098,7 @@ impl View<'_, '_, '_> {
                 (24., top - 48., 592., 40.)
             } else if state.page() == Page::Keyboard {
                 (24., 296., 592., 40.)
-            } else if state.page() == Page::StoreTheme {
+            } else if matches!(state.page(), Page::StoreTheme | Page::Screen) {
                 // Above the install button, which must stay in sight.
                 (20., 336., 600., 40.)
             } else {
@@ -1137,7 +1141,10 @@ impl View<'_, '_, '_> {
             Some(self.ui.shell.catalog.text("loading"))
         } else if let Some(picker) = picker.filter(|p| p.full()) {
             Some(self.picker_status(picker))
-        } else if matches!(state.page(), Page::Store | Page::StoreTheme) {
+        } else if matches!(
+            state.page(),
+            Page::Store | Page::StoreTheme | Page::Screens | Page::Screen
+        ) {
             self.store_status(state, left - 36.)
         } else if matches!(state.page(), Page::Updates | Page::UpdatePackages) {
             self.updates_status(state)
@@ -1228,9 +1235,9 @@ impl View<'_, '_, '_> {
         }
         // A theme install shows its progress, not a question.
         if let (Some("store.installing"), Some(progress), Some(detail)) = (
-            state.store.working,
-            state.store.progress.as_ref(),
-            state.store.detail.as_ref(),
+            state.shop().working,
+            state.shop().progress.as_ref(),
+            state.shop().detail.as_ref(),
         ) {
             let name = detail
                 .card
@@ -1245,7 +1252,7 @@ impl View<'_, '_, '_> {
                 &title,
                 &crate::settings::store::INSTALL_STEPS,
                 progress,
-                state.store.cancelling,
+                state.shop().cancelling,
             );
         }
         // So does a module install.
@@ -1309,8 +1316,8 @@ impl View<'_, '_, '_> {
                 )?;
             }
             Page::Appearance => self.appearance_page(state, rows)?,
-            Page::Store => self.store_grid(state)?,
-            Page::StoreTheme => self.store_detail(state)?,
+            Page::Store | Page::Screens => self.store_grid(state)?,
+            Page::StoreTheme | Page::Screen => self.store_detail(state)?,
             Page::Modules => self.modules_list(state, rows)?,
             Page::Module(..) => self.module_page(state, rows)?,
             Page::ModuleStore => self.module_store(state)?,
@@ -2393,6 +2400,7 @@ const TRANSLATED: &[&str] = &[
     "settings.",
     "cheevos.",
     "store.",
+    "screens.",
     "updates.",
     "modules.",
     "raimport.",
@@ -2426,6 +2434,7 @@ mod banner_tests {
             "savesync.title",
             "controls.apply_failed",
             "store.cancelled",
+            "screens.used",
         ] {
             assert!(translated(key), "{key}");
         }

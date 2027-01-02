@@ -93,6 +93,7 @@ pub const GAMES: &[Row] = &[
 pub const APPEARANCE: &[Row] = &[
     row(Id::Theme, "settings.theme", Kind::Value).under("settings.section_theme"),
     row(Id::ThemeStore, "settings.theme_store", Kind::Action),
+    row(Id::BootScreen, "settings.boot_screen", Kind::Action),
     row(Id::View, "settings.view", Kind::Value),
     // The theme's own options: up to OPTION_ROWS here, else on their page.
     row(Id::ThemeOption(0), "", Kind::Value),
@@ -348,7 +349,9 @@ impl Settings {
             Page::MangohudItems => Some(self.mangohud_items_input(button)),
             Page::LauncherControls => self.launcher_controls_input(button),
             Page::Hotkeys => self.hotkeys_input(button),
-            Page::Store | Page::StoreTheme => self.store_input(button),
+            Page::Store | Page::StoreTheme | Page::Screens | Page::Screen => {
+                self.store_input(button)
+            }
             Page::Updates | Page::UpdatePackages => self.updates_input(button),
             Page::RaImport | Page::RaImportList => self.raimport_input(button),
             Page::RomsList => self.roms_list_input(button),
@@ -601,6 +604,7 @@ impl Settings {
         match id {
             id if Self::is_colour(id) => self.open_custom(id),
             Id::ThemeStore => return Some(self.open_store()),
+            Id::BootScreen => return Some(self.open_screens()),
             Id::ModulesLink => self.open(Page::Modules),
             Id::InfoLink => self.open(Page::Info),
             Id::WifiLink => self.open(Page::Wifi),

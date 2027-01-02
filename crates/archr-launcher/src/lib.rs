@@ -12,6 +12,7 @@ pub mod handoff;
 pub mod host;
 pub mod idle;
 pub mod modules;
+pub mod screenstore;
 pub mod state;
 pub mod store;
 pub mod themestore;

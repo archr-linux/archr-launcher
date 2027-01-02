@@ -195,6 +195,7 @@ impl Runtime {
             || self.state.storage.working.is_some()
             || self.state.cheevos.verifying
             || self.state.store.working.is_some()
+            || self.state.screens.working.is_some()
             || self.state.raimport.working
             || !self.state.slides.is_empty()
             || self.state.converting
@@ -507,6 +508,7 @@ impl Runtime {
             }
             Effect::Storage(action) => self.send(Work::Storage(action)),
             Effect::Store(action) => self.send(Work::Store(action)),
+            Effect::Screens(action) => self.send(Work::Screens(action)),
             Effect::CheckUpdates => self.check_updates(),
             Effect::Update if self.install.is_none() && self.check.is_none() => {
                 self.install = Some(Install::start(&self.paths, None));

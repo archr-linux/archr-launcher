@@ -38,21 +38,21 @@ const MAX_DEPTH: usize = 8;
 const SCREENSHOTS: usize = 3;
 /// Inside an installed theme: where it came from. Folders without one were not
 /// installed by the store and are never touched by it.
-const MANIFEST: &str = ".archr-store.toml";
+pub(crate) const MANIFEST: &str = ".archr-store.toml";
 
 /// Where a store theme came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Manifest {
-    owner: String,
-    repo: String,
-    branch: String,
-    reference: String,
-    tree: String,
-    date: String,
-    stars: u64,
+pub(crate) struct Manifest {
+    pub owner: String,
+    pub repo: String,
+    pub branch: String,
+    pub reference: String,
+    pub tree: String,
+    pub date: String,
+    pub stars: u64,
 }
 impl Manifest {
-    fn read(dir: &Path) -> Option<Self> {
+    pub fn read(dir: &Path) -> Option<Self> {
         let text = read_utf8(&dir.join(MANIFEST), 4096, Symlinks::Reject).ok()?;
         let manifest: Self = toml::from_str(&text).ok()?;
         (format!("{}-{}", manifest.owner, manifest.repo) == dir.file_name()?.to_str()?)
@@ -60,7 +60,7 @@ impl Manifest {
     }
 }
 
-fn card_ok(card: &Card) -> bool {
+pub(crate) fn card_ok(card: &Card) -> bool {
     owner_ok(&card.owner) && name_ok(&card.repo) && name_ok(&card.branch)
 }
 pub(crate) fn now_day() -> String {
@@ -193,6 +193,7 @@ impl Shop {
     /// The card with its theme's name and cover, from the default branch,
     /// fetched again only after a new push.
     pub fn decorate(&self, card: &Card) -> Option<Card> {
+        self.github.cancelled();
         let dir = self.github.cache.join("cards").join(card.folder());
         let stamp = dir.join("pushed");
         let current = read_utf8(&stamp, 64, Symlinks::Reject).is_ok_and(|s| s == card.pushed);
@@ -424,7 +425,9 @@ impl Shop {
             "{CODELOAD}/{}/{}/tar.gz/{}",
             card.owner, card.repo, detail.reference
         );
-        self.github.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        if self.github.cancelled() {
+            return Err("store.cancelled");
+        }
         let mut meter = Meter::new(detail.size);
         report(Progress {
             step: 0,
@@ -479,6 +482,9 @@ impl Shop {
             transfer: None,
         });
         fs::write(staging.path().join(MANIFEST), text).map_err(fail)?;
+        if self.github.cancelled() {
+            return Err("store.cancelled");
+        }
         // The old version moves aside (onto an empty folder) and goes away
         // only once the new one is in place.
         let old = tempfile::Builder::new()
@@ -522,6 +528,10 @@ impl Shop {
         queue: &mut VecDeque<Card>,
         report: &mut dyn FnMut(Reply),
     ) -> Vec<Reply> {
+        // A B that came after the install it was meant for stops nothing else.
+        if !matches!(action, Action::Install(_)) {
+            self.github.cancelled();
+        }
         match action {
             Action::List(Tab::Installed, _) => vec![self.installed()],
             Action::List(tab, refresh) => {
@@ -549,8 +559,9 @@ impl Shop {
                 }
                 vec![self.installed(), Reply::Done(done)]
             }
-            // Raised by the settings worker on its own: never queued here.
-            Action::Cancel => Vec::new(),
+            // `Cancel` is raised by the settings worker on its own, and `Use`
+            // is the boot screens': neither is queued here.
+            Action::Cancel | Action::Use(_) => Vec::new(),
             Action::Remove(folder) if folder == active => {
                 vec![Reply::Done(Err("store.active_theme"))]
             }
