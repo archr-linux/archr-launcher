@@ -577,18 +577,25 @@ impl<'t> Ui<'_, 't> {
             tiles.request_candidates(&items);
         }
         // The drawings at their boxes' sizes (as placed, before any motion).
-        let mut drawings: Vec<((u32, u32), Vec<PathBuf>)> = Vec::new();
+        // Those of one size are asked for together: one by one, more than
+        // its loader holds would push each other out.
+        let mut drawings: Vec<((u32, u32), Vec<Vec<PathBuf>>)> = Vec::new();
         for e in &shown {
             if let Kind::Image(image) = &e.kind {
                 let paths = self.sources(image, &facts);
                 if paths.first().is_some_and(|p| is_drawing(p)) {
-                    drawings.push((drawing_bound(self.area(e.rect)), paths));
+                    let bound = drawing_bound(self.area(e.rect));
+                    match drawings.iter_mut().find(|(of, _)| *of == bound) {
+                        Some((_, group)) => group.push(paths),
+                        None => drawings.push((bound, vec![paths])),
+                    }
                 }
             }
         }
+        let sizes = drawings.len();
         for (bound, paths) in drawings {
-            self.drawing_pictures(theme.pixel_images, bound)
-                .request_candidates(std::slice::from_ref(&paths));
+            self.drawing_pictures(theme.pixel_images, bound, sizes)
+                .request_candidates(&paths);
         }
         let mut wanted: Vec<Vec<PathBuf>> = Vec::new();
         wanted.extend(self.wanted(shown.iter().copied(), &facts));
@@ -616,9 +623,7 @@ impl<'t> Ui<'_, 't> {
         pictures.request_candidates(&wanted);
         let held: Option<u64> = wanted.iter().map(|paths| pictures.bytes(&paths[0])).sum();
         if !near.is_empty() && held.is_some_and(|bytes| 3 * bytes <= SCENE_BUDGET) {
-            pictures.request_candidates(&near);
-            // What is on screen stays the newest, the last to make room.
-            pictures.request_candidates(&wanted);
+            pictures.request_around(&wanted, &near);
         }
         super::span("scene layout and requests", began);
         for (element, at) in shown.into_iter().zip(placed) {
@@ -1080,15 +1085,21 @@ impl<'t> Ui<'_, 't> {
     /// The loader of the items' pictures for cells of `bound` pixels: the
     /// one already made for it, or a new one (the oldest of four goes).
     /// The loader of the drawings made for boxes of `bound` pixels: the
-    /// one already made, or a new one (the oldest goes).
-    fn drawing_pictures(&mut self, pixel: bool, bound: (u32, u32)) -> &mut CoverCache<'t> {
+    /// one already made, or a new one (the oldest goes, never one of the
+    /// `sizes` the screen shows now).
+    fn drawing_pictures(
+        &mut self,
+        pixel: bool,
+        bound: (u32, u32),
+        sizes: usize,
+    ) -> &mut CoverCache<'t> {
         let key = (self.theme_dir.clone(), bound);
         let cache = &mut self.scene_cache;
         cache.drawings.retain(|((dir, _), _)| *dir == key.0);
         let at = match cache.drawings.iter().position(|(k, _)| *k == key) {
             Some(at) => at,
             None => {
-                if cache.drawings.len() >= DRAWINGS_KEPT {
+                if cache.drawings.len() >= DRAWINGS_KEPT.max(sizes) {
                     cache.drawings.remove(0);
                 }
                 let creator = self.creator.expect("configured before drawing");

@@ -305,6 +305,8 @@ pub struct CoverCache<'a> {
     budget: u64,
     /// How many pictures the last ask held (what the screen shows now).
     shown: usize,
+    /// The neighbours last asked for, and whether each one arrived.
+    near: Vec<(PathBuf, bool)>,
 }
 
 impl Drop for CoverCache<'_> {
@@ -414,6 +416,7 @@ impl<'a> CoverCache<'a> {
                 u64::MAX
             },
             shown: 0,
+            near: Vec::new(),
         }
     }
 
@@ -430,6 +433,32 @@ impl<'a> CoverCache<'a> {
     /// Resolve each ordered candidate group on the worker; the first path is its cache key.
     pub fn request_candidates(&mut self, paths: &[Vec<PathBuf>]) {
         self.queue(paths.iter().map(Vec::as_slice));
+    }
+
+    /// Ask for what the screen shows and, with the room left, for what a
+    /// move would show next. Both together fit the cache, and a neighbour
+    /// that arrived is not asked for again when the budget pushes it out:
+    /// two of them would take each other's place for as long as the screen
+    /// stands still, each time read, decoded and sent to the GPU.
+    pub fn request_around(&mut self, shown: &[Vec<PathBuf>], near: &[Vec<PathBuf>]) {
+        let keys = || near.iter().filter_map(|paths| paths.first());
+        if !self.near.iter().map(|(key, _)| key).eq(keys()) {
+            self.near = keys().map(|key| (key.clone(), false)).collect();
+        }
+        let mut asked = Vec::new();
+        for at in 0..self.near.len() {
+            let (key, arrived) = &self.near[at];
+            let kept = self.has(key);
+            if kept || !arrived {
+                asked.push(at);
+            }
+            self.near[at].1 |= kept;
+        }
+        self.capacity = self.capacity.max(shown.len() + near.len());
+        let near: Vec<&Vec<PathBuf>> = near.iter().filter(|paths| !paths.is_empty()).collect();
+        self.queue(asked.iter().map(|&at| near[at].as_slice()));
+        // What is on screen stays the newest, the last to make room.
+        self.request_candidates(shown);
     }
 
     /// What is asked for now is the newest and always fits: the oldest
@@ -576,6 +605,7 @@ impl<'a> CoverCache<'a> {
     }
     pub fn clear(&mut self) {
         self.textures.clear();
+        self.near.clear();
         // What is still waiting never starts; only what is being decoded
         // now comes back, to be ignored.
         let (lock, _) = &*self.jobs;
@@ -792,6 +822,50 @@ mod tests {
                 "only the new one at {cursor}"
             );
             assert_eq!(loads(&mut covers, cursor), 0, "settled at {cursor}");
+        }
+    }
+    /// A theme's screen asks for its own pictures and for those of the
+    /// systems on either side. Together they passed what the cache holds,
+    /// and one was read again from the card, decoded and sent to the GPU
+    /// several times a second while nothing moved.
+    #[test]
+    fn a_screen_and_its_neighbours_load_once() {
+        let _sdl = crate::SDL_TEST_LOCK.lock().unwrap();
+        std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+        let ui = crate::render::Ui::new(640, 480, true).unwrap();
+        let creator = ui.canvas.texture_creator();
+        let dir = tempfile::tempdir().unwrap();
+        let group = |name: &str, count: usize| -> Vec<Vec<PathBuf>> {
+            (0..count)
+                .map(|n| {
+                    let path = dir.path().join(format!("{name}{n}.png"));
+                    image::RgbaImage::new(4, 4).save(&path).unwrap();
+                    vec![path]
+                })
+                .collect()
+        };
+        let (shown, near) = (group("shown", 7), group("near", 14));
+        // 64 bytes each: everything fits, then only eight do.
+        for budget in [u64::MAX, 8 * 64] {
+            let mut covers = CoverCache::within(&creator, dir.path().join("thumbs"), (8, 8), false)
+                .with_budget(budget);
+            let mut still = 0;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while still < 100 {
+                covers.request_around(&shown, &near);
+                still = if covers.poll() { 0 } else { still + 1 };
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "a still screen keeps loading (budget {budget})"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert!(
+                shown.iter().all(|paths| covers.has(&paths[0])),
+                "what is on screen stays (budget {budget})"
+            );
+            let kept = near.iter().filter(|paths| covers.has(&paths[0])).count();
+            assert_eq!(kept, if budget == u64::MAX { 14 } else { 1 });
         }
     }
     #[test]

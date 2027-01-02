@@ -9,7 +9,7 @@
 # locales/*.toml under player.news., in all six languages.
 
 [[version]]
-version = "0.27.0"
+version = "0.27.1"
 date = "2027-01-02"
 items = [
   ["folder", "player.news.card_store"],
