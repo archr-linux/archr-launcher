@@ -241,8 +241,28 @@ impl GitHub {
         atomic_publish(path, false, |file| io::Write::write_all(file, &body)).ok()?;
         Some(path.to_owned())
     }
+    /// The saved answers about `folder` (owner-repo) count as old: asked
+    /// again when next needed, and still there if that fails.
+    fn outdate(&self, folder: &str) {
+        for entry in fs::read_dir(self.cache.join(folder)).into_iter().flatten() {
+            let Ok(path) = entry.map(|e| e.path()) else {
+                continue;
+            };
+            if path.extension().is_some_and(|e| e == "json") {
+                let old = fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH));
+                if let Err(error) = old {
+                    log::warn!("Store cache: {error}");
+                }
+            }
+        }
+    }
     /// Repositories with `topic`, by `sort` (stars or updated), saved for an
-    /// hour; the problem keeps the saved list, if any.
+    /// hour; the problem keeps the saved list, if any. `refresh`, answered,
+    /// also asks again about each of them: a version out within the hour
+    /// shows at once.
     pub fn search(
         &self,
         topic: &str,
@@ -254,7 +274,7 @@ impl GitHub {
         );
         let (saved, problem) = self.saved(&url, &format!("search-{sort}.json"), refresh);
         let (body, fetched) = saved.map_or((Vec::new(), None), |(body, at)| (body, Some(at)));
-        let repos = serde_json::from_slice::<Value>(&body).ok().map(|json| {
+        let repos: Option<Vec<Repo>> = serde_json::from_slice::<Value>(&body).ok().map(|json| {
             json["items"]
                 .as_array()
                 .into_iter()
@@ -270,6 +290,11 @@ impl GitHub {
                 .collect()
         });
         let problem = problem.or_else(|| repos.is_none().then_some("store.failed"));
+        if refresh && problem.is_none() {
+            for r in repos.iter().flatten() {
+                self.outdate(&format!("{}-{}", r.owner, r.repo));
+            }
+        }
         (repos, problem, fetched)
     }
 }

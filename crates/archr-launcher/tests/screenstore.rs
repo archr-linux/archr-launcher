@@ -110,9 +110,16 @@ impl Console {
     fn shop(&self) -> Shop {
         Shop::new(Box::new(self.fake.clone()), &self.paths())
     }
+    /// `publish`, with the saved answer an hour old by now.
+    fn release(&self, tag: &str, files: &[(&str, Vec<u8>)], lie: &str) {
+        self.publish(tag, files, lie);
+        let _ = fs::remove_file(
+            self.at("storage/.cache/archr-launcher/screens/kaio-dev-cartucho/release.json"),
+        );
+    }
     /// Publishes kaio-dev/cartucho `tag` with `files`; `lie` is the one
     /// whose digest is not its own.
-    fn release(&self, tag: &str, files: &[(&str, Vec<u8>)], lie: &str) {
+    fn publish(&self, tag: &str, files: &[(&str, Vec<u8>)], lie: &str) {
         let mut answers = self.fake.answers.lock().unwrap();
         let assets: Vec<_> = files
             .iter()
@@ -132,10 +139,6 @@ impl Console {
         answers.insert(
             "https://api.github.com/repos/kaio-dev/cartucho/releases/latest".into(),
             serde_json::to_vec(&release).unwrap(),
-        );
-        // The saved answer is an hour old by now.
-        let _ = fs::remove_file(
-            self.at("storage/.cache/archr-launcher/screens/kaio-dev-cartucho/release.json"),
         );
     }
     fn chosen(&self, name: &str) -> Option<Vec<u8>> {
@@ -269,6 +272,30 @@ fn a_screen_from_the_store_is_seen_installed_used_and_put_back() {
     ] {
         assert_eq!(leftovers(&console.at(dir)), [""; 0]);
     }
+}
+/// Y on the list asks about every screen in it again: a version out since
+/// the last look shows at once, not when the hour ends.
+#[test]
+fn refreshing_the_list_sees_a_new_version_at_once() {
+    let console = Console::new();
+    console.fake.answers.lock().unwrap().insert(
+        "https://api.github.com/search/repositories?q=topic:archr-boot-screen+archived:false&sort=updated&order=desc&per_page=30".into(),
+        br#"{"items":[{"name":"cartucho","owner":{"login":"kaio-dev"},"stargazers_count":1,"default_branch":"main","pushed_at":"2027-01-01T10:00:00Z"}]}"#.to_vec(),
+    );
+    let shop = console.shop();
+    let version = || shop.detail(&card()).unwrap().reference;
+    console.publish("1.0", &files(7), "");
+    shop.list(Tab::Recent, false);
+    assert_eq!(version(), "1.0");
+    console.publish("1.1", &files(9), "");
+    shop.list(Tab::Recent, false);
+    assert_eq!(version(), "1.0", "within the hour nothing is asked");
+    *console.fake.offline.lock().unwrap() = true;
+    shop.list(Tab::Recent, true);
+    *console.fake.offline.lock().unwrap() = false;
+    assert_eq!(version(), "1.0", "GitHub did not answer: nothing changes");
+    shop.list(Tab::Recent, true);
+    assert_eq!(version(), "1.1");
 }
 #[test]
 fn an_update_of_the_one_in_use_shows_at_the_next_start() {

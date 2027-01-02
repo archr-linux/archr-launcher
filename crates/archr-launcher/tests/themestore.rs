@@ -162,6 +162,33 @@ fn detail(root: &Path, fake: &Fake) -> Detail {
     shop(root, fake).detail(&card()).unwrap()
 }
 
+/// Y on the list asks about every theme in it again (see `GitHub::search`).
+#[test]
+fn refreshing_the_list_asks_about_its_themes_again() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    fake.answer(
+        SEARCH_STARS,
+        200,
+        r#"{"items":[{"name":"neon","owner":{"login":"kaio-dev"},"stargazers_count":214,
+             "default_branch":"main","pushed_at":"2026-10-12T10:00:00Z"}]}"#,
+    );
+    let version = |store: &Shop| {
+        store
+            .detail(&card())
+            .map(|d| d.reference)
+            .unwrap_or_default()
+    };
+    detail(root.path(), &fake);
+    let store = shop(root.path(), &fake);
+    let asked = || fake.asked(&format!("{REPO}/releases/latest"));
+    let before = (version(&store), asked());
+    store.list(Tab::Popular, false);
+    assert_eq!((version(&store), asked()), before, "saved for an hour");
+    store.list(Tab::Popular, true);
+    assert_eq!(version(&store), before.0);
+    assert_eq!(asked(), before.1 + 1);
+}
 #[test]
 fn the_search_is_saved_for_an_hour_and_rate_limits_keep_the_saved_list() {
     let root = tempfile::tempdir().unwrap();
