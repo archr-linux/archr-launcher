@@ -37,11 +37,22 @@ impl Ui<'_, '_> {
                 .ok()
                 .and_then(|bytes| Anim::parse(bytes).ok())
                 .map(Player::new);
+            // The same two textures go on with the next clip of this size: the
+            // Mali driver keeps memory of each one let go while in use.
+            let size = player.as_ref().map(|p| (p.anim().width, p.anim().height));
+            let textures = self.clip.take().map_or([None, None], |old| {
+                old.textures.map(|t| {
+                    t.filter(|t| {
+                        let has = t.query();
+                        Some((has.width, has.height)) == size
+                    })
+                })
+            });
             self.clip = Some(Clip {
                 path: path.to_owned(),
                 full,
                 player,
-                textures: [None, None],
+                textures,
                 front: 0,
                 began: now,
                 pixels: Vec::new(),
@@ -192,5 +203,51 @@ mod tests {
             assert_eq!(at(x, 300), rgb(SEA), "the sea, {x}");
             assert_eq!(at(x, 470), rgb(SEA), "under the art, {x}");
         }
+    }
+
+    /// Another screen of the same size draws on the textures of the one
+    /// before, and never shows its picture; another size gets its own.
+    #[test]
+    fn the_next_screen_of_this_size_draws_on_the_same_textures() {
+        let _sdl = crate::SDL_TEST_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, (w, h): (u16, u16), colour: u16| {
+            let whole = (0..h)
+                .map(|y| (y, 0, vec![colour; w as usize]))
+                .collect::<Vec<_>>();
+            let path = dir.path().join(name);
+            let screen = anim((w, h), 10, &[], &[whole.clone(), whole]);
+            std::fs::write(&path, screen).unwrap();
+            path
+        };
+        let red = file("red", (640, 480), 0xf800);
+        let blue = file("blue", (640, 480), 0x001f);
+        let wide = file("wide", (720, 404), 0x001f);
+
+        std::env::set_var("SDL_VIDEODRIVER", "offscreen");
+        let ttf;
+        let creator;
+        let mut ui = Ui::new(854, 480, true).unwrap();
+        ttf = sdl2::ttf::init().unwrap();
+        creator = ui.canvas.texture_creator();
+        ui.configure(&ttf, &creator, &Theme::builtin(), None)
+            .unwrap();
+        let held = |ui: &Ui| {
+            let clip = ui.clip.as_ref().unwrap();
+            clip.textures.iter().flatten().count()
+        };
+        ui.clip_full(&red).unwrap();
+        assert_eq!(held(&ui), 1);
+        ui.frame.now += std::time::Duration::from_millis(110);
+        ui.clip_full(&red).unwrap();
+        assert_eq!(held(&ui), 2, "one drawn, one shown");
+
+        ui.clip_full(&blue).unwrap();
+        assert_eq!(held(&ui), 2, "the same two go on");
+        let pixels = ui.canvas.read_pixels(None, PixelFormatEnum::RGB24).unwrap();
+        assert_eq!(pixels[(240 * 854 + 427) * 3..][..3], rgb(0x001f));
+
+        ui.clip_full(&wide).unwrap();
+        assert_eq!(held(&ui), 1, "another size, textures of its own");
     }
 }
