@@ -2997,9 +2997,11 @@ funciona instalado pela loja.
 
 ### Rede e limites do GitHub
 
-A loja usa a API do GitHub sem login, que permite poucas consultas por hora.
-Listas e detalhes ficam guardados por uma hora (Y força uma nova busca);
-quando o GitHub limita, a lista guardada continua aparecendo com um aviso.
+A loja lê primeiro o índice do ArcherOS, refeito a cada 10 minutos: uma versão
+nova aparece na loja em 10 a 25 minutos, ou assim que estiver no índice com
+**Atualizar** (Y). O que o índice não tem vem da API do GitHub sem login, que
+permite poucas consultas por hora, e fica guardado por uma hora; quando o
+GitHub limita, a lista guardada continua aparecendo com um aviso.
 Sem rede, a aba **Instalados** funciona e mostra os detalhes de cada tema a
 partir da pasta instalada.
 

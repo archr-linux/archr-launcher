@@ -1093,6 +1093,76 @@ fn the_start_menu_counts_module_updates_and_remembers_them_after_a_restart() {
     until_outdated(&modules, 1);
 }
 
+/// Every saved answer under `dir`, `minutes` older.
+fn age(dir: &Path, minutes: u64) {
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            age(&path, minutes);
+            continue;
+        }
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        let at = file.metadata().unwrap().modified().unwrap();
+        file.set_modified(at - std::time::Duration::from_secs(minutes * 60))
+            .unwrap();
+    }
+}
+/// The list's version is the module.toml's: it follows the catalogue's
+/// release, and so does the reviewed list.
+#[test]
+fn a_new_module_version_in_the_catalogue_shows_ten_minutes_later() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let publish = |version: &str| {
+        let manifest = MANIFEST.replace("1.0.0", version);
+        let tarball = Tarball::module(&manifest).bytes();
+        publish(&fake, &manifest, &tarball, &sha(&tarball), &sha(&tarball));
+        fake.answer(
+            "https://github.com/kaio-dev/archr-bateria/releases/latest/download/module.toml",
+            manifest.as_str(),
+        );
+        fake.answer(
+            "https://raw.githubusercontent.com/archr-linux/archr-repo/store/index.json",
+            format!(
+                r#"{{"version":1,"answers":{{
+                "{API}/kaio-dev/archr-bateria/releases/latest":{{"tag_name":"v{version}","assets":[
+                {{"name":"bateria-{version}.tar.gz","size":{},"digest":"sha256:{}"}}]}},
+                "{API}/archr-linux/archr-modules/releases/latest":{{"tag_name":"for-{version}","assets":[
+                {{"name":"reviewed.json","size":100}},{{"name":"reviewed.json.sig","size":129}}]}}}}}}"#,
+                tarball.len(),
+                sha(&tarball)
+            ),
+        );
+        let list = format!(
+            r#"{{"serial":8,"expires":4102444800,"modules":[{{"repo":"kaio-dev/archr-bateria","digest":"sha256:{}"}}]}}"#,
+            sha(&tarball)
+        );
+        let at = format!(
+            "https://github.com/archr-linux/archr-modules/releases/download/for-{version}/reviewed.json"
+        );
+        fake.answer(&at, list.as_str());
+        fake.answer(&format!("{at}.sig"), sign(list.as_bytes()));
+    };
+    let shown = || {
+        let store = shop(root.path(), &fake);
+        let StoreReply::Listed { cards, .. } = store.list(Tab::All, false) else {
+            panic!("not a list");
+        };
+        let card = cards.iter().find(|c| c.repo == "archr-bateria").unwrap();
+        (store.decorate(card).unwrap().version, card.reviewed)
+    };
+    publish("1.0.0");
+    assert_eq!(shown(), ("1.0.0".into(), true));
+    publish("1.1.0");
+    assert_eq!(
+        shown(),
+        ("1.0.0".into(), true),
+        "nothing is asked again at once"
+    );
+    age(&root.path().join("cache"), 11);
+    assert_eq!(shown(), ("1.1.0".into(), true));
+}
+
 /// A release that gained its module.toml within the hour: the saved answer
 /// still lacks it, and a refresh of the list asks GitHub again.
 #[test]

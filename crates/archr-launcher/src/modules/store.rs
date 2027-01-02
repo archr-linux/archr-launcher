@@ -155,16 +155,6 @@ impl Shop {
     fn download(owner: &str, repo: &str, tag: &str, name: &str) -> String {
         format!("https://github.com/{owner}/{repo}/releases/download/{tag}/{name}")
     }
-    /// Drops the saved answers about the latest release of `owner/repo`
-    /// (its assets and its module.toml), so the next look asks GitHub.
-    fn forget_release(&self, owner: &str, repo: &str) {
-        if !owner_ok(owner) || !name_ok(repo) {
-            return;
-        }
-        let cache = &self.github.cache;
-        let _ = fs::remove_file(cache.join(format!("{owner}-{repo}/release.json")));
-        let _ = fs::remove_file(cache.join(format!("{owner}-{repo}/latest-module.toml")));
-    }
     /// The latest release's tag and assets (saved for an hour).
     fn release(
         &self,
@@ -207,7 +197,7 @@ impl Shop {
             let list = assets.remove("reviewed.json")?;
             let fetch = |asset: &Asset, name: &str| {
                 self.github
-                    .saved(&asset.url, name, false)
+                    .saved(&asset.url, &format!("{owner}-{repo}/{name}"), false)
                     .0
                     .map(|(body, _)| body)
                     .unwrap_or_default()
@@ -266,14 +256,6 @@ impl Shop {
             };
         }
         let (repos, problem, _) = self.github.search(TOPIC, "stars", refresh);
-        // Refresh asks GitHub again for each release too: one that gained
-        // its module.toml (or a new version) within the hour shows at once.
-        // Only when GitHub answered: offline, the saved answers stay.
-        if refresh && problem.is_none() {
-            for r in repos.iter().flatten() {
-                self.forget_release(&r.owner, &r.repo);
-            }
-        }
         let (reviewed, unsigned) = match self.reviewed() {
             Ok(list) => (list, None),
             Err(key) => (Vec::new(), Some(key)),
@@ -351,6 +333,7 @@ impl Shop {
         );
         let name = format!("{}-{}/latest-module.toml", card.owner, card.repo);
         let (body, answered) = if look {
+            self.github.renew(&card.owner, &card.repo);
             let (saved, problem) = self.github.saved(&url, &name, false);
             (saved.map(|(body, _)| body), problem.is_none())
         } else {

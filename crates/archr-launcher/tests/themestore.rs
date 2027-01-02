@@ -802,6 +802,55 @@ fn a_missing_catalogue_is_asked_for_once_an_hour() {
     assert_eq!(fake.asked(SEARCH_STARS), 1, "GitHub answers, as before");
 }
 
+/// Every saved answer under `dir`, `minutes` older.
+fn age(dir: &Path, minutes: u64) {
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            age(&path, minutes);
+            continue;
+        }
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        let at = file.metadata().unwrap().modified().unwrap();
+        file.set_modified(at - std::time::Duration::from_secs(minutes * 60))
+            .unwrap();
+    }
+}
+/// The catalogue costs one request and no API call: a version it has shows
+/// within ten minutes, with nobody pressing Y.
+#[test]
+fn a_new_version_in_the_catalogue_shows_ten_minutes_later() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let publish = |tag: &str| {
+        fake.answer(
+            INDEX,
+            200,
+            format!(
+                r#"{{"version":1,"answers":{{"{SEARCH_STARS}":{{"items":[{NEON_SEARCH_ITEM}]}},
+                "{REPO}/releases/latest":{{"tag_name":"{tag}"}},
+                "{REPO}/git/trees/{tag}?recursive=1":{{"sha":"{tag}","tree":[
+                {{"path":"theme.toml","type":"blob","size":60}}]}}}}}}"#
+            ),
+        );
+    };
+    for tag in ["v1.0.0", "v1.1.0"] {
+        fake.answer(&format!("{RAW}/{tag}/theme.toml"), 200, THEME);
+    }
+    // The launcher is opened anew each time: what it knows is on the card.
+    let version = || {
+        let store = shop(root.path(), &fake);
+        store.list(Tab::Popular, false);
+        store.detail(&card()).unwrap().reference
+    };
+    publish("v1.0.0");
+    assert_eq!(version(), "v1.0.0");
+    publish("v1.1.0");
+    assert_eq!(version(), "v1.0.0", "nothing is asked again at once");
+    age(&root.path().join("cache"), 11);
+    assert_eq!(version(), "v1.1.0");
+    assert_eq!(fake.asked(&format!("{REPO}/releases/latest")), 0);
+}
 #[test]
 fn a_null_in_the_catalogue_is_github_saying_404() {
     let root = tempfile::tempdir().unwrap();

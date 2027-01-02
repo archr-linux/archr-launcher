@@ -3,7 +3,7 @@
 //! regular files only. Every call blocks; store lanes run them.
 //!
 //! API answers come first from the project's catalogue (`INDEX`), rebuilt
-//! every hour by archr-repo's store-index workflow with its own quota:
+//! every ten minutes by archr-repo's store-index workflow with its own quota:
 //! unauthenticated, GitHub allows a console 60 calls an hour, shared with
 //! everyone behind the same address (carrier-grade NAT). An answer the
 //! catalogue lacks is asked of GitHub, as before.
@@ -32,6 +32,9 @@ pub const LOOKED: &str = "looked";
 /// Unauthenticated GitHub allows 10 searches a minute and 60 other calls an
 /// hour: answers are kept this long.
 const FRESH: Duration = Duration::from_secs(3600);
+/// The catalogue costs one request and none of those: what it answers is
+/// kept only for as long as it takes to be rebuilt.
+const INDEX_FRESH: Duration = Duration::from_secs(600);
 pub const JSON_LIMIT: u64 = 4 << 20;
 const IMAGE_LIMIT: u64 = 2 << 20;
 
@@ -96,12 +99,12 @@ impl GitHub {
         self.cancel
             .swap(false, std::sync::atomic::Ordering::Relaxed)
     }
-    /// The catalogue, fetched at most once an hour unless `refresh`; a
-    /// failure counts as an empty one for that hour.
+    /// The catalogue, fetched at most once every `INDEX_FRESH` unless
+    /// `refresh`; a failure counts as an empty one meanwhile.
     fn index(&self, refresh: bool) -> Answers {
         let mut slot = self.index.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((at, answers)) = slot.as_ref() {
-            if !refresh && at.elapsed().is_ok_and(|age| age < FRESH) {
+            if !refresh && at.elapsed().is_ok_and(|age| age < INDEX_FRESH) {
                 return answers.clone();
             }
         }
@@ -169,8 +172,9 @@ impl GitHub {
             Err(_) => Err("store.offline"),
         }
     }
-    /// An API answer kept in `name` for an hour (`refresh` asks again); a 404
-    /// is kept as an empty body. On failure the saved answer, however old.
+    /// An API answer kept in `name` for an hour, or until the catalogue has
+    /// another (`refresh` asks again); a 404 is kept as an empty body. On
+    /// failure the saved answer, however old.
     pub fn saved(
         &self,
         url: &str,
@@ -182,15 +186,27 @@ impl GitHub {
             .and_then(|meta| meta.modified())
             .ok()
             .and_then(|at| Some((read_bytes(&path, JSON_LIMIT, Symlinks::Reject).ok()?, at)));
-        let fresh = saved
-            .as_ref()
-            .is_some_and(|(_, at)| at.elapsed().is_ok_and(|age| age < FRESH));
-        if fresh && !refresh {
+        let younger = |than| {
+            !refresh
+                && saved
+                    .as_ref()
+                    .is_some_and(|(_, at)| at.elapsed().is_ok_and(|age| age < than))
+        };
+        if younger(INDEX_FRESH) {
             return (saved, None);
         }
         if let Some(body) = self.indexed(url, refresh) {
+            // Another release: what was saved of the last one is old too.
+            if let Some(folder) = name.strip_suffix("/release.json") {
+                if saved.as_ref().is_none_or(|(old, _)| *old != body) {
+                    self.outdate(folder);
+                }
+            }
             self.keep(&path, &body);
             return (Some((body, SystemTime::now())), None);
+        }
+        if younger(FRESH) {
+            return (saved, None);
         }
         match self.get(url, JSON_LIMIT) {
             Ok(body) => {
@@ -199,6 +215,14 @@ impl GitHub {
                 (Some((body, SystemTime::now())), None)
             }
             Err(problem) => (saved, Some(problem)),
+        }
+    }
+    /// Looks for another release of `owner/repo` in the catalogue, without
+    /// ever spending an API call on it.
+    pub fn renew(&self, owner: &str, repo: &str) {
+        let url = format!("{API}/repos/{owner}/{repo}/releases/latest");
+        if self.indexed(&url, false).is_some() {
+            self.saved(&url, &format!("{owner}-{repo}/release.json"), false);
         }
     }
     /// A saved answer however old, without asking GitHub.
@@ -248,7 +272,10 @@ impl GitHub {
             let Ok(path) = entry.map(|e| e.path()) else {
                 continue;
             };
-            if path.extension().is_some_and(|e| e == "json") {
+            if path
+                .extension()
+                .is_some_and(|e| e == "json" || e == "toml" || e == "sig")
+            {
                 let old = fs::File::options()
                     .write(true)
                     .open(&path)

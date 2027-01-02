@@ -634,7 +634,7 @@ automática), para todos os instalados. Vale só se:
   link ou uma árvore maior que isso: sem selo.
 
 Uma lista nova assinada sem o módulo (revogação) tira o selo assim que a Loja
-a busca (o GitHub fica em cache por uma hora). Quando a lista vence com o
+a busca (em 10 a 25 minutos, ou com **Atualizar**). Quando a lista vence com o
 launcher aberto, os selos somem em até um segundo. Se uma atualização volta atrás,
 o digest e o hash da versão anterior voltam juntos.
 
@@ -690,10 +690,11 @@ quando algo não bate:
 | `api_version` ou `min_launcher` acima do launcher | "This module needs a newer launcher." (`modules.incompatible`) |
 | sem `preview.png` | nenhum erro, mas a tela de permissões fica sem imagem |
 
-A Loja guarda a release e o `module.toml` de cada repositório por uma hora.
-**Atualizar (Y)** na Loja busca a lista de novo e, quando o GitHub responde,
-esquece a release e o `module.toml` guardados de cada módulo listado: uma
-release que ganhou o asset que faltava (ou uma versão nova) aparece na hora.
+A Loja lê as releases do índice do ArcherOS, refeito a cada 10 minutos: uma
+versão nova aparece em 10 a 25 minutos, com o `module.toml` e o selo dela.
+**Atualizar (Y)** lê o índice de novo e pergunta outra vez por cada módulo
+listado, então mostra a versão assim que ela estiver no índice. Um repositório
+fora do índice vem do GitHub e fica guardado por uma hora.
 Sem rede, as respostas guardadas continuam valendo.
 
 **Pedir o selo Revisado pelo ArcherOS.** Abra uma issue em
