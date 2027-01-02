@@ -6,7 +6,7 @@ use archr_launcher::{
     themestore::Shop,
 };
 use archr_scraper::{Http, NetError, Response};
-use archr_ui::i18n::I18n;
+use archr_ui::{i18n::I18n, toast::Toasts};
 use std::{fs, sync::atomic::AtomicBool};
 
 struct NoNet;
@@ -71,6 +71,9 @@ fn the_words_follow_what_there_is() {
     let locales = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
     let said = |language: &str, counts| {
         let toast = toast(&I18n::load(&locales, Some(language), None), counts);
+        let mut shown = Toasts::default();
+        shown.push(toast.clone(), std::time::Instant::now());
+        assert_eq!(shown.shown().len(), 1, "as the console comes");
         (toast.title, toast.detail)
     };
     let (title, detail) = said("pt_BR", [2, 1, 0]);

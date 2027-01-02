@@ -1043,7 +1043,13 @@ impl Host {
         for toast in found.into_iter().flatten() {
             shell.toasts.push(toast, now);
         }
-        while let Some(counts) = self.card_news.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        // The idle screen shows no cards: the news wait for it to leave.
+        while let Some(counts) = self
+            .card_news
+            .as_ref()
+            .filter(|_| shell.idle.is_none())
+            .and_then(|rx| rx.try_recv().ok())
+        {
             let toast = crate::cardnews::toast(&shell.catalog, counts);
             shell.toasts.push(toast, now);
             self.dirty = true;

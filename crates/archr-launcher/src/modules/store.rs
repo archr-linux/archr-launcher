@@ -218,18 +218,19 @@ impl Shop {
         let (owner, repo) = REVIEWED.split_once('/').expect("owner/repo");
         let remote = self.release(owner, repo).ok().and_then(|(_, mut assets)| {
             let list = assets.remove("reviewed.json")?;
+            // None: this file did not come now, whatever older one is saved.
             let fetch = |asset: &Asset, name: &str| {
-                self.github
-                    .saved(&asset.url, &format!("{owner}-{repo}/{name}"), false)
-                    .0
-                    .map(|(body, _)| body)
-                    .unwrap_or_default()
+                let name = format!("{owner}-{repo}/{name}");
+                match self.github.saved(&asset.url, &name, false) {
+                    (Some((body, _)), None) => Some(body),
+                    _ => None,
+                }
             };
-            let body = fetch(&list, "reviewed.json");
-            let signature = assets
-                .remove("reviewed.json.sig")
-                .map(|asset| fetch(&asset, "reviewed.json.sig"))
-                .unwrap_or_default();
+            let body = fetch(&list, "reviewed.json")?;
+            let signature = match assets.remove("reviewed.json.sig") {
+                Some(asset) => fetch(&asset, "reviewed.json.sig")?,
+                None => Vec::new(),
+            };
             Some((body, signature))
         });
         let Some((body, signature)) = remote else {
@@ -384,7 +385,13 @@ impl Shop {
         if card.owner.is_empty() {
             return self.card_offer(card);
         }
-        let (manifest, tag, assets) = self.manifest(card)?;
+        let (manifest, tag, assets) = match self.manifest(card) {
+            // What the console has needs no network to be shown.
+            Err("store.offline") => {
+                return self.installed_offer(card).or(Err("store.offline"));
+            }
+            found => found?,
+        };
         let package = assets
             .get(&format!("{}-{}.tar.gz", manifest.id, manifest.version))
             .ok_or("modules.no_package")?;

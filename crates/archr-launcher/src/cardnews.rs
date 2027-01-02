@@ -138,6 +138,7 @@ pub fn toast(catalog: &I18n, counts: Counts) -> Toast {
         catalog.format("toast.card_and", &[("a", &and[0].1), ("b", &and[1].1)])
     };
     let title = said("toast.card_items", counts.iter().sum());
-    Toast::new(Kind::Card, Category::Storage, title)
+    // Beside the stores' own news: the storage notices start switched off.
+    Toast::new(Kind::Card, Category::Updates, title)
         .detail(catalog.format("toast.card_install", &[("what", &what)]))
 }

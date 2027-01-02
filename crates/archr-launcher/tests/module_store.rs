@@ -48,6 +48,25 @@ const MANIFEST: &str = "id = \"bateria\"\nversion = \"1.0.0\"\napi_version = 1\n
     [run]\nruntime = \"bash\"\nentry = \"main.sh\"\nmode = \"daemon\"\n\
     [[start.tiles]]\nid = \"b\"\naction = \"refresh\"\n";
 
+/// No network at all.
+struct NoNet;
+impl Http for NoNet {
+    fn get(&self, _: &str, _: u64, _: &AtomicBool) -> Result<Response, NetError> {
+        Err(NetError::Failed)
+    }
+}
+/// The catalogue answers and the release files do not come: a network that
+/// reaches one of GitHub's hosts and not the other.
+struct NoFiles(Fake);
+impl Http for NoFiles {
+    fn get(&self, url: &str, limit: u64, stop: &AtomicBool) -> Result<Response, NetError> {
+        if url.contains("/releases/download/") {
+            return Err(NetError::Failed);
+        }
+        self.0.get(url, limit, stop)
+    }
+}
+
 /// A gzip tarball; paths are written raw so a test can hold what
 /// `tar::Builder` itself refuses.
 struct Tarball(tar::Builder<flate2::write::GzEncoder<Vec<u8>>>);
@@ -229,6 +248,69 @@ fn reviewed_modules_come_first_and_the_badge_follows_the_digest() {
         panic!("not a list");
     };
     assert!(cards.is_empty());
+}
+
+#[test]
+fn a_list_that_does_not_download_leaves_the_kept_one_in_charge() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let tarball = Tarball::module(MANIFEST).bytes();
+    publish(&fake, MANIFEST, &tarball, &sha(&tarball), &sha(&tarball));
+    shop(root.path(), &fake).list(Tab::Reviewed, false);
+    // The cache goes, the kept list stays.
+    fs::remove_dir_all(root.path().join("cache")).unwrap();
+    let public = ed25519_dalek::SigningKey::from_bytes(&TEST_KEY).verifying_key();
+    let http = Box::new(NoFiles(fake));
+    let store = Shop::new(http, root.path().join("cache"), Dirs::new(root.path()))
+        .with_review_key(public.to_bytes());
+    let StoreReply::Listed { cards, problem, .. } = store.list(Tab::Reviewed, false) else {
+        panic!("not a list");
+    };
+    assert_eq!(problem, None);
+    assert!(cards
+        .iter()
+        .any(|c| c.repo == "archr-bateria" && c.reviewed));
+}
+
+#[test]
+fn without_a_network_an_installed_module_still_shows_its_page() {
+    let root = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    let tarball = Tarball::module(MANIFEST).bytes();
+    publish(&fake, MANIFEST, &tarball, &sha(&tarball), &sha(&tarball));
+    let store = shop(root.path(), &fake);
+    store.list(Tab::Reviewed, false);
+    let installed = store.install(&store.offer(&card()).unwrap()).unwrap();
+    let mut state = State::default();
+    state.modules.insert(
+        installed.id.clone(),
+        Record {
+            source: installed.source.clone(),
+            version: installed.version.clone(),
+            digest: installed.digest.clone(),
+            granted: installed.granted.clone(),
+            ..Record::default()
+        },
+    );
+    state.save(&root.path().join("modules.toml")).unwrap();
+    fs::remove_dir_all(root.path().join("cache")).unwrap();
+    let public = ed25519_dalek::SigningKey::from_bytes(&TEST_KEY).verifying_key();
+    let store = Shop::new(
+        Box::new(NoNet),
+        root.path().join("cache"),
+        Dirs::new(root.path()),
+    )
+    .with_review_key(public.to_bytes());
+    let here = Card {
+        id: "bateria".into(),
+        ..card()
+    };
+    let offer = store.offer(&here).unwrap();
+    assert_eq!(offer.installed.as_deref(), Some("1.0.0"));
+    assert_eq!(offer.version, "1.0.0");
+    assert!(offer.reviewed && offer.blocked.is_none());
+    // One that is not here has nothing to show.
+    assert!(matches!(store.offer(&card()), Err("store.offline")));
 }
 
 #[test]

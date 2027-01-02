@@ -282,18 +282,25 @@ impl Shop {
         }
         Ok(offer)
     }
-    /// Its file may be gone: the page says what is on the console.
-    fn installed_offer(&self, card: &Card) -> Result<Offer, &'static str> {
+    /// The page of a module that is here, from its own files: the card's may
+    /// be gone, and the store's asks for a network.
+    pub(super) fn installed_offer(&self, card: &Card) -> Result<Offer, &'static str> {
         let language = self.lang();
         let module = registry::Installed::read(&self.dirs.module(&card.id), &language);
         let manifest = module.manifest.as_ref().ok_or("modules.invalid")?;
         let records = self.records();
-        let record = records.modules.get(&card.id).ok_or("modules.invalid")?;
+        let record = records
+            .modules
+            .get(&card.id)
+            .filter(|r| card.owner.is_empty() || r.source == card.source())
+            .ok_or("modules.invalid")?;
         let from = Package {
             source: record.source.clone(),
             size: size(&self.dirs.module(&card.id)),
             digest: record.digest.clone(),
-            reviewed: false,
+            reviewed: self
+                .sealed(&record.digest)
+                .is_some_and(|repo| repo == record.source),
         };
         let mut offer = self.describe(card, manifest, from, None);
         // A module's own catalog is there now.
