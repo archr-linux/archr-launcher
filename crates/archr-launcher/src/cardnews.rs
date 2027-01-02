@@ -28,6 +28,9 @@ pub struct News {
     file: PathBuf,
     told: Vec<String>,
     last: BTreeSet<String>,
+    /// The files there at the last look, and how many looks found just them.
+    files: Vec<String>,
+    looks: u8,
 }
 impl News {
     pub fn new(paths: &Paths) -> Self {
@@ -37,7 +40,18 @@ impl News {
             file,
             told: told.lines().map(str::to_owned).collect(),
             last: BTreeSet::new(),
+            files: Vec::new(),
+            looks: 0,
         }
+    }
+    /// The folders hold something else, or did at the look before: only then
+    /// is it worth reading what each file is.
+    pub fn changed(&mut self, files: Vec<String>) -> bool {
+        if files != self.files {
+            (self.files, self.looks) = (files, 0);
+        }
+        self.looks = self.looks.saturating_add(1);
+        self.looks <= 2
     }
     /// What is on the cards now, by kind. Something new counts once two
     /// looks found it alike: until then it may still be arriving.
@@ -95,7 +109,8 @@ pub fn watch(paths: &Paths) -> Option<Receiver<Counts>> {
             let mut news = News::new(&paths);
             std::thread::sleep(FIRST);
             loop {
-                if !game.exists() {
+                let files = || [themes.files(), modules.files(), screens.waiting()].concat();
+                if !game.exists() && news.changed(files()) {
                     let found = [themes.waiting(), modules.waiting(), screens.waiting()];
                     if let Some(counts) = news.look(found) {
                         if out.send(counts).is_err() {

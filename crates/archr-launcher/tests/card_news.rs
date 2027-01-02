@@ -85,3 +85,18 @@ fn the_words_follow_what_there_is() {
     let (_, detail) = said("en", [1, 1, 2]);
     assert_eq!(detail, "1 theme, 1 module and 2 boot screens to install");
 }
+
+#[test]
+fn what_the_files_are_is_read_only_while_the_folders_change() {
+    let root = tempfile::tempdir().unwrap();
+    let mut news = News::new(&Paths::new(Some(root.path().to_owned())));
+
+    // Two looks tell a file that arrived from one still arriving.
+    assert!(news.changed(some(&["a"])));
+    assert!(news.changed(some(&["a"])));
+    assert!(!news.changed(some(&["a"])));
+    assert!(!news.changed(some(&["a"])));
+    assert!(news.changed(some(&["a", "b"])));
+    assert!(news.changed(some(&["a", "b"])));
+    assert!(!news.changed(some(&["a", "b"])));
+}

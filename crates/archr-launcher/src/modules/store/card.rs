@@ -178,6 +178,10 @@ impl Shop {
         let items = self.items();
         items.iter().filter_map(|item| self.shown(item)).collect()
     }
+    /// What tells each file there, whatever it is.
+    pub fn files(&self) -> Vec<String> {
+        self.items().iter().map(Item::stamp).collect()
+    }
     /// What tells each of them, for the notice of new ones; not those that
     /// cannot be installed.
     pub fn waiting(&self) -> Vec<String> {
