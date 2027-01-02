@@ -11,8 +11,7 @@ use archr_io::{atomic_publish, read_bytes, Symlinks};
 use archr_scraper::{image_ext, Curl, Http};
 use serde_json::Value;
 use std::{
-    fs,
-    io::{self, Read},
+    fs, io,
     os::unix::fs::OpenOptionsExt,
     path::{Component, Path, PathBuf},
     sync::{atomic::AtomicBool, Arc, Mutex},
@@ -36,7 +35,7 @@ const FRESH: Duration = Duration::from_secs(3600);
 /// kept only for as long as it takes to be rebuilt.
 const INDEX_FRESH: Duration = Duration::from_secs(600);
 pub const JSON_LIMIT: u64 = 4 << 20;
-const IMAGE_LIMIT: u64 = 2 << 20;
+pub(crate) const IMAGE_LIMIT: u64 = 2 << 20;
 
 /// GitHub user or organisation.
 pub fn owner_ok(name: &str) -> bool {
@@ -265,6 +264,20 @@ impl GitHub {
         atomic_publish(path, false, |file| io::Write::write_all(file, &body)).ok()?;
         Some(path.to_owned())
     }
+    /// The repositories of the searches saved here, without asking GitHub.
+    pub fn known(&self) -> Vec<Repo> {
+        ["search-stars.json", "search-updated.json"]
+            .iter()
+            .filter_map(|name| listed(&self.kept(name)?))
+            .flatten()
+            .collect()
+    }
+    /// Keeps `body` at `path` if it is a real image.
+    pub fn keep_picture(&self, path: &Path, body: &[u8]) {
+        if image_ext(body).is_some() {
+            self.keep(path, body);
+        }
+    }
     /// The saved answers about `folder` (owner-repo) count as old: asked
     /// again when next needed, and still there if that fails.
     fn outdate(&self, folder: &str) {
@@ -301,21 +314,7 @@ impl GitHub {
         );
         let (saved, problem) = self.saved(&url, &format!("search-{sort}.json"), refresh);
         let (body, fetched) = saved.map_or((Vec::new(), None), |(body, at)| (body, Some(at)));
-        let repos: Option<Vec<Repo>> = serde_json::from_slice::<Value>(&body).ok().map(|json| {
-            json["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|item| Repo {
-                    owner: item["owner"]["login"].as_str().unwrap_or("").into(),
-                    repo: item["name"].as_str().unwrap_or("").into(),
-                    stars: item["stargazers_count"].as_u64().unwrap_or(0),
-                    branch: item["default_branch"].as_str().unwrap_or("").into(),
-                    pushed: day(&item["pushed_at"]),
-                })
-                .filter(|r| owner_ok(&r.owner) && name_ok(&r.repo) && name_ok(&r.branch))
-                .collect()
-        });
+        let repos = listed(&body);
         let problem = problem.or_else(|| repos.is_none().then_some("store.failed"));
         if refresh && problem.is_none() {
             for r in repos.iter().flatten() {
@@ -324,6 +323,24 @@ impl GitHub {
         }
         (repos, problem, fetched)
     }
+}
+
+/// The repositories of a saved search.
+fn listed(body: &[u8]) -> Option<Vec<Repo>> {
+    let json = serde_json::from_slice::<Value>(body).ok()?;
+    let items = json["items"].as_array().into_iter().flatten();
+    Some(
+        items
+            .map(|item| Repo {
+                owner: item["owner"]["login"].as_str().unwrap_or("").into(),
+                repo: item["name"].as_str().unwrap_or("").into(),
+                stars: item["stargazers_count"].as_u64().unwrap_or(0),
+                branch: item["default_branch"].as_str().unwrap_or("").into(),
+                pushed: day(&item["pushed_at"]),
+            })
+            .filter(|r| owner_ok(&r.owner) && name_ok(&r.repo) && name_ok(&r.branch))
+            .collect(),
+    )
 }
 
 /// What a tarball may hold and how it is written.
@@ -347,7 +364,7 @@ pub struct Rules<'a> {
 /// leaving the archive refuses it all. Nothing is ever executed.
 pub fn unpack(tarball: &[u8], into: &Path, rules: &Rules) -> Result<(), &'static str> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(tarball));
-    let mut total = 0u64;
+    let mut writer = Writer::new(into, rules);
     let entries = archive.entries().map_err(|_| "store.invalid")?;
     for (n, entry) in entries.enumerate() {
         let mut entry = entry.map_err(|_| "store.invalid")?;
@@ -375,18 +392,48 @@ pub fn unpack(tarball: &[u8], into: &Path, rules: &Rules) -> Result<(), &'static
         if rules.strict && !regular {
             return Err("store.invalid");
         }
-        let size = entry.header().size().map_err(|_| "store.invalid")?;
-        if !kind.is_file() || parts.len() > rules.depth + 1 || !(rules.keep)(&relative, size) {
-            continue;
+        if kind.is_file() {
+            let size = entry.header().size().map_err(|_| "store.invalid")?;
+            writer.put(&relative, size, &mut entry)?;
         }
-        total = total.saturating_add(size);
-        if total > rules.bytes {
+    }
+    Ok(())
+}
+
+/// Writes an archive's files by its rules.
+pub(crate) struct Writer<'a> {
+    into: &'a Path,
+    rules: &'a Rules<'a>,
+    total: u64,
+}
+impl<'a> Writer<'a> {
+    pub fn new(into: &'a Path, rules: &'a Rules<'a>) -> Self {
+        Self {
+            into,
+            rules,
+            total: 0,
+        }
+    }
+    /// A regular file, its path counted from the archive's top folder; one
+    /// the rules do not keep is skipped.
+    pub fn put(
+        &mut self,
+        relative: &str,
+        size: u64,
+        from: &mut dyn io::Read,
+    ) -> Result<(), &'static str> {
+        let rules = self.rules;
+        if relative.split('/').count() > rules.depth || !(rules.keep)(relative, size) {
+            return Ok(());
+        }
+        self.total = self.total.saturating_add(size);
+        if self.total > rules.bytes {
             return Err("store.too_big");
         }
-        let target = into.join(&relative);
+        let target = self.into.join(relative);
         let fail = |_: io::Error| "store.failed";
         fs::create_dir_all(archr_io::parent_dir(&target)).map_err(fail)?;
-        let mode = if rules.executable == Some(relative.as_str()) {
+        let mode = if rules.executable == Some(relative) {
             0o755
         } else {
             0o644
@@ -398,7 +445,24 @@ pub fn unpack(tarball: &[u8], into: &Path, rules: &Rules) -> Result<(), &'static
             .mode(mode)
             .open(&target)
             .map_err(fail)?;
-        io::copy(&mut (&mut entry).take(rules.bytes), &mut file).map_err(fail)?;
+        // One byte more than said: read to its end, a .zip checks its sum.
+        let mut left = size + 1;
+        let mut buffer = [0u8; 32 << 10];
+        while left > 0 {
+            let want = left.min(buffer.len() as u64) as usize;
+            let got = match from.read(&mut buffer[..want]) {
+                Ok(0) => break,
+                Ok(got) => got,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => return Err("store.damaged"),
+            };
+            io::Write::write_all(&mut file, &buffer[..got]).map_err(fail)?;
+            left -= got as u64;
+        }
+        if left == 1 {
+            Ok(())
+        } else {
+            Err("store.damaged")
+        }
     }
-    Ok(())
 }

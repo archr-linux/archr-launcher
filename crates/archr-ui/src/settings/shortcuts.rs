@@ -47,6 +47,7 @@ impl Settings {
                 self.open(Page::Modules);
                 self.cursor = link(self, Id::ModuleStoreLink);
                 self.open(Page::ModuleStore);
+                self.modules.landing = true;
                 self.open_store_list(self.modules.tab, false)
             }
             Page::Bluetooth => {

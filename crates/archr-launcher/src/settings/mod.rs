@@ -723,7 +723,8 @@ impl Worker {
         let store_shop = crate::themestore::Shop::production(
             paths.cache.join("store"),
             paths.at(crate::appearance::USER_THEMES),
-        );
+        )
+        .with_card(&paths);
         let screens_shop = crate::screenstore::Shop::production(&paths);
         let store_cancel = [
             store_shop.github.cancel.clone(),
@@ -1685,10 +1686,11 @@ fn store_lane(
                 }
             }
             (None, Some(card)) => match shelf {
-                Shelf::Themes => themes.decorate(&card),
-                Shelf::Screens => screens.decorate(&card),
+                Shelf::Themes => themes.fill(&card),
+                Shelf::Screens => screens
+                    .decorate(&card)
+                    .map(archr_ui::settings::store::Reply::Card),
             }
-            .map(archr_ui::settings::store::Reply::Card)
             .into_iter()
             .collect(),
             (None, None) => match requests.recv() {

@@ -2,6 +2,7 @@
 //! permission page shared by a store module and an installed one
 //! (Loja-modulo). Fixed layout like every settings page.
 use super::*;
+use crate::appearance::accent_text;
 use crate::modules::{Item, Module, Permission, RowKind, Status, Tab, Tone, STATS};
 use crate::settings::modules::{SECTION, SECTION_NEXT};
 use crate::HintButton;
@@ -526,14 +527,25 @@ impl View<'_, '_, '_> {
         let modules = &state.modules;
         let theme = self.theme;
         let keys = Tab::ALL.map(Tab::key);
-        let note = format!("store.source|topic={}", "archr-launcher-module");
-        self.tabs(&keys, modules.tab as usize, &note)?;
+        let here = modules.tab == Tab::Installed;
+        let note = if here {
+            "store.card_folder|folder=modules"
+        } else {
+            "store.source|topic=archr-launcher-module"
+        };
+        self.tabs(&keys, modules.tab as usize, note)?;
         let cards = modules.cards();
         if cards.is_empty() {
+            if here && !modules.loading {
+                return self.empty_store(
+                    Glyph::SdCard,
+                    "modules.none_installed",
+                    Some("modules.none_installed_detail"),
+                );
+            }
             let key = match modules.problem {
                 _ if modules.loading => "modules.searching",
                 Some(problem) => problem,
-                None if modules.tab == Tab::Installed => "modules.none_installed",
                 None => "modules.empty",
             };
             return self.note((24., LIST_TOP, 592., 44.), &self.tr(key), 14.);
@@ -579,7 +591,22 @@ impl View<'_, '_, '_> {
             let glyph_ink = selection(selected, theme.text_secondary, theme.highlight_text);
             self.ui.module_icon((None, &card.icon), icon, glyph_ink)?;
             let source = card.source();
+            // By id, whichever way it came: what this console has of it.
+            let mine = modules
+                .view
+                .modules
+                .iter()
+                .find(|m| here && !card.id.is_empty() && m.id == card.id);
+            let open = accent_text(theme.highlight_bg, theme.text, theme.surface);
             let right = match installed.iter().find(|(s, _)| *s == source) {
+                _ if card.on_card => Some(match mine {
+                    Some(m) if m.version == card.version => {
+                        ("store.installed_badge", theme.success)
+                    }
+                    Some(_) => ("store.update_badge", open),
+                    None => ("store.on_card", open),
+                }),
+                _ if mine.is_some() => Some(("store.installed_badge", theme.success)),
                 Some((_, version)) if !card.version.is_empty() && *version != card.version => {
                     Some(("modules.update", theme.muted))
                 }
@@ -619,10 +646,27 @@ impl View<'_, '_, '_> {
             let title_w = (self.ui.measure(card.title(), face, 15.)? as f32 / self.ui.frame.scale)
                 .min(right_x - 78. - 90.);
             self.plain(card.title(), (78., y + 8., title_w, 20.), (face, 15., ink))?;
-            if card.reviewed {
+            if card.reviewed || mine.is_some_and(|m| !card.on_card && m.reviewed) {
                 self.badge(78. + title_w + 8., y + 10.)?;
             }
-            let detail = if card.description.is_empty() {
+            let detail = if here {
+                let from = if card.owner.is_empty() {
+                    self.tr("screens.on_card")
+                } else {
+                    card.owner.clone()
+                };
+                match mine {
+                    Some(m) if card.on_card && m.version != card.version => self.tr(&format!(
+                        "modules.card_update|from={}|to={}",
+                        m.version, card.version
+                    )),
+                    _ if card.version.is_empty() => from,
+                    _ => format!(
+                        "{from} · {}",
+                        self.tr(&format!("modules.version|version={}", card.version))
+                    ),
+                }
+            } else if card.description.is_empty() {
                 card.owner.clone()
             } else {
                 format!("{} · {}", card.description, card.owner)
@@ -913,7 +957,7 @@ impl View<'_, '_, '_> {
             return Ok(());
         };
         let (x, w) = LEFT;
-        let who = if module.source.is_empty() {
+        let who = if !module.source.contains('/') {
             &module.author
         } else {
             &module.source
@@ -1212,6 +1256,9 @@ impl View<'_, '_, '_> {
         let modules = &state.modules;
         Some(match state.page() {
             Page::ModuleStore => match modules.problem {
+                Some("store.offline") if modules.tab == Tab::Installed => {
+                    self.tr("store.no_network")
+                }
                 Some(problem) if !modules.cards().is_empty() => self.tr(problem),
                 _ if modules.loading && !modules.cards().is_empty() => self.tr("modules.searching"),
                 _ => self.tr("modules.not_in_games"),

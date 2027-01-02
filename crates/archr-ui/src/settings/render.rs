@@ -1250,7 +1250,7 @@ impl View<'_, '_, '_> {
                 .format("store.installing", &[("name", &name)]);
             return self.progress_window(
                 &title,
-                &crate::settings::store::INSTALL_STEPS,
+                state.shop().steps(),
                 progress,
                 state.shop().cancelling,
             );
@@ -1266,12 +1266,7 @@ impl View<'_, '_, '_> {
                 .shell
                 .catalog
                 .format("store.installing", &[("name", offer.card.title())]);
-            return self.progress_window(
-                &title,
-                &crate::settings::store::INSTALL_STEPS,
-                progress,
-                false,
-            );
+            return self.progress_window(&title, state.module_steps(), progress, false);
         }
         // Question, explanation, and the answers (none while the host works).
         let dialog = state.dialog(&self.ui.shell.catalog);

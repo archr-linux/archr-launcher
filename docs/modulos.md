@@ -52,7 +52,7 @@ tipos errados) aparecem mas não impedem.
 id = "bateria-detalhada"        # [a-z0-9-]{3,40}, único no aparelho
 version = "1.0.0"               # x.y.z
 api_version = 4                 # de 1 a 6
-min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.26.0), não a do sistema
+min_launcher = "0.1.0"          # opcional; versão do pacote do launcher (hoje 0.27.0), não a do sistema
 name = "@name"                  # texto, "@chave" do locales/, ou tabela por idioma
 description = "@description"
 author = "Fulano <fulano@exemplo.org>"
@@ -721,6 +721,22 @@ fica "→ x.y.z disponível". Mesmas checagens da instalação à mão; aviso na
 faixa ("X foi atualizado para 1.2.0") e "atualizado sozinho" na lista por uma
 semana. Detalhes (Y na lista) mostram o digest do pacote, se ele confere com a
 lista revisada, o último uso e as falhas dos últimos 10 min.
+
+### Instalar pelo cartão, sem internet
+
+Desde o launcher 0.27.0. Copie o pacote da release (o `.tar.gz`, sem
+descompactar) para `modules/` do cartão de jogos (`/storage/roms/modules`, ou
+a do segundo cartão). Ele aparece na Loja de módulos, aba Instalados, como
+"No cartão". A página de permissões é a mesma e as conferências também.
+
+- **Selo:** vem do SHA-256 do arquivo na lista revisada assinada. O sistema
+  traz uma cópia da lista em `/usr/share/archr-launcher/modules-reviewed.json`;
+  entre ela e a guardada da internet, vale a mais nova que a assinatura
+  confirma. Só o arquivo da release tem selo, nunca o "Download ZIP".
+- **Sem selo:** instala do mesmo jeito, depois da página de permissões, e fica
+  com a origem `card`: a Loja nunca o atualiza sozinha.
+- **Recusas:** um arquivo sem selo não substitui um módulo da lista revisada, e
+  nenhum substitui uma pasta posta à mão.
 
 ## 9. API 3 — ajuste de CPU e página de detalhe
 

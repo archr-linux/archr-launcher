@@ -50,4 +50,5 @@ glyphs! {
     Info => "info",
     FolderOpen => "folder-open", Folder => "folder", Search => "search", Store => "store", Bluetooth => "bluetooth",
     List => "list", Music => "music", CloudSun => "cloud-sun",
+    SdCard => "sd-card",
 }

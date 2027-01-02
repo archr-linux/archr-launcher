@@ -80,7 +80,19 @@ impl Tab {
     }
 }
 
-/// One repository on the grid.
+/// Where what a card shows comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Origin {
+    /// GitHub, installed or not.
+    #[default]
+    Store,
+    /// A file or folder of the games card, to install from.
+    Card,
+    /// Already on the console, and GitHub knows nothing of it.
+    Console,
+}
+
+/// One repository on the grid, or what else `origin` says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Card {
     pub owner: String,
@@ -93,10 +105,17 @@ pub struct Card {
     pub pushed: String,
     /// preview.png on disk, once downloaded.
     pub preview: Option<PathBuf>,
+    pub origin: Origin,
+    /// Without an owner: the themes folder it is, or installs to.
+    pub theme: String,
 }
 impl Card {
     pub fn folder(&self) -> String {
-        format!("{}-{}", self.owner, self.repo)
+        if self.theme.is_empty() {
+            format!("{}-{}", self.owner, self.repo)
+        } else {
+            self.theme.clone()
+        }
     }
     /// Not from GitHub: the system's own, or a file of the games card.
     pub fn local(&self) -> bool {
@@ -277,12 +296,14 @@ pub enum Action {
     Cancel,
 }
 
-/// An install's steps, as its progress window names them.
+/// An install's steps, as its progress window names them: from GitHub, and
+/// from a file of the games card.
 pub const INSTALL_STEPS: [&str; 3] = [
     "store.step_download",
     "store.step_check",
     "store.step_install",
 ];
+pub const COPY_STEPS: [&str; 3] = ["store.step_copy", "store.step_check", "store.step_install"];
 
 /// Host answers.
 #[derive(Clone, Debug)]
@@ -342,6 +363,9 @@ pub struct Store {
     pub trying: bool,
     /// The newest content id the store last showed for installed themes.
     pub latest: BTreeMap<String, String>,
+    /// Just opened: without a network it shows the Installed tab, where the
+    /// games card's files are.
+    pub landing: bool,
 }
 impl Store {
     /// Installed themes the store has something newer for.
@@ -366,6 +390,9 @@ impl Store {
         let detail = self.detail.as_ref()?;
         let folder = detail.card.folder();
         let latest = self.installed.get(&folder) == Some(&detail.tree) || detail.card.local();
+        if detail.card.origin == Origin::Console {
+            return Some("store.use");
+        }
         if self.shelf == Shelf::Screens && latest {
             return Some(if folder == self.active {
                 "screens.in_use"
@@ -382,12 +409,12 @@ impl Store {
     pub fn is_installed(&self, card: &Card) -> bool {
         self.installed.contains_key(&card.folder())
     }
-    /// What the grid says of a card that is on this console.
-    pub fn badge(&self, card: &Card) -> Option<&'static str> {
-        if self.shelf == Shelf::Screens && card.folder() == self.active {
-            return Some("screens.in_use");
+    /// The running install's steps.
+    pub fn steps(&self) -> &'static [&'static str; 3] {
+        match &self.detail {
+            Some(d) if d.card.origin == Origin::Card => &COPY_STEPS,
+            _ => &INSTALL_STEPS,
         }
-        (card.local() || self.is_installed(card)).then(|| self.shelf.key("store.installed_badge"))
     }
 }
 
@@ -398,6 +425,32 @@ impl Settings {
             Page::Screens | Page::Screen => &self.screens,
             _ => &self.store,
         }
+    }
+    /// What the grid says of a card that is on this console or on the games
+    /// card, and whether there is something to do about it.
+    pub fn store_badge(&self, card: &Card) -> Option<(&'static str, bool)> {
+        let store = self.shop();
+        let folder = card.folder();
+        if card.origin == Origin::Card {
+            return Some(if store.installed.contains_key(&folder) {
+                ("store.update_badge", true)
+            } else {
+                ("store.on_card", true)
+            });
+        }
+        let active = match store.shelf {
+            Shelf::Themes => self.value(Id::Theme) == folder,
+            Shelf::Screens => store.active == folder,
+        };
+        if active {
+            return Some(("screens.in_use", false));
+        }
+        // A boot screen of one's own plays straight from the card.
+        if store.shelf == Shelf::Screens && card.local() && folder != SYSTEM_SCREEN {
+            return Some(("store.on_card", true));
+        }
+        (card.local() || store.is_installed(card))
+            .then(|| (store.shelf.key("store.installed_badge"), false))
     }
     /// The boot screen playing over everything (Y on its page).
     pub fn trying(&self) -> Option<&std::path::Path> {
@@ -424,10 +477,12 @@ impl Settings {
     }
     pub(super) fn open_store(&mut self) -> Effect {
         self.open(Page::Store);
+        self.store.landing = true;
         self.list(Shelf::Themes, self.store.tab, false)
     }
     pub(crate) fn open_screens(&mut self) -> Effect {
         self.open(Page::Screens);
+        self.screens.landing = true;
         self.list(Shelf::Screens, self.screens.tab, false)
     }
     /// "Use now": the theme chosen, shown and saved at once, then back on
@@ -504,6 +559,7 @@ impl Settings {
             Button::L | Button::R => {
                 let step = if button == Button::L { 2 } else { 1 };
                 self.cursor = 0;
+                self.shop_mut(shelf).landing = false;
                 return self.list(shelf, Tab::ALL[(tab + step) % 3], false);
             }
             Button::Y => return self.list(shelf, shown, true),
@@ -645,6 +701,11 @@ impl Settings {
                 (Key('X'), "store.remove"),
                 (Key('B'), "hint.back"),
             ],
+            (Some("store.use"), false) => &[
+                (Pair('L', 'R'), "store.images"),
+                (Key('A'), "store.use"),
+                (Key('B'), "hint.back"),
+            ],
             (Some(_), _) => &[
                 (Pair('L', 'R'), "store.images"),
                 (Key('A'), "store.install"),
@@ -678,6 +739,9 @@ impl Settings {
                     store.loading = false;
                     store.problem = problem;
                     store.fetched = fetched;
+                    if std::mem::take(&mut store.landing) && problem == Some("store.offline") {
+                        store.tab = Tab::Installed;
+                    }
                 }
                 store.cards[tab.index()] = cards;
                 if page == grid {
@@ -700,7 +764,10 @@ impl Settings {
                 store.loading = false;
                 match result {
                     Ok(detail) => {
-                        store.latest.insert(folder, detail.tree.clone());
+                        // Only GitHub tells what the newest one is.
+                        if detail.card.origin == Origin::Store {
+                            store.latest.insert(folder, detail.tree.clone());
+                        }
                         store.detail = Some(*detail);
                     }
                     Err(key) => store.problem = Some(key),
@@ -714,7 +781,7 @@ impl Settings {
                 store.cards[Tab::Installed.index()] = cards;
                 if store.tab == Tab::Installed {
                     store.loading = false;
-                    store.problem = None;
+                    store.problem = store.problem.filter(|key| *key == "store.offline");
                 }
                 if page == grid {
                     self.cursor = self.cursor.min(store.cards().len().saturating_sub(1));
@@ -723,7 +790,7 @@ impl Settings {
             Reply::Installed(installed, cards) => {
                 let themes = self.options.entry(Id::Theme).or_default();
                 themes.retain(|t| installed.contains_key(t) || !store.installed.contains_key(t));
-                for card in &cards {
+                for card in cards.iter().filter(|c| c.origin != Origin::Card) {
                     let folder = card.folder();
                     self.theme_names.insert(folder.clone(), card.name.clone());
                     if !themes.contains(&folder) {
@@ -735,7 +802,7 @@ impl Settings {
                 store.cards[Tab::Installed.index()] = cards;
                 if store.tab == Tab::Installed {
                     store.loading = false;
-                    store.problem = None;
+                    store.problem = store.problem.filter(|key| *key == "store.offline");
                 }
             }
             Reply::Latest(installed, latest) => {
@@ -845,6 +912,157 @@ mod tests {
             fetched: None,
         });
         assert!(state.store.loading && state.store.problem.is_none());
+    }
+
+    fn from_card(file: &str, theme: &str) -> Card {
+        Card {
+            repo: file.into(),
+            name: Names::plain("Pixel"),
+            origin: Origin::Card,
+            theme: theme.into(),
+            ..Card::default()
+        }
+    }
+    fn by_hand(theme: &str) -> Card {
+        Card {
+            repo: theme.into(),
+            origin: Origin::Console,
+            theme: theme.into(),
+            ..Card::default()
+        }
+    }
+    fn offline(tab: Tab) -> Reply {
+        Reply::Listed {
+            tab,
+            cards: Vec::new(),
+            problem: Some("store.offline"),
+            fetched: None,
+        }
+    }
+
+    #[test]
+    fn without_a_network_the_store_lands_on_what_is_here() {
+        let mut state = Settings {
+            loading: false,
+            ..Settings::default()
+        };
+        state.open(Page::Appearance);
+        state.open_store();
+        let cards = vec![from_card("Pixel.zip", "ana-pixel")];
+        state.store_reply(Reply::Installed(BTreeMap::new(), cards.clone()));
+        state.store_reply(offline(Tab::Popular));
+        assert_eq!(state.store.tab, Tab::Installed);
+        assert_eq!(state.store.problem, Some("store.offline"));
+        assert!(!state.store.loading);
+        assert_eq!(state.store.cards(), cards);
+        // What is found in the files meanwhile does not hide the reason.
+        state.store_reply(Reply::Installed(BTreeMap::new(), cards));
+        assert_eq!(state.store.problem, Some("store.offline"));
+        // Once there the person chooses the tab, and stays in it.
+        assert_eq!(
+            state.handle(Button::L),
+            Effect::Store(Action::List(Tab::Recent, false))
+        );
+        state.store_reply(offline(Tab::Recent));
+        assert_eq!(state.store.tab, Tab::Recent);
+        assert_eq!(state.store.problem, Some("store.offline"));
+    }
+
+    #[test]
+    fn a_theme_on_the_card_is_marked_installed_and_used() {
+        let mut state = store();
+        state.handle(Button::L);
+        let item = from_card("Pixel.zip", "ana-pixel");
+        let hand = by_hand("neon");
+        let list = vec![hand.clone(), item.clone()];
+        state.store_reply(Reply::Installed(BTreeMap::new(), list));
+        assert_eq!(state.store_badge(&item), Some(("store.on_card", true)));
+        assert_eq!(
+            state.store_badge(&hand),
+            Some(("store.installed_badge", false))
+        );
+        let themes = &state.options[&Id::Theme];
+        assert!(themes.contains(&"neon".to_owned()));
+        assert!(
+            !themes.contains(&"ana-pixel".to_owned()),
+            "not installed yet"
+        );
+        state.cursor = 1;
+        let Effect::Store(Action::Open(card)) = state.handle(Button::A) else {
+            panic!("no open");
+        };
+        let detail = Detail {
+            card: *card,
+            tree: "t1".into(),
+            ..Detail::default()
+        };
+        state.store_reply(Reply::Detail(
+            "ana-pixel".into(),
+            Ok(Box::new(detail.clone())),
+        ));
+        assert_eq!(state.store.action(), Some("store.install"));
+        assert_eq!(state.store.outdated(), 0);
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Store(Action::Install(Box::new(detail)))
+        );
+        assert_eq!(state.store.steps()[0], "store.step_copy");
+        let here = BTreeMap::from([("ana-pixel".to_owned(), "t1".to_owned())]);
+        state.store_reply(Reply::Installed(here, vec![card_of("ana", "pixel")]));
+        state.store_reply(Reply::Done(Ok("store.installed_ok")));
+        assert_eq!(state.store.action(), Some("store.use"));
+        assert!(state.options[&Id::Theme].contains(&"ana-pixel".to_owned()));
+        state.handle(Button::A);
+        assert_eq!(
+            state.store_badge(&card_of("ana", "pixel")),
+            Some(("screens.in_use", false))
+        );
+    }
+    fn card_of(owner: &str, repo: &str) -> Card {
+        card(owner, repo)
+    }
+
+    #[test]
+    fn a_newer_file_on_the_card_says_update_and_never_counts_as_the_store_s() {
+        let mut state = store();
+        let here = BTreeMap::from([("ana-pixel".to_owned(), "old".to_owned())]);
+        let item = from_card("Pixel.zip", "ana-pixel");
+        let list = vec![card("ana", "pixel"), item.clone()];
+        state.handle(Button::L);
+        state.store_reply(Reply::Installed(here, list));
+        assert_eq!(state.store_badge(&item), Some(("store.update_badge", true)));
+        state.cursor = 1;
+        state.handle(Button::A);
+        state.store_reply(Reply::Detail(
+            "ana-pixel".into(),
+            Ok(Box::new(Detail {
+                card: item,
+                tree: "new".into(),
+                ..Detail::default()
+            })),
+        ));
+        assert_eq!(state.store.action(), Some("store.update"));
+        assert_eq!(state.store.outdated(), 0);
+    }
+
+    #[test]
+    fn a_theme_put_there_by_hand_is_used_and_not_removed() {
+        let mut state = store();
+        state.handle(Button::L);
+        state.store_reply(Reply::Installed(BTreeMap::new(), vec![by_hand("neon")]));
+        state.handle(Button::A);
+        state.store_reply(Reply::Detail(
+            "neon".into(),
+            Ok(Box::new(Detail {
+                card: by_hand("neon"),
+                ..Detail::default()
+            })),
+        ));
+        assert_eq!(state.store.action(), Some("store.use"));
+        assert!(state.hints_have("store.use") && !state.hints_have("store.remove"));
+        state.handle(Button::X);
+        assert!(!state.store.confirm_remove);
+        assert_eq!(state.handle(Button::A), Effect::UseTheme("neon".into()));
     }
 
     fn screens() -> Settings {
@@ -963,9 +1181,14 @@ mod tests {
         assert_eq!(state.screens.tab, Tab::Installed);
         let system = state.screens.cards()[0].clone();
         assert_eq!(
-            state.screens.badge(&system),
-            Some("screens.installed_badge")
+            state.store_badge(&system),
+            Some(("screens.installed_badge", false))
         );
+        let own = Card {
+            repo: "Minha.anim".into(),
+            ..Card::default()
+        };
+        assert_eq!(state.store_badge(&own), Some(("store.on_card", true)));
         open_screen(&mut state, "");
         assert_eq!(state.shop().action(), Some("store.use"));
         assert_eq!(state.handle(Button::X), Effect::None);
@@ -979,7 +1202,7 @@ mod tests {
             SYSTEM_SCREEN.into(),
             Names::plain("ArcherOS"),
         ));
-        assert_eq!(state.screens.badge(&system), Some("screens.in_use"));
+        assert_eq!(state.store_badge(&system), Some(("screens.in_use", false)));
     }
     impl Settings {
         fn hints_have(&self, key: &str) -> bool {

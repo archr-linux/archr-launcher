@@ -8,13 +8,16 @@ use std::path::{Component, Path, PathBuf};
 const CARD2: &str = "/storage/games-external";
 
 /// (the page's word for it, its folder), in the order shown.
-const PLACES: [(&str, &str); 7] = [
+const PLACES: [(&str, &str); 9] = [
     ("games", "/storage/roms"),
     ("bios", "/storage/roms/bios"),
     // The save states; a game's own save sits beside the game.
     ("saves", "/storage/roms/savestates"),
     ("screenshots", "/storage/roms/screenshots"),
+    // What the launcher installs from the card, without the internet.
     ("themes", "/storage/roms/themes"),
+    ("modules", "/storage/roms/modules"),
+    ("bootscreens", "/storage/roms/bootscreens"),
     ("music", "/storage/roms/music"),
     ("card2", CARD2),
 ];

@@ -565,6 +565,12 @@
 "toast.theme_updates" = { one = "{count} Theme-Update", other = "{count} Theme-Updates" }
 "toast.module_update" = "Modul-Update: {name}"
 "toast.module_updates" = { one = "{count} Modul-Update", other = "{count} Modul-Updates" }
+"toast.card_items" = { one = "{count} neuer Inhalt auf der Karte", other = "{count} neue Inhalte auf der Karte" }
+"toast.card_themes" = { one = "{count} Theme", other = "{count} Themes" }
+"toast.card_modules" = { one = "{count} Modul", other = "{count} Module" }
+"toast.card_screens" = { one = "{count} Startbild", other = "{count} Startbilder" }
+"toast.card_and" = "{a} und {b}"
+"toast.card_install" = "Zum Installieren: {what}"
 "settings.games_screen" = "SPIELEANSICHT"
 "settings.game_art" = "Cover"
 "settings.art_width" = "Coverbreite"
@@ -955,7 +961,11 @@
 "store.rate_limited_detail" = "Versuche es in einigen Minuten erneut. Gespeicherte Listen lassen sich weiterhin öffnen."
 "store.failed" = "GitHub konnte nicht erreicht werden."
 "store.empty" = "Keine Themes gefunden."
-"store.none_installed" = "Noch kein Theme aus dem Store installiert."
+"store.none_installed" = "Noch kein Theme installiert"
+"store.none_installed_detail" = "Kopiere die Theme-Datei in den Ordner themes der Spielekarte"
+"store.card_folder" = "Ordner {folder} auf der Karte"
+"store.on_card" = "Auf der Karte"
+"store.no_network" = "Kein Internet"
 "store.searching" = "Themes werden gesucht"
 "store.loading" = "Details werden geladen"
 "store.updated_ago" = "Vor {count} Min. aktualisiert"
@@ -963,6 +973,7 @@
 "store.removing" = "{name} wird entfernt"
 "store.wait" = "Download von GitHub. Lass das Gerät eingeschaltet."
 "store.step_download" = "Laden"
+"store.step_copy" = "Kopieren"
 "store.step_check" = "Prüfen"
 "store.step_install" = "Installieren"
 "store.cancelled" = "Installation abgebrochen"
@@ -981,6 +992,9 @@
 "store.too_big" = "Dieses Theme überschreitet die erlaubte Größe im Store."
 "store.name_taken" = "Ein Theme-Ordner mit diesem Namen existiert bereits und stammt nicht aus dem Store."
 "store.download_failed" = "Download unvollständig. Prüfe das Netzwerk; der Store akzeptiert Themes bis 128 MB."
+"store.damaged" = "Die Datei ist unvollständig oder beschädigt. Kopiere sie erneut auf die Karte."
+"store.copy_failed" = "Kopieren auf die Konsole fehlgeschlagen. Prüfe den freien Speicher."
+"store.file_changed" = "Die Datei auf der Karte hat sich geändert. Öffne sie erneut."
 
 # Boot screens (Loja-telas, Loja-tela): what the theme store's texts do not say
 "settings.boot_screen" = "Startbildschirm"
@@ -1166,7 +1180,9 @@
 "modules.no_preview" = "Keine Vorschau"
 "modules.searching" = "Module werden gesucht"
 "modules.empty" = "Kein Modul gefunden."
-"modules.none_installed" = "Noch kein Modul aus dem Store installiert."
+"modules.none_installed" = "Noch kein Modul installiert"
+"modules.none_installed_detail" = "Kopiere die Moduldatei in den Ordner modules der Spielekarte"
+"modules.card_update" = "{from} → {to} auf der Karte"
 "modules.perm_none" = "Keine besonderen Zugriffsrechte"
 "modules.perm_none_detail" = "Nur eigener Ordner und Systemmesswerte"
 "modules.perm_net" = "Netzwerk"
@@ -3112,6 +3128,7 @@
 "player.news.usb_eject" = "USB-Sticks erscheinen sofort; Auswerfen meldet erst, wenn es sicher ist"
 "player.news.update_card" = "Updates: die Statuskarte zeigt immer die Version"
 "player.news.launcher_fallback" = "Launcher: Klassik bleibt, wenn der volle nicht startet"
+"player.news.card_store" = "Themes, Module und Startbilder von der Karte installieren, offline"
 "player.news.start_bios" = "Saturn-Spiele können mit BIOS starten (Einstellungen, Spiele)"
 "player.news.boot_screens" = "Startbildschirm zum Auswählen, mit eigenem Store"
 "player.news.refresh_rate" = "Bildwiederholrate, fürs System und pro Spiel"
@@ -4040,6 +4057,8 @@
 "webpanel.place.saves" = "Speicherstände"
 "webpanel.place.screenshots" = "Screenshots"
 "webpanel.place.themes" = "Designs"
+"webpanel.place.modules" = "Module"
+"webpanel.place.bootscreens" = "Startbilder"
 "webpanel.place.music" = "Musik"
 "webpanel.place.card2" = "Karte 2"
 "webpanel.place.internal" = "Interne Ordner"

@@ -539,6 +539,8 @@ pub struct Card {
     /// Package digests (`sha256:<hex>`) the project reviewed for this
     /// repository: an installed module is reviewed only if its own matches.
     pub digests: Vec<String>,
+    /// A file or folder of the games card, `repo` being its name.
+    pub on_card: bool,
 }
 impl Card {
     pub fn source(&self) -> String {

@@ -565,6 +565,12 @@
 "toast.theme_updates" = { one = "{count} theme update", other = "{count} theme updates" }
 "toast.module_update" = "Module update: {name}"
 "toast.module_updates" = { one = "{count} module update", other = "{count} module updates" }
+"toast.card_items" = { one = "{count} new item on the card", other = "{count} new items on the card" }
+"toast.card_themes" = { one = "{count} theme", other = "{count} themes" }
+"toast.card_modules" = { one = "{count} module", other = "{count} modules" }
+"toast.card_screens" = { one = "{count} boot screen", other = "{count} boot screens" }
+"toast.card_and" = "{a} and {b}"
+"toast.card_install" = "{what} to install"
 "settings.games_screen" = "GAMES SCREEN"
 "settings.game_art" = "Box art"
 "settings.art_width" = "Box art width"
@@ -982,7 +988,11 @@
 "store.rate_limited_detail" = "Try again in a few minutes. Saved lists still open."
 "store.failed" = "GitHub could not be reached."
 "store.empty" = "No themes found."
-"store.none_installed" = "No theme installed from the store yet."
+"store.none_installed" = "No theme installed yet"
+"store.none_installed_detail" = "Copy the theme file to the themes folder of the games card"
+"store.card_folder" = "{folder} folder on the card"
+"store.on_card" = "On the card"
+"store.no_network" = "No internet"
 "store.searching" = "Searching for themes"
 "store.loading" = "Loading details"
 "store.updated_ago" = "Updated {count} min ago"
@@ -990,6 +1000,7 @@
 "store.removing" = "Removing {name}"
 "store.wait" = "Downloading from GitHub. Keep the device on."
 "store.step_download" = "Download"
+"store.step_copy" = "Copy"
 "store.step_check" = "Check"
 "store.step_install" = "Install"
 "store.cancelled" = "Install cancelled"
@@ -1008,6 +1019,9 @@
 "store.too_big" = "This theme is larger than the store allows."
 "store.name_taken" = "A theme folder with this name, not from the store, already exists."
 "store.download_failed" = "The download did not finish. Check the network; the store takes themes up to 128 MB."
+"store.damaged" = "The file is incomplete or damaged. Copy it to the card again."
+"store.copy_failed" = "Could not copy to the console. Check the free space."
+"store.file_changed" = "The file on the card changed. Open it again."
 # System updates (Settings › System › Updates)
 "start.update_ready" = { one = "Updates · {count} package", other = "Updates · {count} packages" }
 "start.store_updates" = { one = "{name} · {count} update", other = "{name} · {count} updates" }
@@ -1165,7 +1179,9 @@
 "modules.no_preview" = "No preview"
 "modules.searching" = "Searching modules"
 "modules.empty" = "No module found."
-"modules.none_installed" = "No module installed from the store yet."
+"modules.none_installed" = "No module installed yet"
+"modules.none_installed_detail" = "Copy the module file to the modules folder of the games card"
+"modules.card_update" = "{from} → {to} on the card"
 "modules.perm_none" = "No special access"
 "modules.perm_none_detail" = "Only its own folder and system readings"
 "modules.perm_net" = "Network"
@@ -3112,6 +3128,7 @@
 "player.news.usb_eject" = "USB drives show up at once; Eject says done only when it is safe"
 "player.news.update_card" = "Updates: the status card always shows the version"
 "player.news.launcher_fallback" = "Launcher: stays on the Classic one when the full one cannot start"
+"player.news.card_store" = "Install themes, modules and boot screens from the card, offline"
 "player.news.start_bios" = "Saturn games can start with the BIOS (Settings, Games)"
 "player.news.boot_screens" = "Choose the screen shown while the console starts, and a store with more"
 "player.news.refresh_rate" = "The screen's refresh rate, for the system and per game"
@@ -4040,6 +4057,8 @@
 "webpanel.place.saves" = "Saves"
 "webpanel.place.screenshots" = "Screenshots"
 "webpanel.place.themes" = "Themes"
+"webpanel.place.modules" = "Modules"
+"webpanel.place.bootscreens" = "Boot screens"
 "webpanel.place.music" = "Music"
 "webpanel.place.card2" = "Card 2"
 "webpanel.place.internal" = "Internal folders"

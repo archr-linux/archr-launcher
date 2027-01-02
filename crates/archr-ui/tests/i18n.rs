@@ -374,6 +374,10 @@ const CONFIG_KEYS: &[&str] = &[
     // The chosen boot screen and the one being tried (screenstore.rs, clip.rs).
     "chosen.toml",
     "clip.anim",
+    // What was read of a file on the games card, and the signature beside the
+    // reviewed modules (themestore/card.rs, modules/store.rs).
+    "look.json",
+    "json.sig",
     // The Clássico's own settings (System › Clássico).
     "launcher.mini.palette",
     "launcher.mini.large_text",

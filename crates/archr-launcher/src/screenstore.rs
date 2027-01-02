@@ -20,12 +20,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    cell::Cell,
     collections::{BTreeMap, VecDeque},
     fs, io,
     path::{Path, PathBuf},
     process::Command,
-    rc::Rc,
     sync::atomic::AtomicBool,
     time::{Duration, SystemTime},
 };
@@ -45,8 +43,6 @@ const WHICH: &str = "chosen.toml";
 const TOML_LIMIT: u64 = 64 << 10;
 /// The eight animations and what comes with them.
 const ZIP_LIMIT: u64 = 40 << 20;
-/// What may be read of a .zip to learn what is in it.
-const INDEX_LIMIT: u64 = 1 << 20;
 /// Files of the card the page lists.
 const OWN_LIMIT: usize = 60;
 /// Opened screens kept ready in the cache (4 MiB each at most).
@@ -138,7 +134,7 @@ fn stills(anim: &Anim, dir: &Path) -> Vec<PathBuf> {
     paths.into_iter().filter(|p| p.is_file()).collect()
 }
 /// Keeps the `keep` newest folders of `dir`.
-fn prune(dir: &Path, keep: usize) {
+pub(crate) fn prune(dir: &Path, keep: usize) {
     let mut found: Vec<(SystemTime, PathBuf)> = fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -159,7 +155,7 @@ fn describe(card: Card, source: &str) -> Result<Detail, &'static str> {
     Detail::describe(card, source, &[], env!("CARGO_PKG_VERSION")).map_err(|_| "screens.invalid")
 }
 /// "minha-tela_2.anim" as a person would write it.
-fn own_title(file: &str) -> String {
+pub(crate) fn own_title(file: &str) -> String {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let plain = stem.replace(['-', '_'], " ");
     let mut title = plain.trim().chars();
@@ -184,28 +180,6 @@ fn panel(paths: &Paths) -> (u32, u32) {
         .unwrap_or((640, 480))
 }
 
-/// A file that ends with an error once `left` bytes were read: some .zip
-/// files make their reader go over the index for ever, or keep it all in
-/// memory.
-struct Rationed {
-    file: fs::File,
-    left: Rc<Cell<u64>>,
-}
-impl io::Read for Rationed {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let Some(left) = self.left.get().checked_sub(buffer.len() as u64) else {
-            return Err(io::ErrorKind::InvalidData.into());
-        };
-        self.left.set(left);
-        self.file.read(buffer)
-    }
-}
-impl io::Seek for Rationed {
-    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
-        self.file.seek(to)
-    }
-}
-
 /// A file of the card: a bare animation, or a .zip with a whole screen.
 struct Own {
     /// Its animation for this panel, and what it says of itself.
@@ -219,7 +193,8 @@ pub struct Shop {
     library: PathBuf,
     chosen: PathBuf,
     system: PathBuf,
-    own: PathBuf,
+    /// Where the person's own files are: the games cards.
+    paths: Paths,
     player: PathBuf,
     /// The sizes this panel can show, the best first.
     picks: Vec<(u32, u32)>,
@@ -232,7 +207,7 @@ impl Shop {
             library: paths.at(LIBRARY),
             chosen: paths.at(CHOSEN),
             system: paths.at(SYSTEM),
-            own: paths.at("/storage/roms").join(OWN_DIR),
+            paths: paths.clone(),
             player: paths.at(PLAYER),
             // The player turns the art on a panel that stands on its side.
             picks: ranked(w.max(h), w.min(h)),
@@ -645,8 +620,9 @@ impl Shop {
     }
     /// The person's own files on the games card, by name.
     fn own_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(&self.own)
-            .into_iter()
+        let mut names: Vec<String> = crate::card::folders(&self.paths, OWN_DIR)
+            .iter()
+            .flat_map(fs::read_dir)
             .flatten()
             .flatten()
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
@@ -657,15 +633,35 @@ impl Shop {
             })
             .collect();
         names.sort_by_key(|n| n.to_lowercase());
+        names.dedup();
         names.truncate(OWN_LIMIT);
         names
+    }
+    /// Where one of them is: on the first card that has it.
+    fn own_path(&self, file: &str) -> PathBuf {
+        let mut places = crate::card::folders(&self.paths, OWN_DIR)
+            .into_iter()
+            .map(|folder| folder.join(file));
+        let first = places.next().unwrap_or_default();
+        if first.is_file() {
+            return first;
+        }
+        places.find(|path| path.is_file()).unwrap_or(first)
+    }
+    /// What tells each of those files, for the notice of new ones.
+    pub fn waiting(&self) -> Vec<String> {
+        let stamp = |name: &String| {
+            let path = self.pictures(name, &self.own_path(name));
+            path.file_name()?.to_str().map(str::to_owned)
+        };
+        self.own_names().iter().filter_map(stamp).collect()
     }
     /// A file of the card, read for this panel.
     fn own_file(&self, file: &str) -> Result<Own, &'static str> {
         if file.contains('/') || file.starts_with('.') {
             return Err("screens.invalid");
         }
-        let source = fs::File::open(self.own.join(file)).map_err(|_| "screens.card_gone")?;
+        let source = fs::File::open(self.own_path(file)).map_err(|_| "screens.card_gone")?;
         let size = source.metadata().map_err(fail)?.len();
         if !file.to_lowercase().ends_with(".zip") {
             if size > FILE_LIMIT {
@@ -688,12 +684,7 @@ impl Shop {
         if size > ZIP_LIMIT {
             return Err("screens.too_heavy");
         }
-        let left = Rc::new(Cell::new(INDEX_LIMIT));
-        let source = Rationed {
-            file: source,
-            left: left.clone(),
-        };
-        let mut zip = zip::ZipArchive::new(source).map_err(|_| "screens.invalid")?;
+        let (mut zip, left) = crate::card::open_zip(source).map_err(|_| "screens.invalid")?;
         left.set(ZIP_LIMIT);
         // The files may sit in a folder, as some tools pack them.
         let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
@@ -730,7 +721,7 @@ impl Shop {
     }
     fn own_detail(&self, card: &Card) -> Result<Detail, &'static str> {
         let own = self.own_file(&card.repo)?;
-        let dir = self.pictures(&card.repo, &self.own.join(&card.repo));
+        let dir = self.pictures(&card.repo, &self.own_path(&card.repo));
         let size = own.bytes.len() as u64;
         let (anim, _) = check(own.bytes.clone())?;
         let clip = dir.join("clip.anim");
@@ -753,7 +744,7 @@ impl Shop {
     }
     /// Decodes an own file's pictures, once, for its card.
     fn look_into(&self, file: &str) -> Card {
-        let dir = self.pictures(file, &self.own.join(file));
+        let dir = self.pictures(file, &self.own_path(file));
         let own = self.own_file(file);
         if let Some(anim) = own
             .as_ref()
@@ -777,7 +768,7 @@ impl Shop {
             name: Names::plain(&own_title(file)),
             ..Card::default()
         };
-        let dir = self.pictures(file, &self.own.join(file));
+        let dir = self.pictures(file, &self.own_path(file));
         let (cover, about) = (dir.join("0.png"), dir.join(ABOUT));
         let said = read_utf8(&about, TOML_LIMIT, Symlinks::Reject)
             .ok()

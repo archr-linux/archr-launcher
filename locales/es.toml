@@ -565,6 +565,12 @@
 "toast.theme_updates" = { one = "{count} actualización de tema", other = "{count} actualizaciones de temas" }
 "toast.module_update" = "Actualización de módulo: {name}"
 "toast.module_updates" = { one = "{count} actualización de módulo", other = "{count} actualizaciones de módulos" }
+"toast.card_items" = { one = "{count} elemento nuevo en la tarjeta", other = "{count} elementos nuevos en la tarjeta" }
+"toast.card_themes" = { one = "{count} tema", other = "{count} temas" }
+"toast.card_modules" = { one = "{count} módulo", other = "{count} módulos" }
+"toast.card_screens" = { one = "{count} pantalla de arranque", other = "{count} pantallas de arranque" }
+"toast.card_and" = "{a} y {b}"
+"toast.card_install" = "{what} para instalar"
 "settings.games_screen" = "PANTALLA DE JUEGOS"
 "settings.game_art" = "Carátulas"
 "settings.art_width" = "Ancho de la carátula"
@@ -982,7 +988,11 @@
 "store.rate_limited_detail" = "Inténtalo de nuevo en unos minutos. Las listas guardadas siguen abriendo."
 "store.failed" = "No se pudo contactar con GitHub."
 "store.empty" = "No se encontraron temas."
-"store.none_installed" = "Aún no hay temas instalados desde la tienda."
+"store.none_installed" = "Aún no hay temas instalados"
+"store.none_installed_detail" = "Copia el archivo del tema a la carpeta themes de la tarjeta de juegos"
+"store.card_folder" = "carpeta {folder} de la tarjeta"
+"store.on_card" = "En la tarjeta"
+"store.no_network" = "Sin internet"
 "store.searching" = "Buscando temas"
 "store.loading" = "Cargando detalles"
 "store.updated_ago" = "Actualizado hace {count} min"
@@ -990,6 +1000,7 @@
 "store.removing" = "Quitando {name}"
 "store.wait" = "Descargando de GitHub. No apagues el equipo."
 "store.step_download" = "Descargar"
+"store.step_copy" = "Copiar"
 "store.step_check" = "Comprobar"
 "store.step_install" = "Instalar"
 "store.cancelled" = "Instalación cancelada"
@@ -1008,6 +1019,9 @@
 "store.too_big" = "El tema supera el tamaño que acepta la tienda."
 "store.name_taken" = "Ya existe una carpeta de tema con ese nombre que no vino de la tienda."
 "store.download_failed" = "La descarga no terminó. Revisa la red; la tienda acepta temas de hasta 128 MB."
+"store.damaged" = "El archivo está incompleto o dañado. Cópialo de nuevo a la tarjeta."
+"store.copy_failed" = "No se pudo copiar a la consola. Revisa el espacio libre."
+"store.file_changed" = "El archivo de la tarjeta cambió. Ábrelo de nuevo."
 # System updates (Settings › System › Updates)
 "start.update_ready" = { one = "Actualización · {count} paquete", other = "Actualización · {count} paquetes" }
 "start.store_updates" = { one = "{name} · {count} actualización", other = "{name} · {count} actualizaciones" }
@@ -1165,7 +1179,9 @@
 "modules.no_preview" = "Sin vista previa"
 "modules.searching" = "Buscando módulos"
 "modules.empty" = "No se encontró ningún módulo."
-"modules.none_installed" = "Aún no hay módulos instalados desde la tienda."
+"modules.none_installed" = "Aún no hay módulos instalados"
+"modules.none_installed_detail" = "Copia el archivo del módulo a la carpeta modules de la tarjeta de juegos"
+"modules.card_update" = "{from} → {to} en la tarjeta"
 "modules.perm_none" = "Sin acceso especial"
 "modules.perm_none_detail" = "Solo su carpeta y lecturas del sistema"
 "modules.perm_net" = "Red"
@@ -3112,6 +3128,7 @@
 "player.news.usb_eject" = "Los pendrives aparecen al instante; Expulsar avisa solo cuando es seguro"
 "player.news.update_card" = "Actualizaciones: la tarjeta de estado siempre muestra la versión"
 "player.news.launcher_fallback" = "Lanzador: sigue en el Clásico si el completo no puede abrir"
+"player.news.card_store" = "Instala temas, módulos y pantallas de arranque desde la tarjeta"
 "player.news.start_bios" = "Los juegos de Saturn pueden iniciar con la BIOS (Ajustes, Juegos)"
 "player.news.boot_screens" = "Elige la pantalla de arranque, con una tienda de pantallas"
 "player.news.refresh_rate" = "Tasa de refresco de la pantalla, del sistema y por juego"
@@ -4040,6 +4057,8 @@
 "webpanel.place.saves" = "Partidas guardadas"
 "webpanel.place.screenshots" = "Capturas"
 "webpanel.place.themes" = "Temas"
+"webpanel.place.modules" = "Módulos"
+"webpanel.place.bootscreens" = "Pantallas de arranque"
 "webpanel.place.music" = "Música"
 "webpanel.place.card2" = "Tarjeta 2"
 "webpanel.place.internal" = "Carpetas internas"

@@ -28,6 +28,9 @@ pub struct Modules {
     pub loading: bool,
     /// Locale key of the last store failure.
     pub problem: Option<&'static str>,
+    /// Just opened: without a network it shows the Installed tab, where the
+    /// games card's files are.
+    pub landing: bool,
     pub offer: Option<Offer>,
     /// The first permission shown on the permission page, and the last
     /// first one the page can show (the renderer knows the heights).
@@ -589,6 +592,7 @@ impl Settings {
         }
         if self.cursor == count + 1 && button == Button::A {
             self.open(Page::ModuleStore);
+            self.modules.landing = true;
             return Some(self.open_store_list(self.modules.tab, false));
         }
         let module = self.modules.view.modules.get(self.cursor)?.clone();
@@ -828,6 +832,7 @@ impl Settings {
             Button::L | Button::R => {
                 let step = if button == Button::L { 2 } else { 1 };
                 self.cursor = 0;
+                self.modules.landing = false;
                 return self.open_store_list(Tab::ALL[(tab + step) % 3], false);
             }
             Button::Y => return self.open_store_list(self.modules.tab, true),
@@ -885,6 +890,13 @@ impl Settings {
                     .iter()
                     .any(|(id, _)| *id == offer.card.id)
             })
+    }
+    /// The running install's steps.
+    pub fn module_steps(&self) -> &'static [&'static str; 3] {
+        match &self.modules.offer {
+            Some(offer) if offer.card.on_card => &super::store::COPY_STEPS,
+            _ => &super::store::INSTALL_STEPS,
+        }
     }
     /// The main button of the permission page, as a locale key.
     pub fn offer_action(&self) -> Option<&'static str> {
@@ -988,7 +1000,15 @@ impl Settings {
             } => {
                 if tab == modules.tab {
                     modules.loading = false;
-                    modules.problem = problem;
+                    // What is here says nothing of the network.
+                    let offline = modules.problem.filter(|key| *key == "store.offline");
+                    modules.problem = problem.or(offline.filter(|_| tab == Tab::Installed));
+                    if tab != Tab::Installed
+                        && std::mem::take(&mut modules.landing)
+                        && problem == Some("store.offline")
+                    {
+                        modules.tab = Tab::Installed;
+                    }
                 }
                 modules.cards[tab as usize] = cards;
                 if page == Page::ModuleStore {
@@ -1748,6 +1768,54 @@ mod tests {
         assert_eq!(state.page(), Page::Modules);
     }
 
+    #[test]
+    fn without_a_network_the_module_store_lands_on_what_is_here() {
+        let mut state = settings();
+        state.open(Page::Modules);
+        state.cursor = state.modules.view.modules.len() + 1;
+        assert_eq!(
+            state.handle(Button::A),
+            Effect::Module(Request::Store(StoreAction::List(Tab::Reviewed, false)))
+        );
+        let item = Card {
+            repo: "Cpu.tar.gz".into(),
+            id: "ajuste-cpu".into(),
+            on_card: true,
+            ..Card::default()
+        };
+        let here = StoreReply::Listed {
+            tab: Tab::Installed,
+            cards: vec![item.clone()],
+            problem: None,
+        };
+        let offline = |tab| StoreReply::Listed {
+            tab,
+            cards: Vec::new(),
+            problem: Some("store.offline"),
+        };
+        state.module_store_reply(here.clone());
+        assert!(state.modules.loading, "GitHub has not answered yet");
+        state.module_store_reply(offline(Tab::Reviewed));
+        assert_eq!(state.modules.tab, Tab::Installed);
+        assert_eq!(state.modules.cards(), [item.clone()]);
+        state.module_store_reply(here);
+        assert_eq!(state.modules.problem, Some("store.offline"));
+        state.handle(Button::A);
+        state.module_store_reply(StoreReply::Offer(
+            item.source(),
+            Ok(Box::new(Offer {
+                card: item,
+                version: "1.0.0".into(),
+                ..Offer::default()
+            })),
+        ));
+        assert_eq!(state.offer_action(), Some("modules.allow_install"));
+        assert_eq!(state.module_steps()[0], "store.step_copy");
+        state.handle(Button::B);
+        state.handle(Button::L);
+        state.module_store_reply(offline(Tab::All));
+        assert_eq!(state.modules.tab, Tab::All, "the person chose it");
+    }
     #[test]
     fn the_store_offers_install_update_and_drops_late_answers() {
         let mut state = settings();

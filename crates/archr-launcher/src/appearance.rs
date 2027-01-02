@@ -5,7 +5,7 @@ use archr_ui::{appearance::Appearance, settings::Id, theme_dir, Theme, DEFAULT_T
 use std::{fs, path::PathBuf};
 
 pub(crate) const USER_THEMES: &str = "/storage/.config/archr-launcher/themes";
-const SYSTEM_THEMES: &str = "/usr/share/archr-launcher/themes";
+pub(crate) const SYSTEM_THEMES: &str = "/usr/share/archr-launcher/themes";
 
 /// The named theme and its directory, or the default when it cannot be
 /// found. Every theme starts from the installed default, fonts included.

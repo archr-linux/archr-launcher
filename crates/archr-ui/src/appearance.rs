@@ -103,6 +103,17 @@ pub fn ink_on(accent: Rgba) -> Rgba {
         rgb(0x000000)
     }
 }
+/// `accent` as small text on `ground`: moved towards `text` until it reads.
+pub(crate) fn accent_text(accent: Rgba, text: Rgba, ground: Rgba) -> Rgba {
+    let ground = luminance(ground);
+    (0..=10u8)
+        .map(|part| mix(accent, text, f32::from(part) / 10.))
+        .find(|ink| {
+            let ink = luminance(*ink);
+            (ink.max(ground) + 0.05) / (ink.min(ground) + 0.05) >= 4.5
+        })
+        .unwrap_or(text)
+}
 /// `#RRGGBB` (or `RRGGBB`) as 0xRRGGBB.
 pub fn parse_hex(text: &str) -> Option<u32> {
     let digits = text.strip_prefix('#').unwrap_or(text);
@@ -386,6 +397,22 @@ mod tests {
         assert_eq!(violet.highlight_text, rgb(0xFFFFFF));
         let amber = look("amber", "", "").apply(&theme);
         assert_eq!(amber.highlight_text, rgb(0));
+    }
+    #[test]
+    fn accent_text_reads_on_any_ground() {
+        let (white, dark, light) = (rgb(0xFFFFFF), rgb(0x17171C), rgb(0xF4F1EA));
+        let blue = rgb(0x0A84FF);
+        assert_eq!(accent_text(blue, white, dark), blue);
+        let contrast = |ink, ground| {
+            let (a, b) = (luminance(ink) + 0.05, luminance(ground) + 0.05);
+            a.max(b) / a.min(b)
+        };
+        for (accent, text, ground) in [
+            (rgb(0x0F380F), white, dark),
+            (rgb(0xFFC93C), rgb(0x1F1B16), light),
+        ] {
+            assert!(contrast(accent_text(accent, text, ground), ground) >= 4.5);
+        }
     }
     #[test]
     fn ink_follows_contrast_and_keeps_the_stock_accents() {

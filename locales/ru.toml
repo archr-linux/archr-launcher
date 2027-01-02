@@ -565,6 +565,12 @@
 "toast.theme_updates" = { one = "{count} обновление тем", few = "{count} обновления тем", many = "{count} обновлений тем", other = "{count} обновления тем" }
 "toast.module_update" = "Обновление модуля: {name}"
 "toast.module_updates" = { one = "{count} обновление модулей", few = "{count} обновления модулей", many = "{count} обновлений модулей", other = "{count} обновления модулей" }
+"toast.card_items" = { one = "{count} новый файл на карте", few = "{count} новых файла на карте", many = "{count} новых файлов на карте", other = "{count} новых файла на карте" }
+"toast.card_themes" = { one = "{count} тема", few = "{count} темы", many = "{count} тем", other = "{count} темы" }
+"toast.card_modules" = { one = "{count} модуль", few = "{count} модуля", many = "{count} модулей", other = "{count} модуля" }
+"toast.card_screens" = { one = "{count} экран загрузки", few = "{count} экрана загрузки", many = "{count} экранов загрузки", other = "{count} экрана загрузки" }
+"toast.card_and" = "{a} и {b}"
+"toast.card_install" = "Можно установить: {what}"
 "settings.games_screen" = "ЭКРАН ИГР"
 "settings.game_art" = "Обложки"
 "settings.art_width" = "Ширина обложки"
@@ -982,7 +988,11 @@
 "store.rate_limited_detail" = "Попробуйте через несколько минут. Сохранённые списки открываются."
 "store.failed" = "Не удалось связаться с GitHub."
 "store.empty" = "Темы не найдены."
-"store.none_installed" = "Из магазина ещё не установлено ни одной темы."
+"store.none_installed" = "Тем пока нет"
+"store.none_installed_detail" = "Скопируйте файл темы в папку themes на карте с играми"
+"store.card_folder" = "папка {folder} на карте"
+"store.on_card" = "На карте"
+"store.no_network" = "Нет интернета"
 "store.searching" = "Поиск тем"
 "store.loading" = "Загрузка сведений"
 "store.updated_ago" = "Обновлено {count} мин назад"
@@ -990,6 +1000,7 @@
 "store.removing" = "Удаление: {name}"
 "store.wait" = "Загрузка с GitHub. Не выключайте устройство."
 "store.step_download" = "Загрузка"
+"store.step_copy" = "Копирование"
 "store.step_check" = "Проверка"
 "store.step_install" = "Установка"
 "store.cancelled" = "Установка отменена"
@@ -1008,6 +1019,9 @@
 "store.too_big" = "Тема больше, чем допускает магазин."
 "store.name_taken" = "Уже есть папка темы с таким именем не из магазина."
 "store.download_failed" = "Загрузка не завершилась. Проверьте сеть; магазин принимает темы до 128 МБ."
+"store.damaged" = "Файл неполный или повреждён. Скопируйте его на карту ещё раз."
+"store.copy_failed" = "Не удалось скопировать на консоль. Проверьте свободное место."
+"store.file_changed" = "Файл на карте изменился. Откройте его ещё раз."
 # System updates (Settings › System › Updates)
 "start.update_ready" = { one = "Обновление · {count} пакет", few = "Обновление · {count} пакета", many = "Обновление · {count} пакетов", other = "Обновление · {count} пакета" }
 "start.store_updates" = { one = "{name} · {count} обновление", few = "{name} · {count} обновления", many = "{name} · {count} обновлений", other = "{name} · {count} обновления" }
@@ -1165,7 +1179,9 @@
 "modules.no_preview" = "Нет превью"
 "modules.searching" = "Поиск модулей"
 "modules.empty" = "Модули не найдены."
-"modules.none_installed" = "Из магазина пока ничего не установлено."
+"modules.none_installed" = "Модулей пока нет"
+"modules.none_installed_detail" = "Скопируйте файл модуля в папку modules на карте с играми"
+"modules.card_update" = "{from} → {to} на карте"
 "modules.perm_none" = "Без особого доступа"
 "modules.perm_none_detail" = "Только своя папка и данные системы"
 "modules.perm_net" = "Сеть"
@@ -3112,6 +3128,7 @@
 "player.news.usb_eject" = "Флешки видны сразу; «Извлечь» разрешает вынуть, только когда безопасно"
 "player.news.update_card" = "Обновления: карточка состояния всегда показывает версию"
 "player.news.launcher_fallback" = "Лаунчер: «Классический», если полный не запускается"
+"player.news.card_store" = "Темы, модули и экраны загрузки ставятся с карты без интернета"
 "player.news.start_bios" = "Игры Saturn можно запускать с BIOS (Настройки, Игры)"
 "player.news.boot_screens" = "Экран загрузки на выбор и магазин экранов"
 "player.news.refresh_rate" = "Частота обновления экрана для системы и отдельных игр"
@@ -4040,6 +4057,8 @@
 "webpanel.place.saves" = "Сохранения"
 "webpanel.place.screenshots" = "Снимки экрана"
 "webpanel.place.themes" = "Темы"
+"webpanel.place.modules" = "Модули"
+"webpanel.place.bootscreens" = "Экраны загрузки"
 "webpanel.place.music" = "Музыка"
 "webpanel.place.card2" = "Карта 2"
 "webpanel.place.internal" = "Внутренние папки"

@@ -1717,7 +1717,7 @@ fn store_preview(
     path
 }
 fn store_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
-    use crate::settings::store::{Card, Detail, Reply, Tab};
+    use crate::settings::store::{Card, Detail, Origin, Reply, Tab};
     let card =
         |owner: &str, repo: &str, name: &str, stars: u64, preview: Option<std::path::PathBuf>| {
             Card {
@@ -1728,6 +1728,7 @@ fn store_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
                 branch: "main".into(),
                 pushed: "2026-10-12".into(),
                 preview,
+                ..Card::default()
             }
         };
     let cards = vec![
@@ -1890,7 +1891,50 @@ fn store_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
     mine.error = None;
     mine.handle(Button::L);
     mine.store.loading = false;
+    let mut from_card = ready();
+    from_card.open(Page::Appearance);
+    from_card.open(Page::Store);
+    from_card.store.landing = true;
+    from_card
+        .values
+        .insert(Id::Theme, "archr-linux-solo".into());
+    let item = |file: &str, name: &str, art: &std::path::PathBuf| Card {
+        origin: Origin::Card,
+        theme: file.into(),
+        ..card("", file, name, 0, Some(art.clone()))
+    };
+    let art: Vec<_> = cards.iter().filter_map(|c| c.preview.clone()).collect();
+    from_card.store_reply(Reply::Installed(
+        ["archr-linux-solo", "0xMarduk-midnight"]
+            .map(|folder| (folder.to_owned(), "a".to_owned()))
+            .into_iter()
+            .collect(),
+        vec![
+            card("archr-linux", "solo", "Solo", 9, Some(art[0].clone())),
+            card(
+                "0xMarduk",
+                "midnight",
+                "Midnight Station",
+                4,
+                Some(art[1].clone()),
+            ),
+            item("pixel.zip", "Pixel Archer", &art[2]),
+            item("kalm.zip", "Kalm-Place", &art[3]),
+        ],
+    ));
+    from_card.store_reply(Reply::Listed {
+        tab: Tab::Popular,
+        cards: Vec::new(),
+        problem: Some("store.offline"),
+        fetched: None,
+    });
+    from_card.cursor = 2;
+    let mut none = from_card.clone();
+    none.store_reply(Reply::Installed(Default::default(), Vec::new()));
+    none.cursor = 0;
     vec![
+        ("loja-cartao", from_card),
+        ("loja-cartao-vazio", none),
         ("loja-grade", grid),
         ("loja-grade-rolada", lower),
         ("loja-detalhes-carregando", loading),
@@ -1980,6 +2024,7 @@ fn screen_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
         branch: "main".into(),
         pushed: "2027-01-01".into(),
         preview: Some(picture(art)),
+        ..Card::default()
     };
     let cards = [
         card("pixel-serra", "ridge", ("Ridge", "Serra"), 128, "ridge"),
@@ -2161,10 +2206,11 @@ fn capture_store() {
     ttf = sdl2::ttf::init().unwrap();
     creator = ui.canvas.texture_creator();
     let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
-    let theme = Theme::load(&themes.join("default"));
+    let skin = std::env::var("ARCHR_SKIN").unwrap_or_else(|_| "default".into());
+    let theme = Theme::load_over(&themes.join(&skin), &Theme::load(&themes.join("default")));
     let theme = theme.fitted(capture_size().0, capture_size().1);
     let images = tempfile::tempdir().unwrap();
-    ui.theme_dir = Some(themes.join("default"));
+    ui.theme_dir = Some(themes.join(&skin));
     ui.configure(&ttf, &creator, &theme, None).unwrap();
     ui.root = Some(images.path().to_path_buf());
     let pages = store_pages(images.path());
@@ -3055,7 +3101,7 @@ fn module_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
                 version: "1.0.2".into(),
                 stars,
                 reviewed,
-                digests: Vec::new(),
+                ..Card::default()
             }
         };
     let cards = vec![
@@ -3274,7 +3320,7 @@ fn module_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
         version: "1.0.0".into(),
         stars: 0,
         reviewed: true,
-        digests: Vec::new(),
+        ..Card::default()
     };
     let mut files_cards = vec![files_card.clone()];
     files_cards.extend(cards.iter().cloned());
@@ -3308,7 +3354,67 @@ fn module_pages(dir: &std::path::Path) -> Vec<(&'static str, Settings)> {
     info.info.device = "Game Console R36S Soysauce".into();
     info.info.kernel = "6.12.114".into();
     info.open(Page::Info);
+    let mut from_card = list.clone();
+    let mut here = module_view();
+    here.modules.truncate(2);
+    for (module, (id, source, version)) in here.modules.iter_mut().zip([
+        ("arquivos", "archr-linux/archr-module-arquivos", "0.5.0"),
+        ("itchio", "archr-linux/archr-module-itchio", "0.3.1"),
+    ]) {
+        module.id = id.into();
+        module.source = source.into();
+        module.version = version.into();
+        module.reviewed = true;
+    }
+    from_card.set_modules(std::sync::Arc::new(here));
+    from_card.cursor = 3;
+    from_card.handle(Button::A);
+    let item = |id: &str, name: &str, icon: &str, version: &str, reviewed| Card {
+        repo: format!("{id}.tar.gz"),
+        id: id.into(),
+        name: name.into(),
+        icon: icon.into(),
+        version: version.into(),
+        reviewed,
+        on_card: true,
+        ..Card::default()
+    };
+    from_card.module_store_reply(StoreReply::Listed {
+        tab: ModTab::Installed,
+        cards: vec![
+            Card {
+                owner: "archr-linux".into(),
+                on_card: false,
+                ..item("arquivos", "Arquivos", "folder", "0.5.0", false)
+            },
+            item("itchio", "Itch.io", "store", "0.4.0", true),
+            item(
+                "ajuste-cpu",
+                "Ajuste automático de CPU",
+                "cpu",
+                "1.2.0",
+                true,
+            ),
+            item("meu-modulo", "Meu módulo", "cpu", "0.1.0", false),
+        ],
+        problem: None,
+    });
+    from_card.module_store_reply(StoreReply::Listed {
+        tab: ModTab::Reviewed,
+        cards: Vec::new(),
+        problem: Some("store.offline"),
+    });
+    from_card.cursor = 2;
+    let mut nothing = from_card.clone();
+    nothing.cursor = 0;
+    nothing.module_store_reply(StoreReply::Listed {
+        tab: ModTab::Installed,
+        cards: Vec::new(),
+        problem: None,
+    });
     vec![
+        ("modulos-cartao", from_card),
+        ("modulos-cartao-vazio", nothing),
         ("sistema", system),
         ("informacoes", info),
         ("loja-modulo-fase2", api2),
@@ -3341,10 +3447,11 @@ fn capture_modules() {
     ttf = sdl2::ttf::init().unwrap();
     creator = ui.canvas.texture_creator();
     let themes = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../themes");
-    let theme = Theme::load(&themes.join("default"));
+    let skin = std::env::var("ARCHR_SKIN").unwrap_or_else(|_| "default".into());
+    let theme = Theme::load_over(&themes.join(&skin), &Theme::load(&themes.join("default")));
     let theme = theme.fitted(capture_size().0, capture_size().1);
     let images = tempfile::tempdir().unwrap();
-    ui.theme_dir = Some(themes.join("default"));
+    ui.theme_dir = Some(themes.join(&skin));
     ui.configure(&ttf, &creator, &theme, None).unwrap();
     ui.root = Some(images.path().to_path_buf());
     let pages = module_pages(images.path());

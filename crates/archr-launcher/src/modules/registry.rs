@@ -24,6 +24,9 @@ pub struct Dirs {
     pub settings: PathBuf,
     /// `module-data/<id>/`, the module's own writable folder.
     pub data: PathBuf,
+    /// The reviewed list that came with the launcher, for a console that
+    /// never had a network; its signature beside it (`.sig`).
+    pub shipped: Option<PathBuf>,
 }
 impl Dirs {
     pub fn new(base: &Path) -> Self {
@@ -32,7 +35,12 @@ impl Dirs {
             state: base.join("modules.toml"),
             settings: base.join("module-settings"),
             data: base.join("module-data"),
+            shipped: None,
         }
+    }
+    pub fn with_shipped(mut self, list: PathBuf) -> Self {
+        self.shipped = Some(list);
+        self
     }
     pub fn module(&self, id: &str) -> PathBuf {
         self.modules.join(id)

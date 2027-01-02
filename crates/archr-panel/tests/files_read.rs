@@ -28,12 +28,29 @@ fn names(v: &Value) -> Vec<&str> {
 fn only_the_places_this_console_has_are_offered() {
     let c = Console::new();
     assert_eq!(ids(&c, ""), ["games"]);
-    for d in ["bios", "savestates", "screenshots", "themes", "music"] {
+    for d in [
+        "bios",
+        "savestates",
+        "screenshots",
+        "themes",
+        "modules",
+        "bootscreens",
+        "music",
+    ] {
         std::fs::create_dir_all(c.at("/storage/roms").join(d)).unwrap();
     }
     assert_eq!(
         ids(&c, ""),
-        ["games", "bios", "saves", "screenshots", "themes", "music"]
+        [
+            "games",
+            "bios",
+            "saves",
+            "screenshots",
+            "themes",
+            "modules",
+            "bootscreens",
+            "music"
+        ]
     );
     // The second card's folder is always there; the card is not.
     std::fs::create_dir_all(c.at("/storage/games-external")).unwrap();

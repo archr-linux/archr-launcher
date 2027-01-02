@@ -8,7 +8,7 @@ jogos ou publicar na loja em **Configurações › Aparência › Tela de boot**
 ## Usar a própria tela
 
 Copie um arquivo para a pasta `bootscreens` do cartão de jogos
-(`/storage/roms/bootscreens`) e abra a aba **Instaladas**:
+(`/storage/roms/bootscreens`, ou a do segundo cartão) e abra a aba **Instaladas**:
 
 - o `.zip` que o conversor faz, com todos os tamanhos;
 - ou um `.anim` avulso que caiba na tela do aparelho.

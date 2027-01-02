@@ -691,7 +691,7 @@ fn whatsnew_is_this_versions() {
         VERSION, workspace,
         "the player's version is the workspace's"
     );
-    assert_eq!(VERSION, "0.26.0");
+    assert_eq!(VERSION, "0.27.0");
     assert!(news_for("0.18.9").is_some());
     assert!(news_for("0.21.0").is_some());
     let news = news_for(VERSION).expect("novidades.toml has this version");
@@ -700,6 +700,7 @@ fn whatsnew_is_this_versions() {
     assert!(news_for("0.19.0").is_some());
     assert!(news_for("0.20.0").is_some());
     let keys: Vec<&str> = news.items.iter().map(|(_, k)| k.as_str()).collect();
+    assert!(keys.contains(&"player.news.card_store"));
     assert!(keys.contains(&"player.news.start_bios"));
     assert!(keys.contains(&"player.news.ram_speed"));
     assert!(keys.contains(&"player.news.usb_eject"));

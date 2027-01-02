@@ -4,6 +4,8 @@
 #![cfg_attr(not(feature = "sdl"), allow(dead_code, unused_imports))]
 pub mod appearance;
 pub mod audio;
+pub mod card;
+pub mod cardnews;
 pub mod cheevos;
 pub mod compat_notice;
 pub mod convert;

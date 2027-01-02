@@ -19,6 +19,14 @@ Ellegance; o Grafite (`default`) continua sendo a base de que todo tema herda.
   sounds/             sons da interface .ogg/.wav (opcional, ver Sons)
 ```
 
+Pelo cartão de jogos, sem internet: copie o arquivo do tema (o `.zip` ou
+`.tar.gz` do GitHub, ou a pasta) para `themes/` do cartão
+(`/storage/roms/themes`, ou a do segundo cartão). Ele aparece na Loja de
+temas, aba Instalados, como "No cartão", com a capa e os detalhes, e instala
+com as mesmas conferências de um tema baixado. O arquivo do GitHub diz de que
+versão veio: com internet, a Loja reconhece o tema e avisa quando há outra.
+Desde o launcher 0.27.0.
+
 O tema aparece em Configurações › Aparência › Tema assim que a pasta existe.
 Pasta que o tema não traz vem do tema padrão instalado
 (`/usr/share/archr-launcher/themes/default/`): sem `fonts/` e sem chaves de
@@ -2907,7 +2915,7 @@ license = "CC BY 4.0"        # texto curto; o arquivo LICENSE também é instala
 min_launcher = "0.2.0"       # versão mínima do launcher; abaixo dela não instala
 ```
 
-`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.26.0`),
+`min_launcher` compara com a versão do **pacote** do launcher (hoje `0.27.0`),
 não com a versão do sistema que as Configurações mostram (`v3.3.1 · …`) nem
 com o número da API de temas (3.1). Um valor acima da versão do launcher
 instalado faz a Loja recusar o tema ("Este tema pede uma versão mais nova do

@@ -564,6 +564,12 @@
 "toast.theme_updates" = { other = "{count} 个主题更新" }
 "toast.module_update" = "模块更新：{name}"
 "toast.module_updates" = { other = "{count} 个模块更新" }
+"toast.card_items" = { other = "存储卡上有 {count} 个新项目" }
+"toast.card_themes" = { other = "{count} 个主题" }
+"toast.card_modules" = { other = "{count} 个模块" }
+"toast.card_screens" = { other = "{count} 个开机画面" }
+"toast.card_and" = "{a}和 {b}"
+"toast.card_install" = "可安装：{what}"
 "settings.games_screen" = "游戏界面"
 "settings.game_art" = "封面"
 "settings.art_width" = "封面宽度"
@@ -954,7 +960,11 @@
 "store.rate_limited_detail" = "请几分钟后重试。已保存的列表仍可打开。"
 "store.failed" = "无法连接 GitHub。"
 "store.empty" = "未找到主题。"
-"store.none_installed" = "尚未从商店安装主题。"
+"store.none_installed" = "尚未安装主题"
+"store.none_installed_detail" = "请将主题文件复制到游戏卡的 themes 文件夹"
+"store.card_folder" = "存储卡的 {folder} 文件夹"
+"store.on_card" = "在卡上"
+"store.no_network" = "无网络"
 "store.searching" = "正在搜索主题"
 "store.loading" = "正在加载详情"
 "store.updated_ago" = "{count} 分钟前更新"
@@ -962,6 +972,7 @@
 "store.removing" = "正在移除 {name}"
 "store.wait" = "正在从 GitHub 下载，请保持设备开机。"
 "store.step_download" = "下载"
+"store.step_copy" = "复制"
 "store.step_check" = "校验"
 "store.step_install" = "安装"
 "store.cancelled" = "已取消安装"
@@ -980,6 +991,9 @@
 "store.too_big" = "此主题超出商店允许的大小。"
 "store.name_taken" = "已有同名主题文件夹，且并非来自商店。"
 "store.download_failed" = "下载未完成。请检查网络。商店支持最大 128 MB 的主题。"
+"store.damaged" = "文件不完整或已损坏。请重新复制到存储卡。"
+"store.copy_failed" = "无法复制到主机。请检查可用空间。"
+"store.file_changed" = "存储卡上的文件已更改。请重新打开。"
 
 # Boot screens (Loja-telas, Loja-tela): what the theme store's texts do not say
 "settings.boot_screen" = "开机画面"
@@ -1166,7 +1180,9 @@
 "modules.no_preview" = "无预览"
 "modules.searching" = "正在搜索模块"
 "modules.empty" = "未找到模块。"
-"modules.none_installed" = "尚未从商店安装模块。"
+"modules.none_installed" = "尚未安装模块"
+"modules.none_installed_detail" = "请将模块文件复制到游戏卡的 modules 文件夹"
+"modules.card_update" = "卡上：{from} → {to}"
 "modules.perm_none" = "无特殊权限"
 "modules.perm_none_detail" = "仅访问自身文件夹和系统读数"
 "modules.perm_net" = "网络"
@@ -3119,6 +3135,7 @@
 "player.news.usb_eject" = "U盘插入后立即显示；弹出完成后才可安全拔出"
 "player.news.update_card" = "更新：状态卡片始终显示版本号"
 "player.news.launcher_fallback" = "启动器：完整版无法启动时保持经典版"
+"player.news.card_store" = "可从存储卡离线安装主题、模块和开机画面"
 "player.news.start_bios" = "土星游戏可使用 BIOS 启动（设置 › 游戏）"
 "player.news.boot_screens" = "可选择开机画面，并有画面商店"
 "player.news.refresh_rate" = "屏幕刷新率，可用于系统和单个游戏"
@@ -4047,6 +4064,8 @@
 "webpanel.place.saves" = "即时存档"
 "webpanel.place.screenshots" = "截图"
 "webpanel.place.themes" = "主题"
+"webpanel.place.modules" = "模块"
+"webpanel.place.bootscreens" = "开机画面"
 "webpanel.place.music" = "音乐"
 "webpanel.place.card2" = "第二张卡"
 "webpanel.place.internal" = "内部文件夹"

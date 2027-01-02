@@ -52,6 +52,7 @@ impl Ui<'_, '_> {
             let (glyph, ink) = match toast.kind {
                 Kind::Done => (Glyph::Check, theme.success),
                 Kind::Info => (Glyph::Info, theme.highlight_bg),
+                Kind::Card => (Glyph::SdCard, theme.highlight_bg),
                 Kind::Error => (Glyph::Alert, theme.warning),
             };
             // Two lines at most; the second ellipsizes what is left.

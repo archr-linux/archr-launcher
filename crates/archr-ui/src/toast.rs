@@ -18,6 +18,8 @@ pub enum Kind {
     Done,
     Info,
     Error,
+    /// Something of the games card.
+    Card,
 }
 /// The Notifications page's "Show" switches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

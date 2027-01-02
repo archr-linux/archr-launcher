@@ -302,6 +302,7 @@ pub struct Host {
     update_checked: Option<Instant>,
     update_ended: bool,
     theme_news: toasts::StoreNews,
+    card_news: Option<std::sync::mpsc::Receiver<crate::cardnews::Counts>>,
     module_news: toasts::StoreNews,
     settings_news: bool,
     scrape_outcome: Option<&'static str>,
@@ -529,6 +530,7 @@ impl Host {
         let update_check =
             (saved(Id::UpdateBoot) == "1").then(|| Instant::now() + UPDATE_CHECK_DELAY);
         // The theme store's badge looks with the system update, never before.
+        let card_news = crate::cardnews::watch(&paths);
         settings.watch_themes(update_check.map(|_| UPDATE_CHECK_DELAY));
         // The START menu's row, and the copy the Start shortcuts page edits.
         app.shortcuts = library.shortcuts().clone();
@@ -615,6 +617,7 @@ impl Host {
             update_checked: None,
             update_ended: false,
             theme_news: toasts::StoreNews::new(toasts::Shop::Themes),
+            card_news,
             module_news: toasts::StoreNews::new(toasts::Shop::Modules),
             settings_news,
             scrape_outcome: None,
@@ -1039,6 +1042,11 @@ impl Host {
         ];
         for toast in found.into_iter().flatten() {
             shell.toasts.push(toast, now);
+        }
+        while let Some(counts) = self.card_news.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            let toast = crate::cardnews::toast(&shell.catalog, counts);
+            shell.toasts.push(toast, now);
+            self.dirty = true;
         }
         if let Some(language) = &language {
             self.modules.language(language);

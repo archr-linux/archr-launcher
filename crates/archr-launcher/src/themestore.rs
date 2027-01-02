@@ -2,11 +2,13 @@
 //! call blocks; the settings worker runs them on the store lane. The contract
 //! for theme authors is in docs/temas.md ("Publicar na Loja de temas").
 use crate::github::{day, name_ok, owner_ok, unpack, GitHub, Rules, API, LOOKED, LOOK_EVERY};
+mod card;
+
 use archr_io::{atomic_publish, read_utf8, Symlinks};
 use archr_scraper::Http;
 use archr_ui::{
     progress::{Meter, Progress},
-    settings::store::{allowed, Action, Card, Detail, Reply, Tab, TOPIC},
+    settings::store::{allowed, Action, Card, Detail, Origin, Reply, Tab, TOPIC},
     Theme,
 };
 use serde::{Deserialize, Serialize};
@@ -40,7 +42,8 @@ const SCREENSHOTS: usize = 3;
 /// installed by the store and are never touched by it.
 pub(crate) const MANIFEST: &str = ".archr-store.toml";
 
-/// Where a store theme came from.
+/// Where a store theme came from; no owner: a file of the games card that
+/// GitHub knows nothing of, `repo` being its folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Manifest {
     pub owner: String,
@@ -55,8 +58,14 @@ impl Manifest {
     pub fn read(dir: &Path) -> Option<Self> {
         let text = read_utf8(&dir.join(MANIFEST), 4096, Symlinks::Reject).ok()?;
         let manifest: Self = toml::from_str(&text).ok()?;
-        (format!("{}-{}", manifest.owner, manifest.repo) == dir.file_name()?.to_str()?)
-            .then_some(manifest)
+        (manifest.folder() == dir.file_name()?.to_str()?).then_some(manifest)
+    }
+    pub fn folder(&self) -> String {
+        if self.owner.is_empty() {
+            self.repo.clone()
+        } else {
+            format!("{}-{}", self.owner, self.repo)
+        }
     }
 }
 
@@ -108,17 +117,17 @@ pub fn watch(
 /// allowed kinds only. Links, devices and the like are skipped; a path leaving
 /// the archive refuses the whole theme. Nothing is ever executed.
 pub fn extract(tarball: &[u8], into: &Path) -> Result<(), &'static str> {
-    let rules = Rules {
-        top: None,
-        keep: &allowed,
-        strict: false,
-        entries: MAX_ENTRIES,
-        bytes: EXTRACTED_LIMIT,
-        depth: MAX_DEPTH,
-        executable: None,
-    };
-    unpack(tarball, into, &rules)
+    unpack(tarball, into, &RULES)
 }
+const RULES: Rules = Rules {
+    top: None,
+    keep: &allowed,
+    strict: false,
+    entries: MAX_ENTRIES,
+    bytes: EXTRACTED_LIMIT,
+    depth: MAX_DEPTH,
+    executable: None,
+};
 
 /// Files under `dir` as theme-relative paths and sizes, links not followed.
 fn files(dir: &Path) -> Vec<(String, u64)> {
@@ -150,6 +159,8 @@ pub struct Shop {
     pub github: GitHub,
     /// User themes: /storage/.config/archr-launcher/themes.
     themes: PathBuf,
+    /// Where the games cards are, for the themes put there by hand.
+    paths: Option<crate::paths::Paths>,
 }
 
 impl Shop {
@@ -157,7 +168,13 @@ impl Shop {
         Self {
             github: GitHub::new(http, cache),
             themes,
+            paths: None,
         }
+    }
+    /// Also what is in `roms/themes` of the games cards.
+    pub fn with_card(mut self, paths: &crate::paths::Paths) -> Self {
+        self.paths = Some(paths.clone());
+        self
     }
     /// The system `curl`, hardened as for the scraper, held to GitHub.
     pub fn production(cache: PathBuf, themes: PathBuf) -> Self {
@@ -171,6 +188,7 @@ impl Shop {
             "updated"
         };
         let (repos, problem, fetched) = self.github.search(TOPIC, sort, refresh);
+        self.correct(repos.as_deref().unwrap_or_default());
         let cards = repos
             .unwrap_or_default()
             .into_iter()
@@ -224,6 +242,11 @@ impl Shop {
     /// What the latest release (or the default branch) holds; an installed
     /// theme is described from its folder when GitHub cannot be reached.
     pub fn detail(&self, card: &Card) -> Result<Detail, &'static str> {
+        match card.origin {
+            Origin::Store => {}
+            Origin::Card => return self.card_detail(card),
+            Origin::Console => return self.local(card).ok_or("store.invalid"),
+        }
         if !card_ok(card) {
             return Err("store.invalid");
         }
@@ -291,7 +314,10 @@ impl Shop {
     }
     fn local(&self, card: &Card) -> Option<Detail> {
         let dir = self.themes.join(card.folder());
-        let manifest = Manifest::read(&dir)?;
+        let manifest = match Manifest::read(&dir) {
+            None if card.origin == Origin::Console => Manifest::default(),
+            manifest => manifest?,
+        };
         let source = read_utf8(&dir.join("theme.toml"), TOML_LIMIT, Symlinks::Reject).ok()?;
         let mut detail = Detail::describe(
             card.clone(),
@@ -315,9 +341,14 @@ impl Shop {
         detail.tree = manifest.tree;
         Some(detail)
     }
-    /// Themes the store installed: folder with content id, and their cards.
+    /// The Installed tab: the store's themes (folder with content id, and
+    /// their cards), those put in the themes folder by hand, and what the
+    /// games card has to install.
     pub fn installed(&self) -> Reply {
-        let (map, cards) = self.records();
+        let (map, mut cards) = self.records();
+        cards.extend(self.by_hand());
+        cards.sort_by_key(|card| card.folder());
+        cards.extend(self.on_card().into_iter().map(|(card, _)| card));
         Reply::Installed(map, cards)
     }
     fn records(&self) -> (BTreeMap<String, String>, Vec<Card>) {
@@ -334,7 +365,14 @@ impl Shop {
                 .map(|table| Theme::parse(&table).name)
                 .unwrap_or_default();
             let preview = dir.join("preview.png");
+            let own = manifest.owner.is_empty();
             let card = Card {
+                origin: if own { Origin::Console } else { Origin::Store },
+                theme: if own {
+                    manifest.repo.clone()
+                } else {
+                    String::new()
+                },
                 owner: manifest.owner,
                 repo: manifest.repo,
                 name,
@@ -365,7 +403,7 @@ impl Shop {
             saved.map(|(body, _)| body)
         };
         let mut latest = BTreeMap::new();
-        for card in &cards {
+        for card in cards.iter().filter(|c| c.origin == Origin::Store) {
             let (folder, repo) = (
                 card.folder(),
                 format!("{API}/repos/{}/{}", card.owner, card.repo),
@@ -413,6 +451,9 @@ impl Shop {
         report: &mut dyn FnMut(Progress),
     ) -> Result<(), &'static str> {
         let card = &detail.card;
+        if card.origin == Origin::Card {
+            return self.install_from_card(detail, report);
+        }
         if !card_ok(card) || !name_ok(&detail.reference) {
             return Err("store.invalid");
         }
@@ -448,13 +489,41 @@ impl Shop {
             step: 1,
             transfer: None,
         });
-        let fail = |_: io::Error| "store.failed";
-        fs::create_dir_all(&self.themes).map_err(fail)?;
-        let staging = tempfile::Builder::new()
-            .prefix(".store-")
-            .tempdir_in(&self.themes)
-            .map_err(fail)?;
+        let staging = self.staging()?;
         extract(&tarball, staging.path())?;
+        let manifest = Manifest {
+            owner: card.owner.clone(),
+            repo: card.repo.clone(),
+            branch: card.branch.clone(),
+            reference: detail.reference.clone(),
+            tree: detail.tree.clone(),
+            date: detail.date.clone(),
+            stars: card.stars,
+        };
+        self.place(staging, manifest, report)
+    }
+    fn staging(&self) -> Result<tempfile::TempDir, &'static str> {
+        fs::create_dir_all(&self.themes)
+            .and_then(|()| {
+                tempfile::Builder::new()
+                    .prefix(".store-")
+                    .tempdir_in(&self.themes)
+            })
+            .map_err(|_| "store.failed")
+    }
+    /// Checks the unpacked theme and swaps it in under its manifest's name.
+    fn place(
+        &self,
+        staging: tempfile::TempDir,
+        mut manifest: Manifest,
+        report: &mut dyn FnMut(Progress),
+    ) -> Result<(), &'static str> {
+        let fail = |_: io::Error| "store.failed";
+        let target = self.themes.join(manifest.folder());
+        let ours = Manifest::read(&target).is_some();
+        if target.exists() && !ours {
+            return Err("store.name_taken");
+        }
         let source = read_utf8(
             &staging.path().join("theme.toml"),
             TOML_LIMIT,
@@ -462,20 +531,10 @@ impl Shop {
         )
         .map_err(|_| "store.invalid")?;
         let files = files(staging.path());
-        Detail::describe(card.clone(), &source, &files, "0").map_err(|_| "store.invalid")?;
-        let manifest = Manifest {
-            owner: card.owner.clone(),
-            repo: card.repo.clone(),
-            branch: card.branch.clone(),
-            reference: detail.reference.clone(),
-            tree: detail.tree.clone(),
-            date: if detail.date.is_empty() {
-                now_day()
-            } else {
-                detail.date.clone()
-            },
-            stars: card.stars,
-        };
+        Detail::describe(Card::default(), &source, &files, "0").map_err(|_| "store.invalid")?;
+        if manifest.date.is_empty() {
+            manifest.date = now_day();
+        }
         let text = toml::to_string(&manifest).map_err(|_| "store.failed")?;
         report(Progress {
             step: 2,
@@ -533,12 +592,16 @@ impl Shop {
             self.github.cancelled();
         }
         match action {
-            Action::List(Tab::Installed, _) => vec![self.installed()],
+            Action::List(Tab::Installed, _) => {
+                self.to_look(queue);
+                vec![self.installed()]
+            }
             Action::List(tab, refresh) => {
                 let listed = self.list(tab, refresh);
                 if let Reply::Listed { cards, .. } = &listed {
                     *queue = cards.iter().cloned().collect();
                 }
+                self.to_look(queue);
                 vec![self.installed(), listed]
             }
             Action::Open(card) => {

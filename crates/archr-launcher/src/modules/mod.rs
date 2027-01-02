@@ -148,9 +148,10 @@ pub struct Config {
 impl Config {
     /// The device's sandbox, or the plain runner for a fixture root.
     pub fn production(paths: &crate::paths::Paths, language: &str) -> Self {
-        let dirs = Dirs::new(&paths.store);
+        let dirs = Dirs::new(&paths.store).with_shipped(paths.at(store::SHIPPED));
         let shop = store::Shop::production(paths.cache.join("store/modules"), dirs.clone())
-            .with_systems(paths.systems.clone());
+            .with_systems(paths.systems.clone())
+            .with_card(paths);
         let (executor, direct, userdb): (Arc<dyn Executor>, _, _) = if paths.root.is_some() {
             log::warn!("Modules run without a sandbox (fixture root)");
             let direct = Arc::new(Direct::default());

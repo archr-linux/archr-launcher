@@ -565,6 +565,12 @@
 "toast.theme_updates" = { one = "{count} atualização de tema", other = "{count} atualizações de temas" }
 "toast.module_update" = "Atualização de módulo: {name}"
 "toast.module_updates" = { one = "{count} atualização de módulo", other = "{count} atualizações de módulos" }
+"toast.card_items" = { one = "{count} item novo no cartão", other = "{count} itens novos no cartão" }
+"toast.card_themes" = { one = "{count} tema", other = "{count} temas" }
+"toast.card_modules" = { one = "{count} módulo", other = "{count} módulos" }
+"toast.card_screens" = { one = "{count} tela de boot", other = "{count} telas de boot" }
+"toast.card_and" = "{a} e {b}"
+"toast.card_install" = "{what} para instalar"
 "settings.games_screen" = "TELA DE JOGOS"
 "settings.game_art" = "Capas"
 "settings.art_width" = "Largura da capa"
@@ -982,7 +988,11 @@
 "store.rate_limited_detail" = "Tente de novo em alguns minutos. As listas já salvas continuam abrindo."
 "store.failed" = "Não foi possível falar com o GitHub."
 "store.empty" = "Nenhum tema encontrado."
-"store.none_installed" = "Nenhum tema instalado pela loja ainda."
+"store.none_installed" = "Nenhum tema instalado ainda"
+"store.none_installed_detail" = "Copie o arquivo do tema para a pasta themes do cartão de jogos"
+"store.card_folder" = "pasta {folder} do cartão"
+"store.on_card" = "No cartão"
+"store.no_network" = "Sem internet"
 "store.searching" = "Buscando temas"
 "store.loading" = "Carregando detalhes"
 "store.updated_ago" = "Atualizado há {count} min"
@@ -990,6 +1000,7 @@
 "store.removing" = "Removendo {name}"
 "store.wait" = "Baixando do GitHub. Não desligue o aparelho."
 "store.step_download" = "Baixar"
+"store.step_copy" = "Copiar"
 "store.step_check" = "Conferir"
 "store.step_install" = "Instalar"
 "store.cancelled" = "Instalação cancelada"
@@ -1008,6 +1019,9 @@
 "store.too_big" = "O tema passa do tamanho que a loja aceita."
 "store.name_taken" = "Já existe uma pasta de tema com esse nome que não veio da loja."
 "store.download_failed" = "O download não terminou. Confira a rede; a loja aceita temas de até 128 MB."
+"store.damaged" = "O arquivo está incompleto ou estragado. Copie-o de novo para o cartão."
+"store.copy_failed" = "Não foi possível copiar para o aparelho. Confira o espaço livre."
+"store.file_changed" = "O arquivo do cartão mudou. Abra-o de novo."
 # System updates (Settings › System › Updates)
 "start.update_ready" = { one = "Atualização · {count} pacote", other = "Atualização · {count} pacotes" }
 "start.store_updates" = { one = "{name} · {count} atualização", other = "{name} · {count} atualizações" }
@@ -1165,7 +1179,9 @@
 "modules.no_preview" = "Sem prévia"
 "modules.searching" = "Buscando módulos"
 "modules.empty" = "Nenhum módulo encontrado."
-"modules.none_installed" = "Nenhum módulo instalado pela loja ainda."
+"modules.none_installed" = "Nenhum módulo instalado ainda"
+"modules.none_installed_detail" = "Copie o arquivo do módulo para a pasta modules do cartão de jogos"
+"modules.card_update" = "{from} → {to} no cartão"
 "modules.perm_none" = "Sem acesso especial"
 "modules.perm_none_detail" = "Só a própria pasta e leituras do sistema"
 "modules.perm_net" = "Rede"
@@ -3112,6 +3128,7 @@
 "player.news.usb_eject" = "Pendrives aparecem na hora; Ejetar só libera quando é seguro"
 "player.news.update_card" = "Atualizações: o cartão de estado sempre mostra a versão"
 "player.news.launcher_fallback" = "Launcher: fica no Clássico quando o completo não consegue abrir"
+"player.news.card_store" = "Instale temas, módulos e telas de boot pelo cartão, sem internet"
 "player.news.start_bios" = "Jogos de Saturn podem iniciar com a BIOS (Configurações, Jogos)"
 "player.news.boot_screens" = "Escolha a tela que aparece ao ligar, com uma loja de telas"
 "player.news.refresh_rate" = "Taxa de atualização da tela, para o sistema e por jogo"
@@ -4040,6 +4057,8 @@
 "webpanel.place.saves" = "Saves"
 "webpanel.place.screenshots" = "Capturas"
 "webpanel.place.themes" = "Temas"
+"webpanel.place.modules" = "Módulos"
+"webpanel.place.bootscreens" = "Telas de boot"
 "webpanel.place.music" = "Músicas"
 "webpanel.place.card2" = "Cartão 2"
 "webpanel.place.internal" = "Pastas internas"

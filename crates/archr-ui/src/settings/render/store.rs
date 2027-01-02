@@ -3,7 +3,10 @@
 //! every settings page; names and authors come from GitHub and are clipped
 //! like game names.
 use super::*;
-use crate::settings::store::{Card, Shelf, Tab, COLUMNS, SYSTEM_SCREEN};
+use crate::{
+    appearance::accent_text,
+    settings::store::{Card, Origin, Shelf, Tab, COLUMNS, SYSTEM_SCREEN},
+};
 use std::path::Path;
 
 const TABS: (f32, f32) = (48., 22.);
@@ -152,11 +155,12 @@ impl View<'_, '_, '_> {
     pub(super) fn store_grid(&mut self, state: &Settings) -> Result<(), String> {
         let store = state.shop();
         let keys = Tab::ALL.map(|tab| store.shelf.key(tab.key()));
-        self.tabs(
-            &keys,
-            store.tab as usize,
-            &format!("store.source|topic={}", store.shelf.topic()),
-        )?;
+        let note = match (store.tab, store.shelf) {
+            (Tab::Installed, Shelf::Themes) => "store.card_folder|folder=themes".into(),
+            (Tab::Installed, Shelf::Screens) => "store.card_folder|folder=bootscreens".into(),
+            _ => format!("store.source|topic={}", store.shelf.topic()),
+        };
+        self.tabs(&keys, store.tab as usize, &note)?;
         let cards = store.cards();
         if cards.is_empty() {
             return self.grid_message(state);
@@ -210,13 +214,18 @@ impl View<'_, '_, '_> {
         )?;
         let line = (y + 80., 18.);
         let right = x + w - 8.;
-        let left = if let Some(badge) = state.shop().badge(card) {
+        let left = if let Some((badge, open)) = state.store_badge(card) {
             let badge = self.tr(badge);
+            let ink = if open {
+                accent_text(theme.highlight_bg, theme.text, theme.surface)
+            } else {
+                theme.success
+            };
             let width = self.span(&badge, Face::Regular, 11.)?;
             self.text(
                 (right - width, line.0, width + 1., line.1),
                 &badge,
-                (11., theme.success, Align::Right),
+                (11., ink, Align::Right),
             )?;
             right - width
         } else {
@@ -225,13 +234,20 @@ impl View<'_, '_, '_> {
         let title = card.title(self.ui.shell.catalog.language()).to_owned();
         let owner = match card.folder().as_str() {
             SYSTEM_SCREEN => "archr-linux".to_owned(),
+            _ if card.origin == Origin::Console => card.theme.clone(),
             _ if card.local() => self.tr("screens.on_card"),
             _ => card.owner.clone(),
         };
+        // A long name gets smaller before it is cut.
+        let room = left - x - 14.;
+        let mut size = 14.;
+        while size > 12. && self.span(&title, Face::Semibold, size)? > room {
+            size -= 1.;
+        }
         self.plain(
             &title,
-            (x + 8., line.0, left - x - 14., line.1),
-            (Face::Semibold, 14., theme.text),
+            (x + 8., line.0, room, line.1),
+            (Face::Semibold, size, theme.text),
         )?;
         self.plain(
             &owner,
@@ -262,6 +278,11 @@ impl View<'_, '_, '_> {
             return Ok(());
         }
         let (glyph, title, detail) = match store.problem {
+            _ if store.tab == Tab::Installed => (
+                Glyph::SdCard,
+                "store.none_installed",
+                Some("store.none_installed_detail"),
+            ),
             Some("store.offline") => (
                 Glyph::WifiOff,
                 "store.offline",
@@ -273,9 +294,18 @@ impl View<'_, '_, '_> {
                 Some("store.rate_limited_detail"),
             ),
             Some(key) => (Glyph::WifiOff, key, None),
-            None if store.tab == Tab::Installed => (Glyph::Palette, "store.none_installed", None),
             None => (Glyph::Palette, store.shelf.key("store.empty"), None),
         };
+        self.empty_store(glyph, title, detail)
+    }
+    /// Why a store tab shows nothing, in its panel.
+    pub(super) fn empty_store(
+        &mut self,
+        glyph: Glyph,
+        title: &str,
+        detail: Option<&str>,
+    ) -> Result<(), String> {
+        let theme = self.theme;
         self.panel((20., GRID_TOP, 600., 150.), false)?;
         let icon = self.rect((302., GRID_TOP + 22., 36., 36.));
         self.ui.icon(glyph, icon, theme.muted)?;
@@ -305,6 +335,9 @@ impl View<'_, '_, '_> {
             let address = format!("github.com/{}/{}", card.owner, card.repo);
             let width = self.span(&address, Face::Regular, 13.).ok()?;
             return (width <= room).then_some(address);
+        }
+        if store.tab == Tab::Installed && store.problem == Some("store.offline") {
+            return Some(self.tr("store.no_network"));
         }
         if let Some(problem) = store.problem.filter(|_| !store.cards().is_empty()) {
             return Some(self.tr(problem));

@@ -2,6 +2,8 @@
 //! their latest release (module.toml, preview.png, `<id>-<version>.tar.gz`),
 //! the reviewed list the project publishes, and installs that check every
 //! byte before anything lands in `modules/` (docs/modulos.md, "Loja").
+mod card;
+
 use super::{
     manifest::{self, Manifest},
     registry::{self, Dirs, State},
@@ -16,7 +18,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, VecDeque},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc, RwLock,
@@ -46,6 +48,11 @@ pub const REVIEW_KEY: [u8; 32] = [
 /// (a new device, a wiped `modules-reviewed.serial`): raise it at release
 /// time to the serial then published.
 pub const MIN_SERIAL: u64 = 5;
+/// The reviewed list of the day the launcher was packaged.
+pub const SHIPPED: &str = "/usr/share/archr-launcher/modules-reviewed.json";
+/// The source recorded for a module of the games card that is not on the
+/// reviewed list: no repository, so never updated on its own.
+pub const CARD: &str = "card";
 /// `reviewed.json.sig`: the Ed25519 signature of the whole `reviewed.json`,
 /// 64 bytes as 128 hex digits (one line; spaces and line ends ignored).
 pub fn signed(body: &[u8], signature: &[u8], key: &[u8; 32]) -> bool {
@@ -90,6 +97,14 @@ pub struct Installed {
     pub granted: Vec<String>,
 }
 
+/// Where a package comes from and what it is.
+struct Package {
+    source: String,
+    size: u64,
+    digest: String,
+    reviewed: bool,
+}
+
 /// One release asset.
 #[derive(Clone, Debug)]
 struct Asset {
@@ -109,6 +124,8 @@ pub struct Shop {
     systems: Option<PathBuf>,
     /// A different reviewed list was kept since the last `kept_new_list`.
     new_list: AtomicBool,
+    /// Where the games cards are, for the modules put there by hand.
+    paths: Option<crate::paths::Paths>,
 }
 impl Shop {
     pub fn new(http: Box<dyn Http>, cache: PathBuf, dirs: Dirs) -> Self {
@@ -119,7 +136,13 @@ impl Shop {
             language: Arc::new(RwLock::new("en".into())),
             new_list: AtomicBool::new(false),
             systems: None,
+            paths: None,
         }
+    }
+    /// Also what is in `roms/modules` of the games cards.
+    pub fn with_card(mut self, paths: &crate::paths::Paths) -> Self {
+        self.paths = Some(paths.clone());
+        self
     }
     /// The catalog that names the systems of `install`.
     pub fn with_systems(mut self, catalog: PathBuf) -> Self {
@@ -251,7 +274,7 @@ impl Shop {
         if tab == Tab::Installed {
             return StoreReply::Listed {
                 tab,
-                cards: self.installed(),
+                cards: self.here(),
                 problem: None,
             };
         }
@@ -298,7 +321,10 @@ impl Shop {
             .modules
             .iter()
             .filter_map(|(id, record)| {
-                let (owner, repo) = record.source.split_once('/')?;
+                let (owner, repo) = match record.source.as_str() {
+                    CARD => ("", id.as_str()),
+                    source => source.split_once('/')?,
+                };
                 let module = registry::Installed::read(&self.dirs.module(id), &language);
                 let manifest = module.manifest.as_ref()?;
                 Some(Card {
@@ -355,6 +381,9 @@ impl Shop {
     /// The permission page: what the latest release asks for, checked
     /// against its tag, its assets and this device.
     pub fn offer(&self, card: &Card) -> Result<Offer, &'static str> {
+        if card.owner.is_empty() {
+            return self.card_offer(card);
+        }
         let (manifest, tag, assets) = self.manifest(card)?;
         let package = assets
             .get(&format!("{}-{}.tar.gz", manifest.id, manifest.version))
@@ -368,8 +397,38 @@ impl Shop {
                 .join("preview.png");
             self.github.picture(&asset.url, &path)
         });
+        let reviewed = self
+            .reviewed()
+            .unwrap_or_default()
+            .iter()
+            .any(|(repo, digest)| *repo == card.source() && same_digest(digest, &package.digest));
+        let from = Package {
+            source: card.source(),
+            size: package.size,
+            digest: package.digest.clone(),
+            reviewed,
+        };
+        Ok(self.describe(card, &manifest, from, preview))
+    }
+    /// What installing this package would mean on this device.
+    fn describe(
+        &self,
+        card: &Card,
+        manifest: &Manifest,
+        from: Package,
+        preview: Option<PathBuf>,
+    ) -> Offer {
         let records = self.records();
         let record = records.modules.get(&manifest.id);
+        // One put there from the card may become the reviewed one it is.
+        let same =
+            |r: &registry::Record| r.source == from.source || (r.source == CARD && from.reviewed);
+        // What came from the card belongs to no repository, and a file of the
+        // card may replace what nobody reviewed: as a new install, with all
+        // it asks for on the page.
+        let free = |r: &registry::Record| {
+            r.source == CARD || (from.source == CARD && !self.trusted(&r.source))
+        };
         let compatible = manifest::api_ok(manifest.api_version)
             && !archr_ui::settings::store::newer(&manifest.min_launcher, env!("CARGO_PKG_VERSION"));
         let blocked = match record {
@@ -377,9 +436,7 @@ impl Shop {
             Some(r) if r.source.is_empty() && self.dirs.module(&manifest.id).exists() => {
                 Some("modules.name_taken")
             }
-            Some(r) if !r.source.is_empty() && r.source != card.source() => {
-                Some("modules.other_source")
-            }
+            Some(r) if !r.source.is_empty() && !same(r) && !free(r) => Some("modules.other_source"),
             _ => None,
         };
         let granted = record.map(|r| r.granted.clone()).unwrap_or_default();
@@ -389,13 +446,11 @@ impl Shop {
             // the Loja offers it again.
             super::system_app::enabled(None, record).then(|| {
                 record
-                    .filter(|r| r.source == card.source() && !r.version.is_empty())
+                    .filter(|r| same(r) && !r.version.is_empty())
                     .map_or_else(|| manifest.version.clone(), |r| r.version.clone())
             })
         } else {
-            record
-                .filter(|r| r.source == card.source())
-                .map(|r| r.version.clone())
+            record.filter(|r| same(r)).map(|r| r.version.clone())
         };
         let names = registry::system_names(self.systems.as_deref());
         // Access permissions only, without what it adds to the screens.
@@ -422,39 +477,34 @@ impl Shop {
             // new too: the user sees them, and an update on its own never
             // brings them.
             let old = registry::Installed::read(&self.dirs.module(&manifest.id), "en").manifest;
-            added.extend(new_surface(&manifest, old.as_ref()));
+            added.extend(new_surface(manifest, old.as_ref()));
             (added, access(kept))
         } else {
             (Vec::new(), Vec::new())
         };
-        let reviewed = self
-            .reviewed()
-            .unwrap_or_default()
-            .iter()
-            .any(|(repo, digest)| *repo == card.source() && same_digest(digest, &package.digest));
-        Ok(Offer {
+        Offer {
             card: Card {
                 id: manifest.id.clone(),
                 name: plain(manifest.name.as_ref(), &self.lang()),
                 description: plain(manifest.description.as_ref(), &self.lang()),
                 icon: manifest.icon.clone().unwrap_or_default(),
                 version: manifest.version.clone(),
-                reviewed,
+                reviewed: from.reviewed,
                 ..card.clone()
             },
             version: manifest.version.clone(),
             author: manifest.author.clone(),
             license: manifest.license.clone(),
-            size: package.size,
-            digest: package.digest.clone(),
-            permissions: registry::permissions(&manifest, &names),
+            size: from.size,
+            digest: from.digest,
+            permissions: registry::permissions(manifest, &names),
             added,
             kept,
             preview,
             installed,
-            reviewed,
+            reviewed: from.reviewed,
             blocked,
-        })
+        }
     }
     /// module.toml of the latest release: parsed, with its tag and assets.
     fn manifest(
@@ -516,6 +566,9 @@ impl Shop {
             return Err(blocked);
         }
         let card = &offer.card;
+        if card.owner.is_empty() {
+            return self.install_from_card(offer, report);
+        }
         let (manifest, tag, assets) = self.manifest(card)?;
         if manifest.id != card.id || manifest.version != offer.version {
             return Err("modules.invalid");
@@ -568,6 +621,26 @@ impl Shop {
             step: 2,
             transfer: None,
         });
+        let shown = self.standalone(card, &tag, &assets)?;
+        let from = (card.source(), package.digest.clone());
+        self.land(&manifest, &shown, from, &|into, rules| {
+            let rules = Rules {
+                top: Some(id),
+                ..*rules
+            };
+            unpack(&tarball, into, &rules)
+        })
+    }
+    /// Unpacks beside the module, checks it against the module.toml the
+    /// user was `shown`, and swaps it in.
+    fn land(
+        &self,
+        manifest: &Manifest,
+        shown: &[u8],
+        (source, digest): (String, String),
+        unpack: &dyn Fn(&Path, &Rules) -> Result<(), &'static str>,
+    ) -> Result<Installed, &'static str> {
+        let id = &manifest.id;
         let fail = |_: std::io::Error| "store.failed";
         let modules = &self.dirs.modules;
         fs::create_dir_all(modules).map_err(fail)?;
@@ -577,7 +650,7 @@ impl Shop {
         fs::create_dir_all(&unpacked).map_err(fail)?;
         let result = (|| {
             let rules = Rules {
-                top: Some(id),
+                top: None,
                 keep: &|_, _| true,
                 strict: true,
                 entries: ENTRIES,
@@ -587,8 +660,7 @@ impl Shop {
                 executable: (manifest.runtime != manifest::Runtime::System)
                     .then_some(manifest.entry.as_str()),
             };
-            unpack(&tarball, &unpacked, &rules).map_err(module_key)?;
-            let shown = self.standalone(card, &tag, &assets)?;
+            unpack(&unpacked, &rules).map_err(module_key)?;
             let packed = read_bytes(&unpacked.join(manifest::FILE), TOML_LIMIT, Symlinks::Reject)
                 .map_err(|_| "modules.invalid")?;
             if packed != shown {
@@ -610,9 +682,9 @@ impl Shop {
         let content = registry::tree(&self.dirs.module(id)).unwrap_or_default();
         Ok(Installed {
             id: id.clone(),
-            source: card.source(),
+            source,
             version: manifest.version.clone(),
-            digest: package.digest.clone(),
+            digest,
             content,
             granted: manifest.permissions.tokens().into_iter().collect(),
         })
@@ -664,6 +736,7 @@ impl Shop {
                         *queue = cards.iter().cloned().collect();
                     }
                 }
+                self.to_look(queue);
                 (listed, None)
             }
             StoreAction::Open(card) => (
@@ -759,17 +832,34 @@ pub fn check_list(
         .collect();
     Ok(Reviewed { modules, expires })
 }
-/// The kept reviewed list, checked again as if just downloaded. None kept:
-/// nothing is reviewed.
+/// The newest reviewed list on this device, the kept one or the one that
+/// came with the launcher, checked as if just downloaded. None: nothing is
+/// reviewed.
 pub fn saved_reviewed(dirs: &Dirs, key: &[u8; 32]) -> Result<Reviewed, &'static str> {
-    let (path, sig) = list_paths(dirs);
-    let (Ok(body), Ok(signature)) = (
-        read_bytes(&path, TOML_LIMIT, Symlinks::Reject),
-        read_bytes(&sig, 1024, Symlinks::Reject),
-    ) else {
-        return Ok(Reviewed::default());
-    };
-    check_list(&body, &signature, key, dirs)
+    let shipped = dirs.shipped.clone().map(|list| {
+        let sig = list.with_extension("json.sig");
+        (list, sig)
+    });
+    let mut found: Vec<(u64, Vec<u8>, Vec<u8>)> = [Some(list_paths(dirs)), shipped]
+        .into_iter()
+        .flatten()
+        .filter_map(|(path, sig)| {
+            let body = read_bytes(&path, TOML_LIMIT, Symlinks::Reject).ok()?;
+            let signature = read_bytes(&sig, 1024, Symlinks::Reject).ok()?;
+            let json: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            Some((json["serial"].as_u64().unwrap_or(0), body, signature))
+        })
+        .collect();
+    // Of two alike the kept one, which is first, stays first.
+    found.sort_by_key(|(serial, ..)| std::cmp::Reverse(*serial));
+    let mut problem = None;
+    for (_, body, signature) in found {
+        match check_list(&body, &signature, key, dirs) {
+            Ok(list) => return Ok(list),
+            Err(key) => problem = problem.or(Some(key)),
+        }
+    }
+    problem.map_or(Ok(Reviewed::default()), Err)
 }
 
 /// Two `sha256:<hex>` digests name the same package.
@@ -912,13 +1002,22 @@ pub(super) fn lane(
             }
             continue;
         }
+        // What is here shows at once: GitHub may take long, or not answer.
+        if let Some(StoreAction::List(tab, _)) = &action {
+            if *tab != Tab::Installed {
+                let answer = (shop.list(Tab::Installed, false), None);
+                if results.send(Input::Store(Box::new(answer))).is_err() {
+                    return;
+                }
+            }
+        }
         let (reply, installed) = match action {
             Some(action) => shop.handle(action, &mut queue, &mut |progress| {
                 let answer = (StoreReply::Progress(progress), None);
                 let _ = results.send(Input::Store(Box::new(answer)));
             }),
-            None => match queue.pop_front().and_then(|card| shop.decorate(&card)) {
-                Some(card) => (StoreReply::Card(card), None),
+            None => match queue.pop_front().and_then(|card| shop.fill(&card)) {
+                Some(reply) => (reply, None),
                 None => continue,
             },
         };
